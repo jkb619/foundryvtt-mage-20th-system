@@ -17,7 +17,15 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 
 ## Installation
 
-Clone or copy this repository into your Foundry Data folder as `systems/mta20` (the folder name must match the system id):
+**From Foundry (recommended):** on the setup screen open **Game Systems → Install System**, paste this manifest URL into **Manifest URL** and press **Install**:
+
+```
+https://raw.githubusercontent.com/jkb619/foundryvtt-mage-20th-system/main/system.json
+```
+
+Foundry then offers updates whenever a new version is released. Your PDF library lives in the system's persistent storage folder, so updates keep it (uninstalling the system deletes it).
+
+**With git:** clone this repository into your Foundry Data folder as `systems/mta20` (the folder name must match the system id):
 
 ```
 cd <Foundry Data>/systems
@@ -51,7 +59,17 @@ If Foundry runs as administrator, Windows blocks dragging files into it; use the
 | `dev/entry-anthropic.mjs` | esbuild entry used to bundle `@anthropic-ai/sdk` into `vendor/anthropic-sdk.mjs` |
 | `dev/mock_ai.mjs`, `dev/test_providers.mjs` | A local mock of the Anthropic and Grok APIs and a Node test of the provider layer (no API key or cost) |
 
+## Releasing a new version
+
+1. Raise `version` in `system.json` and change the tag at the end of `download` to match (for example `v1.2.0`).
+2. Commit, then tag and push: `git tag v1.2.0` and `git push origin main --tags`.
+
+Foundry reads the manifest from `main`, sees the new version, and downloads GitHub's zip of that tag (the `dev/` folder is left out of it).
+
 ## Credits and licenses
+
+This project's code and artwork are released under the [MIT License](LICENSE).
+
 
 - Fonts: Cinzel, Cinzel Decorative, IM Fell English and EB Garamond, under the SIL Open Font License (see `fonts/OFL-*.txt`).
 - `vendor/anthropic-sdk.mjs`: the Anthropic TypeScript SDK, MIT licence (`vendor/LICENSE-anthropic-sdk.txt`).

@@ -12,6 +12,12 @@
       "name": "Storyteller (personal build)"
     }
   ],
+  "url": "https://github.com/jkb619/foundryvtt-mage-20th-system",
+  "manifest": "https://raw.githubusercontent.com/jkb619/foundryvtt-mage-20th-system/main/system.json",
+  "download": "https://github.com/jkb619/foundryvtt-mage-20th-system/archive/refs/tags/v1.1.2.zip",
+  "bugs": "https://github.com/jkb619/foundryvtt-mage-20th-system/issues",
+  "license": "LICENSE",
+  "readme": "README.md",
   "esmodules": [
     "mta20.mjs"
   ],
@@ -136,7 +142,5 @@
       ]
     }
   ],
-  "persistentStorage": true,
-  "url": "https://github.com/jkb619/foundryvtt-mage-20th-system",
-  "bugs": "https://github.com/jkb619/foundryvtt-mage-20th-system/issues"
+  "persistentStorage": true
 }
