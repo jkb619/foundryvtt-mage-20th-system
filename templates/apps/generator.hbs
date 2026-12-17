@@ -1,0 +1,53 @@
+<div class="mta-gen-wrap">
+  <div class="mta-gen-body">
+    <div class="mta-form-row">
+      <label>Character type <select data-field="type">{{selectOptions types selected=form.type}}</select></label>
+      {{#if showAff}}<label class="grow">Affiliation <select data-field="affiliation">{{selectOptions affiliations selected=form.affiliation}}</select></label>{{/if}}
+    </div>
+    <label class="mta-stack"><span>Describe the character (a short paragraph)</span>
+      <textarea data-field="description" rows="4" placeholder="e.g. A retired stage magician in Chicago who stumbled into real magick during a séance gone wrong. Charming, guilty about a dead assistant, works luck and illusion through card tricks.">{{form.description}}</textarea>
+    </label>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Generating…{{else}}Generate with AI{{/if}}</button>
+      <button type="button" class="mta-btn" data-action="random" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-dice"></i> Roll Randomly (no AI)</button>
+      {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+    </div>
+    {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+    {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+
+    {{#if view}}
+    <div class="mta-panel mta-gen-result">
+      <h3 class="mta-panel-title">{{view.name}}{{#if view.concept}} — {{view.concept}}{{/if}}</h3>
+      {{#if view.line1}}<p class="mta-hint">{{view.line1}}</p>{{/if}}
+      {{#if view.isSpirit}}
+        <p><b>Willpower</b> {{view.spirit.willpower}} · <b>Rage</b> {{view.spirit.rage}} · <b>Gnosis</b> {{view.spirit.gnosis}} · <b>Essence</b> {{view.spirit.essence}}</p>
+        <p><b>Charms:</b> {{view.charms}}</p>
+      {{else}}
+        {{#each view.attrs}}<p><b class="cap">{{g}}:</b> {{list}}</p>{{/each}}
+        <p><b>Abilities:</b> {{view.abils}}</p>
+        <p><b>Backgrounds:</b> {{view.bgs}}</p>
+        {{#if view.isMage}}<p><b>Arete</b> {{view.arete}} · <b>Spheres:</b> {{view.spheres}} · <b>Quintessence</b> {{view.quintessence}}</p>
+        <p><b>Focus:</b> {{view.focus.paradigm}} <i>{{view.focus.practice}}</i>{{#if view.focus.instruments}}; instruments: {{view.focus.instruments}}{{/if}}</p>{{/if}}
+        {{#if view.paths}}<p><b>Paths:</b> {{view.paths}}</p>{{/if}}
+        <p><b>Willpower</b> {{view.willpower}}{{#if view.merits}} · <b>Merits:</b> {{view.merits}}{{/if}}{{#if view.flaws}} · <b>Flaws:</b> {{view.flaws}}{{/if}}</p>
+        {{#if view.rotes}}<p><b>Rotes:</b> {{view.rotes}}</p>{{/if}}
+        {{#if view.gear}}<p><b>Gear:</b> {{view.gear}}</p>{{/if}}
+      {{/if}}
+      {{#if view.bio}}<div class="mta-gen-bio">{{{view.bio}}}</div>{{/if}}
+      {{#if view.notes}}<div class="mta-gen-notes"><b>Storyteller notes:</b> {{{view.notes}}}</div>{{/if}}
+    </div>
+    <div class="mta-panel mta-gen-check">
+      <h3 class="mta-panel-title">Rules Check</h3>
+      {{#if analysis.ok}}<p class="mta-good"><i class="fa-solid fa-circle-check"></i> Rules-legal under {{analysis.template.label}}{{#if analysis.freebies}}: {{analysis.freebies.spent}} of {{analysis.freebies.available}} freebies spent.{{/if}}</p>
+      {{else}}<ul class="mta-issues bad">{{#each analysis.errors}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#if fixes.length}}<p><b>Adjusted by the rules engine:</b></p><ul class="mta-issues">{{#each fixes}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#if analysis.warnings.length}}<ul class="mta-issues">{{#each analysis.warnings}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#if usage}}<div class="mta-usage-box"><div class="mta-usage-head"><i class="fa-solid fa-coins"></i> {{usage.model}}{{#if usage.seconds}} · {{usage.seconds}}s{{/if}}</div><dl>{{#each usage.rows}}<dt>{{this.[0]}}</dt><dd>{{this.[1]}}</dd>{{/each}}</dl></div>{{else}}<p class="mta-hint">Rolled without AI: no cost.</p>{{/if}}
+    </div>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="create"><i class="fa-solid fa-user-plus"></i> Create Actor</button>
+      <button type="button" class="mta-btn" data-action="builder"><i class="fa-solid fa-hat-wizard"></i> Open in Builder</button>
+    </div>
+    {{/if}}
+  </div>
+</div>

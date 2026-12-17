@@ -1,0 +1,30 @@
+<div class="mta-panel mta-item-list">
+  <h3 class="mta-panel-title">{{title}}<a class="mta-add-head" data-action="itemCreate" data-type="{{type}}" {{#if kind}}data-kind="{{kind}}"{{/if}} data-tooltip="Add"><i class="fa-solid fa-plus"></i></a></h3>
+  {{#if list.length}}
+  <ol class="mta-items">
+    {{#each list}}
+    <li class="mta-item" data-item-id="{{id}}" draggable="true">
+      <img src="{{img}}" alt="" class="mta-item-img"/>
+      <a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{../use}}{{else}}Use{{/if}}">{{name}}</a>
+      <span class="mta-item-meta">
+        {{#if (mtaEq ../cols "rote")}}{{system.sphereText}} · {{system.style}}{{/if}}
+        {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · Q {{system.quintessence.value}}/{{system.quintessence.max}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "weapon")}}Diff {{system.difficulty}} · {{system.damageText}}{{#if system.range}} · Rng {{system.range}}{{/if}}{{#if system.clip}} · {{system.ammo}}/{{system.clip}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "armor")}}Rating {{system.rating}}{{#if system.penalty}} · Dex −{{system.penalty}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "dots")}}{{mtaDots system.value system.max (concat "items." id ".system.value")}}{{/if}}
+        {{#if (mtaEq ../cols "merit")}}{{system.value}} pt{{#if system.category}} · {{system.category}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "power")}}{{system.kind}}{{#if system.value}} {{system.value}}{{/if}}{{#if system.cost}} · {{system.cost}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "gear")}}×{{system.quantity}}{{/if}}
+      </span>
+      <span class="mta-item-ctls">
+        {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="Equipped" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
+        {{#if (mtaEq ../cols "armor")}}<a data-action="itemToggle" data-tooltip="Worn" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-shirt"></i></a>{{/if}}
+        <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
+        <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+      </span>
+    </li>
+    {{/each}}
+  </ol>
+  {{else}}<p class="mta-empty">None yet. Drag entries here from a compendium, or press +.</p>{{/if}}
+</div>

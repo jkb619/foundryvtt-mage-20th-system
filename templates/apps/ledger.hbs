@@ -1,0 +1,25 @@
+<div class="mta-ledger-body">
+  <div class="mta-ledger-bar">
+    <a class="mta-btn {{#if (mtaEq scope 'players')}}active{{/if}}" data-action="scope" data-scope="players">Player characters</a>
+    <a class="mta-btn {{#if (mtaEq scope 'scene')}}active{{/if}}" data-action="scope" data-scope="scene">Tokens in this scene</a>
+    <a class="mta-btn" data-action="refreshAll"><i class="fa-solid fa-rotate"></i> Refresh all Willpower</a>
+  </div>
+  {{#if empty}}<p class="mta-empty">No characters to show. Give players ownership of their characters, or switch to the scene view.</p>{{/if}}
+  <table class="mta-ledger-table">
+    <thead><tr><th></th><th>Character</th><th>Willpower</th><th>Health</th><th>Quint.</th><th>Paradox</th><th></th></tr></thead>
+    <tbody>
+    {{#each rows}}
+    <tr data-actor-id="{{id}}" class="{{danger}}">
+      <td><img src="{{img}}" alt=""/></td>
+      <td><a data-action="open">{{name}}</a>{{#if isMage}}<small>Arete {{arete}}</small>{{/if}}</td>
+      <td class="nowrap"><a data-action="willpower" data-op="-"><i class="fa-solid fa-minus"></i></a> <b>{{wp.value}}</b>/{{wp.max}} <a data-action="willpower" data-op="+"><i class="fa-solid fa-plus"></i></a></td>
+      <td>{{health.status}}</td>
+      <td>{{#if isMage}}{{q}}{{else}}—{{/if}}</td>
+      <td class="nowrap">{{#if isMage}}<a data-action="paradox" data-op="-"><i class="fa-solid fa-minus"></i></a> <b class="mta-p">{{p}}</b>{{#if perm}} <small>({{perm}}p)</small>{{/if}} <a data-action="paradox" data-op="+"><i class="fa-solid fa-plus"></i></a>{{else}}—{{/if}}</td>
+      <td>{{#if isMage}}<a class="mta-btn mta-danger small" data-action="backlash"><i class="fa-solid fa-burst"></i> Backlash</a>{{/if}}</td>
+    </tr>
+    {{/each}}
+    </tbody>
+  </table>
+  <p class="mta-hint">Paradox of 5+ glows amber; 10+ glows red (risk of Quiet, M20 p. 551).</p>
+</div>

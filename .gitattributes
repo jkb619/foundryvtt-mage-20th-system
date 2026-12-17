@@ -1,0 +1,8 @@
+# Keep LF line endings in the repo and in checkouts.
+* text=auto eol=lf
+# Foundry LevelDB compendium files must never be converted.
+packs/** binary
+*.woff2 binary
+*.webp binary
+*.png binary
+*.jpg binary

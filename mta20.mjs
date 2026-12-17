@@ -1,0 +1,143 @@
+/**
+ * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
+ */
+import { MTA } from "./module/config.mjs";
+import { MageData, MortalData, SpiritData } from "./module/data/actor-models.mjs";
+import * as ItemModels from "./module/data/item-models.mjs";
+import { MtaActor, MtaItem, MtaCombat } from "./module/documents/documents.mjs";
+import { MtaActorSheet } from "./module/sheets/actor-sheet.mjs";
+import { MtaItemSheet } from "./module/sheets/item-sheet.mjs";
+import { RealityLedger } from "./module/apps/ledger.mjs";
+import { registerHelpers, preloadTemplates } from "./module/helpers.mjs";
+import * as rolls from "./module/dice/rolls.mjs";
+import { evaluatePool } from "./module/dice/pool.mjs";
+import { registerAiSettings, maybeShowWelcome, AiSettingsApp, WelcomeApp } from "./module/ai/settings.mjs";
+import { CharacterBuilder } from "./module/apps/builder.mjs";
+import { CharacterGenerator } from "./module/apps/generator.mjs";
+import { EffectTranslator } from "./module/apps/translator.mjs";
+import * as creation from "./module/rules/creation.mjs";
+import { quickRoll } from "./module/dice/quick-roll.mjs";
+
+Hooks.once("init", () => {
+  console.log("mta20 | Initialising Mage: The Ascension (M20)");
+  CONFIG.MTA = MTA;
+
+  CONFIG.Actor.documentClass = MtaActor;
+  CONFIG.Item.documentClass = MtaItem;
+  CONFIG.Combat.documentClass = MtaCombat;
+  CONFIG.Combat.initiative = { formula: "1d10 + @initiative.rating", decimals: 0 };
+
+  Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData });
+  Object.assign(CONFIG.Item.dataModels, {
+    ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
+    flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
+    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData
+  });
+
+  CONFIG.Actor.trackableAttributes = {
+    mage: { bar: ["health", "willpower"], value: ["arete", "wheel.quintessence", "wheel.paradox"] },
+    mortal: { bar: ["health", "willpower"], value: [] },
+    spirit: { bar: ["essence", "willpower", "rage", "gnosis"], value: [] }
+  };
+
+  const DSC = foundry.applications.apps.DocumentSheetConfig;
+  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit"], makeDefault: true, label: "Mage: The Ascension Sheet" });
+  DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
+
+  registerSettings();
+  registerAiSettings();
+  registerHelpers();
+  preloadTemplates();
+  rolls.registerChatListeners();
+
+  game.mta20 = {
+    config: MTA, rolls, evaluatePool, RealityLedger, creation,
+    quickRoll: (opts = {}) => quickRoll(opts),
+    builder: (spec = null) => new CharacterBuilder({ spec }).render(true),
+    generator: () => new CharacterGenerator().render(true),
+    translator: () => new EffectTranslator().render(true),
+    aiSettings: () => new AiSettingsApp().render(true),
+    welcome: () => new WelcomeApp().render(true),
+    ledger: () => new RealityLedger().render(true),
+    /** Hotbar and macro entry point: use an owned item by UUID. */
+    useItem: async uuid => (await fromUuid(uuid))?.use(),
+    /** Macro helper: cast magick with the selected token's actor. */
+    cast: (actor = canvas.tokens?.controlled[0]?.actor ?? game.user.character) =>
+      actor ? rolls.castMagick(actor) : ui.notifications.warn("Select a mage's token first."),
+    roll: (first, second, actor = canvas.tokens?.controlled[0]?.actor ?? game.user.character) =>
+      actor ? rolls.rollTrait(actor, { first, second }) : ui.notifications.warn("Select a token first.")
+  };
+});
+
+function registerSettings() {
+  game.settings.register("mta20", "paradoxRule", {
+    name: "Paradox for successful vulgar magick",
+    hint: "M20: one point per successful vulgar Effect. Revised option (M20 p. 550): one point per dot of the highest Sphere, plus one with witnesses.",
+    scope: "world", config: true, type: String, default: "m20",
+    choices: { m20: "M20 standard (1 point)", revised: "Revised option (highest Sphere)" }
+  });
+  game.settings.register("mta20", "autoParadox", {
+    name: "Apply Paradox automatically",
+    hint: "Add Paradox to the caster's wheel when a casting earns it.",
+    scope: "world", config: true, type: Boolean, default: true
+  });
+  game.settings.register("mta20", "initiativeEachTurn", {
+    name: "Roll initiative every turn",
+    hint: "M20 offers two options (p. 399): one initiative for the whole scene, or a fresh roll each turn.",
+    scope: "world", config: true, type: Boolean, default: false
+  });
+  game.settings.register("mta20", "whisperHealth", {
+    name: "Whisper damage reports to the Storyteller",
+    hint: "Send health change notes only to GMs and the player who made the change.",
+    scope: "world", config: true, type: Boolean, default: false
+  });
+}
+
+Hooks.once("ready", () => {
+  // Make the system's own glyph font and look available to every sheet.
+  document.body.classList.add("mta20-system");
+  maybeShowWelcome();
+});
+
+/** Reality Ledger button for the Storyteller in the Actors sidebar. */
+Hooks.on("renderActorDirectory", (app, html) => {
+  if (!game.user.isGM) return;
+  const root = html instanceof HTMLElement ? html : html[0];
+  if (root.querySelector(".mta-ledger-btn")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mta-ledger-btn";
+  btn.innerHTML = `<i class="fa-solid fa-scale-balanced"></i> Reality Ledger`;
+  btn.addEventListener("click", () => game.mta20.ledger());
+  const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
+  target?.after(btn);
+});
+
+/** Dropping an owned item on the hotbar creates a macro that uses it. */
+Hooks.on("hotbarDrop", (bar, data, slot) => {
+  if (data.type !== "Item") return;
+  (async () => {
+    const item = await fromUuid(data.uuid);
+    if (!item?.actor) return ui.notifications.warn("Only items on a character can go on the hotbar.");
+    const command = `game.mta20.useItem("${item.uuid}");`;
+    let macro = game.macros.find(m => m.command === command);
+    macro ??= await Macro.implementation.create({ name: `${item.actor.name}: ${item.name}`, type: "script", img: item.img, command });
+    game.user.assignHotbarMacro(macro, slot);
+  })();
+  return false;
+});
+
+/** Highlight Paradox-laden mages in the combat tracker. */
+Hooks.on("renderCombatTracker", (app, html) => {
+  const root = html instanceof HTMLElement ? html : html[0];
+  root.querySelectorAll("[data-combatant-id]").forEach(li => {
+    const c = game.combat?.combatants.get(li.dataset.combatantId);
+    const p = c?.actor?.system?.wheel?.paradox ?? 0;
+    if (p >= 5) li.classList.add(p >= 10 ? "mta-paradox-high" : "mta-paradox-mid");
+    const pen = c?.actor?.system?.health?.penalty;
+    if (pen && pen < 0) {
+      const name = li.querySelector(".token-name, .name");
+      if (name && !name.querySelector(".mta-wound")) name.insertAdjacentHTML("beforeend", ` <span class="mta-wound">${pen <= -99 ? "Out" : pen}</span>`);
+    }
+  });
+});

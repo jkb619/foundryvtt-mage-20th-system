@@ -1,0 +1,12 @@
+# LevelDB runtime files
+packs/**/LOCK
+packs/**/LOG
+packs/**/LOG.old
+# Your PDF library and its index stay local
+storage/mta20-library/*
+!storage/mta20-library/README.txt
+# Tooling
+node_modules/
+dev/node_modules/
+*.log
+mock_ai_log*.jsonl

@@ -1,0 +1,26 @@
+{
+ "_id": "q2EA4w57rXUIxKBA",
+ "name": "Roll Paradox Backlash (selected token)",
+ "type": "script",
+ "img": "systems/mta20/assets/glyphs/time.svg",
+ "command": "const a = canvas.tokens?.controlled[0]?.actor ?? game.user.character;\nif (a?.type === \"mage\") game.mta20.rolls.rollBacklash(a); else ui.notifications.warn(\"Select a mage first.\");",
+ "scope": "global",
+ "folder": null,
+ "sort": 600,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!q2EA4w57rXUIxKBA"
+}

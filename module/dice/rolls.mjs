@@ -1,0 +1,511 @@
+import { MTA } from "../config.mjs";
+import { rollPool, render, messageOptions } from "./pool.mjs";
+
+const DialogV2 = () => foundry.applications.api.DialogV2;
+const FDE = () => foundry.applications.ux.FormDataExtended;
+const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+const setting = k => game.settings.get("mta20", k);
+
+/** Open a form dialog and resolve with its form data (or null if closed). */
+async function formDialog({ title, template, data, label = "Roll", icon = "fa-solid fa-dice-d10", render: onRender, width = 440 }) {
+  const content = await render(template, data);
+  return DialogV2().wait({
+    window: { title, icon: "fa-solid fa-moon" },
+    classes: ["mta20", "mta-dialog"],
+    position: { width },
+    content,
+    rejectClose: false,
+    render: onRender,
+    buttons: [{
+      action: "roll", label, icon, default: true,
+      callback: (event, button) => new (FDE())(button.form).object
+    }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
+  }).then(r => (r && r !== "cancel" ? r : null));
+}
+
+/* -------------------------------------------- */
+/*  Trait rolls                                 */
+/* -------------------------------------------- */
+
+/** Everything an actor can roll, grouped for the dialog's select boxes. */
+export function traitChoices(actor) {
+  const s = actor.system;
+  const attrs = Object.entries(MTA.attributeLabels).map(([k, label]) => ({ key: `attribute.${k}`, label, value: s.attributes?.[k]?.value ?? 0 }));
+  const abil = [];
+  for (const [group, keys] of Object.entries(MTA.abilities)) {
+    for (const k of keys) abil.push({ key: `ability.${k}`, label: MTA.abilityLabels[k], value: s.abilities?.[k]?.value ?? 0, group });
+  }
+  for (const it of actor.items.filter(i => i.type === "ability")) abil.push({ key: `item.${it.id}`, label: it.name, value: it.system.value, group: it.system.group });
+  const other = [];
+  if (actor.type === "mage") {
+    other.push({ key: "arete", label: s.technocratic ? "Enlightenment" : "Arete", value: s.effectiveArete });
+    for (const k of MTA.spheres) other.push({ key: `sphere.${k}`, label: actor.sphereLabel(k), value: s.spheres[k].value });
+  }
+  if (s.willpower) other.push({ key: "willpower", label: "Willpower", value: s.willpower.max });
+  if (actor.type === "spirit") {
+    other.push({ key: "rage", label: "Rage", value: s.rage.max }, { key: "gnosis", label: "Gnosis", value: s.gnosis.max });
+  }
+  for (const it of actor.items.filter(i => i.type === "background" || i.type === "power")) {
+    other.push({ key: `item.${it.id}`, label: it.name, value: it.system.value });
+  }
+  return { attrs, abil, other };
+}
+
+/** Resolve a trait key to {label, value, spec}. */
+export function resolveTrait(actor, key) {
+  if (!key) return { label: "", value: 0, spec: "" };
+  const s = actor.system;
+  const [group, k] = key.split(".");
+  switch (group) {
+    case "attribute": return { label: MTA.attributeLabels[k], value: s.attributes[k].value, spec: s.attributes[k].spec };
+    case "ability": return { label: MTA.abilityLabels[k], value: s.abilities[k].value, spec: s.abilities[k].spec };
+    case "sphere": return { label: actor.sphereLabel(k), value: s.spheres[k].value, spec: s.spheres[k].spec };
+    case "arete": return { label: s.technocratic ? "Enlightenment" : "Arete", value: s.effectiveArete, spec: "" };
+    case "willpower": return { label: "Willpower", value: s.willpower.max, spec: "" };
+    case "rage": return { label: "Rage", value: s.rage.max, spec: "" };
+    case "gnosis": return { label: "Gnosis", value: s.gnosis.max, spec: "" };
+    case "item": {
+      const it = actor.items.get(k);
+      return { label: it?.name ?? "?", value: it?.system.value ?? 0, spec: it?.system.spec ?? "" };
+    }
+  }
+  return { label: key, value: 0, spec: "" };
+}
+
+/**
+ * Roll any combination of two traits (Attribute + Ability by default).
+ * @param {Actor} actor
+ * @param {object} preset  {first, second, difficulty, title}
+ */
+export async function rollTrait(actor, preset = {}) {
+  const choices = traitChoices(actor);
+  const first = resolveTrait(actor, preset.first);
+  const second = resolveTrait(actor, preset.second);
+  const hasSpec = (first.value >= 4 && first.spec) || (second.value >= 4 && second.spec);
+  const penalty = actor.system.woundPenalty ?? 0;
+  const data = {
+    choices, first: preset.first ?? "", second: preset.second ?? "", difficulty: preset.difficulty ?? 6,
+    specialty: !!hasSpec, specNames: [first.value >= 4 && first.spec, second.value >= 4 && second.spec].filter(Boolean).join(", "),
+    penalty, willpowerLeft: actor.system.willpower?.value ?? 0, multiOptions: [1, 2, 3, 4]
+  };
+  const form = await formDialog({
+    title: `${actor.name}: Roll Dice`, template: "dialog/trait-roll.hbs", data,
+    render: (event, dialog) => {
+      const el = dialog.element;
+      const update = () => {
+        const f = new (FDE())(el.querySelector("form")).object;
+        const a = resolveTrait(actor, f.first), b = resolveTrait(actor, f.second);
+        let pool = a.value + b.value + num(f.dice) + (f.wounds ? penalty : 0);
+        // Multiple actions: the player splits the lowest pool between the actions (M20 p. 388).
+        if (num(f.split) > 0) pool = Math.min(pool, num(f.split));
+        el.querySelector("[data-preview=pool]").textContent = Math.max(0, pool);
+        const spec = [a.value >= 4 && a.spec, b.value >= 4 && b.spec].filter(Boolean).join(", ");
+        el.querySelector("[data-preview=spec]").textContent = spec ? `(${spec})` : "";
+      };
+      el.addEventListener("change", update);
+      el.addEventListener("input", update);
+      update();
+    }
+  });
+  if (!form) return null;
+  const a = resolveTrait(actor, form.first), b = resolveTrait(actor, form.second);
+  const pen = form.wounds ? penalty : 0;
+  let pool = a.value + b.value + num(form.dice) + pen;
+  const split = num(form.split);
+  if (split > 0) pool = Math.min(pool, split);
+  const title = preset.title ?? [a.label, b.label].filter(Boolean).join(" + ");
+  const notes = [];
+  if (pen) notes.push(`wounds ${pen}`);
+  if (num(form.dice)) notes.push(`${num(form.dice) > 0 ? "+" : ""}${num(form.dice)} dice`);
+  if (split > 0) notes.push(`split pool: ${pool} dice`);
+  return rollPool({
+    actor, title, subtitle: notes.join(" · "), pool, difficulty: num(form.difficulty, 6),
+    specialty: !!form.specialty, willpower: !!form.willpower, penalty: pen
+  });
+}
+
+/** Quick Willpower roll (pool = permanent Willpower). */
+export async function rollWillpower(actor) {
+  return rollTrait(actor, { first: "willpower", title: "Willpower" });
+}
+
+/* -------------------------------------------- */
+/*  Magick                                      */
+/* -------------------------------------------- */
+
+/** Compute the casting difficulty using the M20 rules (pp. 501-503). */
+export function magickDifficulty({ highest, style, mods = 0, quintessence = 0 }) {
+  const baseAdd = MTA.castingStyles[style]?.base ?? 3;
+  const base = highest + baseAdd;
+  const capped = Math.max(-3, Math.min(3, mods));
+  // Quintessence lowers the difficulty, but the final result can sit no more than 3 below the base,
+  // and no Earthly Effect falls below difficulty 3.
+  let diff = base + capped - quintessence;
+  diff = Math.max(diff, base - 3, 3);
+  const usefulQ = Math.max(0, base + capped - Math.max(base - 3, 3));
+  return { base, capped, diff, usefulQ };
+}
+
+/** Paradox gained from one casting (M20 pp. 546-547; Revised option p. 550). */
+export function paradoxGained({ style, highest, outcome }) {
+  const revised = setting("paradoxRule") === "revised";
+  if (outcome === "botch") {
+    if (style === "coincidental") return highest;
+    if (style === "vulgar") return 1 + highest;
+    return 2 + 2 * highest;
+  }
+  if (style === "coincidental") return 0;
+  if (revised && outcome === "success") return style === "witnessed" ? highest + 1 : highest;
+  return 1;
+}
+
+/**
+ * Cast a magickal Effect.
+ * @param {Actor} actor  a mage
+ * @param {object} [opts]  {rote: Item, extended: {target, total, rolls}}
+ */
+export async function castMagick(actor, opts = {}) {
+  if (actor.type !== "mage") return ui.notifications.warn("Only mages can cast magick.");
+  const s = actor.system;
+  const rote = opts.rote ?? null;
+  const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
+  const spheres = MTA.spheres.map(k => ({
+    key: k, label: actor.sphereLabel(k), rating: s.spheres[k].value,
+    value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0)
+  }));
+  const rotes = actor.items.filter(i => i.type === "rote").map(r => ({ id: r.id, name: r.name, selected: r.id === rote?.id }));
+  const data = {
+    spheres, rotes, rote: rote ? { id: rote.id, name: rote.name } : null,
+    style: opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"),
+    styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
+    arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
+    quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
+    extended: opts.extended ?? null, effect: opts.effect ?? ""
+  };
+  const compute = f => {
+    const lv = MTA.spheres.map(k => num(f[`sphere.${k}`]));
+    const highest = Math.max(0, ...lv);
+    let mods = num(f.modifier);
+    for (const m of MTA.magickModifiers) if (f[`mod.${m.id}`]) mods += m.value;
+    const q = Math.max(0, Math.min(num(f.quintessence), avatar, s.wheel.quintessence));
+    return { highest, lv, mods, q, ...magickDifficulty({ highest, style: f.style, mods, quintessence: q }) };
+  };
+  const form = await formDialog({
+    title: `${actor.name}: Cast Magick`, template: "dialog/magick.hbs", data, label: "Cast", icon: "fa-solid fa-wand-sparkles", width: 560,
+    render: (event, dialog) => {
+      const el = dialog.element;
+      const formEl = el.querySelector("form");
+      const update = () => {
+        const f = new (FDE())(formEl).object;
+        const c = compute(f);
+        const set = (k, v) => { const n = el.querySelector(`[data-preview=${k}]`); if (n) n.textContent = v; };
+        set("base", c.base); set("mods", `${c.capped >= 0 ? "+" : ""}${c.capped}${c.mods !== c.capped ? ` (capped from ${c.mods})` : ""}`);
+        set("q", c.q ? `−${c.q}` : "0");
+        set("diff", c.diff + (c.diff > 10 ? ` (+${c.diff - 10} successes needed)` : ""));
+        set("paradoxOk", paradoxGained({ style: f.style, highest: c.highest, outcome: "success" }));
+        set("paradoxBotch", paradoxGained({ style: f.style, highest: c.highest, outcome: "botch" }));
+        const over = el.querySelector("[data-preview=overcap]");
+        if (over) over.hidden = c.highest <= 0 || MTA.spheres.every((k, i) => c.lv[i] <= s.spheres[k].value);
+      };
+      // Choosing a rote fills in its Sphere levels.
+      el.querySelector("select[name=roteId]")?.addEventListener("change", ev => {
+        const r = actor.items.get(ev.target.value);
+        for (const k of MTA.spheres) {
+          const inp = el.querySelector(`[name="sphere.${k}"]`);
+          if (inp) inp.value = r ? r.system.spheres[k] : 0;
+        }
+        if (r) el.querySelector(`[name=style][value=${r.system.style === "vulgar" ? "vulgar" : "coincidental"}]`).checked = true;
+        update();
+      });
+      el.addEventListener("change", update);
+      el.addEventListener("input", update);
+      update();
+    }
+  });
+  if (!form) return null;
+  const c = compute(form);
+  if (c.highest <= 0) return ui.notifications.warn("Choose at least one Sphere for the Effect.");
+  const tooHigh = MTA.spheres.filter((k, i) => c.lv[i] > s.spheres[k].value);
+  if (tooHigh.length) ui.notifications.warn(`${actor.name} does not know ${tooHigh.map(k => actor.sphereLabel(k)).join(", ")} at that level.`);
+  const roteItem = form.roteId ? actor.items.get(form.roteId) : null;
+  const sphereText = MTA.spheres.filter((k, i) => c.lv[i] > 0).map((k, i) => `${actor.sphereLabel(k)} ${num(form[`sphere.${k}`])}`).join(", ");
+
+  // Spend Quintessence first (declared before the roll).
+  if (c.q > 0) await actor.update({ "system.wheel.quintessence": Math.max(0, s.wheel.quintessence - c.q) });
+
+  // Sphere specialty: the specialty of the highest Sphere used (M20 p. 517).
+  const lead = MTA.spheres.find((k, i) => c.lv[i] === c.highest);
+  const specialty = !!form.specialty;
+  const ext = opts.extended ?? (form.extended ? { target: Math.max(1, num(form.target, 1)), total: 0, rolls: 0 } : null);
+  const title = roteItem?.name ?? (form.effect || "Magickal Effect");
+  const styleLabel = MTA.castingStyles[form.style].label;
+  const r = await rollPool({
+    actor, title, kind: "magick",
+    subtitle: `${sphereText} · ${styleLabel}`,
+    pool: s.effectiveArete, difficulty: c.diff, specialty, willpower: !!form.willpower,
+    flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead }
+  });
+
+  // Paradox
+  const gained = paradoxGained({ style: form.style, highest: c.highest, outcome: r.outcome });
+  const lines = [];
+  lines.push(`<li><b>Difficulty</b> ${c.base} base ${c.capped >= 0 ? "+" : ""}${c.capped} mods${c.q ? ` −${c.q} Quintessence` : ""} = <b>${r.requestedDifficulty}</b></li>`);
+  if (c.q) lines.push(`<li><b>Quintessence spent:</b> ${c.q}</li>`);
+  if (form.willpower) lines.push(`<li><b>Willpower spent:</b> 1 automatic success</li>`);
+  if (gained > 0) {
+    if (setting("autoParadox")) await actor.addParadox(gained);
+    lines.push(`<li class="mta-paradox"><b>Paradox gained:</b> ${gained}${setting("autoParadox") ? "" : " (not applied)"}</li>`);
+  }
+  let buttons = [];
+  if (gained >= 5) {
+    lines.push(`<li class="mta-paradox">Five or more Paradox in one stroke: the Storyteller may roll for a backlash (M20 p. 548).</li>`);
+    buttons.push({ action: "backlash", label: "Roll Backlash", icon: "fa-solid fa-burst", data: { actor: actor.uuid } });
+  }
+  if (ext) {
+    ext.rolls += 1;
+    if (r.botch) { lines.push(`<li class="mta-paradox">The botch ruins the whole extended Effect.</li>`); }
+    else {
+      ext.total += r.successes;
+      lines.push(`<li><b>Extended:</b> ${ext.total} / ${ext.target} successes after ${ext.rolls} roll${ext.rolls > 1 ? "s" : ""}.</li>`);
+      const maxRolls = s.willpower.max + s.arete; // M20 p. 538
+      if (ext.total < ext.target && ext.rolls < maxRolls) buttons.push({
+        action: "extend", label: "Continue Ritual", icon: "fa-solid fa-hourglass-half",
+        data: { actor: actor.uuid, rote: roteItem?.id ?? "", ext: JSON.stringify(ext), effect: form.effect ?? "" }
+      });
+      else if (ext.total >= ext.target) lines.push(`<li class="mta-good">The ritual is complete.</li>`);
+      else lines.push(`<li class="mta-paradox">The ritual has run out of rolls (Willpower + Arete = ${maxRolls}).</li>`);
+    }
+  }
+  if (roteItem?.system.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${roteItem.system.successes}</li>`);
+  await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
+  return r;
+}
+
+/** Add extra HTML and buttons to a posted roll card. */
+async function appendToMessage(message, html, buttons = []) {
+  if (!html && !buttons.length) return;
+  const btn = buttons.map(b => `<button type="button" class="mta-chat-btn" data-mta-action="${b.action}" ${Object.entries(b.data ?? {})
+    .map(([k, v]) => `data-${k}="${foundry.utils.escapeHTML(String(v))}"`).join(" ")}><i class="${b.icon}"></i> ${b.label}</button>`).join("");
+  const tpl = document.createElement("template");
+  tpl.innerHTML = message.content;
+  const slot = tpl.content.querySelector(".mta-extra") ?? tpl.content.firstElementChild;
+  slot.insertAdjacentHTML("beforeend", `${html}${btn ? `<div class="mta-card-buttons">${btn}</div>` : ""}`);
+  await message.update({ content: tpl.innerHTML });
+}
+
+/* -------------------------------------------- */
+/*  Paradox backlash                            */
+/* -------------------------------------------- */
+
+export async function rollBacklash(actor) {
+  const w = actor.system.wheel;
+  const pool = w.paradox; // permanent points are part of the Paradox total and count again
+  if (pool <= 0) return ui.notifications.info(`${actor.name} has no Paradox to discharge.`);
+  const r = await rollPool({ actor, title: "Paradox Backlash", subtitle: `${pool} Paradox · difficulty 6`, kind: "backlash", pool, difficulty: 6 });
+  const discharge = r.botch ? Math.max(0, w.paradox - w.permanent) : Math.min(r.successes, Math.max(0, w.paradox - w.permanent));
+  if (discharge) await actor.update({ "system.wheel.paradox": w.paradox - discharge });
+  const table = await findTable(/paradox.*(backlash|flaw)/i);
+  const buttons = [];
+  if (table) buttons.push({ action: "draw", label: `Draw: ${table.name}`, icon: "fa-solid fa-table-list", data: { uuid: table.uuid } });
+  if (!r.botch && r.successes > 0 && r.successes <= 10) {
+    buttons.push({ action: "burn", label: "Roll Burn (bashing)", icon: "fa-solid fa-fire", data: { actor: actor.uuid, dice: r.successes, type: "bashing" } });
+  }
+  await appendToMessage(r.message, `<ul class="mta-card-lines"><li><b>Discharged:</b> ${discharge} Paradox</li><li>${MTA.backlashSummary(r.successes, r.botch)}</li></ul>`, buttons);
+  return r;
+}
+
+async function findTable(re) {
+  const world = game.tables.find(t => re.test(t.name));
+  if (world) return world;
+  for (const pack of game.packs.filter(p => p.documentName === "RollTable")) {
+    const idx = await pack.getIndex();
+    const e = idx.find(i => re.test(i.name));
+    if (e) return pack.getDocument(e._id);
+  }
+  return null;
+}
+
+/* -------------------------------------------- */
+/*  Combat                                      */
+/* -------------------------------------------- */
+
+/** Attack with a weapon item: Dexterity/Strength + Ability vs weapon difficulty. */
+export async function rollAttack(actor, weapon) {
+  const w = weapon.system;
+  const attr = resolveTrait(actor, `attribute.${w.attribute || "dexterity"}`);
+  // Primary Ability, or a secondary Ability item of the same name (e.g. Archery).
+  let abilKey = w.ability in (actor.system.abilities ?? {}) ? `ability.${w.ability}` : null;
+  if (!abilKey) {
+    const sec = actor.items.find(i => i.type === "ability" && i.name.toLowerCase().replace(/\s+/g, "") === String(w.ability).toLowerCase());
+    if (sec) abilKey = `item.${sec.id}`;
+  }
+  const abil = abilKey ? resolveTrait(actor, abilKey) : { label: (w.ability || "untrained").replace(/^./, c => c.toUpperCase()), value: 0, spec: "" };
+  const penalty = actor.system.woundPenalty ?? 0;
+  const data = {
+    weapon: weapon.name, attr, abil, difficulty: w.difficulty, penalty, ranged: w.kind === "ranged",
+    specialty: (attr.value >= 4 && !!attr.spec) || (abil.value >= 4 && !!abil.spec), willpowerLeft: actor.system.willpower?.value ?? 0,
+    damageText: w.damageText, rate: w.rate
+  };
+  const form = await formDialog({ title: `${actor.name}: ${weapon.name}`, template: "dialog/attack.hbs", data, label: "Attack", icon: "fa-solid fa-crosshairs" });
+  if (!form) return null;
+  let pool = attr.value + abil.value + num(form.dice) + (form.wounds ? penalty : 0);
+  let diff = num(form.difficulty, w.difficulty);
+  const notes = [];
+  // Ranged options (M20 pp. 418-420)
+  if (form.mode === "aim") { pool += Math.min(num(form.aimTurns, 1), actor.system.attributes.perception.value) + (form.scope ? 2 : 0); notes.push("aimed"); }
+  if (form.mode === "burst") { pool += 3; diff += 1; notes.push("three-round burst"); }
+  if (form.mode === "auto") { pool += 10; diff += 2; notes.push("full auto"); }
+  if (form.mode === "spray") { pool += 10; diff += 2; notes.push("strafing (split successes between targets)"); }
+  if (form.range === "short") { diff = 4; notes.push("point blank"); }
+  if (form.range === "long") { diff = Math.max(diff, 8); notes.push("long range"); }
+  if (num(form.cover)) { diff += num(form.cover); notes.push("target in cover"); }
+  const called = num(form.called);
+  if (called) { diff += called; notes.push(`called shot +${called}`); }
+  const split = num(form.split);
+  if (split > 0) { pool = Math.min(pool, split); notes.push(`split pool: ${pool} dice`); }
+  const targets = [...game.user.targets].map(t => t.document.uuid);
+  const r = await rollPool({
+    actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abil.label}${notes.length ? " · " + notes.join(", ") : ""}`,
+    kind: "attack", pool, difficulty: diff, specialty: !!form.specialty, willpower: !!form.willpower,
+    flags: { weapon: weapon.uuid, targets }
+  });
+  if (r.successes > 0) {
+    const dmg = damagePool(actor, weapon, r.successes, called);
+    const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${[...game.user.targets].map(t => t.name).join(", ")}</p>` : "";
+    await appendToMessage(r.message, extra, [{
+      action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
+      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto }
+    }]);
+  }
+  if (w.kind === "ranged" && w.clip > 0) {
+    const used = form.mode === "burst" ? 3 : form.mode === "auto" || form.mode === "spray" ? w.ammo : 1;
+    await weapon.update({ "system.ammo": Math.max(0, w.ammo - used) });
+  }
+  return r;
+}
+
+/** Damage dice: weapon damage (+ Strength) + extra attack successes beyond the first (M20 p. 410). */
+export function damagePool(actor, weapon, attackSuccesses, called = 0) {
+  const w = weapon.system;
+  let pool = w.damage.base + (w.damage.strength ? actor.system.attributes.strength.value : 0) + Math.max(0, attackSuccesses - 1);
+  // Called shots add damage dice equal to the difficulty increase (M20 p. 417).
+  if (called) pool += called;
+  return { pool, type: w.damage.type, auto: 0 };
+}
+
+/** Roll damage dice (difficulty 6, 1s ignored) and offer to apply it. */
+export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0 }) {
+  const r = await rollPool({
+    actor, title: `${label}: Damage`, subtitle: `${pool} dice · ${MTA.damageTypes[type] ?? type}`, kind: "damage",
+    pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, flags: { damage: true, type }
+  });
+  if (r.successes > 0) {
+    await appendToMessage(r.message, "", [
+      { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type, targets: targets.join(","), soak: 1 } },
+      { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0 } }
+    ]);
+  }
+  return r;
+}
+
+/** Soak dice for a given damage type (M20 pp. 412-413). */
+export function soakPool(actor, type) {
+  const s = actor.system;
+  if (actor.type === "spirit") return s.willpower.value + s.soak.bonus;
+  const armor = actor.items.filter(i => i.type === "armor" && i.system.equipped).reduce((t, i) => t + i.system.rating, 0);
+  const stamina = s.attributes.stamina.value;
+  const bonus = s.soak?.bonus ?? 0;
+  if (type === "bashing") return stamina + armor + bonus;
+  if (type === "lethal") return (s.soak.lethal ? stamina : 0) + armor + bonus;
+  return s.soak.aggravated ? stamina + armor + bonus : bonus;
+}
+
+/** Roll soak for an actor and apply the remainder. */
+export async function soakAndApply(actor, amount, type, { soak = true } = {}) {
+  let soaked = 0;
+  if (soak) {
+    const pool = soakPool(actor, type);
+    if (pool > 0) {
+      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true });
+      soaked = r.successes;
+    } else {
+      await ChatMessage.implementation.create({
+        speaker: ChatMessage.implementation.getSpeaker({ actor }),
+        content: `<div class="mta-card mta-soak"><p><b>${actor.name}</b> cannot soak ${type} damage.</p></div>`
+      }, messageOptions());
+    }
+  }
+  const taken = Math.max(0, amount - soaked);
+  if (taken > 0) await actor.applyDamage(taken, type);
+  return taken;
+}
+
+/** Spirit attack: roll Rage (difficulty 6); each success is one health level (M20 p. 418). */
+export async function rollRage(actor) {
+  const targets = [...game.user.targets].map(t => t.document.uuid);
+  const r = await rollPool({ actor, title: "Rage Damage", subtitle: `${actor.system.rage.value} dice`, kind: "damage", pool: actor.system.rage.value, difficulty: 6, ignoreOnes: true });
+  if (r.successes > 0) await appendToMessage(r.message, "", [
+    { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 1 } },
+    { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 0 } }
+  ]);
+  return r;
+}
+
+/** Generic damage prompt from the health panel. */
+export async function promptDamage(actor) {
+  const form = await formDialog({ title: `${actor.name}: Take Damage`, template: "dialog/damage.hbs", data: { types: MTA.damageTypes }, label: "Apply", icon: "fa-solid fa-heart-crack", width: 360 });
+  if (!form) return;
+  const amount = Math.max(0, num(form.amount));
+  if (!amount) return;
+  if (form.mode === "heal") return actor.healDamage(amount, form.type);
+  return soakAndApply(actor, amount, form.type, { soak: !!form.soak });
+}
+
+/* -------------------------------------------- */
+/*  Chat buttons                                */
+/* -------------------------------------------- */
+
+export function registerChatListeners() {
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    html.querySelectorAll("[data-mta-action]").forEach(btn => btn.addEventListener("click", ev => onChatButton(ev, message)));
+  });
+}
+
+async function onChatButton(event, message) {
+  event.preventDefault();
+  const b = event.currentTarget.dataset;
+  const actor = b.actor ? await fromUuid(b.actor) : null;
+  switch (b.mtaAction) {
+    case "damage":
+      if (actor && !actor.isOwner) return ui.notifications.warn("Only the attacker's owner can roll this damage.");
+      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto) });
+    case "apply": {
+      let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(t => t.actor ?? t) : [];
+      if (!targets.length) targets = [...game.user.targets].map(t => t.actor).filter(Boolean);
+      if (!targets.length) targets = canvas.tokens?.controlled.map(t => t.actor).filter(Boolean) ?? [];
+      if (!targets.length) return ui.notifications.warn("Target or select the tokens that take the damage.");
+      for (const t of targets) {
+        if (!t.isOwner) { ui.notifications.warn(`You don't own ${t.name}; ask the Storyteller to apply the damage.`); continue; }
+        await soakAndApply(t, num(b.amount), b.type, { soak: b.soak === "1" });
+      }
+      return;
+    }
+    case "backlash":
+      if (!game.user.isGM && !actor?.isOwner) return;
+      return rollBacklash(actor);
+    case "burn":
+      return rollDamage({ actor, pool: num(b.dice), type: b.type, label: "Paradox Burn", targets: [actor.uuid] });
+    case "draw": {
+      const table = await fromUuid(b.uuid);
+      return table?.draw();
+    }
+    case "extend": {
+      if (!actor?.isOwner) return;
+      const rote = b.rote ? actor.items.get(b.rote) : null;
+      return castMagick(actor, { rote, extended: JSON.parse(b.ext), effect: b.effect });
+    }
+  }
+}
+
+/** Re-export helpers used by sheets and macros. */
+export { rollPool };

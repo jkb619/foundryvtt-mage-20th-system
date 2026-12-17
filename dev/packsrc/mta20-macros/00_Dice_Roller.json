@@ -1,0 +1,26 @@
+{
+ "_id": "XlsRp2CxE76eZrIH",
+ "name": "Dice Roller",
+ "type": "script",
+ "img": "systems/mta20/assets/glyphs/entropy.svg",
+ "command": "game.mta20.quickRoll();",
+ "scope": "global",
+ "folder": null,
+ "sort": 0,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!XlsRp2CxE76eZrIH"
+}

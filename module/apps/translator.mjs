@@ -1,0 +1,151 @@
+import { MTA } from "../config.mjs";
+import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
+import { AiProgress } from "./progress.mjs";
+import { SHARED_RULES, TRANSLATE_INSTRUCTIONS, TRANSLATE_SCHEMA } from "../ai/knowledge.mjs";
+import { roteIndex, libraryContext } from "../ai/retrieval.mjs";
+import { magickDifficulty, paradoxGained, castMagick } from "../dice/rolls.mjs";
+import { AiSettingsApp } from "../ai/settings.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+
+export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-translator"],
+    window: { title: "Effect Translator", icon: "fa-solid fa-language", resizable: true },
+    position: { width: 760, height: 760 },
+    actions: {
+      translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave,
+      chat: EffectTranslator.#onChat, style: EffectTranslator.#onStyle, settings: () => new AiSettingsApp().render(true),
+      openRote: EffectTranslator.#onOpenRote
+    }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/translator.hbs", scrollable: [".mta-tr-body"] } };
+
+  description = ""; actorId = ""; result = null; busy = false; error = ""; usage = null; similar = [];
+  progress = new AiProgress(this);
+  styleChoice = null; witnesses = false;
+
+  constructor(options = {}) {
+    super(options);
+    const a = canvas.tokens?.controlled[0]?.actor ?? game.user.character;
+    if (a?.type === "mage") this.actorId = a.id;
+  }
+
+  get actor() { return game.actors.get(this.actorId) ?? null; }
+
+  async _prepareContext() {
+    const mages = game.actors.filter(a => a.type === "mage" && a.isOwner);
+    const actor = this.actor;
+    const r = this.result;
+    let view = null;
+    if (r) {
+      const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
+      for (const x of r.spheres ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
+      const highest = Math.max(0, ...Object.values(levels));
+      const style = this.styleChoice ?? (r.style === "vulgar" ? (this.witnesses ? "witnessed" : "vulgar") : "coincidental");
+      const d = magickDifficulty({ highest, style, mods: 0, quintessence: 0 });
+      const lacking = actor ? MTA.spheres.filter(k => levels[k] > actor.system.spheres[k].value) : [];
+      view = {
+        ...r, levels, highest, style, difficulty: d.diff, extra: Math.max(0, d.diff - 10),
+        sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && MTA.sphereTechLabels[x.sphere]) || MTA.sphereLabels[x.sphere],
+          known: actor ? actor.system.spheres[x.sphere]?.value ?? 0 : null, short: actor ? (actor.system.spheres[x.sphere]?.value ?? 0) < x.rank : false })),
+        formula: (r.spheres ?? []).map(x => `${MTA.sphereLabels[x.sphere]} ${x.rank}`).join(" + "),
+        paradoxOk: paradoxGained({ style, highest, outcome: "success" }), paradoxBotch: paradoxGained({ style, highest, outcome: "botch" }),
+        pool: actor ? actor.system.effectiveArete : null, lacking: lacking.map(k => `${MTA.sphereLabels[k]} ${levels[k]} (has ${actor.system.spheres[k].value})`).join(", "),
+        areteShort: actor ? highest > actor.system.arete : false
+      };
+    }
+    return {
+      description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", "No caster (general ruling)"], ...mages.map(a => [a.id, a.name])]),
+      actor, aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, view, usage: this.usage, similar: this.similar, witnesses: this.witnesses,
+      styles: { coincidental: "Coincidental", vulgar: "Vulgar", witnessed: "Vulgar, witnessed" }
+    };
+  }
+
+  _onRender() {
+    this.element.querySelector("select[data-field=actor]")?.addEventListener("change", ev => { this.actorId = ev.target.value; this.render(); });
+    this.element.querySelector("textarea[data-field=description]")?.addEventListener("change", ev => { this.description = ev.target.value; });
+  }
+
+  static async #onTranslate() {
+    this.description = this.element.querySelector("textarea[data-field=description]").value.trim();
+    if (!this.description) { this.error = "Describe what the mage wants to do."; return this.render(); }
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    this.busy = true; this.error = "";
+    const P = this.progress;
+    P.start("Searching related rotes…");
+    await this.render();
+    try {
+      const rotes = await roteIndex();
+      const hits = rotes.search(this.description, 6);
+      this.similar = hits.map(h => ({ name: h.name, uuid: h.uuid, spheres: Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels[k]} ${v}`).join(", ") }));
+      P.set("Searching your PDF library…");
+      const lib = await libraryContext(`${this.description} sphere magick effect`);
+      const a = this.actor;
+      const caster = a ? `<caster>\nName: ${a.name}${a.system.technocratic ? " (Technocrat)" : ""}\nArete: ${a.system.arete}\nSpheres: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}\nParadigm: ${a.system.focus.paradigm || "unknown"}\nPractice: ${a.system.focus.practice || "unknown"}\nInstruments: ${a.system.focus.instruments || "unknown"}\n</caster>` : "";
+      const examples = hits.length ? `<similar_rotes>\nExisting rotes that may be related (for calibration, not necessarily the answer):\n${hits.map(h => `- ${h.name} [${Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}]: ${h.summary.slice(0, 200)}`).join("\n")}\n</similar_rotes>` : "";
+      const context = [caster, examples, lib].filter(Boolean).join("\n\n");
+      const prompt = `The player describes this magickal Effect:\n${this.description}`;
+      P.set(`Waiting for ${aiConfig().model}… usually under a minute.`);
+      const res = await generateStructured({ system: [SHARED_RULES, TRANSLATE_INSTRUCTIONS], context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
+      this.result = res.data;
+      this.styleChoice = null;
+      this.usage = { ...usageInfo(res), seconds: P.elapsed };
+    } catch (err) {
+      console.error("mta20 | translator", err);
+      this.error = err instanceof AiError ? err.message : `Translation failed: ${err.message}`;
+    }
+    P.stop();
+    this.busy = false;
+    this.render();
+  }
+
+  static #onCancel() { this.progress.cancel(); }
+
+  static #onStyle(event, target) { this.styleChoice = target.dataset.style; this.render(); }
+
+  #levels() {
+    const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
+    for (const x of this.result?.spheres ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
+    return levels;
+  }
+
+  static async #onCast() {
+    const a = this.actor;
+    if (!a) return ui.notifications.warn("Choose a caster first.");
+    const style = this.styleChoice ?? (this.result.style === "vulgar" ? "vulgar" : "coincidental");
+    return castMagick(a, { preset: { spheres: this.#levels(), style }, effect: this.result.title });
+  }
+
+  #roteData() {
+    const r = this.result;
+    const esc = foundry.utils.escapeHTML;
+    const desc = `<p>${esc(r.summary)}</p>` +
+      (r.spheres ?? []).map(x => `<p><b>${MTA.sphereLabels[x.sphere]} ${x.rank}:</b> ${esc(x.purpose)}</p>`).join("") +
+      `<p><b>${r.style === "vulgar" ? "Vulgar" : "Coincidental"}:</b> ${esc(r.style_reason)}</p>` +
+      (r.coincidental_version ? `<p><b>To make it coincidental:</b> ${esc(r.coincidental_version)}</p>` : "") +
+      (r.duration_and_range ? `<p><b>Duration and range:</b> ${esc(r.duration_and_range)}</p>` : "") +
+      (r.quintessence_needed ? `<p><b>Quintessence:</b> ${esc(r.quintessence_note)}</p>` : "") +
+      (r.rules_notes ? `<p><em>${esc(r.rules_notes)}</em></p>` : "") +
+      `<p class="mta-ref"><em>Drafted with the Effect Translator from: “${esc(this.description)}”</em></p>`;
+    return { name: r.title, type: "rote", img: "systems/mta20/assets/icons/rote.svg",
+      system: { spheres: this.#levels(), style: r.style, successes: r.successes, instruments: r.focus_suggestions, description: desc } };
+  }
+
+  static async #onSave() {
+    const data = this.#roteData();
+    const a = this.actor;
+    if (a) { await a.createEmbeddedDocuments("Item", [data]); ui.notifications.info(`Saved "${data.name}" as a rote on ${a.name}.`); }
+    else { const it = await Item.implementation.create(data); it?.sheet.render(true); }
+  }
+
+  static async #onChat() {
+    const d = this.#roteData();
+    return ChatMessage.implementation.create({
+      speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }),
+      content: `<div class="mta-card mta-item-card"><header><img src="${d.img}" alt=""/><h3>${foundry.utils.escapeHTML(d.name)}</h3></header><div class="mta-item-desc">${d.system.description}</div></div>`
+    });
+  }
+
+  static async #onOpenRote(event, target) { (await fromUuid(target.dataset.uuid))?.sheet.render(true); }
+}

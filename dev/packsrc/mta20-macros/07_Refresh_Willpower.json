@@ -1,0 +1,26 @@
+{
+ "_id": "VTRpK06Dge1jvfTX",
+ "name": "Refresh Willpower (selected tokens)",
+ "type": "script",
+ "img": "systems/mta20/assets/glyphs/life.svg",
+ "command": "for (const t of canvas.tokens?.controlled ?? []) { const w = t.actor?.system?.willpower; if (w) await t.actor.update({\"system.willpower.value\": w.max}); }",
+ "scope": "global",
+ "folder": null,
+ "sort": 700,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!VTRpK06Dge1jvfTX"
+}

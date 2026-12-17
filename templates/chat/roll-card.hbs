@@ -1,0 +1,28 @@
+<div class="mta-card mta-roll {{kind}} {{outcome}}">
+  <header class="mta-card-head">
+    {{#if img}}<img src="{{img}}" alt=""/>{{/if}}
+    <div>
+      <h3>{{title}}</h3>
+      {{#if subtitle}}<div class="mta-card-sub">{{subtitle}}</div>{{/if}}
+    </div>
+  </header>
+  <div class="mta-card-params">
+    <span><b>{{pool}}</b> {{#if (mtaEq pool 1)}}die{{else}}dice{{/if}}</span>
+    <span>difficulty <b>{{difficulty}}</b>{{#if extraNeeded}} <em>(+{{extraNeeded}} needed)</em>{{/if}}</span>
+    {{#if needed}}<span><b>{{needed}}</b> successes needed</span>{{/if}}
+    {{#if specialty}}<span class="tag">specialty</span>{{/if}}
+    {{#if willpower}}<span class="tag wp">Willpower</span>{{/if}}
+    {{#if ignoreOnes}}<span class="tag">1s ignored</span>{{/if}}
+  </div>
+  <div class="mta-dice">
+    {{#each dice}}<span class="mta-die {{cls}}">{{value}}</span>{{/each}}
+    {{#if willpower}}<span class="mta-die auto" data-tooltip="Willpower">✦</span>{{/if}}
+    {{#if autoSuccesses}}<span class="mta-die auto" data-tooltip="Automatic success">+{{autoSuccesses}}</span>{{/if}}
+  </div>
+  <div class="mta-outcome">
+    <span class="mta-outcome-label">{{outcomeLabel}}</span>
+    {{#if degree}}<span class="mta-degree">{{degree}}</span>{{/if}}
+  </div>
+  {{{extraHtml}}}
+  <div class="mta-extra"></div>
+</div>

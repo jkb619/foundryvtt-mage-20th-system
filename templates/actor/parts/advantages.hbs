@@ -1,0 +1,19 @@
+<section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="advantages">
+  <div class="mta-columns two">
+    {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Backgrounds" type="background" list=items.backgrounds use="Roll" cols="dots"}}
+    <div>
+      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Merits" type="merit" list=items.merits cols="merit"}}
+      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Flaws" type="flaw" list=items.flaws cols="merit"}}
+    </div>
+  </div>
+  {{#if isMortal}}
+  <div class="mta-panel">
+    <h3 class="mta-panel-title">Other Traits</h3>
+    <div class="mta-trait"><span class="mta-trait-name">True Faith</span>{{mtaDots system.faith 10 "system.faith"}}</div>
+    <div class="mta-trait"><span class="mta-trait-name">Quintessence</span><input type="number" name="system.quintessence" value="{{system.quintessence}}" min="0" max="20"/></div>
+  </div>
+  {{/if}}
+  {{#unless isSpirit}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Powers, Paths & Numina" type="power" list=items.powers use="Roll" cols="power"}}{{/unless}}
+  {{#unless isMage}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Wonders & Devices" type="wonder" list=items.wonders cols="wonder"}}{{/unless}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Equipment" type="gear" list=items.gear cols="gear"}}
+</section>

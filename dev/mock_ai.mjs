@@ -1,0 +1,83 @@
+// Local mock of the Anthropic Messages API and the Grok Responses API, for testing the mta20 AI features.
+import http from "node:http";
+import fs from "node:fs";
+const LOG = process.argv[2] ?? "mock_ai_log.jsonl";
+
+const character = {
+  name: "Vivian Okafor", concept: "Retired stage magician", nature: "Bon Vivant", demeanor: "Showman", essence: "Questing",
+  affiliation: "Cult of Ecstasy", sect: "Hollow-adjacent Sahajiya", affinity: "time",
+  // Deliberately over budget: Attributes 8/6/4, Arete 4, Spheres 9 dots including Time 4 -> the repair pass must fix it.
+  attributes: { strength: 2, dexterity: 4, stamina: 2, charisma: 5, manipulation: 4, appearance: 3, perception: 3, intelligence: 3, wits: 4 },
+  abilities: [{ key: "subterfuge", value: 4, specialty: "Misdirection" }, { key: "expression", value: 3, specialty: "" }, { key: "awareness", value: 2, specialty: "" },
+    { key: "alertness", value: 2, specialty: "" }, { key: "art", value: 3, specialty: "" }, { key: "empathy", value: 2, specialty: "" }, { key: "occult", value: 2, specialty: "" },
+    { key: "etiquette", value: 2, specialty: "" }, { key: "stealth", value: 2, specialty: "" }, { key: "craft", value: 2, specialty: "Props" }, { key: "esoterica", value: 1, specialty: "" }],
+  secondary: [{ name: "Sleight of Hand", group: "skill", value: 3, specialty: "" }],
+  backgrounds: [{ name: "Avatar", value: 3 }, { name: "Contacts", value: 3 }, { name: "Resources", value: 2 }],
+  merits: [{ name: "Acute Senses", value: 1 }], flaws: [{ name: "Nightmares", value: 1 }],
+  spheres: { correspondence: 0, entropy: 2, forces: 0, life: 0, matter: 0, mind: 3, prime: 0, spirit: 0, time: 4 },
+  arete: 4, willpower: 6, quintessence: 3, paths: [],
+  rotes: [{ name: "The Card You Were Thinking Of", from_compendium: false, spheres: { correspondence: 0, entropy: 1, forces: 0, life: 0, matter: 0, mind: 1, prime: 0, spirit: 0, time: 0 }, style: "coincidental", description: "Reads a mark's choice and nudges the deck." },
+    { name: "Stop the Clock", from_compendium: false, spheres: { correspondence: 0, entropy: 0, forces: 0, life: 0, matter: 0, mind: 0, prime: 0, spirit: 0, time: 4 }, style: "vulgar", description: "Freezes a moment." }],
+  gear: ["Deck of marked cards", "Knife"],
+  focus: { paradigm: "Reality is a performance that can be rewritten by the right misdirection.", practice: "Crazy Wisdom", instruments: "Cards, patter, stage props, music" },
+  biography: "Vivian spent thirty years on cruise-ship stages.\n\nA séance in Chicago went wrong, and something answered.", storyteller_notes: "Her dead assistant's ghost may still be around.",
+  spirit: { willpower: 0, rage: 0, gnosis: 0, essence: 0, charms: [] }
+};
+const effect = {
+  title: "Forgotten Footsteps", summary: "The guard's memory of the intruders blurs, and the fire door's lock simply gives.",
+  spheres: [{ sphere: "mind", rank: 3, purpose: "Erase a short recent memory" }, { sphere: "matter", rank: 2, purpose: "Shift the lock's tumblers" }],
+  style: "coincidental", style_reason: "Guards misremember things and locks fail.", coincidental_version: "",
+  suggested_successes: 3, successes: "Three successes erase the last few minutes cleanly.", duration_and_range: "Touch or line of sight; permanent for the memory.",
+  quintessence_needed: false, quintessence_note: "", focus_suggestions: "A whispered patter and a flourish of a card.",
+  alternatives: [{ spheres: "Mind 2", note: "Just make him look away for a moment." }], feasible: true, feasibility_note: "", rules_notes: "Mind 3 affects another's thoughts (M20 p. 524)."
+};
+
+function answerFor(schema) {
+  const p = schema?.properties ?? {};
+  if ("attributes" in p) return character;
+  if ("style_reason" in p) return effect;
+  return { ok: true };
+}
+
+const server = http.createServer((req, res) => {
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+  if (req.method === "GET") {
+    res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+    if (req.url.startsWith("/v1/models")) return res.end(JSON.stringify({ data: [
+      { type: "model", id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-10-01T00:00:00Z" },
+      { type: "model", id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", created_at: "2026-10-01T00:00:00Z" },
+      { type: "model", id: "claude-haiku-5-5", display_name: "Claude Haiku 5.5", created_at: "2026-10-01T00:00:00Z" }],
+      has_more: false, first_id: "claude-opus-5-5", last_id: "claude-haiku-5-5" }));
+    if (req.url.startsWith("/v1/language-models")) return res.end(JSON.stringify({ models: [
+      { id: "grok-4.7", aliases: ["grok-4", "grok-4-latest"], input_modalities: ["text", "image"], output_modalities: ["text"], prompt_text_token_price: 30000, cached_prompt_text_token_price: 7500, completion_text_token_price: 150000 },
+      { id: "grok-4.7-fast", aliases: [], input_modalities: ["text"], output_modalities: ["text"], prompt_text_token_price: 2000, cached_prompt_text_token_price: 500, completion_text_token_price: 5000 }] }));
+    return res.end("{}");
+  }
+  let raw = "";
+  req.on("data", c => raw += c);
+  req.on("end", () => {
+    const body = JSON.parse(raw || "{}");
+    fs.appendFileSync(LOG, JSON.stringify({ url: req.url, headers: { "anthropic-version": req.headers["anthropic-version"], "x-api-key": req.headers["x-api-key"] ? "(set)" : undefined, authorization: req.headers.authorization ? "(set)" : undefined, "anthropic-dangerous-direct-browser-access": req.headers["anthropic-dangerous-direct-browser-access"], "anthropic-beta": req.headers["anthropic-beta"] }, body }) + "\n");
+    if (req.url.endsWith("/v1/messages")) {
+      const data = answerFor(body.output_config?.format?.schema);
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ id: "msg_mock", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_details: null,
+        content: [{ type: "text", text: JSON.stringify(data) }], usage: { input_tokens: 1200, output_tokens: 900, cache_read_input_tokens: 5400, cache_creation_input_tokens: 0, output_tokens_details: { thinking_tokens: 400 } } }));
+    }
+    if (req.url.endsWith("/responses")) {
+      const data = answerFor(body.text?.format?.schema);
+      const delay = Number(process.env.MOCK_DELAY_MS || 0);
+      setTimeout(() => {
+        if (res.destroyed) return;
+        res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+        res.end(JSON.stringify({ id: "resp_mock", model: body.model, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(data) }] }],
+          usage: { input_tokens: 6000, input_tokens_details: { cached_tokens: 5000 }, output_tokens: 800, output_tokens_details: { reasoning_tokens: 300 }, cost_in_usd_ticks: 13820000 } }));
+      }, delay);
+      return;
+    }
+    res.writeHead(404, cors); res.end("{}");
+  });
+});
+const PORT = Number(process.env.MOCK_PORT || 30111);
+server.listen(PORT, () => console.log(`mock AI on ${PORT}`));

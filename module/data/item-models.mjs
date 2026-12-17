@@ -1,0 +1,115 @@
+import { MTA } from "../config.mjs";
+
+const F = foundry.data.fields;
+const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: true, nullable: false, integer: true, initial, min, max });
+const str = (initial = "") => new F.StringField({ required: true, blank: true, initial });
+const html = () => new F.HTMLField({ required: true, blank: true });
+const bool = (initial = false) => new F.BooleanField({ initial });
+const base = () => ({ description: html(), source: str() });
+const sphereLevels = () => {
+  const s = {};
+  for (const k of MTA.spheres) s[k] = int(0, 0, 5);
+  return new F.SchemaField(s);
+};
+
+/** Shared helper: "Forces 3, Prime 2" from a sphere-level object. */
+function sphereText(spheres, technocratic = false) {
+  return MTA.spheres.filter(k => spheres[k] > 0)
+    .map(k => `${(technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]} ${spheres[k]}`).join(", ");
+}
+
+export class AbilityData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), group: str("talent"), value: int(0, 0, 10), spec: str() }; }
+}
+
+export class BackgroundData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), value: int(0, 0, 10), max: int(5, 1, 10) }; }
+}
+
+export class MeritData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), value: int(1, 0, 10), cost: str(), category: str("other") }; }
+}
+
+export class RoteData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      spheres: sphereLevels(),
+      style: str("coincidental"),
+      faction: str(), practice: str(), instruments: str(),
+      successes: str(),
+      /** Optional dice pool when a rote calls for a mundane roll as well (e.g. aiming). */
+      roll: new F.SchemaField({ attribute: str(), ability: str() })
+    };
+  }
+  prepareDerivedData() {
+    this.highest = Math.max(0, ...MTA.spheres.map(k => this.spheres[k]));
+    this.sphereText = sphereText(this.spheres);
+  }
+}
+
+export class WeaponData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      kind: str("melee"),
+      attribute: str("dexterity"),
+      ability: str("melee"),
+      difficulty: int(6, 2, 10),
+      damage: new F.SchemaField({ base: int(0, 0, 30), strength: bool(true), type: str("lethal") }),
+      range: int(0, 0, 2000), rate: int(1, 0, 30), clip: int(0, 0, 500), ammo: int(0, 0, 500),
+      conceal: str(), equipped: bool(true)
+    };
+  }
+  prepareDerivedData() {
+    const d = this.damage;
+    this.damageText = `${d.strength ? "Str" + (d.base ? ` + ${d.base}` : "") : d.base} ${(MTA.damageTypes[d.type] ?? d.type).toLowerCase()}`;
+  }
+}
+
+export class ArmorData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true) }; }
+}
+
+export class WonderData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      kind: str("talisman"),
+      rating: int(1, 0, 10),
+      arete: int(0, 0, 10),
+      spheres: sphereLevels(),
+      quintessence: new F.SchemaField({ value: int(0, 0, 200), max: int(0, 0, 200) }),
+      backgroundCost: int(0, 0, 50),
+      technocratic: bool(false),
+      convention: str(),
+      vulgar: bool(false)
+    };
+  }
+  prepareDerivedData() {
+    this.highest = Math.max(0, ...MTA.spheres.map(k => this.spheres[k]));
+    this.sphereText = sphereText(this.spheres, this.technocratic);
+  }
+}
+
+export class SphereData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      key: str("correspondence"),
+      techName: str(),
+      specialties: str(),
+      ranks: new F.ArrayField(new F.SchemaField({ rank: int(1, 1, 5), title: str(), html: html() }))
+    };
+  }
+}
+
+export class PowerData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return { ...base(), kind: str("charm"), value: int(0, 0, 10), cost: str(), pool: str(), difficulty: int(6, 0, 10) };
+  }
+}
+
+export class GearData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), quantity: int(1, 0, 9999) }; }
+}

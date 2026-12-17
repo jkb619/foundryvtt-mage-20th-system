@@ -1,0 +1,18 @@
+<section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="bio">
+  {{#unless isSpirit}}
+  <div class="mta-panel mta-xp">
+    <h3 class="mta-panel-title">Experience</h3>
+    <label>Total <input type="number" name="system.experience.total" value="{{system.experience.total}}"/></label>
+    <label>Spent <input type="number" name="system.experience.spent" value="{{system.experience.spent}}"/></label>
+    <span class="mta-xp-left">Unspent: <b>{{xpLeft}}</b></span>
+  </div>
+  {{/unless}}
+  <div class="mta-panel mta-prose">
+    <h3 class="mta-panel-title">Biography</h3>
+    <prose-mirror name="system.biography" value="{{system.biography}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.biography}}}</prose-mirror>
+  </div>
+  <div class="mta-panel mta-prose">
+    <h3 class="mta-panel-title">Storyteller Notes</h3>
+    <prose-mirror name="system.notes" value="{{system.notes}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.notes}}}</prose-mirror>
+  </div>
+</section>

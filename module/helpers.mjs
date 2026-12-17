@@ -1,0 +1,55 @@
+import { MTA } from "./config.mjs";
+
+const SafeString = (s) => new Handlebars.SafeString(s);
+
+export function registerHelpers() {
+  /** Clickable dot row: {{mtaDots value 5 "system.attributes.strength.value"}} */
+  Handlebars.registerHelper("mtaDots", (value, max, path, options) => {
+    const cls = options?.hash?.cls ?? "";
+    const min = options?.hash?.min ?? 0;
+    let out = `<span class="mta-dots ${cls}" data-path="${path}" data-min="${min}">`;
+    for (let i = 1; i <= max; i++) {
+      out += `<span class="mta-dot${i <= value ? " on" : ""}${i > 5 ? " high" : ""}" data-action="setDots" data-value="${i}" data-tooltip="${i}"></span>`;
+      if (max > 5 && i === 5) out += `<span class="mta-dot-gap"></span>`;
+    }
+    return SafeString(out + "</span>");
+  });
+
+  /** Square boxes for temporary pools: {{mtaBoxes value max path}} */
+  Handlebars.registerHelper("mtaBoxes", (value, max, path, options) => {
+    const of = options?.hash?.of ?? max;
+    let out = `<span class="mta-boxes" data-path="${path}">`;
+    for (let i = 1; i <= of; i++) {
+      const disabled = i > max;
+      out += `<span class="mta-box${i <= value ? " on" : ""}${disabled ? " off" : ""}" ${disabled ? "" : `data-action="setDots" data-value="${i}"`}></span>`;
+    }
+    return SafeString(out + "</span>");
+  });
+
+  /** Dots for the Character Builder (spec paths, "dot" action). */
+  Handlebars.registerHelper("mtaBDots", (value, max, path, options) => {
+    const min = options?.hash?.min ?? 0;
+    let out = `<span class="mta-dots" data-path="${path}" data-min="${min}">`;
+    for (let i = 1; i <= max; i++) out += `<span class="mta-dot${i <= value ? " on" : ""}" data-action="dot" data-value="${i}"></span>`;
+    return SafeString(out + "</span>");
+  });
+  Handlebars.registerHelper("mtaSphereGlyph", (key) => SafeString(`<img class="mta-glyph" src="systems/mta20/assets/glyphs/${key}.svg" alt=""/>`));
+  Handlebars.registerHelper("mtaEq", (a, b) => a === b);
+  Handlebars.registerHelper("mtaBaseName", p => decodeURIComponent(String(p ?? "").split("/").pop()));
+  Handlebars.registerHelper("mtaOr", (...args) => args.slice(0, -1).some(Boolean));
+  Handlebars.registerHelper("mtaGt", (a, b) => a > b);
+  Handlebars.registerHelper("mtaSigned", (n) => (n > 0 ? `+${n}` : `${n}`));
+  Handlebars.registerHelper("mtaLabel", (group, key) => MTA.label(group, key));
+  Handlebars.registerHelper("mtaRange", (n) => Array.from({ length: n }, (_, i) => i));
+  Handlebars.registerHelper("mtaJoin", (arr, sep) => (Array.isArray(arr) ? arr.join(typeof sep === "string" ? sep : ", ") : ""));
+}
+
+export async function preloadTemplates() {
+  const root = "systems/mta20/templates";
+  const parts = [
+    "actor/parts/header.hbs", "actor/parts/tabs.hbs", "actor/parts/traits.hbs", "actor/parts/magick.hbs",
+    "actor/parts/combat.hbs", "actor/parts/advantages.hbs", "actor/parts/bio.hbs", "actor/parts/spirit.hbs",
+    "actor/parts/item-list.hbs", "actor/parts/health.hbs", "apps/welcome-content.hbs"
+  ];
+  return foundry.applications.handlebars.loadTemplates(parts.map(p => `${root}/${p}`));
+}

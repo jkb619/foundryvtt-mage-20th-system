@@ -1,0 +1,103 @@
+<div class="mta-item-sheet">
+  <header class="mta-item-header">
+    <img class="mta-item-portrait" src="{{item.img}}" alt="" data-action="editImage" data-edit="img"/>
+    <div class="mta-item-title">
+      <div class="mta-kicker">{{typeLabel}}</div>
+      <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
+    </div>
+    <div class="mta-item-actions">
+      {{#if usable}}<button type="button" class="mta-btn" data-action="use"><i class="fa-solid fa-dice-d10"></i> {{#if is_rote}}Cast{{else if is_weapon}}Attack{{else}}Roll{{/if}}</button>{{/if}}
+      <button type="button" class="mta-btn" data-action="toChat"><i class="fa-solid fa-comment"></i> Chat</button>
+      {{#if owned}}{{#if editable}}<button type="button" class="mta-btn mta-danger" data-action="deleteItem"><i class="fa-solid fa-trash"></i> Delete</button>{{/if}}{{/if}}
+    </div>
+  </header>
+  <div class="mta-item-body">
+    <div class="mta-fields">
+      {{#if is_ability}}
+        <label><span>Group</span><select name="system.group">{{selectOptions groupOptions selected=system.group}}</select></label>
+        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+      {{/if}}
+      {{#if is_background}}
+        <label><span>Rating</span><span>{{mtaDots system.value system.max "system.value"}}</span></label>
+        <label><span>Maximum</span><input type="number" name="system.max" value="{{system.max}}" min="1" max="10"/></label>
+      {{/if}}
+      {{#if (mtaOr is_merit is_flaw)}}
+        <label><span>Points</span><input type="number" name="system.value" value="{{system.value}}"/></label>
+        <label><span>Cost options</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
+        <label><span>Category</span><select name="system.category">{{selectOptions meritCategories selected=system.category}}</select></label>
+      {{/if}}
+      {{#if is_rote}}
+        <label><span>Style</span><select name="system.style">{{selectOptions styleOptions selected=system.style}}</select></label>
+        <label><span>Faction</span><input type="text" name="system.faction" value="{{system.faction}}"/></label>
+        <label><span>Practice</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
+        <label class="wide"><span>Instruments</span><input type="text" name="system.instruments" value="{{system.instruments}}"/></label>
+        <label class="wide"><span>Successes</span><textarea name="system.successes" rows="2">{{system.successes}}</textarea></label>
+      {{/if}}
+      {{#if is_weapon}}
+        <label><span>Kind</span><select name="system.kind">{{selectOptions weaponKinds selected=system.kind}}</select></label>
+        <label><span>Attribute</span><select name="system.attribute">{{selectOptions attributeOptions selected=system.attribute}}</select></label>
+        <label><span>Ability</span><select name="system.ability">{{selectOptions abilityOptions selected=system.ability}}</select></label>
+        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+        <label><span>Damage dice</span><input type="number" name="system.damage.base" value="{{system.damage.base}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.damage.strength" {{checked system.damage.strength}}/><span>Add Strength</span></label>
+        <label><span>Damage type</span><select name="system.damage.type">{{selectOptions damageOptions selected=system.damage.type}}</select></label>
+        <label><span>Range (yd)</span><input type="number" name="system.range" value="{{system.range}}"/></label>
+        <label><span>Rate</span><input type="number" name="system.rate" value="{{system.rate}}"/></label>
+        <label><span>Clip</span><input type="number" name="system.clip" value="{{system.clip}}"/></label>
+        <label><span>Ammo</span><input type="number" name="system.ammo" value="{{system.ammo}}"/></label>
+        <label><span>Conceal</span><input type="text" name="system.conceal" value="{{system.conceal}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>Equipped</span></label>
+      {{/if}}
+      {{#if is_armor}}
+        <label><span>Rating</span><input type="number" name="system.rating" value="{{system.rating}}"/></label>
+        <label><span>Dex penalty</span><input type="number" name="system.penalty" value="{{system.penalty}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>Worn</span></label>
+      {{/if}}
+      {{#if is_wonder}}
+        <label><span>Kind</span><select name="system.kind">{{selectOptions wonderKinds selected=system.kind}}</select></label>
+        <label><span>Rating</span><span>{{mtaDots system.rating 5 "system.rating"}}</span></label>
+        <label><span>Arete</span><input type="number" name="system.arete" value="{{system.arete}}"/></label>
+        <label><span>Quintessence</span><span class="mta-pair"><input type="number" name="system.quintessence.value" value="{{system.quintessence.value}}"/> / <input type="number" name="system.quintessence.max" value="{{system.quintessence.max}}"/></span></label>
+        <label><span>Background cost</span><input type="number" name="system.backgroundCost" value="{{system.backgroundCost}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>Technocratic Device</span></label>
+        <label class="mta-check"><input type="checkbox" name="system.vulgar" {{checked system.vulgar}}/><span>Vulgar</span></label>
+        <label><span>Convention</span><input type="text" name="system.convention" value="{{system.convention}}"/></label>
+      {{/if}}
+      {{#if is_power}}
+        <label><span>Kind</span><select name="system.kind">{{selectOptions powerKinds selected=system.kind}}</select></label>
+        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>Cost</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
+        <label><span>Roll</span><input type="text" name="system.pool" value="{{system.pool}}" placeholder="e.g. Gnosis"/></label>
+        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+      {{/if}}
+      {{#if is_gear}}
+        <label><span>Quantity</span><input type="number" name="system.quantity" value="{{system.quantity}}"/></label>
+      {{/if}}
+      {{#if is_sphere}}
+        <label><span>Key</span><input type="text" name="system.key" value="{{system.key}}"/></label>
+        <label><span>Technocratic name</span><input type="text" name="system.techName" value="{{system.techName}}"/></label>
+        <label class="wide"><span>Specialties</span><input type="text" name="system.specialties" value="{{system.specialties}}"/></label>
+      {{/if}}
+      <label class="wide"><span>Source</span><input type="text" name="system.source" value="{{system.source}}" placeholder="Book and page"/></label>
+    </div>
+    {{#if (mtaOr is_rote is_wonder)}}
+    <div class="mta-sphere-grid">
+      {{#each sphereList}}
+      <div class="mta-sphere-cell">{{mtaSphereGlyph key}}<span>{{label}}</span>{{mtaDots value 5 (concat "system.spheres." key)}}</div>
+      {{/each}}
+    </div>
+    {{/if}}
+    <div class="mta-panel mta-prose">
+      <h3 class="mta-panel-title">Description</h3>
+      <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
+    </div>
+    {{#if is_sphere}}
+    <div class="mta-ranks">
+      {{#each ranks}}
+      <div class="mta-rank"><h4><span class="mta-rank-dots">{{#each (mtaRange rank)}}●{{/each}}</span> {{title}}</h4>{{{enriched}}}</div>
+      {{/each}}
+    </div>
+    {{/if}}
+  </div>
+</div>

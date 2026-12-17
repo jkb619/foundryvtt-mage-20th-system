@@ -1,0 +1,72 @@
+<section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="magick">
+  <div class="mta-magick-top">
+    <div class="mta-panel mta-arete">
+      <h3 class="mta-panel-title rollable" data-action="roll" data-first="arete">{{areteLabel}}</h3>
+      {{mtaDots system.arete 10 "system.arete"}}
+      {{#if areteCapped}}<p class="mta-warn">Permanent Willpower is below {{areteLabel}}: casting is limited to {{system.effectiveArete}} (M20 p. 329).</p>{{/if}}
+      <button type="button" class="mta-big-btn" data-action="cast"><i class="fa-solid fa-wand-sparkles"></i> Cast Magick</button>
+      <dl class="mta-stats mta-cast-ref">
+        <dt>Casting pool</dt><dd>{{system.effectiveArete}} dice</dd>
+        <dt>Avatar{{#if system.technocratic}} / Genius{{/if}}</dt><dd>{{avatar}} (Quintessence per turn)</dd>
+        <dt>Highest Sphere</dt><dd>{{system.highestSphere}}</dd>
+      </dl>
+      <table class="mta-ref-table">
+        <tr><th>Coincidental</th><td>highest Sphere + 3</td></tr>
+        <tr><th>Vulgar</th><td>highest Sphere + 4</td></tr>
+        <tr><th>Vulgar, witnessed</th><td>highest Sphere + 5</td></tr>
+        <tr><th>Modifiers</th><td>±3 at most; minimum 3</td></tr>
+        <tr><th>Quintessence</th><td>−1 per point, −3 at most</td></tr>
+      </table>
+    </div>
+    <div class="mta-panel mta-wheel-panel">
+      <h3 class="mta-panel-title">Quintessence &amp; Paradox</h3>
+      <div class="mta-wheel">
+        {{#each wheel.boxes}}<span class="mta-wbox {{this}}" data-action="wheel" data-op="box" data-index="{{@index}}" style="--i:{{@index}}"></span>{{/each}}
+        <div class="mta-wheel-hub">
+          <div class="q">{{wheel.quintessence}}<small>Quintessence</small></div>
+          <div class="p">{{wheel.paradox}}<small>Paradox{{#if wheel.permanent}} ({{wheel.permanent}} perm.){{/if}}</small></div>
+        </div>
+      </div>
+      <div class="mta-wheel-controls">
+        <span>Q</span><a data-action="wheel" data-op="q-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="q+"><i class="fa-solid fa-plus"></i></a>
+        <span>P</span><a data-action="wheel" data-op="p-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="p+"><i class="fa-solid fa-plus"></i></a>
+        <label>Permanent <input type="number" name="system.wheel.permanent" value="{{system.wheel.permanent}}" min="0" max="20"/></label>
+      </div>
+      <button type="button" class="mta-btn mta-danger" data-action="backlash"><i class="fa-solid fa-burst"></i> Roll Backlash</button>
+      <p class="mta-hint">Click a box to set Quintessence; right-click to set Paradox.</p>
+    </div>
+  </div>
+  <div class="mta-section-title"><span>Spheres</span></div>
+  <div class="mta-spheres">
+    {{#each spheres}}
+    <div class="mta-sphere">
+      {{mtaSphereGlyph key}}
+      <a class="mta-trait-name rollable" data-action="roll" data-first="sphere.{{key}}">{{label}}</a>
+      {{mtaDots value 5 (concat path ".value")}}
+      <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>
+    </div>
+    {{/each}}
+  </div>
+  <div class="mta-columns two">
+    <div class="mta-panel">
+      <h3 class="mta-panel-title">Focus</h3>
+      <label class="mta-stack"><span>Paradigm</span><textarea name="system.focus.paradigm" rows="2">{{system.focus.paradigm}}</textarea></label>
+      <label class="mta-stack"><span>Practice</span><input type="text" name="system.focus.practice" value="{{system.focus.practice}}"/></label>
+      <label class="mta-stack"><span>Instruments</span><textarea name="system.focus.instruments" rows="2">{{system.focus.instruments}}</textarea></label>
+    </div>
+    <div class="mta-panel">
+      <h3 class="mta-panel-title">Resonance</h3>
+      {{#each system.resonance}}
+      <div class="mta-resonance">
+        <input type="text" name="system.resonance.{{@index}}.name" value="{{name}}" placeholder="e.g. Crackling"/>
+        <select name="system.resonance.{{@index}}.kind">{{selectOptions ../resonanceKinds selected=kind}}</select>
+        {{mtaDots value 5 (concat "system.resonance." @index ".value")}}
+        <a class="mta-row-ctl" data-action="resonance" data-op="del" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a>
+      </div>
+      {{/each}}
+      <a class="mta-add" data-action="resonance" data-op="add"><i class="fa-solid fa-plus"></i> Resonance</a>
+    </div>
+  </div>
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Rotes" type="rote" list=items.rotes use="Cast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Wonders & Devices" type="wonder" list=items.wonders cols="wonder"}}
+</section>

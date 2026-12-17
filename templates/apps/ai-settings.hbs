@@ -1,0 +1,76 @@
+<div class="mta-ai-body">
+  <p class="mta-hint">These settings are saved in <b>this browser only</b>. Your API key never goes into the world database, so players can't see it. <a data-action="guide">Read the guide</a>.</p>
+  <fieldset class="mta-fieldset">
+    <legend>Provider</legend>
+    <div class="mta-form-row">
+      <label class="grow">AI provider <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
+    </div>
+    {{#if provider}}
+    <div class="mta-form-row">
+      <label class="grow">API key
+        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{#if isAnthropic}}sk-ant-…{{else}}xai-…{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      </label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Model
+        <select name="aiModelSelect">
+          {{#each modelList}}<option value="{{id}}" {{#if (mtaEq id ../model)}}selected{{/if}}>{{label}}</option>{{/each}}
+          <option value="__other" {{#if modelIsCustom}}selected{{/if}}>Other (type the model ID)…</option>
+        </select>
+      </label>
+      <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask the provider which models this key can use"><i class="fa-solid fa-rotate"></i> Load models</button>
+      <label data-tooltip="How hard the model thinks before answering. Low is fastest and cheapest.">Effort <select name="aiEffort">{{selectOptions efforts selected=effort}}</select></label>
+    </div>
+    <div class="mta-form-row" data-custom-model {{#unless modelIsCustom}}hidden{{/unless}}>
+      <label class="grow">Model ID <input type="text" name="aiModelCustom" value="{{customModel}}" placeholder="exact model ID from your provider"/></label>
+    </div>
+    <p class="mta-hint" data-models-result>{{#if modelsLoaded}}Models loaded from your account {{modelLoadedAt}}.{{else}}Showing built-in suggestions. Press Load models to list the models your key can use.{{/if}}</p>
+    <div class="mta-form-row">
+      <label class="grow">API URL <input type="text" name="aiBaseUrl" value="{{baseUrl}}" placeholder="{{urlPlaceholder}}"/></label>
+    </div>
+    <p class="mta-hint">{{#if isAnthropic}}Claude Opus 5.5 gives the best rules judgement; Claude Haiku 5.5 is much cheaper. Requests use structured output and prompt caching.{{else}}Uses the Grok Responses API with structured output. If your browser blocks direct calls, set the API URL to a proxy you trust.{{/if}} Leave the URL blank for the provider's default.</p>
+    <div class="mta-usage-totals">
+      <b>Usage in this browser{{#if totals}} since {{totals.since}}{{/if}}:</b>
+      {{#if totals}}{{totals.requests}} request(s) · {{totals.input}} input tokens ({{totals.cached}} from cache) · {{totals.output}} output tokens ({{totals.reasoning}} reasoning) · estimated <b>{{totals.cost}}</b>{{#if totals.unpriced}} plus {{totals.unpriced}} request(s) without a price{{/if}}
+      <a data-action="resetUsage" data-tooltip="Start counting again"><i class="fa-solid fa-rotate-left"></i> Reset</a>
+      {{else}}no AI requests yet.{{/if}}
+    </div>
+    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> Test connection</button><span data-test-result class="mta-test-result"></span></div>
+    {{/if}}
+  </fieldset>
+  <fieldset class="mta-fieldset">
+    <legend>PDF library (optional)</legend>
+    <p class="mta-hint">A folder inside Foundry's Data folder holding your own Mage PDFs. The default, <code>systems/mta20/storage/mta20-library</code>, is created automatically and is kept when Foundry updates the system. The system indexes the PDFs once and sends only a few relevant passages with each AI request. <b>Uninstalling the system deletes it</b>, so keep copies of your PDFs elsewhere.</p>
+    <div class="mta-form-row">
+      <label class="grow">Folder (inside Data) <input type="text" name="aiLibraryPath" value="{{libraryPath}}" {{#unless isGM}}disabled{{/unless}}/></label>
+      {{#if isGM}}<button type="button" class="mta-btn" data-action="browse"><i class="fa-solid fa-folder-open"></i> Browse</button>{{/if}}
+      <label>Passages per request <input type="number" name="aiLibraryChunks" value="{{chunks}}" min="0" max="10"/></label>
+    </div>
+    <div class="mta-library-status">
+      {{#if library.missing}}<p class="mta-warn">The folder "{{library.folder}}" doesn't exist{{#if isGM}} and couldn't be created{{/if}}. Create it inside Data and copy your PDFs in.</p>
+      {{else}}
+      <p><b>{{library.pdfs.length}}</b> PDF(s) found{{#if library.indexed}}; index built {{library.indexed.built}} with <b>{{library.indexed.chunks}}</b> passages from {{library.indexed.files.length}} book(s).{{else}}; not indexed yet.{{/if}}</p>
+      {{/if}}
+      {{#if library.pdfs.length}}<ul class="mta-pdf-list">{{#each library.pdfs}}<li><i class="fa-solid fa-file-pdf"></i> {{mtaBaseName this}}</li>{{/each}}</ul>{{/if}}
+      {{#if isGM}}
+      <div class="mta-pdf-drop" data-pdf-drop>
+        <i class="fa-solid fa-file-arrow-up"></i>
+        <div><b>Drop PDFs or folders of PDFs here</b></div>
+        <small>Folders are searched, subfolders included; other files are skipped. Everything is uploaded into the library and indexed automatically.</small>
+        <div class="mta-pdf-buttons">
+          <button type="button" class="mta-btn" data-choose="files"><i class="fa-solid fa-file-pdf"></i> Choose PDFs…</button>
+          <button type="button" class="mta-btn" data-choose="folder"><i class="fa-solid fa-folder-open"></i> Choose a folder…</button>
+          <button type="button" class="mta-btn" data-action="copyPath" data-tooltip="Copy the folder's Windows path to open it in File Explorer"><i class="fa-solid fa-copy"></i> Copy folder path</button>
+        </div>
+        <input type="file" data-pick="files" accept=".pdf,application/pdf" multiple hidden/>
+        <input type="file" data-pick="folder" webkitdirectory directory multiple hidden/>
+      </div>
+      <p class="mta-hint">If dropping shows a <i class="fa-solid fa-ban"></i> cursor everywhere, Windows is blocking drag and drop because Foundry is running as administrator. Use the buttons above, or start Foundry normally (not "Run as administrator").</p>
+      <progress class="mta-pdf-progress" data-pdf-progress max="100" value="0" hidden></progress>
+      <div class="mta-form-row"><button type="button" class="mta-btn" data-action="index"><i class="fa-solid fa-book-open-reader"></i> Rebuild PDF index</button><span data-index-result class="mta-test-result"></span></div>
+      <p class="mta-hint">To remove a book, delete it from the folder in Windows File Explorer, then press Rebuild PDF index (Foundry can't delete files from the browser).</p>
+      {{/if}}
+    </div>
+  </fieldset>
+  <footer class="mta-form-footer"><button type="submit" class="mta-btn active"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>
+</div>

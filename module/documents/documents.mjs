@@ -1,0 +1,182 @@
+import { MTA } from "../config.mjs";
+
+export class MtaActor extends Actor {
+  /** Label a Sphere using Technocratic names when the actor is a Technocrat. */
+  sphereLabel(key) {
+    if (this.system.technocratic && MTA.sphereTechLabels[key]) return MTA.sphereTechLabels[key];
+    return MTA.sphereLabels[key] ?? key;
+  }
+
+  getRollData() {
+    const data = super.getRollData();
+    data.initiative = this.system.initiative ?? { rating: 0 };
+    return data;
+  }
+
+  /** Default token settings for each actor type. */
+  async _preCreate(data, options, user) {
+    if ((await super._preCreate(data, options, user)) === false) return false;
+    const proto = { displayBars: CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER, displayName: CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER };
+    if (this.type === "mage" || this.type === "mortal") {
+      Object.assign(proto, { bar1: { attribute: "health" }, bar2: { attribute: "willpower" } });
+      if (this.type === "mage" && !data.prototypeToken?.actorLink) proto.actorLink = true;
+    }
+    if (this.type === "spirit") Object.assign(proto, { bar1: { attribute: "essence" }, bar2: { attribute: "willpower" } });
+    if (!data.img) this.updateSource({ img: `systems/mta20/assets/icons/${this.type}.svg` });
+    this.updateSource({ prototypeToken: foundry.utils.mergeObject(proto, data.prototypeToken ?? {}) });
+  }
+
+  /** Editing the health bar on a token converts the change into bashing damage or healing. */
+  async _preUpdate(changed, options, user) {
+    if ((await super._preUpdate(changed, options, user)) === false) return false;
+    const hv = foundry.utils.getProperty(changed, "system.health.value");
+    if (hv !== undefined && this.type !== "spirit" && !options.mtaHealth) {
+      const h = this.system.health;
+      const diff = h.value - hv;
+      const upd = this._damageChanges(diff > 0 ? diff : 0, "bashing");
+      if (diff < 0) Object.assign(upd, this._healChanges(-diff));
+      delete changed.system.health.value;
+      foundry.utils.mergeObject(changed, foundry.utils.expandObject(upd));
+    }
+  }
+
+  /** Compute the update for taking damage, including bashing rolling over into lethal (M20 p. 407). */
+  _damageChanges(amount, type) {
+    const h = this.system.health;
+    let { bashing, lethal, aggravated } = h;
+    const max = h.max;
+    for (let i = 0; i < amount; i++) {
+      const filled = bashing + lethal + aggravated;
+      // On a full track, worse damage pushes lesser damage off the chart; past that, the character dies.
+      if (type === "aggravated") {
+        aggravated++;
+        if (filled >= max) { if (bashing) bashing--; else if (lethal) lethal--; }
+      } else if (type === "lethal") {
+        lethal++;
+        if (filled >= max && bashing) bashing--;
+      } else {
+        // A full track turns further bashing damage into lethal, starting at the top.
+        if (filled >= max) { if (bashing) { bashing--; lethal++; } else { lethal++; } }
+        else bashing++;
+      }
+    }
+    return { "system.health.bashing": bashing, "system.health.lethal": Math.min(lethal, 50), "system.health.aggravated": Math.min(aggravated, 50) };
+  }
+
+  /** Heal the least serious damage first unless a type is given. */
+  _healChanges(amount, type = null) {
+    let { bashing, lethal, aggravated } = this.system.health;
+    for (let i = 0; i < amount; i++) {
+      if ((!type || type === "bashing") && bashing) bashing--;
+      else if ((!type || type === "lethal") && lethal) lethal--;
+      else if ((!type || type === "aggravated") && aggravated) aggravated--;
+    }
+    return { "system.health.bashing": bashing, "system.health.lethal": lethal, "system.health.aggravated": aggravated };
+  }
+
+  async applyDamage(amount, type = "lethal") {
+    if (this.type === "spirit") {
+      const e = this.system.essence;
+      await this.update({ "system.essence.value": Math.max(0, e.value - amount) });
+    } else await this.update(this._damageChanges(amount, type), { mtaHealth: true });
+    this._postHealthNote(`takes ${amount} ${type} damage`);
+  }
+
+  async healDamage(amount, type = null) {
+    if (this.type === "spirit") {
+      const e = this.system.essence;
+      await this.update({ "system.essence.value": Math.min(e.max, e.value + amount) });
+    } else await this.update(this._healChanges(amount, type), { mtaHealth: true });
+    this._postHealthNote(`heals ${amount}${type ? " " + type : ""}`);
+  }
+
+  _postHealthNote(text) {
+    const s = this.system;
+    const status = this.type === "spirit" ? `${s.essence.value} / ${s.essence.max} Essence` : s.health.status;
+    ChatMessage.implementation.create({
+      speaker: ChatMessage.implementation.getSpeaker({ actor: this }),
+      content: `<div class="mta-card mta-health-note"><img src="${this.img}" alt=""/><p><b>${this.name}</b> ${text}.<br><span>Now: ${status}${s.health?.penalty && this.type !== "spirit" ? ` (${s.health.penalty <= -99 ? "out of action" : s.health.penalty + " dice"})` : ""}</span></p></div>`,
+      whisper: game.settings.get("mta20", "whisperHealth") ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id).concat([game.user.id]) : []
+    });
+  }
+
+  /** Add Paradox to the wheel; Paradox cancels Quintessence when they meet (M20 p. 331). */
+  async addParadox(n) {
+    if (this.type !== "mage") return;
+    const w = this.system.wheel;
+    const paradox = Math.min(20, w.paradox + n);
+    const quintessence = Math.min(w.quintessence, 20 - paradox);
+    await this.update({ "system.wheel.paradox": paradox, "system.wheel.quintessence": quintessence });
+  }
+
+  /** Gain Quintessence; it stops when it reaches the Paradox points. */
+  async addQuintessence(n) {
+    if (this.type !== "mage") return;
+    const w = this.system.wheel;
+    await this.update({ "system.wheel.quintessence": Math.max(0, Math.min(20 - w.paradox, w.quintessence + n)) });
+  }
+
+  async spendWillpower(n = 1) {
+    const wp = this.system.willpower;
+    if (wp.value < n) { ui.notifications.warn(`${this.name} has no Willpower to spend.`); return false; }
+    await this.update({ "system.willpower.value": wp.value - n });
+    return true;
+  }
+}
+
+export class MtaItem extends Item {
+  async _preCreate(data, options, user) {
+    if ((await super._preCreate(data, options, user)) === false) return false;
+    if (!data.img) this.updateSource({ img: `systems/mta20/assets/icons/${this.type}.svg` });
+  }
+
+  /** Using an item from the sheet or a hotbar macro. */
+  async use() {
+    const actor = this.actor;
+    const R = game.mta20.rolls;
+    if (!actor) return this.sheet.render(true);
+    switch (this.type) {
+      case "weapon": return R.rollAttack(actor, this);
+      case "rote": return R.castMagick(actor, { rote: this });
+      case "ability": return R.rollTrait(actor, { first: "attribute.dexterity", second: `item.${this.id}` });
+      case "background": case "power":
+        return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name });
+      default: return this.toChat();
+    }
+  }
+
+  async toChat() {
+    const desc = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.system.description ?? "", { relativeTo: this });
+    return ChatMessage.implementation.create({
+      speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }),
+      content: `<div class="mta-card mta-item-card"><header><img src="${this.img}" alt=""/><h3>${this.name}</h3></header><div class="mta-item-desc">${desc}</div></div>`
+    });
+  }
+}
+
+/** Initiative ties go to the higher rating, then Wits, then Dexterity (M20 p. 399). */
+export class MtaCombat extends Combat {
+  _sortCombatants(a, b) {
+    const ia = Number.isNumeric(a.initiative) ? a.initiative : -Infinity;
+    const ib = Number.isNumeric(b.initiative) ? b.initiative : -Infinity;
+    if (ib !== ia) return ib - ia;
+    const sa = a.actor?.system ?? {}, sb = b.actor?.system ?? {};
+    const r = (sb.initiative?.rating ?? 0) - (sa.initiative?.rating ?? 0);
+    if (r) return r;
+    const w = (sb.attributes?.wits?.value ?? 0) - (sa.attributes?.wits?.value ?? 0);
+    if (w) return w;
+    const d = (sb.attributes?.dexterity?.value ?? 0) - (sa.attributes?.dexterity?.value ?? 0);
+    if (d) return d;
+    return a.id > b.id ? 1 : -1;
+  }
+
+  /** Optionally roll a fresh initiative each turn (M20 p. 399, option one). */
+  async nextRound() {
+    const r = await super.nextRound();
+    if (game.settings.get("mta20", "initiativeEachTurn") && game.user.isGM) {
+      await this.resetAll();
+      await this.rollAll();
+    }
+    return r;
+  }
+}

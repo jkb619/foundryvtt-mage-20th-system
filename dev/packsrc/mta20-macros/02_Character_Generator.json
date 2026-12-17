@@ -1,0 +1,26 @@
+{
+ "_id": "tYiisdG1YctEUjTa",
+ "name": "Character Generator",
+ "type": "script",
+ "img": "systems/mta20/assets/icons/mage.svg",
+ "command": "game.mta20.generator();",
+ "scope": "global",
+ "folder": null,
+ "sort": 200,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!tYiisdG1YctEUjTa"
+}

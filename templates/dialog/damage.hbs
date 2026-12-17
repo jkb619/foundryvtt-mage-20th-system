@@ -1,0 +1,11 @@
+<form class="mta-roll-form">
+  <div class="mta-form-row">
+    <label>Amount <input type="number" name="amount" value="1" min="0" autofocus/></label>
+    <label>Type <select name="type">{{selectOptions types}}</select></label>
+  </div>
+  <div class="mta-form-row checks">
+    <label class="mta-check"><input type="radio" name="mode" value="damage" checked/><span>Take damage</span></label>
+    <label class="mta-check"><input type="radio" name="mode" value="heal"/><span>Heal</span></label>
+    <label class="mta-check"><input type="checkbox" name="soak" checked/><span>Roll soak first</span></label>
+  </div>
+</form>

@@ -1,0 +1,50 @@
+<header class="mta-header">
+  <div class="mta-portrait-frame">
+    <img class="mta-portrait" src="{{actor.img}}" alt="{{actor.name}}" data-action="editImage" data-edit="img" data-tooltip="Change portrait"/>
+  </div>
+  <div class="mta-title-block">
+    <div class="mta-kicker">{{#if isMage}}{{#if system.technocratic}}Technocratic Union{{else}}The Awakened{{/if}}{{else if isSpirit}}Umbrood{{else}}The Sleepers{{/if}}</div>
+    <input class="mta-name" type="text" name="name" value="{{actor.name}}" placeholder="Name"/>
+    {{#unless isSpirit}}
+    <div class="mta-identity">
+      <label><span>Player</span><input type="text" name="system.identity.player" value="{{system.identity.player}}"/></label>
+      <label><span>Chronicle</span><input type="text" name="system.identity.chronicle" value="{{system.identity.chronicle}}"/></label>
+      <label><span>Concept</span><input type="text" name="system.identity.concept" value="{{system.identity.concept}}"/></label>
+      <label><span>Nature</span><input type="text" name="system.identity.nature" value="{{system.identity.nature}}"/></label>
+      <label><span>Demeanor</span><input type="text" name="system.identity.demeanor" value="{{system.identity.demeanor}}"/></label>
+      {{#if isMage}}<label><span>Essence</span><input type="text" name="system.identity.essence" value="{{system.identity.essence}}"/></label>{{else}}<label><span>Rank</span><input type="text" name="system.identity.rank" value="{{system.identity.rank}}"/></label>{{/if}}
+      <label><span>{{#if isMage}}{{#if system.technocratic}}Convention{{else}}Affiliation{{/if}}{{else}}Group{{/if}}</span><input type="text" name="system.identity.affiliation" value="{{system.identity.affiliation}}"/></label>
+      <label><span>{{#if isMage}}{{#if system.technocratic}}Methodology{{else}}Sect{{/if}}{{else}}Role{{/if}}</span><input type="text" name="system.identity.sect" value="{{system.identity.sect}}"/></label>
+      {{#if isMage}}<label class="mta-check"><input type="checkbox" name="system.technocratic" {{#if system.technocratic}}checked{{/if}}/><span>Technocrat</span></label>{{/if}}
+    </div>
+    {{else}}
+    <div class="mta-identity">
+      <label><span>Concept</span><input type="text" name="system.identity.concept" value="{{system.identity.concept}}"/></label>
+      <label><span>Type</span><input type="text" name="system.identity.affiliation" value="{{system.identity.affiliation}}"/></label>
+      <label><span>Allegiance</span><input type="text" name="system.identity.sect" value="{{system.identity.sect}}"/></label>
+    </div>
+    {{/unless}}
+  </div>
+  <div class="mta-header-trackers">
+    <div class="mta-tracker">
+      <h4 data-action="willpower" data-op="roll" class="rollable" data-tooltip="Roll Willpower">Willpower</h4>
+      {{mtaDots system.willpower.max 10 "system.willpower.max"}}
+      {{mtaBoxes system.willpower.value system.willpower.max "system.willpower.value" of=10}}
+      <div class="mta-mini-buttons">
+        <a data-action="willpower" data-op="spend" data-tooltip="Spend 1 Willpower"><i class="fa-solid fa-minus"></i></a>
+        <a data-action="willpower" data-op="regain" data-tooltip="Regain 1 Willpower"><i class="fa-solid fa-plus"></i></a>
+        <a data-action="willpower" data-op="refresh" data-tooltip="Refresh to full"><i class="fa-solid fa-rotate"></i></a>
+      </div>
+    </div>
+    {{#unless isSpirit}}
+    <div class="mta-tracker mta-tracker-health">
+      <h4 data-action="damage" data-op="prompt" class="rollable" data-tooltip="Take damage or heal">Health</h4>
+      <div class="mta-health-mini">{{#each health.levels}}<span class="mta-hbox {{state}}" data-tooltip="{{label}}{{#if penalty}} ({{penalty}}){{/if}}">{{mark}}</span>{{/each}}</div>
+      <div class="mta-status {{#if health.dead}}dead{{/if}}">{{health.status}} · {{penaltyText}}</div>
+    </div>
+    {{/unless}}
+    <div class="mta-tracker mta-tracker-init">
+      <a class="mta-init-btn" data-action="initiative" data-tooltip="Roll initiative (Dexterity + Wits + 1d10)"><i class="fa-solid fa-bolt"></i> Initiative {{initiativeRating}}</a>
+    </div>
+  </div>
+</header>

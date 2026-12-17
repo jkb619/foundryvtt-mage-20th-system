@@ -1,0 +1,303 @@
+/**
+ * LLM providers with structured (JSON-schema) output.
+ *  - Anthropic: the official @anthropic-ai/sdk (bundled in vendor/), structured outputs via output_config.format,
+ *    prompt caching on the static rules block, server-side refusal fallbacks where the model supports them.
+ *  - Grok (xAI): the Responses API with text.format json_schema (OpenAI-style REST; no SDK needed).
+ * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
+ */
+const S = k => game.settings.get("mta20", k);
+
+export const PROVIDERS = {
+  anthropic: { label: "Anthropic (Claude)", url: "https://api.anthropic.com", model: "claude-opus-5-5",
+    models: { "claude-opus-5-5": "Claude Opus 5.5 (default, best quality)", "claude-sonnet-5-5": "Claude Sonnet 5.5 (balanced)", "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)" } },
+  grok: { label: "xAI (Grok)", url: "https://api.grok.com/v1", model: "grok-4.7", models: { "grok-4.7": "Grok 4.7" } }
+};
+
+/** USD per million tokens (input, output, cache read, cache write 5m). Anthropic first-party list prices. */
+const PRICES = {
+  "claude-opus-5-5": [4, 20, 0.2, 5], "claude-sonnet-5-5": [2, 10, 0.1, 2.5], "claude-haiku-5-5": [0.1, 0.5, 0.01, 0.125]
+};
+const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+
+export class AiError extends Error {
+  constructor(message, { kind = "error", detail = null } = {}) { super(message); this.kind = kind; this.detail = detail; }
+}
+
+export function aiConfig() {
+  const provider = S("aiProvider");
+  const def = PROVIDERS[provider] ?? null;
+  return {
+    provider, def,
+    apiKey: S("aiApiKey"),
+    url: (S("aiBaseUrl") || def?.url || "").replace(/\/+$/, ""),
+    model: S("aiModel") || def?.model || "",
+    effort: S("aiEffort") || "low"
+  };
+}
+
+export function aiReady() {
+  const c = aiConfig();
+  return !!(c.def && c.apiKey);
+}
+
+let _sdk = null;
+async function anthropicClient(cfg) {
+  _sdk ??= await import("../../vendor/anthropic-sdk.mjs");
+  const Anthropic = _sdk.default;
+  return { sdk: _sdk, client: new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.url, dangerouslyAllowBrowser: true, maxRetries: 1, timeout: TIMEOUT_MS }) };
+}
+
+/**
+ * Ask the configured model for JSON matching `schema`.
+ * @param {object} o
+ * @param {string[]} o.system     stable system blocks (cached); keep them byte-identical between calls
+ * @param {string}   o.context    per-request reference material (retrieved passages, the actor's traits)
+ * @param {string}   o.prompt     the user's request
+ * @param {object}   o.schema     JSON schema (objects: additionalProperties false, all properties required)
+ * @param {string}   o.name       schema name (Grok requires one)
+ * @param {number}   [o.maxTokens]
+ * @returns {Promise<{data:object, usage:object, cost:number|null, model:string}>}
+ */
+/** One AI request may take at most this long before it is abandoned with a clear message. */
+export const TIMEOUT_MS = 240000;
+
+export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null }) {
+  const cfg = aiConfig();
+  if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
+  return cfg.provider === "anthropic" ? callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal }) : callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal });
+}
+
+async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal }) {
+  const { sdk, client } = await anthropicClient(cfg);
+  const params = {
+    model: cfg.model,
+    max_tokens: maxTokens,
+    // Stable blocks first, each marked for caching, so repeat requests pay ~5% for the rules text.
+    system: system.map(text => ({ type: "text", text, cache_control: { type: "ephemeral" } })),
+    messages: [{ role: "user", content: [
+      ...(context ? [{ type: "text", text: context }] : []),
+      { type: "text", text: prompt }
+    ] }],
+    output_config: { effort: cfg.effort, format: { type: "json_schema", schema } }
+  };
+  let msg;
+  try {
+    if (FALLBACK_MODELS.has(cfg.model) && cfg.url.includes("api.anthropic.com")) {
+      msg = await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, { signal });
+    } else {
+      msg = await client.messages.create(params, { signal });
+    }
+  } catch (err) {
+    if (err instanceof sdk.APIUserAbortError || signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
+    if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${TIMEOUT_MS / 60000} minutes. Try again, or lower the Effort setting.`, { kind: "timeout" });
+    if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401). Check it in the AI Assistant settings.", { kind: "auth" });
+    if (err instanceof sdk.PermissionDeniedError) throw new AiError("This API key isn't allowed to use that model (403).", { kind: "auth" });
+    if (err instanceof sdk.NotFoundError) throw new AiError(`Model "${cfg.model}" was not found (404). Pick another model in the settings.`, { kind: "config" });
+    if (err instanceof sdk.RateLimitError) throw new AiError("Rate limited by Anthropic (429). Wait a moment and try again.", { kind: "rate" });
+    if (err instanceof sdk.BadRequestError) throw new AiError(`Anthropic rejected the request: ${err.message}`, { kind: "request", detail: err.error });
+    if (err instanceof sdk.InternalServerError) throw new AiError("Anthropic is having trouble (5xx). Try again shortly.", { kind: "server" });
+    if (err instanceof sdk.APIConnectionError) throw new AiError("Could not reach the Anthropic API. Check your connection and the API URL setting.", { kind: "network" });
+    throw err;
+  }
+  if (msg.stop_reason === "refusal") throw new AiError(`The model declined this request${msg.stop_details?.explanation ? `: ${msg.stop_details.explanation}` : "."}`, { kind: "refusal" });
+  if (msg.stop_reason === "max_tokens") throw new AiError("The answer was cut off (max tokens). Try a shorter description.", { kind: "truncated" });
+  const text = msg.content.filter(b => b.type === "text").map(b => b.text).join("");
+  const data = parseJson(text);
+  const u = msg.usage ?? {};
+  // Anthropic: input_tokens excludes cache reads/writes; output_tokens includes thinking.
+  const usage = { input: u.input_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0,
+    output: u.output_tokens ?? 0, reasoning: u.output_tokens_details?.thinking_tokens ?? 0 };
+  return record({ data, usage, cost: costOf(cfg.model, usage), model: msg.model ?? cfg.model });
+}
+
+async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal }) {
+  let res;
+  // Abort on Cancel or after the timeout, whichever comes first.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
+  signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
+  const reasoning = grokReasoning(cfg);
+  try {
+    res = await fetch(`${cfg.url}/responses`, {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
+      body: JSON.stringify({
+        model: cfg.model,
+        max_output_tokens: maxTokens,
+        input: [
+          { role: "system", content: system.join("\n\n") },
+          { role: "user", content: [context, prompt].filter(Boolean).join("\n\n") }
+        ],
+        text: { format: { type: "json_schema", name: name || "result", schema, strict: true } },
+        ...(reasoning ? { reasoning: { effort: reasoning } } : {})
+      })
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (ctrl.signal.aborted) {
+      if (ctrl.signal.reason === "cancel") throw new AiError("Cancelled.", { kind: "cancelled" });
+      throw new AiError(`No answer from Grok after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
+    }
+    throw new AiError("Could not reach the Grok API. If your browser blocks it (CORS), point the API URL setting at a proxy you trust.", { kind: "network" });
+  }
+  const body = await res.json().catch(() => ({}));
+  clearTimeout(timer);
+  if (!res.ok) {
+    const m = body?.error?.message ?? body?.error ?? res.statusText;
+    if (res.status === 401 || res.status === 403) throw new AiError(`Grok rejected the API key (${res.status}).`, { kind: "auth" });
+    if (res.status === 429) throw new AiError("Rate limited by Grok (429). Wait a moment and try again.", { kind: "rate" });
+    throw new AiError(`Grok error ${res.status}: ${m}`, { kind: "request", detail: body });
+  }
+  const text = body.output_text ?? (body.output ?? []).flatMap(o => o.content ?? []).filter(c => c.type === "output_text" || c.text).map(c => c.text).join("");
+  const u = body.usage ?? {};
+  // Grok: input_tokens includes cached tokens; output_tokens includes reasoning.
+  const cached = u.input_tokens_details?.cached_tokens ?? 0;
+  const usage = { input: Math.max(0, (u.input_tokens ?? 0) - cached), cached, cacheWrite: 0, output: u.output_tokens ?? 0,
+    reasoning: u.output_tokens_details?.reasoning_tokens ?? 0 };
+  // xAI reports its own charge in "ticks" (1e-10 USD) when available; otherwise estimate from the model's prices.
+  const ticks = Number(u.cost_in_usd_ticks ?? u.costInUsdTicks);
+  const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : costOf(cfg.model, usage);
+  return record({ data: parseJson(text), usage, cost, model: body.model ?? cfg.model, exact: Number.isFinite(ticks) && ticks > 0 });
+}
+
+/**
+ * Reasoning effort for Grok: the Effort setting when the model accepts it. The model list (Load models)
+ * says which efforts a model supports; without a loaded list, the setting is sent to Grok 4-family models.
+ */
+function grokReasoning(cfg) {
+  const want = cfg.effort || "low";
+  const m = cachedModels("grok").find(x => x.id === cfg.model || x.aliases?.includes(cfg.model));
+  if (Array.isArray(m?.efforts)) return m.efforts.includes(want) ? want : (m.efforts.includes("low") ? "low" : null);
+  return /^grok-4/i.test(cfg.model) ? want : null;
+}
+
+function parseJson(text) {
+  try { return JSON.parse(text); }
+  catch { throw new AiError("The model's answer was not valid JSON. Try again.", { kind: "parse", detail: text?.slice(0, 500) }); }
+}
+
+export function costOf(model, u) {
+  const p = PRICES[model] ?? cachedModelPrice(model);
+  if (!p || !u) return null;
+  return ((u.input ?? 0) * p[0] + (u.output ?? 0) * p[1] + (u.cached ?? 0) * (p[2] ?? 0) + (u.cacheWrite ?? 0) * (p[3] ?? p[0])) / 1e6;
+}
+
+/** Add one request to this browser's running totals (shown in the AI settings). */
+function record(r) {
+  try {
+    const t = foundry.utils.deepClone(game.settings.get("mta20", "aiUsageTotals") ?? {});
+    t.since ??= new Date().toISOString();
+    t.requests = (t.requests ?? 0) + 1;
+    for (const k of ["input", "cached", "cacheWrite", "output", "reasoning"]) t[k] = (t[k] ?? 0) + (r.usage?.[k] ?? 0);
+    if (r.cost != null) t.cost = (t.cost ?? 0) + r.cost; else t.unpriced = (t.unpriced ?? 0) + 1;
+    game.settings.set("mta20", "aiUsageTotals", t);
+  } catch (err) { console.warn("mta20 | usage totals", err); }
+  return r;
+}
+
+const n = v => Number(v ?? 0).toLocaleString();
+export const money = c => (c == null ? "unknown" : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(c < 1 ? 3 : 2)}`);
+
+/** Structured usage for display: lines of label/value plus a one-line summary. */
+export function usageInfo(r) {
+  if (!r?.usage) return null;
+  const u = r.usage;
+  const rows = [
+    ["Input", `${n(u.input + u.cached + u.cacheWrite)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ""}${u.cacheWrite ? ` (${n(u.cacheWrite)} written to cache)` : ""}`],
+    ["Output", `${n(u.output)} tokens${u.reasoning ? ` (${n(u.reasoning)} reasoning)` : ""}`],
+    ["Estimated cost", r.cost != null ? `${money(r.cost)}${r.exact ? " (as billed by xAI)" : ""}` : "unknown (press Load models in the AI settings to get Grok prices)"]
+  ];
+  return { model: r.model, rows, summary: `${r.model}: ${n(u.input + u.cached + u.cacheWrite)} in · ${n(u.output)} out · ${r.cost != null ? money(r.cost) : "cost unknown"}` };
+}
+
+export function usageText(r) { return usageInfo(r)?.summary ?? ""; }
+
+/** Cheap connectivity check used by the settings screen. */
+export async function testConnection() {
+  const r = await generateStructured({
+    system: ["Reply with JSON only."], prompt: "Return {\"ok\": true}.",
+    schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false },
+    name: "ping", maxTokens: 2000
+  });
+  return r;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Model lists                                                        */
+/* ------------------------------------------------------------------ */
+
+/** Models remembered from the last "Load models" for this provider (client setting). */
+export function cachedModels(provider = aiConfig().provider) {
+  const cache = game.settings.get("mta20", "aiModelCache") ?? {};
+  return cache[provider]?.models ?? [];
+}
+function cachedModelPrice(model) {
+  for (const list of Object.values(game.settings.get("mta20", "aiModelCache") ?? {})) {
+    const m = list.models?.find(x => x.id === model || x.aliases?.includes(model));
+    if (m?.price) return m.price;
+  }
+  return null;
+}
+
+/**
+ * Ask the provider which models this key can use.
+ * Anthropic: the SDK's models.list(). Grok: GET /language-models (text-output chat models only),
+ * falling back to GET /models. Grok prices arrive in US cents per 100 million tokens.
+ * @returns {Promise<{id, label, aliases?, price?}[]>}
+ */
+export async function listModels() {
+  const cfg = aiConfig();
+  if (!cfg.def) throw new AiError("Choose a provider first.", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError("Enter an API key first.", { kind: "config" });
+  let models = [];
+  if (cfg.provider === "anthropic") {
+    const { sdk, client } = await anthropicClient(cfg);
+    try {
+      for await (const m of client.models.list({ limit: 100 })) models.push({ id: m.id, label: m.display_name ?? m.id, price: PRICES[m.id] ?? null });
+    } catch (err) {
+      if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401).", { kind: "auth" });
+      if (err instanceof sdk.APIConnectionError) throw new AiError("Could not reach the Anthropic API.", { kind: "network" });
+      throw new AiError(`Could not list Anthropic models: ${err.message}`);
+    }
+  } else {
+    const get = async path => {
+      let res;
+      try { res = await fetch(`${cfg.url}${path}`, { headers: { Authorization: `Bearer ${cfg.apiKey}` } }); }
+      catch { throw new AiError("Could not reach the Grok API (network or browser CORS block).", { kind: "network" }); }
+      if (res.status === 401 || res.status === 403) throw new AiError(`Grok rejected the API key (${res.status}).`, { kind: "auth" });
+      if (!res.ok) return null;
+      return res.json();
+    };
+    const perM = v => (typeof v === "number" ? v / 10000 : null); // cents per 100M tokens -> USD per 1M
+    const lang = await get("/language-models");
+    if (lang?.models) {
+      models = lang.models.filter(m => !m.output_modalities || m.output_modalities.includes("text")).map(m => ({
+        id: m.id, aliases: m.aliases ?? [], efforts: m.capabilities?.reasoning_effort ?? null,
+        label: [m.id, m.aliases?.length ? `(also ${m.aliases.join(", ")})` : "", m.input_modalities?.includes("image") ? "· vision" : ""].filter(Boolean).join(" "),
+        price: m.prompt_text_token_price != null ? [perM(m.prompt_text_token_price), perM(m.completion_text_token_price), perM(m.cached_prompt_text_token_price) ?? 0, 0] : null
+      }));
+    } else {
+      const all = await get("/models");
+      if (!all?.data) throw new AiError("Grok returned no model list.");
+      models = all.data.filter(m => !/imagine|image|video/i.test(m.id)).map(m => ({
+        id: m.id, aliases: m.aliases ?? [], efforts: m.capabilities?.reasoning_effort ?? null, label: m.id + (m.aliases?.length ? ` (also ${m.aliases.join(", ")})` : ""),
+        price: m.prompt_text_token_price != null ? [perM(m.prompt_text_token_price), perM(m.completion_text_token_price), perM(m.cached_prompt_text_token_price) ?? 0, 0] : null
+      }));
+    }
+  }
+  // Anthropic already lists newest first; sort Grok IDs newest-looking first.
+  if (cfg.provider !== "anthropic") models.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+  const cache = foundry.utils.deepClone(game.settings.get("mta20", "aiModelCache") ?? {});
+  cache[cfg.provider] = { loaded: new Date().toISOString(), models };
+  await game.settings.set("mta20", "aiModelCache", cache);
+  return models;
+}
+
+/** Options for the model pull-down: loaded models, else the built-in suggestions. */
+export function modelOptions(provider) {
+  const loaded = cachedModels(provider);
+  if (loaded.length) return { loaded: true, options: loaded.map(m => ({ id: m.id, label: m.price ? `${m.label} — $${fmt(m.price[0])} / $${fmt(m.price[1])} per M tokens` : m.label })) };
+  return { loaded: false, options: Object.entries(PROVIDERS[provider]?.models ?? {}).map(([id, label]) => ({ id, label })) };
+}
+const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 : 0));

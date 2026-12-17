@@ -1,0 +1,313 @@
+import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
+import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
+
+export function registerAiSettings() {
+  const reg = (k, o) => game.settings.register("mta20", k, { config: false, ...o });
+  // Secrets and per-person choices live in this browser only (client scope), never in the world database.
+  reg("aiProvider", { scope: "client", type: String, default: "" });
+  reg("aiApiKey", { scope: "client", type: String, default: "" });
+  reg("aiBaseUrl", { scope: "client", type: String, default: "" });
+  reg("aiModel", { scope: "client", type: String, default: "" });
+  reg("aiEffort", { scope: "client", type: String, default: "low" });
+  reg("aiModelCache", { scope: "client", type: Object, default: {} });
+  reg("aiUsageTotals", { scope: "client", type: Object, default: {} });
+  // Absolute path of Foundry's Data folder, learned when the system creates a folder (the browser can't see it otherwise).
+  reg("dataRoot", { scope: "world", type: String, default: "" });
+  // The PDF library is shared by the whole table, so it is a world setting (it holds no secrets).
+  reg("aiLibraryPath", { scope: "world", type: String, default: DEFAULT_LIBRARY });
+  reg("aiLibraryChunks", { scope: "client", type: Number, default: 4 });
+  reg("welcomeShown", { scope: "world", type: Boolean, default: false });
+
+  game.settings.registerMenu("mta20", "aiMenu", {
+    name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
+    hint: "API key, provider and model for the Character Generator and Effect Translator, plus the optional PDF library.",
+    type: AiSettingsApp, restricted: false
+  });
+  game.settings.registerMenu("mta20", "welcomeMenu", {
+    name: "Getting Started", label: "Show the welcome guide", icon: "fa-solid fa-circle-info",
+    hint: "The tools, the AI features, costs, and where to put your PDFs.", type: WelcomeApp, restricted: false
+  });
+}
+
+export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "mta20-ai-settings", tag: "form", classes: ["mta20", "mta-ai-settings"],
+    window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
+    position: { width: 620, height: "auto" },
+    form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
+    actions: { resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
+
+  async _prepareContext() {
+    const g = k => game.settings.get("mta20", k);
+    const provider = g("aiProvider");
+    const def = PROVIDERS[provider];
+    return {
+      providers: Object.fromEntries([["", "None (AI features off)"], ...Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])]),
+      provider, apiKey: g("aiApiKey"), hasKey: !!g("aiApiKey"),
+      baseUrl: g("aiBaseUrl"), urlPlaceholder: def?.url ?? "", model: g("aiModel") || def?.model || "",
+      ...(() => {
+        const mo = modelOptions(provider);
+        const model = g("aiModel") || def?.model || "";
+        const known = mo.options.some(o => o.id === model);
+        return { modelList: mo.options, modelsLoaded: mo.loaded, modelLoadedAt: (g("aiModelCache")?.[provider]?.loaded ?? "").slice(0, 16).replace("T", " "),
+          customModel: known ? "" : model, modelIsCustom: !known && !!model };
+      })(),
+      effort: g("aiEffort"),
+      efforts: { low: "Low (cheapest, recommended)", medium: "Medium", high: "High (slower, costlier)" },
+      isAnthropic: provider === "anthropic",
+      totals: (() => {
+        const t = g("aiUsageTotals") ?? {};
+        if (!t.requests) return null;
+        const f = v => Number(v ?? 0).toLocaleString();
+        return { requests: t.requests, input: f((t.input ?? 0) + (t.cached ?? 0) + (t.cacheWrite ?? 0)), cached: f(t.cached), output: f(t.output),
+          reasoning: f(t.reasoning), cost: money(t.cost ?? 0), unpriced: t.unpriced ?? 0, since: String(t.since ?? "").slice(0, 16).replace("T", " ") };
+      })(),
+      libraryPath: g("aiLibraryPath"), chunks: g("aiLibraryChunks"), isGM: game.user.isGM,
+      library: await libraryStatus()
+    };
+  }
+
+  _onRender() {
+    const zone = this.element.querySelector("[data-pdf-drop]");
+    if (zone) {
+      const filePicker = this.element.querySelector("input[data-pick=files]");
+      const folderPicker = this.element.querySelector("input[data-pick=folder]");
+      this.element.querySelector("[data-choose=files]")?.addEventListener("click", ev => { ev.stopPropagation(); filePicker.click(); });
+      this.element.querySelector("[data-choose=folder]")?.addEventListener("click", ev => { ev.stopPropagation(); folderPicker.click(); });
+      filePicker.addEventListener("change", () => this.#addPdfs([...filePicker.files]));
+      folderPicker.addEventListener("change", () => this.#addPdfs([...folderPicker.files]));
+      for (const type of ["dragenter", "dragover"]) zone.addEventListener(type, ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+        zone.classList.add("drag");
+      });
+      zone.addEventListener("dragleave", ev => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("drag"); });
+      zone.addEventListener("drop", async ev => {
+        ev.preventDefault(); ev.stopPropagation(); zone.classList.remove("drag");
+        this.#addPdfs(await filesFromDrop(ev.dataTransfer));
+      });
+    }
+    const sel = this.element.querySelector("select[name=aiModelSelect]");
+    const custom = this.element.querySelector("[data-custom-model]");
+    sel?.addEventListener("change", () => { if (custom) custom.hidden = sel.value !== "__other"; });
+    this.element.querySelector("select[name=aiProvider]")?.addEventListener("change", async ev => {
+      await game.settings.set("mta20", "aiProvider", ev.target.value);
+      await game.settings.set("mta20", "aiModel", "");
+      this.render();
+    });
+  }
+
+  static async #save(form) {
+    const fd = new foundry.applications.ux.FormDataExtended(form).object;
+    // The pull-down chooses a model; "other" uses the typed name instead.
+    if (fd.aiModelSelect !== undefined) fd.aiModel = fd.aiModelSelect === "__other" ? (fd.aiModelCustom ?? "") : fd.aiModelSelect;
+    for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiEffort", "aiLibraryChunks"]) {
+      if (k in fd) await game.settings.set("mta20", k, k === "aiLibraryChunks" ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
+    }
+    if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
+    if (game.user.isGM) await ensureLibraryFolder();
+  }
+  static async #onSubmit(event, form) {
+    await AiSettingsApp.#save(form);
+    ui.notifications.info("AI Assistant settings saved in this browser.");
+    this.render();
+  }
+  static async #onModels() {
+    await AiSettingsApp.#save(this.element);
+    const out = this.element.querySelector("[data-models-result]");
+    out.textContent = "Asking the provider…"; out.className = "mta-test-result";
+    try {
+      const list = await listModels();
+      ui.notifications.info(`Loaded ${list.length} model(s).`);
+      this.render();
+    } catch (err) {
+      out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
+    }
+  }
+
+  /** Copy the library folder's Windows path; Win+R, Ctrl+V, Enter then opens it in File Explorer. */
+  static async #onCopyPath() {
+    const rel = String(this.element.querySelector("input[name=aiLibraryPath]")?.value || game.settings.get("mta20", "aiLibraryPath")).replace(/^\/+|\/+$/g, "");
+    const root = game.settings.get("mta20", "dataRoot") || "%LOCALAPPDATA%\\FoundryVTT\\Data";
+    const path = `${root.replace(/[\\/]+$/, "")}\\${rel.replace(/\//g, "\\")}`;
+    let copied = false;
+    try { await navigator.clipboard.writeText(path); copied = true; } catch { /* clipboard unavailable */ }
+    const esc = foundry.utils.escapeHTML;
+    await DialogV2.prompt({
+      window: { title: "Open the PDF folder in File Explorer", icon: "fa-solid fa-folder-open" },
+      classes: ["mta20", "mta-dialog"],
+      content: `<p>${copied ? "The folder path is copied." : "Copy this folder path:"}</p>
+        <p><input type="text" readonly value="${esc(path)}" style="width:100%;font-family:monospace"/></p>
+        <ol><li>Press <b>Windows key + R</b>.</li><li>Press <b>Ctrl + V</b> to paste the path.</li><li>Press <b>Enter</b>. File Explorer opens the folder.</li></ol>
+        <p class="mta-hint">Foundry's app only opens web links, so it can't open File Explorer itself. You can also right-click Foundry's taskbar icon and choose <b>Browse User Data</b>, then go to <code>${esc(rel)}</code>.</p>`,
+      ok: { label: "Done", icon: "fa-solid fa-check" },
+      rejectClose: false
+    });
+  }
+
+  static async #onResetUsage() {
+    await game.settings.set("mta20", "aiUsageTotals", {});
+    this.render();
+  }
+
+  static async #onTest() {
+    await AiSettingsApp.#save(this.element);
+    const out = this.element.querySelector("[data-test-result]");
+    out.textContent = "Testing…"; out.className = "mta-test-result";
+    try {
+      const r = await testConnection();
+      out.textContent = `Connected. ${usageText(r)}`; out.classList.add("ok");
+    } catch (err) {
+      out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
+    }
+  }
+  static async #onBrowse() {
+    const FP = foundry.applications.apps.FilePicker.implementation;
+    const input = this.element.querySelector("input[name=aiLibraryPath]");
+    // "any" mode lists the files and accepts drag-and-drop uploads; choosing a file selects its folder.
+    new FP({ type: "any", current: input.value, callback: path => { input.value = /\.[a-z0-9]+$/i.test(path) ? path.split("/").slice(0, -1).join("/") : path; } }).render(true);
+  }
+  static #onReveal(event, target) {
+    const input = this.element.querySelector("input[name=aiApiKey]");
+    input.type = input.type === "password" ? "text" : "password";
+  }
+  /** Upload dropped PDFs with progress, then rebuild the index automatically. */
+  async #addPdfs(fileList) {
+    const files = [...(fileList ?? [])];
+    const pdfs = uniqueNames(files.filter(f => /\.pdf$/i.test(f.name)));
+    const out = this.element.querySelector("[data-index-result]");
+    const bar = this.element.querySelector("[data-pdf-progress]");
+    if (!pdfs.length) { out.textContent = "Only PDF files can be added."; return; }
+    if (pdfs.length < files.length) ui.notifications.info(`Found ${pdfs.length} PDF(s); skipped ${files.length - pdfs.length} other file(s).`);
+    await AiSettingsApp.#save(this.element);
+    try {
+      bar.hidden = false;
+      const names = await uploadPdfs(pdfs, p => {
+        bar.value = p.pct;
+        out.textContent = `Uploading ${p.file} (${p.index + 1} of ${p.count}): ${p.pct}%`;
+      });
+      bar.hidden = true;
+      out.textContent = `Added ${names.length} PDF(s). Building the index…`;
+      const r = await buildLibraryIndex(msg => { out.textContent = msg; });
+      ui.notifications.info(`Added ${names.length} PDF(s); the library now has ${r.chunks} passages from ${r.files} book(s).`);
+      this.render();
+    } catch (err) {
+      bar.hidden = true;
+      out.textContent = err.message;
+    }
+  }
+
+  static async #onIndex() {
+    await AiSettingsApp.#save(this.element);
+    const out = this.element.querySelector("[data-index-result]");
+    try {
+      const r = await buildLibraryIndex(msg => { out.textContent = msg; });
+      out.textContent = `Indexed ${r.files} PDF(s) into ${r.chunks} passages.`;
+      this.render();
+    } catch (err) { out.textContent = err.message; }
+  }
+}
+
+/** Shown once to the Storyteller the first time a world runs the system; reopen from Game Settings. */
+export class WelcomeApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "mta20-welcome", classes: ["mta20", "mta-welcome"],
+    window: { title: "Welcome to Mage: The Ascension (M20)", icon: "fa-solid fa-moon", resizable: true },
+    position: { width: 720, height: 760 },
+    actions: {
+      ai: () => new AiSettingsApp().render(true),
+      journal: WelcomeApp.#onJournal,
+      close: WelcomeApp.#onDone
+    }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/welcome.hbs", scrollable: [".mta-welcome-body"] } };
+
+  async _prepareContext() {
+    return { isGM: game.user.isGM, libraryPath: game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY, dataPath: "Data" };
+  }
+
+  _onClose(options) {
+    super._onClose(options);
+    if (game.user.isGM && !game.settings.get("mta20", "welcomeShown")) game.settings.set("mta20", "welcomeShown", true);
+  }
+
+  static async #onDone() {
+    if (game.user.isGM) await game.settings.set("mta20", "welcomeShown", true);
+    this.close();
+  }
+
+  static async #onJournal() {
+    const html = await foundry.applications.handlebars.renderTemplate("systems/mta20/templates/apps/welcome-content.hbs",
+      { libraryPath: game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY });
+    let j = game.journal.getName("Mage System Guide: Tools, AI and PDFs");
+    if (j) await j.pages.contents[0]?.update({ "text.content": html });
+    else j = await JournalEntry.implementation.create({ name: "Mage System Guide: Tools, AI and PDFs", pages: [{ name: "Guide", type: "text", text: { content: html } }] });
+    j.sheet.render(true);
+  }
+}
+
+export async function maybeShowWelcome() {
+  await migrateLibraryPath();
+  ensureLibraryFolder();
+  if (game.user.isGM && !game.settings.get("mta20", "welcomeShown")) new WelcomeApp().render(true);
+}
+
+/**
+ * Worlds saved with an old default path move to the persistent storage folder.
+ * PDFs already in systems/mta20/mta20-library are moved there too (server-side files can't be moved
+ * from the browser, so the Storyteller is told to move them if any are found).
+ */
+async function migrateLibraryPath() {
+  if (!game.user.isGM) return;
+  const current = game.settings.get("mta20", "aiLibraryPath");
+  if (!OLD_DEFAULT_LIBRARIES.includes(current)) return;
+  await game.settings.set("mta20", "aiLibraryPath", DEFAULT_LIBRARY);
+  try {
+    const FP = foundry.applications.apps.FilePicker.implementation;
+    const old = await FP.browse("data", current);
+    const pdfs = old.files.filter(f => /\.pdf$/i.test(f));
+    if (pdfs.length) ui.notifications.warn(`The PDF library moved to ${DEFAULT_LIBRARY} so system updates keep it. Move your ${pdfs.length} PDF(s) from ${current} into it, then rebuild the index.`, { permanent: true });
+  } catch { /* old folder doesn't exist */ }
+}
+
+/**
+ * Collect files from a drop, walking into dropped folders (and their subfolders).
+ * Each file keeps the folder path it came from in `relPath`.
+ */
+async function filesFromDrop(dt) {
+  const entries = [...(dt?.items ?? [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return [...(dt?.files ?? [])];
+  const out = [];
+  const walk = async (entry, prefix) => {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      file.relPath = prefix;
+      out.push(file);
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch;
+      do {
+        batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        for (const e of batch) await walk(e, `${prefix}${entry.name}/`);
+      } while (batch.length);
+    }
+  };
+  for (const e of entries) await walk(e, "");
+  return out;
+}
+
+/** The library is one flat folder: give PDFs with the same name from different folders distinct names. */
+function uniqueNames(files) {
+  const seen = new Map();
+  return files.map(f => {
+    const n = f.name.toLowerCase();
+    if (!seen.has(n)) { seen.set(n, 1); return f; }
+    const folder = (f.relPath || f.webkitRelativePath || "").split("/").filter(Boolean).slice(-2, -1)[0] ?? `copy${seen.get(n)}`;
+    seen.set(n, seen.get(n) + 1);
+    return new File([f], `${folder} - ${f.name}`, { type: f.type });
+  });
+}

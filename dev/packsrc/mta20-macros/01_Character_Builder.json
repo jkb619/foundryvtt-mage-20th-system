@@ -1,0 +1,26 @@
+{
+ "_id": "unbMH9DvKH2cHgCr",
+ "name": "Character Builder",
+ "type": "script",
+ "img": "systems/mta20/assets/icons/mortal.svg",
+ "command": "game.mta20.builder();",
+ "scope": "global",
+ "folder": null,
+ "sort": 100,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!unbMH9DvKH2cHgCr"
+}

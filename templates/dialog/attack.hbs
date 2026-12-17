@@ -1,0 +1,36 @@
+<form class="mta-roll-form">
+  <p class="mta-dialog-lead"><b>{{weapon}}</b>: {{attr.label}} ({{attr.value}}) + {{abil.label}} ({{abil.value}}) · damage {{damageText}}</p>
+  <div class="mta-form-row">
+    <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
+    <label>Bonus / penalty dice <input type="number" name="dice" value="0"/></label>
+    <label>Split: use <input type="number" name="split" value="0" min="0"/> dice</label>
+  </div>
+  <div class="mta-form-row">
+    <label>Called shot
+      <select name="called"><option value="0">None</option><option value="1">Medium target (+1 diff, +1 damage)</option><option value="2">Small target (+2 diff, +2 damage)</option><option value="3">Precise target (+3 diff, +3 damage)</option></select>
+    </label>
+    {{#if ranged}}
+    <label>Target cover
+      <select name="cover"><option value="0">None</option><option value="1">Lying flat / moving (+1)</option><option value="2">Behind wall (+2)</option><option value="3">Only head exposed (+3)</option></select>
+    </label>
+    {{/if}}
+  </div>
+  {{#if ranged}}
+  <div class="mta-form-row">
+    <label>Fire
+      <select name="mode"><option value="single">Single shot</option><option value="aim">Aimed</option><option value="burst">Three-round burst (+3 dice, +1 diff)</option><option value="auto">Full auto (+10 dice, +2 diff)</option><option value="spray">Strafing (+10 dice, +2 diff)</option></select>
+    </label>
+    <label>Aim turns <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
+    <label class="mta-check"><input type="checkbox" name="scope"/><span>Scope (+2)</span></label>
+    <label>Range
+      <select name="range"><option value="normal">Within range (diff 6)</option><option value="short">Point blank, 2 yd (diff 4)</option><option value="long">Up to double range (diff 8)</option></select>
+    </label>
+  </div>
+  {{/if}}
+  <div class="mta-form-row checks">
+    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies</span></label>
+    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
+    <label class="mta-check"><input type="checkbox" name="wounds" {{#if penalty}}checked{{/if}}/><span>Wound penalty ({{penalty}})</span></label>
+  </div>
+  <p class="mta-hint">Target tokens first to have damage applied to them automatically.</p>
+</form>

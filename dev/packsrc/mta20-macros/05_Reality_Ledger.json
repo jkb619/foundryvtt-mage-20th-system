@@ -1,0 +1,26 @@
+{
+ "_id": "xZg1p0PIgErn2dG6",
+ "name": "Reality Ledger",
+ "type": "script",
+ "img": "systems/mta20/assets/glyphs/mind.svg",
+ "command": "if (game.user.isGM) game.mta20.ledger(); else ui.notifications.warn(\"The Reality Ledger is for the Storyteller.\");",
+ "scope": "global",
+ "folder": null,
+ "sort": 500,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!xZg1p0PIgErn2dG6"
+}

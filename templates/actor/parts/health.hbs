@@ -1,0 +1,17 @@
+<div class="mta-panel mta-health">
+  <h3 class="mta-panel-title">Health</h3>
+  <ol class="mta-health-track">
+    {{#each health.levels}}
+    <li class="{{state}}"><span class="mta-hl-label">{{label}}</span><span class="mta-hl-pen">{{#if penalty}}{{penalty}}{{else if (mtaEq penalty 0)}}{{else}}—{{/if}}</span><span class="mta-hbox {{state}}">{{mark}}</span></li>
+    {{/each}}
+  </ol>
+  <div class="mta-status {{#if health.dead}}dead{{/if}}">{{health.status}} · {{penaltyText}}</div>
+  <div class="mta-health-buttons">
+    <a data-action="damage" data-op="bashing" data-tooltip="Take 1 bashing"><span class="mta-hbox bashing">╱</span></a>
+    <a data-action="damage" data-op="lethal" data-tooltip="Take 1 lethal"><span class="mta-hbox lethal">✕</span></a>
+    <a data-action="damage" data-op="aggravated" data-tooltip="Take 1 aggravated"><span class="mta-hbox aggravated">✱</span></a>
+    <a data-action="damage" data-op="heal" data-tooltip="Heal 1 (least serious first)"><i class="fa-solid fa-hand-holding-medical"></i></a>
+    <a data-action="damage" data-op="prompt" data-tooltip="Take damage with a soak roll, or heal"><i class="fa-solid fa-shield-halved"></i> Soak…</a>
+  </div>
+  <label class="mta-inline">Extra Bruised levels <input type="number" name="system.health.extra" value="{{system.health.extra}}" min="0" max="20"/></label>
+</div>

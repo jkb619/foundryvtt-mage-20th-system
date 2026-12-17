@@ -1,0 +1,54 @@
+<div class="mta-tr-wrap">
+  <div class="mta-tr-body">
+    <div class="mta-form-row"><label class="grow">Caster <select data-field="actor">{{selectOptions mages selected=actorId}}</select></label></div>
+    <label class="mta-stack"><span>What does the mage want to do?</span>
+      <textarea data-field="description" rows="3" placeholder="e.g. Make the security guard forget he saw us, then slip through the locked fire door without leaving marks.">{{description}}</textarea>
+    </label>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="translate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-language"></i> {{#if busy}}Translating…{{else}}Translate to Spheres{{/if}}</button>
+      {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+    </div>
+    {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+    {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+
+    {{#if view}}
+    <div class="mta-panel mta-tr-result">
+      <h3 class="mta-panel-title">{{view.title}}</h3>
+      <div class="mta-tr-formula">{{view.formula}}</div>
+      <p>{{view.summary}}</p>
+      <div class="mta-tr-chips">
+        {{#each view.sphereChips}}
+        <div class="mta-tr-chip {{#if short}}short{{/if}}">{{mtaSphereGlyph sphere}}<b>{{label}} {{rank}}</b>{{#if @root.actor}}<small>{{#if short}}has {{known}}{{else}}✓ has {{known}}{{/if}}</small>{{/if}}<span>{{purpose}}</span></div>
+        {{/each}}
+      </div>
+      <div class="mta-tr-style">
+        {{#each styles}}<a class="mta-btn small {{#if (mtaEq @key ../view.style)}}active{{/if}}" data-action="style" data-style="{{@key}}">{{this}}</a>{{/each}}
+      </div>
+      <p><b>{{#if (mtaEq view.style "coincidental")}}Coincidental{{else}}Vulgar{{/if}} as described:</b> {{view.style_reason}}</p>
+      {{#if view.coincidental_version}}<p><b>To make it coincidental:</b> {{view.coincidental_version}}</p>{{/if}}
+      <div class="mta-magick-summary">
+        <div><span>Highest</span><b>{{view.highest}}</b></div>
+        <div class="final"><span>Difficulty</span><b>{{view.difficulty}}</b>{{#if view.extra}}<small>+{{view.extra}} successes</small>{{/if}}</div>
+        <div><span>Successes</span><b>{{view.suggested_successes}}</b><small>suggested</small></div>
+        <div><span>Pool</span><b>{{#if view.pool}}{{view.pool}}{{else}}–{{/if}}</b><small>Arete</small></div>
+        <div class="paradox"><span>Paradox</span><b>{{view.paradoxOk}} / {{view.paradoxBotch}}</b><small>success / botch</small></div>
+      </div>
+      <p class="mta-hint">Difficulty is calculated by the system (highest Sphere + 3/4/5) before modifiers, Quintessence and Willpower, which you set when casting.</p>
+      {{#if view.successes}}<p><b>Successes:</b> {{view.successes}}</p>{{/if}}
+      {{#if view.duration_and_range}}<p><b>Duration and range:</b> {{view.duration_and_range}}</p>{{/if}}
+      {{#if view.quintessence_needed}}<p><b>Quintessence:</b> {{view.quintessence_note}}</p>{{/if}}
+      {{#if view.focus_suggestions}}<p><b>Focus:</b> {{view.focus_suggestions}}</p>{{/if}}
+      {{#if actor}}{{#if view.lacking}}<p class="mta-warn">{{actor.name}} lacks {{view.lacking}}. {{view.feasibility_note}}</p>{{else}}<p class="mta-good"><i class="fa-solid fa-circle-check"></i> {{actor.name}} can attempt this.{{#if view.feasibility_note}} {{view.feasibility_note}}{{/if}}</p>{{/if}}{{/if}}
+      {{#if view.alternatives.length}}<p><b>Alternatives:</b></p><ul>{{#each view.alternatives}}<li><b>{{spheres}}</b>: {{note}}</li>{{/each}}</ul>{{/if}}
+      {{#if view.rules_notes}}<p class="mta-hint">{{view.rules_notes}}</p>{{/if}}
+      {{#if similar.length}}<p><b>Related rotes in your compendia:</b> {{#each similar}}<a data-action="openRote" data-uuid="{{uuid}}">{{name}}</a> <small>({{spheres}})</small>{{#unless @last}}, {{/unless}}{{/each}}</p>{{/if}}
+      {{#if usage}}<div class="mta-usage-box"><div class="mta-usage-head"><i class="fa-solid fa-coins"></i> {{usage.model}}{{#if usage.seconds}} · {{usage.seconds}}s{{/if}}</div><dl>{{#each usage.rows}}<dt>{{this.[0]}}</dt><dd>{{this.[1]}}</dd>{{/each}}</dl></div>{{/if}}
+    </div>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="cast" {{#unless actor}}disabled{{/unless}}><i class="fa-solid fa-wand-sparkles"></i> Cast with {{#if actor}}{{actor.name}}{{else}}a caster{{/if}}</button>
+      <button type="button" class="mta-btn" data-action="saveRote"><i class="fa-solid fa-scroll"></i> Save as Rote{{#if actor}} on {{actor.name}}{{/if}}</button>
+      <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> Post to Chat</button>
+    </div>
+    {{/if}}
+  </div>
+</div>

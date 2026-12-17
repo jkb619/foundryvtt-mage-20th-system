@@ -1,0 +1,107 @@
+/**
+ * The Storyteller dice engine: d10 pools against a difficulty (M20 Chapter Eight).
+ *  - each die at or above the difficulty is a success; a 10 on a specialty counts twice
+ *  - each 1 cancels one success ("rule of one"), except on damage and soak rolls
+ *  - no successes and at least one 1 is a botch
+ *  - a Willpower point adds one automatic success that 1s cannot cancel, so it prevents a botch
+ *  - difficulties above 10 become 10, and each extra point demands an extra success
+ */
+export const TEMPLATE_ROOT = "systems/mta20/templates";
+
+export function messageOptions() {
+  try { return { messageMode: game.settings.get("core", "messageMode") }; }
+  catch { return {}; }
+}
+
+export function render(path, data) {
+  return foundry.applications.handlebars.renderTemplate(`${TEMPLATE_ROOT}/${path}`, data);
+}
+
+/**
+ * Roll a pool and evaluate it. Returns the evaluated result without posting it.
+ * @param {object} o
+ * @param {number} o.pool             number of dice
+ * @param {number} o.difficulty       target number (may exceed 10)
+ * @param {boolean} [o.specialty]     10s count double
+ * @param {boolean} [o.willpower]     spend Willpower for an automatic success
+ * @param {boolean} [o.ignoreOnes]    damage and soak rolls: 1s neither cancel nor botch
+ * @param {number} [o.autoSuccesses]  other automatic successes (e.g. Forces adds 1 to damage)
+ */
+export async function evaluatePool({ pool, difficulty = 6, specialty = false, willpower = false, ignoreOnes = false, autoSuccesses = 0, needed = 1 }) {
+  needed = Math.max(1, Math.floor(needed) || 1);
+  pool = Math.max(0, Math.floor(pool));
+  let diff = Math.max(2, Math.floor(difficulty));
+  const extraNeeded = Math.max(0, diff - 10);
+  diff = Math.min(diff, 10);
+  const roll = new Roll(pool > 0 ? `${pool}d10` : "0");
+  await roll.evaluate();
+  const results = pool > 0 ? roll.dice[0].results.map(r => r.result) : [];
+  let raw = 0, ones = 0;
+  const dice = results.map(v => {
+    let cls = "fail";
+    if (v === 1) { ones++; cls = ignoreOnes ? "fail" : "one"; }
+    else if (v >= diff) {
+      const dbl = specialty && v === 10;
+      raw += dbl ? 2 : 1;
+      cls = v === 10 ? (dbl ? "ten double" : "ten") : "hit";
+    }
+    return { value: v, cls };
+  }).sort((a, b) => b.value - a.value);
+  const wp = willpower ? 1 : 0;
+  const net = ignoreOnes ? raw : Math.max(0, raw - ones);
+  const total = net + wp + autoSuccesses;
+  const botch = !ignoreOnes && raw === 0 && ones > 0 && wp === 0 && autoSuccesses === 0;
+  const successes = Math.max(0, total - extraNeeded);
+  let outcome = "failure", outcomeLabel = "Failure", degree = "";
+  if (botch) {
+    outcome = "botch";
+    outcomeLabel = ones >= 3 ? `Botch ×${ones}` : ones === 2 ? "Double Botch" : "Botch";
+  } else if (successes > 0) {
+    outcome = "success";
+    outcomeLabel = `${successes} Success${successes === 1 ? "" : "es"}`;
+    // Degrees of success (M20 p. 391)
+    degree = ["", "Marginal", "Moderate", "Complete", "Exceptional"][successes] ?? "Phenomenal";
+  } else if (extraNeeded && total > 0) outcomeLabel = `Not enough successes (${total} of ${extraNeeded + 1})`;
+  // A stated number of successes needed (M20 p. 387): reaching it succeeds, falling short fails, a botch is still a botch.
+  if (needed > 1 && !botch) {
+    if (successes >= needed) { outcome = "success"; outcomeLabel = `Success: ${successes} of ${needed} needed`; }
+    else { outcome = "failure"; outcomeLabel = `Failure: ${successes} of ${needed} needed`; degree = ""; }
+  }
+  return { roll, dice, pool, difficulty: diff, requestedDifficulty: difficulty, extraNeeded, specialty, willpower: !!wp,
+    ignoreOnes, raw, ones, autoSuccesses, successes, botch, outcome, outcomeLabel, degree, needed: needed > 1 ? needed : 0 };
+}
+
+/**
+ * Roll a pool and post the styled card to chat.
+ * @param {object} o  evaluatePool options plus:
+ * @param {Actor}  [o.actor]
+ * @param {string} o.title         card heading, e.g. "Dexterity + Firearms"
+ * @param {string} [o.subtitle]
+ * @param {string} [o.kind]        standard | magick | attack | damage | soak | backlash | extended
+ * @param {object} [o.flags]       extra data stored on the message for follow-up buttons
+ * @param {string} [o.extraHtml]   additional HTML under the result
+ * @param {Array}  [o.buttons]     [{action, label, icon, data}]
+ */
+export async function rollPool(o) {
+  const actor = o.actor ?? null;
+  if (o.willpower && actor) {
+    const wp = actor.system.willpower;
+    if (wp.value <= 0) {
+      ui.notifications.warn(`${actor.name} has no Willpower left to spend.`);
+      o.willpower = false;
+    } else await actor.update({ "system.willpower.value": wp.value - 1 });
+  }
+  const r = await evaluatePool(o);
+  const content = await render("chat/roll-card.hbs", {
+    ...r, title: o.title, subtitle: o.subtitle ?? "", kind: o.kind ?? "standard",
+    actorName: actor?.name ?? "", img: actor?.img ?? "", extraHtml: o.extraHtml ?? "",
+    buttons: o.buttons ?? [], penalty: o.penalty ?? 0
+  });
+  const msg = await ChatMessage.implementation.create({
+    speaker: ChatMessage.implementation.getSpeaker({ actor }),
+    content,
+    rolls: [r.roll],
+    flags: { mta20: { kind: o.kind ?? "standard", successes: r.successes, botch: r.botch, outcome: r.outcome, ...(o.flags ?? {}) } }
+  }, messageOptions());
+  return { ...r, message: msg };
+}

@@ -1,0 +1,31 @@
+<form class="mta-roll-form">
+  <div class="mta-form-row">
+    <label>First trait
+      <select name="first">
+        <option value="">—</option>
+        <optgroup label="Attributes">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="Other">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+      </select>
+    </label>
+    <span class="mta-plus">+</span>
+    <label>Second trait
+      <select name="second">
+        <option value="">—</option>
+        <optgroup label="Abilities">{{#each choices.abil}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="Attributes">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="Other">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+      </select>
+    </label>
+  </div>
+  <div class="mta-form-row">
+    <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
+    <label>Bonus / penalty dice <input type="number" name="dice" value="0"/></label>
+    <label data-tooltip="Splitting the pool between several actions (M20 p. 388): use only this many dice. 0 = full pool.">Split: use <input type="number" name="split" value="0" min="0"/> dice</label>
+  </div>
+  <div class="mta-form-row checks">
+    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies <em data-preview="spec">{{#if specNames}}({{specNames}}){{/if}}</em></span></label>
+    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
+    <label class="mta-check"><input type="checkbox" name="wounds" {{#if penalty}}checked{{/if}}/><span>Wound penalty ({{penalty}})</span></label>
+  </div>
+  <div class="mta-preview">Dice pool: <b data-preview="pool">0</b></div>
+</form>

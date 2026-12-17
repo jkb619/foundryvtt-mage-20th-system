@@ -1,0 +1,31 @@
+<section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="combat">
+  <div class="mta-columns two">
+    {{#unless isSpirit}}{{> "systems/mta20/templates/actor/parts/health.hbs"}}{{/unless}}
+    <div class="mta-panel">
+      <h3 class="mta-panel-title">Combat Reference</h3>
+      <dl class="mta-stats">
+        <dt>Initiative rating</dt><dd>{{initiativeRating}} <a data-action="initiative" class="mta-mini" data-tooltip="Roll"><i class="fa-solid fa-dice-d10"></i></a></dd>
+        {{#unless isSpirit}}
+        <dt>Soak: bashing</dt><dd>{{soak.bashing}} dice</dd>
+        <dt>Soak: lethal</dt><dd>{{soak.lethal}} dice</dd>
+        <dt>Soak: aggravated</dt><dd>{{soak.aggravated}} dice</dd>
+        <dt>Armor worn</dt><dd>{{armorTotal}}{{#if armorPenalty}} (Dex −{{armorPenalty}}){{/if}}</dd>
+        {{/unless}}
+      </dl>
+      {{#unless isSpirit}}
+      <div class="mta-quick-rolls">
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.brawl"><i class="fa-solid fa-hand-fist"></i> Brawl</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.melee"><i class="fa-solid fa-khanda"></i> Melee</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.firearms"><i class="fa-solid fa-gun"></i> Firearms</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.athletics"><i class="fa-solid fa-person-running"></i> Dodge</a>
+      </div>
+      <label class="mta-check"><input type="checkbox" name="system.soak.lethal" {{#if system.soak.lethal}}checked{{/if}}/><span>Can soak lethal with Stamina</span></label>
+      <label class="mta-check"><input type="checkbox" name="system.soak.aggravated" {{#if system.soak.aggravated}}checked{{/if}}/><span>Can soak aggravated</span></label>
+      <label class="mta-inline">Extra soak dice <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}" min="0" max="20"/></label>
+      <p class="mta-hint">Mages and mortals soak only bashing damage with Stamina; armor soaks bashing and lethal (M20 pp. 412-413).</p>
+      {{/unless}}
+    </div>
+  </div>
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Weapons" type="weapon" list=items.weapons use="Attack" cols="weapon"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Armor" type="armor" list=items.armor cols="armor"}}
+</section>

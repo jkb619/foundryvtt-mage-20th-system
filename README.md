@@ -1,0 +1,61 @@
+# Mage: The Ascension (M20) for Foundry VTT
+
+A standalone Foundry Virtual Tabletop game system for **Mage: The Ascension 20th Anniversary Edition**, styled like the books: purple grimoire sheets, ornate frames, book typefaces and d10 dice cards.
+
+Built for Foundry VTT **v13–v14**. System id: `mta20`.
+
+## Features
+
+- **Character sheets** for Mages, Sleepers / Sorcerers and Spirits: Attributes, Abilities (plus secondary Abilities), Spheres with Technocratic names, Arete, Willpower, Health with wound penalties, the Quintessence/Paradox wheel, Resonance, focus, rotes, Wonders, Backgrounds, Merits and Flaws.
+- **Dice engine** following M20: difficulty, specialties (10s count twice), 1s cancel successes, botches, Willpower automatic successes, difficulties above 10, successes needed, degrees of success.
+- **Magick casting**: difficulty from the highest Sphere (+3 coincidental, +4 vulgar, +5 vulgar with witnesses), modifiers capped at ±3, Quintessence, Willpower, automatic Paradox, extended rituals and Paradox backlash.
+- **Combat**: initiative with M20 tie-breaks, weapon attacks (called shots, cover, aiming, bursts, full auto, range), damage, soak and an automatic health track.
+- **Reality Ledger**: a Storyteller overview of every character's Willpower, Quintessence, Paradox and health.
+- **Mage Tools** compendium (macros): Dice Roller, Character Builder, Character Generator, Effect Translator, Cast Magick, Reality Ledger, Paradox Backlash, Refresh Willpower.
+- **Character Builder**: a step-by-step wizard that enforces the M20 creation rules, with drag-and-drop from compendia.
+- **AI tools (optional)**: a Character Generator and an Effect Translator using Anthropic (Claude) or xAI (Grok), with structured output, prompt caching, a validator that keeps generated characters rules-legal, and an optional local PDF library for retrieval. See *AI features* below.
+
+## Installation
+
+Clone or copy this repository into your Foundry Data folder as `systems/mta20` (the folder name must match the system id):
+
+```
+cd <Foundry Data>/systems
+git clone https://github.com/jkb619/foundryvtt-mage-20th-system.git mta20
+```
+
+Then create a world with **Mage: The Ascension (M20)** as its game system. The first time a world loads, the Storyteller sees a short welcome guide.
+
+Content (NPCs, rotes, Wonders, journals, maps) is not part of this repository; the system works with any compendium built for it.
+
+## AI features (optional)
+
+Open **Game Settings → System Settings → Configure AI Assistant**:
+
+- Choose **Anthropic** or **xAI (Grok)**, paste your own API key and press **Load models** to pick a model.
+- The key is stored only in your browser (a client setting), never in the world.
+- Each result shows the tokens used and the estimated cost; the settings keep a running total.
+- **PDF library**: drop your own PDFs on the drop zone (or use *Choose a folder…*). They are stored in `systems/mta20/storage/mta20-library` (persistent storage, kept through Foundry updates), indexed locally with BM25, and only a few relevant passages are sent with each request. Your PDFs are excluded from this repository by `.gitignore`.
+
+If Foundry runs as administrator, Windows blocks dragging files into it; use the *Choose a folder…* button or open Foundry in a normal browser.
+
+## Development
+
+`dev/` holds the build tooling:
+
+| File | Purpose |
+|---|---|
+| `dev/deploy.sh` | Copy the repo into a Foundry Data folder (`FOUNDRY_DATA=... sh dev/deploy.sh`); never deletes `storage/` |
+| `dev/packsrc/` | JSON sources for the Mage Tools pack; compile with `npx @foundryvtt/foundryvtt-cli package pack -n mta20-macros --in dev/packsrc/mta20-macros --out packs` |
+| `dev/gen_sys_art.py` | Regenerates the original textures, glyphs, icons and ornaments (Pillow + NumPy) |
+| `dev/entry-anthropic.mjs` | esbuild entry used to bundle `@anthropic-ai/sdk` into `vendor/anthropic-sdk.mjs` |
+| `dev/mock_ai.mjs`, `dev/test_providers.mjs` | A local mock of the Anthropic and Grok APIs and a Node test of the provider layer (no API key or cost) |
+
+## Credits and licenses
+
+- Fonts: Cinzel, Cinzel Decorative, IM Fell English and EB Garamond, under the SIL Open Font License (see `fonts/OFL-*.txt`).
+- `vendor/anthropic-sdk.mjs`: the Anthropic TypeScript SDK, MIT licence (`vendor/LICENSE-anthropic-sdk.txt`).
+- `vendor/pdf.min.mjs`, `vendor/pdf.worker.min.mjs`: Mozilla PDF.js, Apache 2.0 (`vendor/LICENSE-pdfjs.txt`).
+- All artwork, Sphere glyphs and rules summaries in this system are original.
+
+This is an unofficial fan project for personal play. It contains no rulebook text; you need the Mage: The Ascension 20th Anniversary Edition books to play. Mage: The Ascension and World of Darkness are trademarks of Paradox Interactive AB; this project is not affiliated with or endorsed by them.

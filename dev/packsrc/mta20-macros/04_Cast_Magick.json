@@ -1,0 +1,26 @@
+{
+ "_id": "Rg2AdxC2aeWk6txB",
+ "name": "Cast Magick (selected token)",
+ "type": "script",
+ "img": "systems/mta20/assets/glyphs/forces.svg",
+ "command": "game.mta20.cast();",
+ "scope": "global",
+ "folder": null,
+ "sort": 400,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!Rg2AdxC2aeWk6txB"
+}

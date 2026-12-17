@@ -1,0 +1,142 @@
+{
+  "id": "mta20",
+  "title": "Mage: The Ascension (M20)",
+  "description": "A standalone Foundry system for Mage: The Ascension 20th Anniversary Edition, styled like the books: purple grimoire sheets, d10 dice pools, magick casting with Paradox, Quintessence and Willpower tracking, initiative and full combat with soak. Includes a rules-checked Character Builder, an AI Character Generator and an AI Effect Translator (Anthropic or Grok).",
+  "version": "1.1.2",
+  "compatibility": {
+    "minimum": "13",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Storyteller (personal build)"
+    }
+  ],
+  "esmodules": [
+    "mta20.mjs"
+  ],
+  "styles": [
+    "styles/mta20.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "documentTypes": {
+    "Actor": {
+      "mage": {
+        "htmlFields": [
+          "biography",
+          "notes"
+        ]
+      },
+      "mortal": {
+        "htmlFields": [
+          "biography",
+          "notes"
+        ]
+      },
+      "spirit": {
+        "htmlFields": [
+          "biography",
+          "notes"
+        ]
+      }
+    },
+    "Item": {
+      "ability": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "background": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "merit": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "flaw": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "rote": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "weapon": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "armor": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "wonder": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "sphere": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "power": {
+        "htmlFields": [
+          "description"
+        ]
+      },
+      "gear": {
+        "htmlFields": [
+          "description"
+        ]
+      }
+    }
+  },
+  "grid": {
+    "distance": 1,
+    "units": "yd"
+  },
+  "primaryTokenAttribute": "health",
+  "secondaryTokenAttribute": "willpower",
+  "initiative": "1d10 + @initiative.rating",
+  "background": "systems/mta20/assets/tex/cover.webp",
+  "flags": {},
+  "packs": [
+    {
+      "name": "mta20-macros",
+      "label": "Mage Tools",
+      "path": "packs/mta20-macros",
+      "type": "Macro",
+      "system": "mta20",
+      "ownership": {
+        "PLAYER": "OBSERVER",
+        "ASSISTANT": "OWNER"
+      }
+    }
+  ],
+  "packFolders": [
+    {
+      "name": "Mage System",
+      "sorting": "m",
+      "color": "#5b2f8f",
+      "packs": [
+        "mta20-macros"
+      ]
+    }
+  ],
+  "persistentStorage": true,
+  "url": "https://github.com/jkb619/foundryvtt-mage-20th-system",
+  "bugs": "https://github.com/jkb619/foundryvtt-mage-20th-system/issues"
+}

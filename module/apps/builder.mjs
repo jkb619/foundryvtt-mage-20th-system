@@ -1,0 +1,195 @@
+import { MTA } from "../config.mjs";
+import { TEMPLATES, AFFINITY, TECHNOCRACY, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avatarRating } from "../rules/creation.mjs";
+import { createActorFromSpec } from "../rules/spec-actor.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
+
+const STEPS = {
+  mage: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "Spheres & Arete"], ["focus", "Focus & Rotes"], ["review", "Review"]],
+  sleeper: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["focus", "Story & Gear"], ["review", "Review"]],
+  sorcerer: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "Paths & Numina"], ["focus", "Story & Gear"], ["review", "Review"]],
+  spirit: [["concept", "Concept"], ["spirit", "Spirit Traits"], ["review", "Review"]]
+};
+/** Which item types each drop zone accepts. */
+const DROP = { backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
+
+export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-builder"],
+    window: { title: "Character Builder", icon: "fa-solid fa-hat-wizard", resizable: true },
+    position: { width: 980, height: 820 },
+    actions: {
+      step: CharacterBuilder.#onStep, next: CharacterBuilder.#onNext, prev: CharacterBuilder.#onPrev,
+      dot: CharacterBuilder.#onDot, remove: CharacterBuilder.#onRemove, addCustom: CharacterBuilder.#onAddCustom,
+      addSecondary: CharacterBuilder.#onAddSecondary, kind: CharacterBuilder.#onKind, finish: CharacterBuilder.#onFinish,
+      openPack: CharacterBuilder.#onOpenPack
+    }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/builder.hbs", scrollable: [".mta-builder-main"] } };
+
+  constructor({ spec = null, ...options } = {}) {
+    super(options);
+    this.spec = spec ? foundry.utils.mergeObject(blankSpec(spec.kind), spec, { inplace: false }) : blankSpec("mage");
+    this.step = "concept";
+  }
+
+  get steps() { return STEPS[this.spec.kind] ?? STEPS.mage; }
+
+  async _prepareContext() {
+    const s = this.spec;
+    // Quintessence starts equal to the Avatar rating (M20 p. 257); only extra points cost freebies.
+    if (s.kind === "mage" && s.quintessence < avatarRating(s)) s.quintessence = avatarRating(s);
+    const a = analyze(s);
+    const T = TEMPLATES[s.kind];
+    const ctx = {
+      spec: s, step: this.step, kind: s.kind, isMage: s.kind === "mage", isSpirit: s.kind === "spirit", isSorcerer: s.kind === "sorcerer",
+      steps: this.steps.map(([id, label], i) => ({ id, label, n: i + 1, active: id === this.step })),
+      isFirst: this.steps[0][0] === this.step, isLast: this.steps.at(-1)[0] === this.step,
+      kinds: { mage: "Mage (Tradition, Technocrat or Disparate)", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer / Psychic", spirit: "Spirit" },
+      template: T, analysis: a,
+      affiliations: Object.fromEntries(Object.keys(AFFINITY).map(k => [k, k])),
+      affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),
+      essences: { "": "—", Dynamic: "Dynamic", Pattern: "Pattern", Primordial: "Primordial", Questing: "Questing" },
+      backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
+    };
+    if (this.step === "attributes") ctx.attrGroups = Object.entries(MTA.attributes).map(([g, keys]) => ({
+      g, label: g[0].toUpperCase() + g.slice(1), pool: a.priorities?.attributes[g]?.pool, spent: a.priorities?.attributes[g]?.spent,
+      traits: keys.map(k => ({ key: k, label: MTA.attributeLabels[k], value: s.attributes[k], spec: s.specs[k] ?? "", showSpec: s.attributes[k] >= 4 }))
+    }));
+    if (this.step === "abilities") ctx.abilGroups = Object.entries(MTA.abilities).map(([g, keys]) => ({
+      g, label: MTA.abilityGroupLabels[g], pool: a.priorities?.abilities[g]?.pool, spent: a.priorities?.abilities[g]?.spent,
+      traits: keys.map(k => ({ key: k, label: MTA.abilityLabels[k], value: s.abilities[k], spec: s.specs[k] ?? "", showSpec: s.abilities[k] >= 4 })),
+      secondary: s.secondary.map((x, i) => ({ ...x, i })).filter(x => x.group === g)
+    }));
+    if (this.step === "magick" && s.kind === "mage") ctx.spheres = MTA.spheres.map(k => ({
+      key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], value: s.spheres[k], affinity: k === s.affinity, over: s.spheres[k] > s.arete
+    }));
+    if (this.step === "review") {
+      ctx.summary = {
+        attrs: Object.values(MTA.attributes).flat().map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", "),
+        abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", ") || "none",
+        bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", ") || "none",
+        spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${MTA.sphereLabels[k]} ${s.spheres[k]}`).join(", "),
+        merits: s.merits.map(m => `${m.name} (${m.value})`).join(", "), flaws: s.flaws.map(m => `${m.name} (${m.value})`).join(", "),
+        rotes: s.rotes.map(r => r.name).join(", "), gear: s.gear.map(g => g.name).join(", "), paths: s.paths.map(p => `${p.name} ${p.value}`).join(", ")
+      };
+    }
+    return ctx;
+  }
+
+  _onRender() {
+    const el = this.element;
+    // Bound inputs: name = spec path. Text saves quietly; selects and numbers re-render to refresh the budget.
+    el.querySelectorAll("[data-bind]").forEach(inp => inp.addEventListener("change", ev => {
+      const path = inp.dataset.bind;
+      let v = inp.type === "checkbox" ? inp.checked : inp.value;
+      if (inp.type === "number") v = Number(v) || 0;
+      foundry.utils.setProperty(this.spec, path, v);
+      if (path === "affiliation") {
+        this.spec.technocratic = TECHNOCRACY.includes(v);
+        const aff = AFFINITY[v];
+        if (aff && !aff.includes(this.spec.affinity)) this.spec.affinity = aff[0];
+      }
+      if (inp.tagName === "SELECT" || inp.type === "number" || inp.type === "checkbox" || inp.dataset.rerender) this.render();
+    }));
+    el.querySelector("select[data-kind-select]")?.addEventListener("change", ev => CharacterBuilder.#onKind.call(this, ev, ev.target));
+    el.querySelectorAll("[data-drop]").forEach(zone => {
+      zone.addEventListener("dragover", ev => { ev.preventDefault(); zone.classList.add("drag"); });
+      zone.addEventListener("dragleave", () => zone.classList.remove("drag"));
+      zone.addEventListener("drop", ev => this.#onDrop(ev, zone));
+    });
+  }
+
+  async #onDrop(event, zone) {
+    event.preventDefault();
+    zone.classList.remove("drag");
+    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
+    const list = zone.dataset.drop;
+    if (data?.type !== "Item") return ui.notifications.warn("Drop an Item from a compendium or the Items sidebar.");
+    const item = await fromUuid(data.uuid);
+    if (!item) return;
+    if (!DROP[list].includes(item.type)) return ui.notifications.warn(`${item.name} is a ${item.type}; this box takes ${DROP[list].join(" or ")} items.`);
+    const s = this.spec;
+    if (list === "rotes") {
+      const over = MTA.spheres.filter(k => (item.system.spheres?.[k] ?? 0) > (s.spheres[k] ?? 0));
+      if (over.length) ui.notifications.warn(`${item.name} needs ${over.map(k => `${MTA.sphereLabels[k]} ${item.system.spheres[k]}`).join(", ")}; raise those Spheres or the rote won't be castable.`);
+      s.rotes.push({ name: item.name, uuid: item.uuid, spheres: { ...item.system.spheres }, style: item.system.style });
+    } else if (list === "charms") s.spirit.charms.push({ name: item.name, uuid: item.uuid, description: "" });
+    else if (list === "gear") s.gear.push({ name: item.name, uuid: item.uuid });
+    else {
+      if (s[list].some(e => e.name === item.name)) return ui.notifications.info(`${item.name} is already on the list.`);
+      const v = list === "backgrounds" ? 1 : Math.max(1, Number(item.system.value) || 1);
+      s[list].push({ name: item.name, value: v, uuid: item.uuid });
+    }
+    this.render();
+  }
+
+  static #onStep(event, target) { this.step = target.dataset.step; this.render(); }
+  static #onNext() { const i = this.steps.findIndex(x => x[0] === this.step); this.step = this.steps[Math.min(i + 1, this.steps.length - 1)][0]; this.render(); }
+  static #onPrev() { const i = this.steps.findIndex(x => x[0] === this.step); this.step = this.steps[Math.max(i - 1, 0)][0]; this.render(); }
+
+  static #onKind(event, target) {
+    const kind = target.value ?? target.dataset.kind;
+    const keep = { name: this.spec.name, concept: this.spec.concept, nature: this.spec.nature, demeanor: this.spec.demeanor, biography: this.spec.biography };
+    this.spec = Object.assign(blankSpec(kind), keep);
+    this.render();
+  }
+
+  static #onDot(event, target) {
+    const path = target.closest("[data-path]").dataset.path;
+    const min = Number(target.closest("[data-path]").dataset.min ?? 0);
+    let v = Number(target.dataset.value);
+    const cur = foundry.utils.getProperty(this.spec, path);
+    if (cur === v) v = Math.max(min, v - 1);
+    foundry.utils.setProperty(this.spec, path, v);
+    if (path === "arete") for (const k of MTA.spheres) this.spec.spheres[k] = Math.min(this.spec.spheres[k], v);
+    if (path.startsWith("backgrounds") && this.spec.kind === "mage") this.spec.quintessence = Math.max(this.spec.quintessence, 0);
+    this.render();
+  }
+
+  static #onRemove(event, target) {
+    const list = target.dataset.list;
+    const arr = foundry.utils.getProperty(this.spec, list);
+    arr.splice(Number(target.dataset.index), 1);
+    this.render();
+  }
+
+  static #onAddCustom(event, target) {
+    const list = target.dataset.list;
+    const row = target.closest(".mta-add-row");
+    const name = row.querySelector("input[data-name], select[data-name]")?.value?.trim();
+    if (!name) return;
+    const val = Number(row.querySelector("input[data-value]")?.value) || 1;
+    if (list === "gear") this.spec.gear.push({ name });
+    else if (list === "spirit.charms") this.spec.spirit.charms.push({ name, description: "" });
+    else foundry.utils.getProperty(this.spec, list).push({ name, value: val });
+    this.render();
+  }
+
+  static #onAddSecondary(event, target) {
+    const row = target.closest(".mta-add-row");
+    const name = row.querySelector("input[data-name]").value.trim();
+    if (!name) return;
+    this.spec.secondary.push({ name, group: target.dataset.group, value: 1 });
+    this.render();
+  }
+
+  static async #onOpenPack(event, target) {
+    const pack = game.packs.get(target.dataset.pack);
+    if (pack) pack.render(true);
+    else ui.notifications.info("That compendium isn't available. Turn on the Mage: The Ascension Compendium module.");
+  }
+
+  static async #onFinish() {
+    const a = analyze(this.spec);
+    if (!a.ok) {
+      const ok = await DialogV2.confirm({
+        window: { title: "Rules problems" },
+        content: `<p>This character breaks ${a.errors.length} creation rule(s):</p><ul>${a.errors.map(e => `<li>${foundry.utils.escapeHTML(e)}</li>`).join("")}</ul><p>Create it anyway (for example with Storyteller approval)?</p>`
+      });
+      if (!ok) return;
+    }
+    const actor = await createActorFromSpec(this.spec);
+    if (actor) { ui.notifications.info(`${actor.name} created.`); this.close(); }
+  }
+}

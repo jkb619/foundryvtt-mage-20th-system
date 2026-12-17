@@ -1,0 +1,44 @@
+<section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="traits">
+  <div class="mta-section-title"><span>Attributes</span></div>
+  <div class="mta-columns three">
+    {{#each attributeGroups}}
+    <div class="mta-col">
+      <h3 class="mta-col-title">{{label}}</h3>
+      {{#each traits}}
+      <div class="mta-trait">
+        <a class="mta-trait-name rollable" data-action="roll" data-first="attribute.{{key}}">{{label}}</a>
+        <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty" {{#unless (mtaGt value 3)}}data-dim{{/unless}}/>
+        {{mtaDots value 5 (concat path ".value") min=1}}
+      </div>
+      {{/each}}
+    </div>
+    {{/each}}
+  </div>
+  <div class="mta-section-title"><span>Abilities</span></div>
+  <div class="mta-columns three">
+    {{#each abilityGroups}}
+    <div class="mta-col">
+      <h3 class="mta-col-title">{{label}}</h3>
+      {{#each traits}}
+      <div class="mta-trait">
+        <a class="mta-trait-name rollable" data-action="roll" data-second="ability.{{key}}">{{label}}</a>
+        <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>
+        {{mtaDots value 5 (concat path ".value")}}
+      </div>
+      {{/each}}
+      {{#each secondary}}
+      <div class="mta-trait mta-secondary" data-item-id="{{id}}">
+        <a class="mta-trait-name rollable" data-action="roll" data-second="item.{{id}}">{{name}}</a>
+        <span class="mta-spec-static">{{system.spec}}</span>
+        {{mtaDots system.value 5 (concat "items." id ".system.value")}}
+        <span class="mta-row-ctls">
+          <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
+          <a class="mta-row-ctl" data-action="itemDelete" data-tooltip="Delete"><i class="fa-solid fa-trash"></i></a>
+        </span>
+      </div>
+      {{/each}}
+      <a class="mta-add" data-action="itemCreate" data-type="ability" data-group="{{group}}"><i class="fa-solid fa-plus"></i> Secondary {{label}}</a>
+    </div>
+    {{/each}}
+  </div>
+</section>

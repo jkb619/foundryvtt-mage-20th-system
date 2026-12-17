@@ -1,0 +1,134 @@
+import { MTA } from "../config.mjs";
+
+const F = foundry.data.fields;
+const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: true, nullable: false, integer: true, initial, min, max });
+const str = (initial = "") => new F.StringField({ required: true, blank: true, initial });
+const trait = (initial = 0, max = 10) => new F.SchemaField({ value: int(initial, 0, max), spec: str() });
+const track = (value = 0, max = 0, cap = 100) => new F.SchemaField({ value: int(value, 0, cap), max: int(max, 0, cap) });
+
+/** Fields shared by every actor that has a full set of Attributes and Abilities. */
+function characterSchema() {
+  const attributes = {};
+  for (const keys of Object.values(MTA.attributes)) for (const k of keys) attributes[k] = trait(1, 10);
+  const abilities = {};
+  for (const keys of Object.values(MTA.abilities)) for (const k of keys) abilities[k] = trait(0, 10);
+  return {
+    identity: new F.SchemaField({
+      player: str(), chronicle: str(), concept: str(), nature: str(), demeanor: str(),
+      essence: str(), affiliation: str(), sect: str(), rank: str()
+    }),
+    attributes: new F.SchemaField(attributes),
+    abilities: new F.SchemaField(abilities),
+    health: new F.SchemaField({
+      bashing: int(0, 0, 50), lethal: int(0, 0, 50), aggravated: int(0, 0, 50),
+      extra: int(0, 0, 20), value: int(7, 0, 50), max: int(7, 0, 50)
+    }),
+    willpower: track(5, 5, 10),
+    experience: new F.SchemaField({ total: int(0, 0, 9999), spent: int(0, 0, 9999), log: str() }),
+    soak: new F.SchemaField({ lethal: new F.BooleanField({ initial: false }), aggravated: new F.BooleanField({ initial: false }), bonus: int(0, 0, 20) }),
+    biography: new F.HTMLField({ required: true, blank: true }),
+    notes: new F.HTMLField({ required: true, blank: true })
+  };
+}
+
+class CharacterData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return characterSchema(); }
+
+  prepareDerivedData() {
+    this._prepareHealth();
+    const a = this.attributes;
+    this.initiative = { rating: a.dexterity.value + a.wits.value };
+  }
+
+  /** Build the seven-box health track, sorted aggravated > lethal > bashing, and derive the wound penalty. */
+  _prepareHealth() {
+    const h = this.health;
+    const levels = MTA.healthLevels.map(l => ({ ...l }));
+    for (let i = 0; i < h.extra; i++) levels.splice(levels.length - 1, 0, { key: `extra${i}`, label: "Bruised", penalty: 0 });
+    const n = levels.length;
+    const agg = Math.min(h.aggravated, n), leth = Math.min(h.lethal, n - agg), bash = Math.min(h.bashing, n - agg - leth);
+    levels.forEach((l, i) => {
+      l.state = i < agg ? "aggravated" : i < agg + leth ? "lethal" : i < agg + leth + bash ? "bashing" : "";
+      l.mark = { aggravated: "✱", lethal: "✕", bashing: "╱" }[l.state] ?? "";
+    });
+    const filled = agg + leth + bash;
+    h.levels = levels;
+    h.max = n;
+    h.value = Math.max(n - filled, 0);
+    h.filled = filled;
+    const current = filled > 0 ? levels[filled - 1] : null;
+    h.status = current ? current.label : "Healthy";
+    h.penalty = current ? (current.penalty ?? -99) : 0;
+    h.incapacitated = filled >= n;
+    h.dead = h.bashing + h.lethal + h.aggravated > n;
+    if (h.dead) h.status = "Dead";
+  }
+
+  get woundPenalty() { return this.health.penalty <= -99 ? 0 : this.health.penalty; }
+}
+
+export class MageData extends CharacterData {
+  static defineSchema() {
+    const spheres = {};
+    for (const k of MTA.spheres) spheres[k] = trait(0, 10);
+    return {
+      ...characterSchema(),
+      arete: int(1, 0, 10),
+      spheres: new F.SchemaField(spheres),
+      wheel: new F.SchemaField({ quintessence: int(0, 0, 20), paradox: int(0, 0, 20), permanent: int(0, 0, 20) }),
+      focus: new F.SchemaField({ paradigm: str(), practice: str(), instruments: str() }),
+      resonance: new F.ArrayField(new F.SchemaField({ name: str(), kind: str("dynamic"), value: int(1, 0, 5) })),
+      technocratic: new F.BooleanField({ initial: false })
+    };
+  }
+
+  prepareDerivedData() {
+    super.prepareDerivedData();
+    const w = this.wheel;
+    // Paradox cancels Quintessence on the shared 20-box wheel (M20 p. 331).
+    w.overlap = Math.max(0, w.quintessence + w.paradox - 20);
+    w.boxes = Array.from({ length: 20 }, (_, i) => {
+      if (i < w.quintessence) return "q";
+      if (i >= 20 - w.paradox) return i >= 20 - w.permanent ? "pp" : "p";
+      return "";
+    });
+    // Arete is capped by permanent Willpower for casting (M20 p. 329).
+    this.effectiveArete = Math.min(this.arete, Math.max(this.willpower.max, 0));
+    this.highestSphere = Math.max(0, ...MTA.spheres.map(k => this.spheres[k].value));
+  }
+}
+
+export class MortalData extends CharacterData {
+  static defineSchema() {
+    return {
+      ...characterSchema(),
+      faith: int(0, 0, 10),
+      quintessence: int(0, 0, 20)
+    };
+  }
+}
+
+export class SpiritData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      identity: new F.SchemaField({ concept: str(), affiliation: str(), sect: str() }),
+      willpower: track(5, 5, 10),
+      rage: track(3, 3, 10),
+      gnosis: track(3, 3, 10),
+      essence: track(20, 20, 200),
+      soak: new F.SchemaField({ bonus: int(0, 0, 20) }),
+      initiativeBonus: int(0, 0, 30),
+      biography: new F.HTMLField({ required: true, blank: true }),
+      notes: new F.HTMLField({ required: true, blank: true })
+    };
+  }
+
+  prepareDerivedData() {
+    // Spirits roll Willpower for initiative, attack with Willpower, damage with Rage, soak with Willpower (M20 p. 418).
+    this.initiative = { rating: this.willpower.max + this.initiativeBonus };
+    // Essence doubles as the spirit's health.
+    this.health = { value: this.essence.value, max: this.essence.max, penalty: 0 };
+  }
+
+  get woundPenalty() { return 0; }
+}

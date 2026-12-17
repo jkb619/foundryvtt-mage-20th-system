@@ -1,0 +1,291 @@
+import { MTA } from "../config.mjs";
+
+const { HandlebarsApplicationMixin } = foundry.applications.api;
+const { ActorSheetV2 } = foundry.applications.sheets;
+const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
+const T = "systems/mta20/templates/actor";
+
+export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-sheet", "actor"],
+    position: { width: 860, height: 820 },
+    window: { resizable: true },
+    form: { submitOnChange: true },
+    actions: {
+      setDots: MtaActorSheet.#onSetDots,
+      roll: MtaActorSheet.#onRoll,
+      cast: MtaActorSheet.#onCast,
+      backlash: MtaActorSheet.#onBacklash,
+      wheel: MtaActorSheet.#onWheel,
+      willpower: MtaActorSheet.#onWillpower,
+      damage: MtaActorSheet.#onDamage,
+      initiative: MtaActorSheet.#onInitiative,
+      itemCreate: MtaActorSheet.#onItemCreate,
+      itemEdit: MtaActorSheet.#onItemEdit,
+      itemDelete: MtaActorSheet.#onItemDelete,
+      itemUse: MtaActorSheet.#onItemUse,
+      itemChat: MtaActorSheet.#onItemChat,
+      itemToggle: MtaActorSheet.#onItemToggle,
+      resonance: MtaActorSheet.#onResonance,
+      spirit: MtaActorSheet.#onSpirit
+    }
+  };
+
+  static PARTS = {
+    header: { template: `${T}/parts/header.hbs` },
+    tabs: { template: `${T}/parts/tabs.hbs` },
+    traits: { template: `${T}/parts/traits.hbs`, scrollable: [""] },
+    magick: { template: `${T}/parts/magick.hbs`, scrollable: [""] },
+    combat: { template: `${T}/parts/combat.hbs`, scrollable: [""] },
+    advantages: { template: `${T}/parts/advantages.hbs`, scrollable: [""] },
+    spirit: { template: `${T}/parts/spirit.hbs`, scrollable: [""] },
+    bio: { template: `${T}/parts/bio.hbs`, scrollable: [""] }
+  };
+
+  static TABS = {
+    primary: {
+      tabs: [
+        { id: "traits", label: "Traits", icon: "fa-solid fa-user" },
+        { id: "spirit", label: "Spirit", icon: "fa-solid fa-ghost" },
+        { id: "magick", label: "Magick", icon: "fa-solid fa-wand-sparkles" },
+        { id: "combat", label: "Combat", icon: "fa-solid fa-khanda" },
+        { id: "advantages", label: "Advantages", icon: "fa-solid fa-gem" },
+        { id: "bio", label: "Chronicle", icon: "fa-solid fa-book-open" }
+      ],
+      initial: "traits"
+    }
+  };
+
+  get title() { return this.actor.name; }
+
+  _configureRenderOptions(options) {
+    super._configureRenderOptions(options);
+    const t = this.actor.type;
+    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" ? ["magick", "spirit"] : ["spirit"];
+    options.parts = options.parts.filter(p => !skip.includes(p));
+  }
+
+  _getTabsConfig(group) {
+    const cfg = foundry.utils.deepClone(super._getTabsConfig(group));
+    const t = this.actor.type;
+    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" ? ["magick", "spirit"] : ["spirit"];
+    cfg.tabs = cfg.tabs.filter(x => !skip.includes(x.id));
+    if (t === "spirit") cfg.initial = "spirit";
+    if (t === "mortal") cfg.tabs.find(x => x.id === "advantages").label = "Advantages & Powers";
+    if (!cfg.tabs.some(x => x.id === this.tabGroups[group])) this.tabGroups[group] = cfg.initial;
+    return cfg;
+  }
+
+  async _prepareContext(options) {
+    const ctx = await super._prepareContext(options);
+    const actor = this.actor;
+    const s = actor.system;
+    Object.assign(ctx, {
+      actor, system: s, type: actor.type, isMage: actor.type === "mage", isMortal: actor.type === "mortal",
+      isSpirit: actor.type === "spirit", editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM,
+      config: MTA
+    });
+    if (actor.type !== "spirit") {
+      ctx.attributeGroups = Object.entries(MTA.attributes).map(([group, keys]) => ({
+        group, label: group[0].toUpperCase() + group.slice(1),
+        traits: keys.map(k => ({ key: k, label: MTA.attributeLabels[k], ...s.attributes[k], path: `system.attributes.${k}` }))
+      }));
+      ctx.abilityGroups = Object.entries(MTA.abilities).map(([group, keys]) => ({
+        group, label: MTA.abilityGroupLabels[group],
+        traits: keys.map(k => ({ key: k, label: MTA.abilityLabels[k], ...s.abilities[k], path: `system.abilities.${k}` })),
+        secondary: actor.items.filter(i => i.type === "ability" && i.system.group === group).sort((a, b) => a.name.localeCompare(b.name))
+      }));
+      ctx.health = s.health;
+      ctx.penaltyText = s.health.penalty <= -99 ? "Out of action" : s.health.penalty ? `${s.health.penalty} dice` : "No penalty";
+    }
+    if (actor.type === "mage") {
+      ctx.spheres = MTA.spheres.map(k => ({ key: k, label: actor.sphereLabel(k), ...s.spheres[k], path: `system.spheres.${k}` }));
+      ctx.areteLabel = s.technocratic ? "Enlightenment" : "Arete";
+      ctx.wheel = s.wheel;
+      ctx.resonanceKinds = MTA.resonanceKinds;
+      ctx.areteCapped = s.effectiveArete < s.arete;
+      ctx.avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
+    }
+    const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+    ctx.items = {
+      rotes: byType("rote"), weapons: byType("weapon"), armor: byType("armor"), wonders: byType("wonder"),
+      backgrounds: byType("background"), merits: byType("merit"), flaws: byType("flaw"), powers: byType("power"),
+      gear: byType("gear"), spheres: byType("sphere")
+    };
+    ctx.armorTotal = ctx.items.armor.filter(a => a.system.equipped).reduce((t, a) => t + a.system.rating, 0);
+    ctx.armorPenalty = ctx.items.armor.filter(a => a.system.equipped).reduce((t, a) => t + a.system.penalty, 0);
+    if (actor.type !== "spirit") {
+      ctx.soak = {
+        bashing: game.mta20.rolls.soakPool(actor, "bashing"),
+        lethal: game.mta20.rolls.soakPool(actor, "lethal"),
+        aggravated: game.mta20.rolls.soakPool(actor, "aggravated")
+      };
+    }
+    ctx.initiativeRating = s.initiative?.rating ?? 0;
+    if (actor.type === "spirit") ctx.essencePct = s.essence.max ? Math.round(100 * s.essence.value / s.essence.max) : 0;
+    const enrich = h => TextEditor().enrichHTML(h ?? "", { relativeTo: actor, secrets: actor.isOwner });
+    ctx.enriched = { biography: await enrich(s.biography), notes: await enrich(s.notes) };
+    ctx.xpLeft = s.experience ? s.experience.total - s.experience.spent : 0;
+    return ctx;
+  }
+
+  async _preparePartContext(partId, ctx, options) {
+    ctx = await super._preparePartContext(partId, ctx, options);
+    if (ctx.tabs?.[partId]) ctx.tab = ctx.tabs[partId];
+    return ctx;
+  }
+
+  _onRender(context, options) {
+    super._onRender(context, options);
+    // Right-click a dot row to clear it; right-click a wheel box to set Paradox.
+    this.element.querySelectorAll(".mta-dots, .mta-boxes").forEach(el => el.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const min = Number(el.dataset.min ?? 0);
+      this.actor.update({ [el.dataset.path]: min });
+    }));
+    this.element.querySelectorAll(".mta-wheel .mta-wbox").forEach(el => el.addEventListener("contextmenu", ev => {
+      ev.preventDefault();
+      if (!this.isEditable) return;
+      const i = Number(el.dataset.index);
+      this.actor.update({ "system.wheel.paradox": 20 - i });
+    }));
+    // Item rows can be dragged to the hotbar or other sheets.
+    this.element.querySelectorAll("[data-item-id][draggable]").forEach(el => el.addEventListener("dragstart", ev => {
+      const item = this.actor.items.get(el.dataset.itemId);
+      if (item) ev.dataTransfer.setData("text/plain", JSON.stringify(item.toDragData()));
+    }));
+  }
+
+  /** Resonance rows post only names and kinds; merge them into the stored array so dot ratings survive. */
+  _prepareSubmitData(event, form, formData, updateData) {
+    const data = super._prepareSubmitData(event, form, formData, updateData);
+    const res = data.system?.resonance;
+    if (res && !Array.isArray(res)) {
+      const cur = this.actor.system.toObject().resonance;
+      data.system.resonance = cur.map((r, i) => ({ ...r, ...(res[i] ?? {}) }));
+    }
+    return data;
+  }
+
+  /** Sphere reference items explain a Sphere; dropping one never embeds it. */
+  async _onDropItem(event, item) {
+    if (item.type === "sphere") {
+      ui.notifications.info(`${item.name} is a reference entry. Set the Sphere's dots on the Magick tab.`);
+      return null;
+    }
+    return super._onDropItem(event, item);
+  }
+
+  /* ------------------------------------------ */
+
+  static async #onSetDots(event, target) {
+    if (!this.isEditable) return;
+    const row = target.closest("[data-path]");
+    const path = row.dataset.path;
+    const min = Number(row.dataset.min ?? 0);
+    let value = Number(target.dataset.value);
+    const current = foundry.utils.getProperty(this.document, path) ?? 0;
+    if (value === current) value = Math.max(min, value - 1);
+    const arr = path.match(/^system\.resonance\.(\d+)\.(\w+)$/);
+    if (arr) {
+      const list = this.actor.system.toObject().resonance;
+      list[Number(arr[1])][arr[2]] = value;
+      return this.actor.update({ "system.resonance": list });
+    }
+    if (path.startsWith("items.")) {
+      const [, id, ...rest] = path.split(".");
+      return this.actor.items.get(id)?.update({ [rest.join(".")]: value });
+    }
+    await this.actor.update({ [path]: value });
+  }
+
+  static #onRoll(event, target) {
+    const { first, second, difficulty } = target.dataset;
+    return game.mta20.rolls.rollTrait(this.actor, { first, second, difficulty: difficulty ? Number(difficulty) : undefined });
+  }
+
+  static #onCast() { return game.mta20.rolls.castMagick(this.actor); }
+  static #onBacklash() { return game.mta20.rolls.rollBacklash(this.actor); }
+
+  static async #onWheel(event, target) {
+    const op = target.dataset.op;
+    const w = this.actor.system.wheel;
+    if (op === "q+") return this.actor.addQuintessence(1);
+    if (op === "q-") return this.actor.update({ "system.wheel.quintessence": Math.max(0, w.quintessence - 1) });
+    if (op === "p+") return this.actor.addParadox(1);
+    if (op === "p-") return this.actor.update({ "system.wheel.paradox": Math.max(w.permanent, w.paradox - 1) });
+    if (op === "box") {
+      const i = Number(target.dataset.index);
+      const q = i + 1 === w.quintessence ? i : i + 1;
+      return this.actor.update({ "system.wheel.quintessence": Math.min(q, 20 - w.paradox) });
+    }
+  }
+
+  static async #onWillpower(event, target) {
+    const op = target.dataset.op;
+    const wp = this.actor.system.willpower;
+    if (op === "spend") return this.actor.spendWillpower(1);
+    if (op === "regain") return this.actor.update({ "system.willpower.value": Math.min(wp.max, wp.value + 1) });
+    if (op === "refresh") return this.actor.update({ "system.willpower.value": wp.max });
+    if (op === "roll") return game.mta20.rolls.rollWillpower(this.actor);
+  }
+
+  static async #onDamage(event, target) {
+    const op = target.dataset.op;
+    if (op === "prompt") return game.mta20.rolls.promptDamage(this.actor);
+    if (op === "heal") return this.actor.healDamage(1, target.dataset.type || null);
+    if (["bashing", "lethal", "aggravated"].includes(op)) return this.actor.applyDamage(1, op);
+    if (op === "soak") return game.mta20.rolls.promptDamage(this.actor);
+  }
+
+  static async #onInitiative() {
+    const combat = game.combat;
+    if (!combat) {
+      const roll = await new Roll("1d10 + @initiative.rating", this.actor.getRollData()).evaluate();
+      return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }), flavor: "Initiative" });
+    }
+    return this.actor.rollInitiative({ createCombatants: true });
+  }
+
+  static async #onItemCreate(event, target) {
+    const type = target.dataset.type;
+    const sub = target.dataset.group ? { group: target.dataset.group } : target.dataset.kind ? { kind: target.dataset.kind } : {};
+    const names = { ability: "New Ability", background: "New Background", merit: "New Merit", flaw: "New Flaw", rote: "New Rote",
+      weapon: "New Weapon", armor: "New Armor", wonder: "New Wonder", power: "New Power", gear: "New Item" };
+    const [item] = await this.actor.createEmbeddedDocuments("Item", [{ name: names[type] ?? "New Item", type, system: sub }]);
+    item?.sheet.render(true);
+  }
+
+  static #item(target) { return this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId); }
+  static #onItemEdit(event, target) { MtaActorSheet.#item.call(this, target)?.sheet.render(true); }
+  static async #onItemDelete(event, target) {
+    const item = MtaActorSheet.#item.call(this, target);
+    if (!item) return;
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Remove Item" }, content: `<p>Remove <b>${item.name}</b> from ${this.actor.name}?</p>` });
+    if (ok) return item.delete();
+  }
+  static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use(); }
+  static #onItemChat(event, target) { return MtaActorSheet.#item.call(this, target)?.toChat(); }
+  static #onItemToggle(event, target) {
+    const item = MtaActorSheet.#item.call(this, target);
+    return item?.update({ "system.equipped": !item.system.equipped });
+  }
+
+  static async #onResonance(event, target) {
+    const list = foundry.utils.deepClone(this.actor.system.resonance);
+    if (target.dataset.op === "add") list.push({ name: "", kind: "dynamic", value: 1 });
+    else list.splice(Number(target.dataset.index), 1);
+    return this.actor.update({ "system.resonance": list });
+  }
+
+  static async #onSpirit(event, target) {
+    const op = target.dataset.op;
+    const R = game.mta20.rolls;
+    if (op === "rage") return R.rollRage(this.actor);
+    if (op === "attack") return R.rollTrait(this.actor, { first: "willpower", title: "Attack (Willpower)" });
+    if (op === "gnosis") return R.rollTrait(this.actor, { first: "gnosis", title: "Gnosis" });
+    if (op === "essence-") return this.actor.update({ "system.essence.value": Math.max(0, this.actor.system.essence.value - 1) });
+    if (op === "essence+") return this.actor.update({ "system.essence.value": Math.min(this.actor.system.essence.max, this.actor.system.essence.value + 1) });
+  }
+}
