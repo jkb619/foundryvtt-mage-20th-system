@@ -3,7 +3,7 @@
  *  1. Describe a place and pick a style; Grok writes a strict top-down prompt and xAI's image model paints candidate maps.
  *     Or pick an image already in Foundry's Data folder.
  *  2. "Build scene" lays a lettered grid over a copy of the map and asks the AI (any vision-capable model) to name the
- *     zones as grid cells, say which touch, where the light sources are, how dark it is and where Sleepers are likely.
+ *     zones as grid cells, say which touch, where the light sources are and how dark it is (witnesses come from tokens, not the AI).
  *  3. The system creates a gridless scene: the map as background, each zone as a Region (flags.mta20.zone), lights,
  *     darkness, and optionally a painted mood picture (flags.mta20.mood) shown by the mood panel above the canvas.
  * Image generation uses the xAI key from the AI Assistant settings; zone reading uses whichever provider is set there.
@@ -11,6 +11,7 @@
 import { aiConfig, generateStructured, AiError, usageText } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { detectWalls, roomsFromWalls } from "./walls.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const SAVE_DIR = "mta20-maps";
@@ -33,22 +34,46 @@ The map MUST be an orthographic top-down view seen from directly overhead (90-de
 Show the whole area edge to edge in a wide landscape frame, with clearly separate areas (rooms, counters, doorways, open floor, outdoor ground) so a game master can mark 3-6 zones on it.
 Describe furniture and features as seen from above (tabletops, rooftops, car roofs, tops of shelves). Put the most important words about the overhead view first, then the place, then lighting and style. Keep it under 120 words.`;
 const PROMPT_SCHEMA = { type: "object", additionalProperties: false, required: ["prompt"], properties: { prompt: { type: "string" } } };
+/** Added to the map prompt when walls will be read from the map: clear walls and doors make them far easier to detect. */
+const WALL_PROMPT_RULES = `The map will also be used to place walls and doors automatically, so draw every wall as a thick, continuous, dark line with crisp edges and strong contrast against the floor; show every door as a clear gap in the wall with a visible door leaf or threshold in a contrasting colour; keep furniture and clutter from overlapping walls. Keep the place true to what it is: a natural place (cave, mine tunnel, forest, canyon, park, ruins) keeps its natural shape, with irregular winding rock or earth edges and open passages instead of built rooms, straight walls and doors; never turn it into a building. In a natural place draw the wall line only where solid rock or earth meets open ground: no outlines around boulders, pools, paths, rubble or other features on the floor. Include these wall and door instructions in the prompt.`;
+const WALL_PLAIN = " Every wall a thick continuous dark line with crisp edges, strong contrast with the floor; doors as clear gaps with a visible door or threshold in a contrasting colour; nothing overlapping the walls. A natural place (cave, forest, ruins) keeps its natural irregular edges and open passages, not built rooms, with wall lines only where solid rock meets open ground, never around boulders, pools or paths.";
+export const DEFAULT_WALL_COLOR = "#5a2d91";
+
+/** A hex colour as RGB, or null. */
+const hexRgb = hex => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? "")); return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : null; };
+
+/** Plain words for a colour, so the image model knows what the hex means ("deep violet", "bone white"). */
+export function colourWords(hex) {
+  const rgb = hexRgb(hex);
+  if (!rgb) return hex;
+  const [r, g, b] = rgb.map(v => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const sat = d / (1 - Math.abs(2 * l - 1) || 1);
+  if (d < 0.08) return l > 0.85 ? "white" : l > 0.6 ? "light grey" : l > 0.3 ? "grey" : "near-black";
+  if (l > 0.78 && sat < 0.55) return "off-white";
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const names = [[15, "red"], [40, "orange"], [65, "yellow"], [160, "green"], [200, "teal"], [250, "blue"], [290, "violet"], [330, "magenta"], [360, "red"]];
+  const hue = names.find(([lim]) => h < lim)[1];
+  return `${l < 0.42 ? "deep " : l > 0.7 ? "pale " : ""}${hue}`;
+}
+
+/** The colour-key instruction for the map prompt: every wall in one flat colour, used nowhere else. */
+const wallColourRule = hex => `Draw every wall (or, in a natural place, every rock or cliff edge) in one solid, flat colour, ${hex} (${colourWords(hex)}), with no texture, shading, pattern or highlights on the walls, and use that colour nowhere else in the picture: furniture, shelving, racks, rails, outlines, shadows and lighting must all be other colours, and neither the lighting nor the area around the building may tint the floor or background toward it.`;
 
 const LIGHT_KINDS = ["lamp", "neon", "fire", "candle", "streetlight", "moonlight", "screen", "magic"];
 const ZONE_RULES = `You prepare a top-down map for a gridless, zone-based game of Mage: The Ascension (modern World of Darkness).
 The picture has a lettered grid drawn over it: columns A, B, C… from left to right and rows 1, 2, 3… from top to bottom; each cell is labelled with its name (for example C4).
 1. Divide the playable area into 3 to 6 zones: areas a character can stand in, each with a short evocative name (for example "The bar", "Booths", "Back alley"). List every grid cell that belongs to each zone; every cell belongs to at most one zone; leave out solid walls and empty margins. Zones should be compact areas, not scattered cells.
 2. List which zones touch (a character can walk from one to the other in a few steps).
-3. Mark sleepers true for zones where ordinary people are likely to be present and see vulgar magick (a bar's customers, a street with passers-by).
-4. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the cell they sit in, with a hex colour that matches the picture.
-5. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
-6. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
-7. Write notes for each zone: one short phrase on what is there (cover, exits, hazards).`;
+3. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the cell they sit in, with a hex colour that matches the picture.
+4. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
+5. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
+6. Write notes for each zone: one short phrase on what is there (cover, exits, hazards).`;
 const ZONE_SCHEMA = {
   type: "object", additionalProperties: false, required: ["zones", "adjacent", "lights", "darkness", "mood_prompt"],
   properties: {
-    zones: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "cells", "sleepers", "notes"],
-      properties: { name: { type: "string" }, cells: { type: "array", items: { type: "string" } }, sleepers: { type: "boolean" }, notes: { type: "string" } } } },
+    zones: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "cells", "notes"],
+      properties: { name: { type: "string" }, cells: { type: "array", items: { type: "string" } }, notes: { type: "string" } } } },
     adjacent: { type: "array", items: { type: "object", additionalProperties: false, required: ["a", "b"], properties: { a: { type: "string" }, b: { type: "string" } } } },
     lights: { type: "array", items: { type: "object", additionalProperties: false, required: ["cell", "kind", "color"],
       properties: { cell: { type: "string" }, kind: { type: "string", enum: LIGHT_KINDS }, color: { type: "string" } } } },
@@ -57,12 +82,31 @@ const ZONE_SCHEMA = {
   }
 };
 
+const ROOM_RULES = `You prepare a top-down map for a gridless, zone-based game of Mage: The Ascension (modern World of Darkness).
+The map's areas have already been found from its walls: each is marked with a numbered black circle. A lettered grid is also drawn over the picture: columns A, B, C… from left to right and rows 1, 2, 3… from top to bottom; each cell is labelled (for example C4).
+Open ground outside the buildings (streets, yards, parking) is cut into several numbered pieces: name each piece by what is in it (for example "North sidewalk", "Road by the bus stop", "Courtyard").
+1. For every numbered area: a short evocative name (for example "Reading room", "Front steps", "Back alley"); one short phrase of notes (cover, exits, hazards); and playable false only for areas that are not part of play (empty void outside a building, solid roofs, unreachable pockets).
+2. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the grid cell they sit in, with a hex colour that matches the picture.
+3. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
+4. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.`;
+const ROOM_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["rooms", "lights", "darkness", "mood_prompt"],
+  properties: {
+    rooms: { type: "array", items: { type: "object", additionalProperties: false, required: ["number", "name", "notes", "playable"],
+      properties: { number: { type: "integer" }, name: { type: "string" }, notes: { type: "string" }, playable: { type: "boolean" } } } },
+    lights: ZONE_SCHEMA.properties.lights,
+    darkness: { type: "number" },
+    mood_prompt: { type: "string" }
+  }
+};
+
 /** A prompt without the text AI: the same rules, filled in directly. */
-function plainPrompt(description, style) {
+function plainPrompt(description, style, walls = false, wallColor = null) {
   return `Orthographic top-down tabletop RPG battle map, viewed from directly overhead, 90-degree bird's-eye view, no perspective, no horizon, `
     + `no text, no labels, no grid, no people. ${description.trim().replace(/\.?$/, ".")} Whole area visible in a wide landscape frame, clearly separate areas. `
-    + `Style: ${MAP_STYLES[style]?.text ?? style}.`;
+    + `Style: ${MAP_STYLES[style]?.text ?? style}.${walls ? WALL_PLAIN : ""}${walls && wallColor ? " " + wallColourRule(wallColor) : ""}`;
 }
+
 
 /* ------------------------------------------------------------------ */
 /*  xAI images                                                         */
@@ -139,7 +183,7 @@ const loadImage = src => new Promise((resolve, reject) => {
  * A copy of the map with a lettered grid on it, for the AI to name cells.
  * @returns {Promise<{url, cols, rows, width, height}>} width/height are the original image's pixels.
  */
-export async function gridOverlay(src, cols = GRID_COLS) {
+export async function gridOverlay(src, cols = GRID_COLS, { marks = [] } = {}) {
   const img = await loadImage(src);
   const width = img.naturalWidth, height = img.naturalHeight;
   const rows = Math.max(4, Math.round(cols * height / width));
@@ -162,7 +206,37 @@ export async function gridOverlay(src, cols = GRID_COLS) {
     g.fillStyle = "rgba(0,0,0,0.65)"; g.fillRect(i * cw + 2, j * ch + 2, tw + 6, fs + 4);
     g.fillStyle = "#fff"; g.fillText(label, i * cw + 5, j * ch + 4);
   }
+  // Numbered markers (rooms found from walls), given in the map's own pixels.
+  const k = W / width, rad = Math.max(14, Math.round(W / 60));
+  g.textAlign = "center"; g.textBaseline = "middle"; g.font = `bold ${Math.round(rad * 1.1)}px sans-serif`;
+  for (const [i, m] of marks.entries()) {
+    const x = m.x * k, y = m.y * k;
+    g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = "#000"; g.fill();
+    g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
+    g.fillStyle = "#fff"; g.fillText(String(i + 1), x, y + 1);
+  }
   return { url: c.toDataURL("image/jpeg", 0.85), cols, rows, width, height };
+}
+
+/**
+ * Walls and doors in map pixels, by image analysis of the map at about 1280 px wide (no AI request). With a wall
+ * colour, walls are traced from that colour if the picture used it, else by contrast.
+ * @returns {Promise<{walls: number[][], doors: number[][], mode: string, neckPx: number, thickness: number}>}
+ */
+export async function mapWalls(src, wallColor = null) {
+  const img = await loadImage(src);
+  const W = 1280, H = Math.round(W * img.naturalHeight / img.naturalWidth);
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data;
+  const gray = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000;
+  const found = detectWalls(gray, W, H, { rgb: wallColor ? px : null, key: hexRgb(wallColor) });
+  const k = img.naturalWidth / W;
+  const scale = seg => seg.map(v => Math.round(v * k));
+  return { walls: found.walls.map(scale), doors: found.doors.map(scale), mode: found.mode,
+    neckPx: Math.round(found.scale.neckPx * k), thickness: Math.round(found.scale.thickness * k * 10) / 10 };
 }
 
 /** "C4" → {col: 2, row: 3}, or null when outside the grid. */
@@ -206,7 +280,7 @@ export function zonePlan(answer, g) {
     const name = z.name.trim().slice(0, 60);
     if (zones.some(x => x.name.toLowerCase() === name.toLowerCase())) continue;
     for (const c of cells) owner.set(`${c.col},${c.row}`, name);
-    zones.push({ name, cells, sleepers: !!z.sleepers, notes: String(z.notes ?? "").slice(0, 200), adjacent: new Set() });
+    zones.push({ name, cells, notes: String(z.notes ?? "").slice(0, 200), adjacent: new Set() });
   }
   const byName = new Map(zones.map(z => [z.name.toLowerCase(), z]));
   for (const { a, b } of answer.adjacent ?? []) {
@@ -221,14 +295,100 @@ export function zonePlan(answer, g) {
   const regions = zones.map((z, i) => ({
     name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], visibility: CONST.REGION_VISIBILITY.LAYER,
     shapes: cellRects(z.cells, g).map(r => ({ type: "rectangle", ...r, rotation: 0 })),
-    flags: { mta20: { zone: { sleepers: z.sleepers, notes: z.notes, adjacent: [...z.adjacent] } } }
+    flags: { mta20: { zone: { crowd: false, notes: z.notes, adjacent: [...z.adjacent] } } }
   }));
   const cw = g.width / g.cols, ch = g.height / g.rows;
   const lights = (answer.lights ?? []).map(l => ({ ...l, at: parseCell(l.cell, g.cols, g.rows) })).filter(l => l.at)
     .slice(0, 16).map(l => ({ kind: l.kind, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : null,
       x: Math.round((l.at.col + 0.5) * cw), y: Math.round((l.at.row + 0.5) * ch) }));
-  return { zones: zones.map(z => ({ name: z.name, sleepers: z.sleepers, notes: z.notes, adjacent: [...z.adjacent] })), regions, lights,
+  return { zones: zones.map(z => ({ name: z.name, notes: z.notes, adjacent: [...z.adjacent] })), regions, lights,
     darkness: Math.max(0, Math.min(1, Number(answer.darkness) || 0)), moodPrompt: String(answer.mood_prompt ?? "") };
+}
+
+/** Lights from the AI's answer, by grid cell, in map pixels. */
+function planLights(answer, g) {
+  const cw = g.width / g.cols, ch = g.height / g.rows;
+  return (answer.lights ?? []).map(l => ({ ...l, at: parseCell(l.cell, g.cols, g.rows) })).filter(l => l.at)
+    .slice(0, 16).map(l => ({ kind: l.kind, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : null,
+      x: Math.round((l.at.col + 0.5) * cw), y: Math.round((l.at.row + 0.5) * ch) }));
+}
+
+/**
+ * Zones from the rooms the walls enclose, named by the AI (or "Area 1", "Area 2"… without it). Rooms marked not
+ * playable are left out; rooms linked by a door or an opening are adjacent.
+ */
+export function roomPlan(answer, found, g) {
+  const info = new Map((answer?.rooms ?? []).map(r => [Number(r.number), r]));
+  const names = new Map(), used = new Set();
+  const zones = [];
+  for (const room of found.rooms) {
+    const a = info.get(room.index + 1);
+    if (a && a.playable === false) continue;
+    let name = String(a?.name ?? "").trim().slice(0, 60) || `Area ${room.index + 1}`;
+    if (used.has(name.toLowerCase())) name = `${name} ${room.index + 1}`;
+    used.add(name.toLowerCase()); names.set(room.index, name);
+    zones.push({ room, name, notes: String(a?.notes ?? "").slice(0, 200), adjacent: new Set() });
+  }
+  for (const [x, y] of found.links) {
+    const zx = zones.find(z => z.room.index === x), zy = zones.find(z => z.room.index === y);
+    if (zx && zy) { zx.adjacent.add(zy.name); zy.adjacent.add(zx.name); }
+  }
+  const regions = zones.map((z, i) => ({
+    name: z.name, color: ZONE_COLORS[i % ZONE_COLORS.length], visibility: CONST.REGION_VISIBILITY.LAYER,
+    shapes: z.room.polys?.some(p => !p.hole)
+      ? z.room.polys.map(p => ({ type: "polygon", points: p.points, hole: !!p.hole }))
+      : z.room.rects.map(r => ({ type: "rectangle", x: r.x, y: r.y, width: r.width, height: r.height, rotation: 0 })),
+    flags: { mta20: { zone: { crowd: false, notes: z.notes, adjacent: [...z.adjacent], fromWalls: true, spot: z.room.center } } }
+  }));
+  return { zones: zones.map(z => ({ name: z.name, notes: z.notes, adjacent: [...z.adjacent] })), regions,
+    lights: answer ? planLights(answer, g) : [], darkness: Math.max(0, Math.min(1, Number(answer?.darkness) || 0)), moodPrompt: String(answer?.mood_prompt ?? "") };
+}
+
+/**
+ * Rebuild a scene's zones from its walls (all of them, hand-drawn included): the enclosed rooms become zones, named by
+ * the AI when the AI Assistant is set up. Other Regions and the scene's lights are left alone.
+ * @returns {Promise<{zones: object[], named: boolean}>}
+ */
+export async function zonesFromWalls(scene = canvas?.scene, { signal = null } = {}) {
+  if (!scene) throw new Error("No scene is being viewed.");
+  const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
+  const src = level?.background?.src ?? scene.background?.src;
+  const { sceneX, sceneY, sceneWidth, sceneHeight } = scene.getDimensions();
+  const rel = c => [c[0] - sceneX, c[1] - sceneY, c[2] - sceneX, c[3] - sceneY];
+  const found = {
+    walls: scene.walls.filter(w => !w.door).map(w => rel(w.c)),
+    doors: scene.walls.filter(w => w.door).map(w => rel(w.c))
+  };
+  if (!found.walls.length) throw new Error(`${scene.name} has no walls to find rooms from.`);
+  const rooms = roomsFromWalls(found, sceneWidth, sceneHeight, { neckPx: scene.getFlag("mta20", "builder")?.neckPx ?? null, wallPx: scene.getFlag("mta20", "builder")?.thickness ?? null,
+    natural: scene.getFlag("mta20", "builder")?.wallMode === "natural" });
+  if (rooms.rooms.length < 2) throw new Error("The walls don't divide this map into separate areas yet. Close the gaps (or add doors), then try again.");
+  let answer = null;
+  const cfg = aiConfig();
+  if (src && cfg.def && cfg.apiKey) {
+    const g = await gridOverlay(src, GRID_COLS, { marks: rooms.rooms.map(r => r.center) });
+    const res = await generateStructured({ system: [ROOM_RULES], images: [g.url], prompt: `Areas: 1–${rooms.rooms.length}. The place: ${scene.name}.`,
+      schema: ROOM_SCHEMA, name: "scene_rooms", maxTokens: 3000, signal });
+    answer = res.data;
+  }
+  const plan = roomPlan(answer, rooms, { width: sceneWidth, height: sceneHeight, cols: GRID_COLS, rows: 1 });
+  const old = scene.regions.filter(r => r.getFlag("mta20", "zone")).map(r => r.id);
+  if (old.length) await scene.deleteEmbeddedDocuments("Region", old);
+  await scene.createEmbeddedDocuments("Region", plan.regions.map(r => placeRegion(r, sceneX, sceneY)));
+  return { zones: plan.zones, named: !!answer };
+}
+
+/** A zone shape moved by (dx, dy): rectangles and ellipses by their corner, polygons point by point. */
+function shiftShape(s, dx, dy) {
+  if (Array.isArray(s.points)) return { ...s, points: s.points.map((v, i) => v + (i % 2 ? dy : dx)) };
+  return { ...s, x: s.x + dx, y: s.y + dy };
+}
+
+/** A planned zone placed on the scene: the map sits inside the scene's padding at (dx, dy). */
+function placeRegion(r, dx, dy) {
+  const zone = r.flags?.mta20?.zone, spot = zone?.spot;
+  return { ...r, shapes: r.shapes.map(s => shiftShape(s, dx, dy)),
+    flags: zone ? { ...r.flags, mta20: { ...r.flags.mta20, zone: { ...zone, spot: spot ? { x: spot.x + dx, y: spot.y + dy } : null } } } : r.flags };
 }
 
 /** Light presets: colour, size (fraction of the map's width) and animation for each kind of source. */
@@ -256,6 +416,51 @@ function lightData(lights, scene) {
 
 const money = c => (c == null ? "not reported" : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(3)}`);
 
+/** Wall and door creation data for segments in map pixels, placed on the scene's map. */
+function wallDocs(found, scene) {
+  const { sceneX, sceneY } = scene.getDimensions();
+  const at = c => [c[0] + sceneX, c[1] + sceneY, c[2] + sceneX, c[3] + sceneY];
+  return [
+    ...found.walls.map(c => ({ c: at(c), flags: { mta20: { generated: true } } })),
+    ...found.doors.map(c => ({ c: at(c), door: CONST.WALL_DOOR_TYPES.DOOR, ds: CONST.WALL_DOOR_STATES.CLOSED, flags: { mta20: { generated: true } } }))
+  ];
+}
+
+/**
+ * Find a scene's walls and doors again from its map picture: removes the generated ones first; hand-drawn walls stay.
+ * @returns {Promise<{walls: number, doors: number}>}
+ */
+export async function redoWalls(scene = canvas?.scene) {
+  if (!scene) throw new Error("No scene is being viewed.");
+  const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
+  const src = level?.background?.src ?? scene.background?.src;
+  if (!src) throw new Error(`${scene.name} has no map picture.`);
+  await removeGeneratedWalls(scene);
+  const b = scene.getFlag("mta20", "builder") ?? {};
+  const found = await mapWalls(src, b.wallColor ?? null);
+  await scene.createEmbeddedDocuments("Wall", wallDocs(found, scene));
+  await scene.setFlag("mta20", "builder", { ...b, neckPx: found.neckPx, thickness: found.thickness, wallMode: found.mode });
+  return { walls: found.walls.length, doors: found.doors.length, mode: found.mode };
+}
+
+/** Remove the walls and doors the Scene Builder generated on a scene (hand-drawn walls stay). */
+export async function removeGeneratedWalls(scene) {
+  const ids = scene.walls.filter(w => w.getFlag("mta20", "generated")).map(w => w.id);
+  if (ids.length) await scene.deleteEmbeddedDocuments("Wall", ids);
+  return ids.length;
+}
+
+/** Scene Builder scenes open zoomed so the map fills this player's window. */
+export function fitSceneToWindow() {
+  const scene = canvas?.scene;
+  if (!scene?.getFlag("mta20", "fit") && !scene?.getFlag("mta20", "builder")) return;
+  const d = canvas.dimensions;
+  const sidebar = document.getElementById("sidebar")?.getBoundingClientRect().width ?? 0;
+  const w = Math.max(200, window.innerWidth - sidebar - 20), h = Math.max(200, window.innerHeight - 20);
+  const scale = Math.min(w / d.sceneWidth, h / d.sceneHeight);
+  canvas.animatePan({ x: d.sceneX + d.sceneWidth / 2 + sidebar / 2 / scale, y: d.sceneY + d.sceneHeight / 2, scale, duration: 0 });
+}
+
 /**
  * One-time repair for scenes built before zones and lights were offset by the scene's padding: shift the builder's
  * zones and lights onto the map and hide the zones outside the Regions layer. Storyteller only; runs once per scene.
@@ -267,7 +472,7 @@ export async function realignBuiltScenes() {
     if (!b || b.aligned) continue;
     const { sceneX, sceneY } = scene.getDimensions();
     const regions = scene.regions.filter(r => r.getFlag("mta20", "zone")).map(r => ({ _id: r.id, visibility: CONST.REGION_VISIBILITY.LAYER,
-      shapes: r.shapes.map(s => { const o = s.toObject?.() ?? { ...s }; return { ...o, x: o.x + sceneX, y: o.y + sceneY }; }) }));
+      shapes: r.shapes.map(s => shiftShape(s.toObject?.() ?? { ...s }, sceneX, sceneY)) }));
     const lights = scene.lights.filter(l => l.getFlag("mta20", "kind")).map(l => ({ _id: l.id, x: l.x + sceneX, y: l.y + sceneY }));
     if (regions.length) await scene.updateEmbeddedDocuments("Region", regions);
     if (lights.length) await scene.updateEmbeddedDocuments("AmbientLight", lights);
@@ -288,12 +493,12 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       generate: SceneBuilder.#onGenerate, cancel: SceneBuilder.#onCancel, models: SceneBuilder.#onModels,
       pick: SceneBuilder.#onPick, save: SceneBuilder.#onSave, build: SceneBuilder.#onBuild, open: SceneBuilder.#onOpen,
-      view: SceneBuilder.#onView, settings: () => new AiSettingsApp().render(true)
+      view: SceneBuilder.#onView, unwall: SceneBuilder.#onUnwall, rewall: SceneBuilder.#onRewall, rezone: SceneBuilder.#onRezone, settings: () => new AiSettingsApp().render(true)
     }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/scene-builder.hbs", scrollable: [".mta-mt-results"] } };
 
-  description = ""; style = "painterly"; count = 3; useAi = true; mood = true;
+  description = ""; style = "painterly"; count = 3; useAi = true; mood = true; walls = false; wallKey = true; wallColor = DEFAULT_WALL_COLOR;
   model = ""; models = [];
   prompt = ""; results = []; busy = false; error = ""; costLine = ""; built = null;
   progress = new AiProgress(this);
@@ -308,7 +513,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       isGrok: cfg.provider === "grok" && !!cfg.apiKey, aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
-      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood,
+      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
       model: this.model, models: this.models, prompt: this.prompt, results: this.results, built: this.built,
       busy: this.busy, step: this.progress.step, error: this.error, costLine: this.costLine
     };
@@ -321,6 +526,9 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector("[data-field=count]")?.addEventListener("change", ev => { this.count = Number(ev.target.value) || 3; });
     el.querySelector("[data-field=useAi]")?.addEventListener("change", ev => { this.useAi = ev.target.checked; });
     el.querySelector("[data-field=mood]")?.addEventListener("change", ev => { this.mood = ev.target.checked; });
+    el.querySelector("[data-field=walls]")?.addEventListener("change", ev => { this.walls = ev.target.checked; this.render(); });
+    el.querySelector("[data-field=wallKey]")?.addEventListener("change", ev => { this.wallKey = ev.target.checked; });
+    el.querySelector("[data-field=wallColor]")?.addEventListener("change", ev => { this.wallColor = ev.target.value || DEFAULT_WALL_COLOR; this.render(); });
     el.querySelector("[data-field=model]")?.addEventListener("change", ev => { this.model = ev.target.value.trim(); game.settings.set("mta20", "aiImageModel", this.model); });
     // Each picture reports its real size once loaded.
     el.querySelectorAll("img[data-index]").forEach(img => {
@@ -355,15 +563,17 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     let promptCost = null, promptUsage = "";
     try {
       if (this.useAi) {
-        const res = await generateStructured({ system: [PROMPT_RULES], prompt: `Place: ${this.description}\nStyle: ${MAP_STYLES[this.style].text}`,
+        const key = this.walls && this.wallKey ? this.wallColor : null;
+        const res = await generateStructured({ system: this.walls ? [PROMPT_RULES, WALL_PROMPT_RULES + (key ? " " + wallColourRule(key) + " Include this colour rule in the prompt, with the hex value." : "")] : [PROMPT_RULES],
+          prompt: `Place: ${this.description}\nStyle: ${MAP_STYLES[this.style].text}`,
           schema: PROMPT_SCHEMA, name: "map_prompt", maxTokens: 1500, signal: P.signal });
         this.prompt = res.data.prompt; promptCost = res.cost; promptUsage = usageText(res);
-      } else this.prompt = plainPrompt(this.description, this.style);
+      } else this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null);
       P.set(`Painting ${this.count} map${this.count > 1 ? "s" : ""} with ${this.model}… this can take a minute.`);
       const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, signal: P.signal });
       if (!images.length) throw new AiError("xAI returned no images.");
       const start = this.results.length;
-      this.results.push(...images.map((im, i) => ({ ...im, index: start + i, label: this.description })));
+      this.results.push(...images.map((im, i) => ({ ...im, index: start + i, label: this.description, wallColor: this.walls && this.wallKey ? this.wallColor : null })));
       const total = cost != null && (promptCost != null || !this.useAi) ? cost + (promptCost ?? 0) : null;
       this.costLine = `Images: ${money(cost)}${this.useAi ? ` · prompt: ${promptUsage || money(promptCost)}` : ""}${total != null ? ` · total ${money(total)}` : ""} · ${P.elapsed}s`;
     } catch (err) {
@@ -425,15 +635,28 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       const path = await this.#store(r);
       const label = r.label || this.description || "New scene";
+      let mood = null, walls = null, rooms = null;
+      if (this.walls) {
+        P.set("Finding walls and doors…");
+        try {
+          walls = await mapWalls(path, r.wallColor ?? (this.wallKey ? this.wallColor : null));
+          const img = await loadImage(path);
+          rooms = roomsFromWalls(walls, img.naturalWidth, img.naturalHeight, { neckPx: walls.neckPx, wallPx: walls.thickness, natural: walls.mode === "natural" });
+          if (rooms.rooms.length < 2) rooms = null;   // the walls don't divide the map: read zones from the picture instead
+        } catch (err) { console.warn("mta20 | walls", err); ui.notifications.warn(`No walls: ${err.message}`); }
+      }
       P.set("Laying a grid over the map…");
-      const g = await gridOverlay(path);
-      P.set(`Reading zones with ${cfg.model}…`);
-      const res = await generateStructured({ system: [ZONE_RULES], images: [g.url],
-        prompt: `Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
-        schema: ZONE_SCHEMA, name: "scene_zones", maxTokens: 4000, signal: P.signal });
-      const plan = zonePlan(res.data, g);
+      const g = await gridOverlay(path, GRID_COLS, { marks: rooms ? rooms.rooms.map(r => r.center) : [] });
+      P.set(`Reading ${rooms ? "rooms" : "zones"} with ${cfg.model}…`);
+      const res = rooms
+        ? await generateStructured({ system: [ROOM_RULES], images: [g.url], prompt: `Areas: 1–${rooms.rooms.length}. Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
+            schema: ROOM_SCHEMA, name: "scene_rooms", maxTokens: 4000, signal: P.signal })
+        : await generateStructured({ system: [ZONE_RULES], images: [g.url],
+            prompt: `Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
+            schema: ZONE_SCHEMA, name: "scene_zones", maxTokens: 4000, signal: P.signal });
+      const plan = rooms ? roomPlan(res.data, rooms, g) : zonePlan(res.data, g);
       if (!plan.regions.length) throw new AiError("The AI found no zones on this map. Try again, or try another map.");
-      let costs = [res.cost], mood = null;
+      let costs = [res.cost];
       if (this.mood && cfg.provider === "grok" && plan.moodPrompt) {
         P.set("Painting the mood picture…");
         try {
@@ -443,19 +666,24 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       }
       P.set("Creating the scene…");
       const scene = await Scene.implementation.create({
-        name: label.slice(0, 60), background: { src: path }, width: g.width, height: g.height, padding: 0.05,
+        name: label.slice(0, 60), background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
+        width: g.width, height: g.height, padding: 0,
         grid: { type: CONST.GRID_TYPES.GRIDLESS }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
-        flags: { mta20: { zones: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true } } }
+        flags: { mta20: { zones: true, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true,
+          wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
       });
       // Foundry 14 keeps the picture on the scene's level; older versions on the scene itself (set above).
       const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
       if (level) await level.update({ "background.src": path });
       // The map sits inside the scene's padding: place zones and lights relative to the map, not the canvas edge.
       const { sceneX, sceneY } = scene.getDimensions();
-      await scene.createEmbeddedDocuments("Region", plan.regions.map(r => ({ ...r, shapes: r.shapes.map(s => ({ ...s, x: s.x + sceneX, y: s.y + sceneY })) })));
+      await scene.createEmbeddedDocuments("Region", plan.regions.map(r => placeRegion(r, sceneX, sceneY)));
       if (plan.lights.length) await scene.createEmbeddedDocuments("AmbientLight", lightData(plan.lights.map(l => ({ ...l, x: l.x + sceneX, y: l.y + sceneY })), scene));
+      if (walls) await scene.createEmbeddedDocuments("Wall", wallDocs(walls, scene));
       const known = costs.every(c => c != null);
       this.built = { sceneId: scene.id, name: scene.name, zones: plan.zones, lights: plan.lights.length, darkness: plan.darkness, mood,
+        walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
+        wallMode: walls ? (walls.mode === "colour" ? "traced by the wall colour" : "found by contrast (the map didn't use the wall colour)") : null,
         cost: known ? money(costs.reduce((a, b) => a + b, 0)) : `zones ${usageText(res)}` };
     } catch (err) {
       console.error("mta20 | scene builder", err);
@@ -467,6 +695,41 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onView() { await game.scenes.get(this.built?.sceneId)?.view(); }
+
+  /** Find the walls and doors of the scene being viewed again, from its map picture. */
+  static async #onRewall() {
+    const scene = canvas?.scene;
+    if (!scene) return ui.notifications.warn("Open the scene first.");
+    try {
+      const r = await redoWalls(scene);
+      ui.notifications.info(`${scene.name}: ${r.walls} walls and ${r.doors} doors ${r.mode === "colour" ? "traced by the wall colour" : "found by contrast"}. Generated walls from before were replaced; hand-drawn walls stayed.`);
+    } catch (err) { ui.notifications.error(err.message); }
+  }
+
+  /** Rebuild the zones of the scene being viewed from its walls. */
+  static async #onRezone() {
+    const scene = canvas?.scene;
+    if (!scene) return ui.notifications.warn("Open the scene first.");
+    this.busy = true; this.error = "";
+    const P = this.progress;
+    P.start("Finding rooms from the walls…");
+    await this.render();
+    try {
+      const r = await zonesFromWalls(scene, { signal: P.signal });
+      ui.notifications.info(`${scene.name}: ${r.zones.length} zones from the walls (${r.zones.map(z => z.name).join(", ")}).${r.named ? "" : " Set up the AI Assistant to have them named."}`);
+    } catch (err) { console.error("mta20 | zones from walls", err); this.error = err.message; }
+    P.stop(); this.busy = false; this.render();
+  }
+
+  /** Remove every wall and door the builder made on the last built scene. */
+  static async #onUnwall() {
+    const scene = game.scenes.get(this.built?.sceneId);
+    if (!scene) return;
+    const n = await removeGeneratedWalls(scene);
+    this.built.walls = 0; this.built.doors = 0;
+    ui.notifications.info(`Removed ${n} generated walls and doors from ${scene.name}.`);
+    this.render();
+  }
 
   static #onOpen(event, target) {
     const r = this.#pick(target);

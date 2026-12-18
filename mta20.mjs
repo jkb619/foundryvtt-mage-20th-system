@@ -16,8 +16,10 @@ import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
-import { SceneBuilder, realignBuiltScenes } from "./module/apps/scene-builder.mjs";
+import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls } from "./module/apps/scene-builder.mjs";
 import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
+import { registerZoneOverlay } from "./module/zones/overlay.mjs";
+import * as zones from "./module/zones/zones.mjs";
 import { registerCardZoom, registerCardZoomSetting } from "./module/apps/card-zoom.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
@@ -59,6 +61,7 @@ Hooks.once("init", () => {
   rolls.Turn.registerTurnHooks();
   registerCardZoom();
   registerMoodPanel();
+  registerZoneOverlay();
 
   game.mta20 = {
     config: MTA, rolls, evaluatePool, RealityLedger, creation,
@@ -70,6 +73,11 @@ Hooks.once("init", () => {
     sceneBuilder: () => new SceneBuilder().render(true),
     mapTest: () => new SceneBuilder().render(true),
     mood: { show: moodSpotlight, set: setMood },
+    removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
+    redoWalls: (scene = canvas.scene) => redoWalls(scene),
+    zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),
+    fitScene: () => fitSceneToWindow(),
+    zones,
     aiSettings: () => new AiSettingsApp().render(true),
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
@@ -128,6 +136,11 @@ function registerSettings() {
     onChange: v => document.body.classList.toggle("mta20-ui", !!v)
   });
   registerCardZoomSetting();
+  game.settings.register("mta20", "sceneColor", {
+    name: "Default scene background colour",
+    hint: "The colour around and behind the map in newly created scenes (Foundry's default is grey). Scenes that already have a colour, such as duplicates or imports, keep theirs.",
+    scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: "#000000" }), default: "#000000"
+  });
   game.settings.register("mta20", "mageCursor", {
     name: "Mage cursor",
     hint: "Use an ornate gold arrow instead of the normal mouse pointer. Stored per player on this computer.",
@@ -150,6 +163,18 @@ Hooks.once("ready", () => {
 });
 
 /** Reality Ledger button for the Storyteller in the Actors sidebar. */
+/** Scene Builder scenes open zoomed so the map fills the window. */
+Hooks.on("canvasReady", () => fitSceneToWindow());
+
+/** New scenes get the world's default background colour (black) instead of Foundry's grey, unless the data sets one. */
+Hooks.on("preCreateScene", (scene, data) => {
+  if (data.backgroundColor || data.levels?.some(l => l?.background?.color)) return;
+  const color = String(game.settings.get("mta20", "sceneColor") || "#000000");
+  const levels = (scene._source.levels ?? []).map(l => ({ ...l, background: { ...(l.background ?? {}), color } }));
+  if (levels.length) scene.updateSource({ levels });
+  else scene.updateSource({ backgroundColor: color });
+});
+
 /** Storyteller: Scene Builder button at the top of the Scenes sidebar. */
 Hooks.on("renderSceneDirectory", (app, html) => {
   if (!game.user.isGM) return;

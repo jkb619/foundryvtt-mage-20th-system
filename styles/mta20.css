@@ -703,3 +703,8 @@
 #mta-mood-spot { position: fixed; inset: 0; z-index: 9000; background: rgba(5, 2, 10, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: var(--cursor-pointer, pointer); }
 #mta-mood-spot img, #mta-mood-spot video { max-width: 92vw; max-height: 86vh; border: 1px solid var(--mta-violet, #9b6ad6); border-radius: 8px; box-shadow: 0 0 40px rgba(155, 106, 214, 0.35); }
 #mta-mood-spot .mta-mood-hint { margin-top: 8px; font-size: 12px; color: var(--mta-dim, #b9a9d0); }
+
+/* Zone play */
+.mta-zone-note { margin: 2px 0 6px; font-size: 12.5px; }
+.mta-zone-note i { margin-right: 4px; }
+#token-hud .mta-zone-btn i { color: #e8c46a; }

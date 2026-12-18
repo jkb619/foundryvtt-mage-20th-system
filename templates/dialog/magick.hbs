@@ -6,6 +6,7 @@
     <label class="grow" data-improvised {{#if rote}}hidden{{/if}}>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>
   </div>
   <div class="mta-rote-preview" data-rote-preview {{#unless rote}}hidden{{/unless}}>{{{rote.preview}}}</div>
+  {{#each zoneNotes}}<p class="{{#if warn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{text}}</p>{{/each}}
   <fieldset class="mta-fieldset">
     <legend>Spheres used</legend>
     <div class="mta-sphere-inputs">

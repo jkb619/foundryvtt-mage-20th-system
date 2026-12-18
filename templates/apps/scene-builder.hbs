@@ -11,6 +11,9 @@
       <label>Maps <select data-field="count">{{selectOptions counts selected=count}}</select></label>
       <label class="mta-check" data-tooltip="Grok's text model rewrites your description as a strict top-down image prompt. Untick to send a fixed template instead (no text cost)."><input type="checkbox" data-field="useAi" {{checked useAi}}/><span>Let the text AI write the prompt</span></label>
       <label class="mta-check" data-tooltip="When building a scene, also paint a cinematic eye-level picture of the place for the mood panel above the map (one more image)."><input type="checkbox" data-field="mood" {{checked mood}}/><span>Paint a mood picture</span></label>
+      <label class="mta-check" data-tooltip="Experimental. New maps are painted with clear walls and doors, and the scene's walls and doors are found by image analysis when it is built (no extra AI cost). Straight walls work best; expect a few to fix or remove, and curved walls are skipped."><input type="checkbox" data-field="walls" {{checked walls}}/><span>Walls and doors (experimental)</span></label>
+      {{#if walls}}<label class="mta-check" data-tooltip="Ask for every wall in this one flat colour, used nowhere else, so walls can be traced by colour: far fewer false walls from tiles, tables or kerbs. If a map doesn't follow it, its darkest colour is tried as the wall colour, then contrast as usual. The colour is what everyone sees on the map."><input type="checkbox" data-field="wallKey" {{checked wallKey}}/><span>Wall colour</span></label>
+      <input type="color" data-field="wallColor" value="{{wallColor}}" data-tooltip="Wall colour: {{wallColorName}} ({{wallColor}}). Pick a strong colour (the default violet works well): white, grey and black walls are often ignored by the image model or mistaken for floors and furniture." {{#unless wallKey}}disabled{{/unless}}/>{{/if}}
     </div>
     <div class="mta-form-row">
       <label class="grow">Image model
@@ -19,6 +22,8 @@
       </label>
       <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask xAI which image models this key can use"><i class="fa-solid fa-list"></i> Load image models</button>
       <button type="button" class="mta-btn" data-action="pick" data-tooltip="Build a scene from an image you already have"><i class="fa-solid fa-folder-open"></i> Use an image…</button>
+      {{#if isGM}}<button type="button" class="mta-btn" data-action="rezone" data-tooltip="Rebuild the zones of the scene you're viewing from its walls (hand-drawn ones included): each enclosed area becomes a zone, named by the AI. Fix or add walls first for better zones."><i class="fa-solid fa-vector-square"></i> Zones from walls</button>{{/if}}
+      {{#if isGM}}<button type="button" class="mta-btn" data-action="rewall" data-tooltip="Experimental: find the walls and doors of the scene you're viewing from its map picture. Replaces walls the builder made before; hand-drawn walls stay."><i class="fa-solid fa-dungeon"></i> Redo walls on this scene</button>{{/if}}
       <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Generate maps</button>
     </div>
   </div>
@@ -26,9 +31,10 @@
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
   {{#if built}}
   <div class="mta-mt-built">
-    <p><i class="fa-solid fa-circle-check"></i> Built <b>{{built.name}}</b>: {{built.zones.length}} zones, {{built.lights}} lights, darkness {{built.darkness}}{{#if built.mood}}, mood picture{{/if}} · {{built.cost}}
-      <button type="button" class="mta-btn small active" data-action="view"><i class="fa-solid fa-eye"></i> Open scene</button></p>
-    <ul>{{#each built.zones}}<li><b>{{name}}</b>{{#if sleepers}} <span class="mta-mt-tag">Sleepers</span>{{/if}}{{#if notes}}: {{notes}}{{/if}}{{#if adjacent.length}} <span class="mta-hint">(touches {{#each adjacent}}{{this}}{{#unless @last}}, {{/unless}}{{/each}})</span>{{/if}}</li>{{/each}}</ul>
+    <p><i class="fa-solid fa-circle-check"></i> Built <b>{{built.name}}</b>: {{built.zones.length}} zones, {{built.lights}} lights, darkness {{built.darkness}}{{#if built.mood}}, mood picture{{/if}}{{#if built.walls}}, {{built.walls}} walls and {{built.doors}} doors ({{built.wallMode}}){{/if}} · {{built.cost}}
+      <button type="button" class="mta-btn small active" data-action="view"><i class="fa-solid fa-eye"></i> Open scene</button>
+      {{#if built.walls}}<button type="button" class="mta-btn small" data-action="unwall" data-tooltip="Remove the walls and doors the builder made (hand-drawn walls stay)"><i class="fa-solid fa-trash"></i> Remove walls</button>{{/if}}</p>
+    <ul>{{#each built.zones}}<li><b>{{name}}</b>{{#if notes}}: {{notes}}{{/if}}{{#if adjacent.length}} <span class="mta-hint">(touches {{#each adjacent}}{{this}}{{#unless @last}}, {{/unless}}{{/each}})</span>{{/if}}</li>{{/each}}</ul>
     <p class="mta-hint">Zones are Regions: drag their edges on the Regions layer if one is off.</p>
   </div>
   {{/if}}

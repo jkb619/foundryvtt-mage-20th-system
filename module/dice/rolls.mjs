@@ -1,6 +1,7 @@
 import { MTA } from "../config.mjs";
 import { rollPool, render, messageOptions } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
+import { rangeContext } from "../zones/overlay.mjs";
 
 const DialogV2 = () => foundry.applications.api.DialogV2;
 const FDE = () => foundry.applications.ux.FormDataExtended;
@@ -154,6 +155,23 @@ export async function rollWillpower(actor) {
 /*  Magick                                      */
 /* -------------------------------------------- */
 
+/** Vulgar magick where Sleepers are present is witnessed (zone scenes). */
+function castStyle(style, zone) { return style === "vulgar" && zone?.sleepers ? "witnessed" : style; }
+
+/** Zone notes for the cast dialog: the band to the target and whether Sleepers are watching. */
+function castZoneNotes(zone) {
+  if (!zone) return [];
+  const notes = [];
+  if (zone.band) {
+    const b = zone.band.key;
+    notes.push({ warn: b === "distant", text: b === "distant"
+      ? `${zone.target} is Distant (out of sight and reach): the Effect needs Correspondence (2 to sense, 3 to affect them) or a sympathetic link.`
+      : `${zone.target} is ${zone.band.label}${b === "far" ? " (next zone, in sight: no Correspondence needed)" : ""}.` });
+  }
+  if (zone.sleepers) notes.push({ warn: true, text: `Sleepers present: ${zone.witnesses || zone.zone}. Vulgar magick here is witnessed.` });
+  return notes;
+}
+
 /** Compute the casting difficulty using the M20 rules (pp. 501-503). */
 export function magickDifficulty({ highest, style, mods = 0, quintessence = 0 }) {
   const baseAdd = MTA.castingStyles[style]?.base ?? 3;
@@ -198,6 +216,7 @@ export async function castMagick(actor, opts = {}) {
     value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0)
   }));
   const rotes = actor.items.filter(i => i.type === "rote").map(r => ({ id: r.id, name: r.name, selected: r.id === rote?.id }));
+  const zone = rangeContext(actor);
   /** The rote's effect text, Spheres and success notes, shown in the dialog when a rote is chosen. */
   const rotePreview = async r => {
     if (!r) return "";
@@ -211,7 +230,8 @@ export async function castMagick(actor, opts = {}) {
   };
   const data = {
     spheres, rotes, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
-    style: opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"),
+    style: castStyle(opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"), zone),
+    zoneNotes: castZoneNotes(zone),
     styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
@@ -374,6 +394,22 @@ async function findTable(re) {
 /*  Combat                                      */
 /* -------------------------------------------- */
 
+/**
+ * In a zone scene with one target: the range band, a preset for the ranged-attack range, and a note for the dialog
+ * (melee needs Close, i.e. engaged; Distant is beyond long range).
+ */
+function attackZone(actor, w) {
+  const zr = rangeContext(actor);
+  if (!zr?.band) return { rangeSel: "normal" };
+  const b = zr.band.key, melee = w.kind === "melee";
+  if (melee) return { rangeSel: "normal", zoneWarn: b !== "close",
+    zoneNote: b === "close" ? `${zr.target} is Close (engaged).` : `${zr.target} is ${zr.band.label}: melee needs Close. Engage first (Token HUD), or Step into their zone.` };
+  const rangeSel = { close: "short", near: "normal", far: "long", distant: "long" }[b];
+  return { rangeSel, zoneWarn: b === "distant",
+    zoneNote: b === "distant" ? `${zr.target} is Distant (two or more zones away): beyond long range; the Storyteller may rule the shot impossible.`
+      : `${zr.target} is ${zr.band.label}: ${zr.band.hint}.` };
+}
+
 /** Attack with a weapon item: Dexterity/Strength + Ability vs weapon difficulty. */
 export async function rollAttack(actor, weapon, opts = {}) {
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
@@ -389,6 +425,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
   const abil = abilKey ? resolveTrait(actor, abilKey) : { label: (w.ability || "untrained").replace(/^./, c => c.toUpperCase()), value: 0, spec: "" };
   const penalty = actor.system.woundPenalty ?? 0;
   const data = {
+    ...attackZone(actor, w),
     weapon: weapon.name, attr, abil, difficulty: w.difficulty, penalty, ranged: w.kind === "ranged",
     specialty: (attr.value >= 4 && !!attr.spec) || (abil.value >= 4 && !!abil.spec), willpowerLeft: actor.system.willpower?.value ?? 0,
     damageText: w.damageText, rate: w.rate, toTray

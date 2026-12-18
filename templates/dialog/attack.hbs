@@ -1,5 +1,6 @@
 <form class="mta-roll-form">
   <p class="mta-dialog-lead"><b>{{weapon}}</b>: {{attr.label}} ({{attr.value}}) + {{abil.label}} ({{abil.value}}) · damage {{damageText}}</p>
+  {{#if zoneNote}}<p class="{{#if zoneWarn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{zoneNote}}</p>{{/if}}
   <div class="mta-form-row">
     <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
     <label>Bonus / penalty dice <input type="number" name="dice" value="0"/></label>
@@ -22,7 +23,7 @@
     <label>Aim turns <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
     <label class="mta-check"><input type="checkbox" name="scope"/><span>Scope (+2)</span></label>
     <label>Range
-      <select name="range"><option value="normal">Within range (diff 6)</option><option value="short">Point blank, 2 yd (diff 4)</option><option value="long">Up to double range (diff 8)</option></select>
+      <select name="range"><option value="normal" {{#if (mtaEq rangeSel "normal")}}selected{{/if}}>Within range (diff 6)</option><option value="short" {{#if (mtaEq rangeSel "short")}}selected{{/if}}>Point blank, 2 yd (diff 4)</option><option value="long" {{#if (mtaEq rangeSel "long")}}selected{{/if}}>Up to double range (diff 8)</option></select>
     </label>
   </div>
   {{/if}}
