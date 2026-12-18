@@ -1,0 +1,34 @@
+<div class="mta-gen-wrap mta-jbuild">
+  <section class="mta-panel">
+    <h3 class="mta-panel-title">NPCs</h3>
+    {{#if rows.length}}
+    <table class="mta-jbuild-npcs">
+      {{#each rows}}
+      <tr data-row="{{i}}">
+        <td>{{#if done}}<i class="fa-solid fa-circle-check mta-good"></i>{{else}}<input type="checkbox" data-pick {{checked pick}} {{#if ../busy}}disabled{{/if}}/>{{/if}}</td>
+        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{role}}{{#if where}} · {{where}}{{/if}}</span></td>
+        <td>{{#if done}}<span class="mta-hint">Made</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../types selected=type}}</select>{{/if}}</td>
+      </tr>
+      {{/each}}
+    </table>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> Make ticked NPCs</button>
+      {{#if canPaint}}<label class="mta-check"><input type="checkbox" data-field="portrait" {{checked portrait}}/> With portraits</label>{{/if}}
+    </div>
+    <p class="mta-hint">Each NPC is a full character made by the AI (one to three minutes each), in an Actors folder named after this entry.</p>
+    {{else}}<p class="mta-hint">This entry names no NPCs.</p>{{/if}}
+  </section>
+  <section class="mta-panel">
+    <h3 class="mta-panel-title">Map</h3>
+    {{#if scene}}<p><i class="fa-solid fa-circle-check mta-good"></i> Scene: <b>{{scene.name}}</b></p>{{/if}}
+    <label class="mta-stack"><span>The place to map</span><textarea data-field="mapPlace" rows="3" {{#if busy}}disabled{{/if}}>{{mapPlace}}</textarea></label>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn" data-action="map" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Build another map{{else}}Open in Scene Builder{{/if}}</button>
+      <label class="mta-check" data-tooltip="When the scene is built (or NPCs are made later), their tokens go in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the map</label>
+      {{#if scene}}{{#if anyMade}}<button type="button" class="mta-btn small" data-action="tokens" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> Place tokens now</button>{{/if}}{{/if}}
+    </div>
+  </section>
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+  {{#if note}}<p class="mta-good">{{note}}</p>{{/if}}
+</div>

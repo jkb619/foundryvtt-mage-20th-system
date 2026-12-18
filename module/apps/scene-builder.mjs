@@ -626,6 +626,11 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
         wallMode: walls ? (walls.mode === "colour" ? "traced by the wall colour" : "found by contrast (the map didn't use the wall colour)") : null,
         cost: known ? money(costs.reduce((a, b) => a + b, 0)) : `zones ${usageText(res)}` };
+      // Opened from a journal entry's "Build from this entry": tell it the scene is ready (links, NPC tokens).
+      if (typeof this.options.onBuilt === "function") {
+        P.set("Linking the scene to the journal entry…");
+        try { await this.options.onBuilt(scene); } catch (err) { console.error("mta20 | onBuilt", err); ui.notifications.warn(`The scene was built, but linking it failed: ${err.message}`); }
+      }
     } catch (err) {
       console.error("mta20 | scene builder", err);
       this.error = err instanceof AiError ? err.message : `Building the scene failed: ${err.message}`;

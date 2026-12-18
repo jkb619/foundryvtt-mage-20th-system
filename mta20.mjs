@@ -17,6 +17,7 @@ import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
+import { registerJournalBuild } from "./module/apps/journal-build.mjs";
 import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls } from "./module/apps/scene-builder.mjs";
 import { registerPortraitSocket } from "./module/ai/portrait.mjs";
 import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
@@ -63,6 +64,7 @@ Hooks.once("init", () => {
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
   registerCardZoom();
+  registerJournalBuild();
   registerMoodPanel();
   registerZoneOverlay();
 

@@ -503,7 +503,10 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
           const story = `<p><em>${esc(d.summary)}</em></p>${(d.sections ?? []).map(x => `<h2>${esc(x.heading)}</h2>${p(x.text)}`).join("")}` +
             (d.npcs?.length ? `<h2>Who's involved</h2><ul>${d.npcs.map(n => `<li><b>${esc(n.name)}</b>: ${esc(n.role)}</li>`).join("")}</ul>` : "") +
             (d.hooks?.length ? `<h2>Hooks</h2><ul>${d.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : "");
-          doc = await JournalEntry.implementation.create({ name: d.title || r.label, folder: (await tarotFolder("JournalEntry")).id, pages: [
+          doc = await JournalEntry.implementation.create({ name: d.title || r.label, folder: (await tarotFolder("JournalEntry")).id,
+            flags: { mta20: { aiJournal: { kind: "story", description: r.label, title: d.title ?? "", summary: d.summary ?? "", mapPlace: "", sceneUuid: null,
+              npcs: (d.npcs ?? []).filter(n => n.name).map(n => ({ name: n.name, role: n.role ?? "", type: "sleeper", brief: n.role ?? "", where: "", uuid: null })) } } },
+            pages: [
             { name: "Story", type: "text", text: { content: story } },
             { name: "The reading", type: "text", text: { content: spread } }] });
         } else if (what === "rote") {

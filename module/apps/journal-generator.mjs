@@ -9,6 +9,7 @@ import { libraryContext } from "../ai/retrieval.mjs";
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { JournalBuilder } from "./journal-build.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -37,15 +38,19 @@ export const JOURNAL_KINDS = {
 const TASK = `# Task: a journal entry for the Storyteller
 Write the document asked for from the Storyteller's description: a short evocative title, a one-paragraph summary, three to six sections with headings, the NPCs involved with one-line roles (name and what they want), and three to five hooks to bring it into play.
 Make it concrete and playable in the World of Darkness: names, places, motives, Spheres and Backgrounds where they fit. Original prose only; never copy the library passages, use them only for facts and tone.
+For each NPC also give: type (mage, technocrat, sleeper, sorcerer, spirit or creature, whichever they are), brief (two or three sentences on their look, manner, what they want and what they can do: enough to build their character sheet from), and where (the part of the main place they are usually found, or "").
+map_place: if the entry centres on a place the players could visit, describe it for a top-down battle map in two or three sentences (its kind, size, layout, main areas, era and mood); otherwise "".
 image_prompt: one or two sentences describing a fitting picture for the entry (a scene, place or object, no people's faces in close-up, no text or lettering).`;
 
 const SCHEMA = {
-  type: "object", additionalProperties: false, required: ["title", "summary", "sections", "npcs", "hooks", "image_prompt"],
+  type: "object", additionalProperties: false, required: ["title", "summary", "sections", "npcs", "hooks", "map_place", "image_prompt"],
   properties: {
     title: { type: "string" }, summary: { type: "string" },
     sections: { type: "array", items: { type: "object", additionalProperties: false, required: ["heading", "text"], properties: { heading: { type: "string" }, text: { type: "string" } } } },
-    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "role"], properties: { name: { type: "string" }, role: { type: "string" } } } },
+    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "role", "type", "brief", "where"], properties: {
+      name: { type: "string" }, role: { type: "string" }, type: { type: "string", enum: ["mage", "technocrat", "sleeper", "sorcerer", "spirit", "creature"] }, brief: { type: "string" }, where: { type: "string" } } } },
     hooks: { type: "array", items: { type: "string" } },
+    map_place: { type: "string" },
     image_prompt: { type: "string" }
   }
 };
@@ -70,12 +75,25 @@ export function journalPages(d, kind, { image = null, description = "" } = {}) {
   return pages;
 }
 
+/**
+ * What "Build from this entry" needs later: the NPCs with their briefs and the place for a map.
+ * Kept on the entry as flags.mta20.aiJournal.
+ */
+export function aiJournalFlag(d, kind, description) {
+  const kinds = ["mage", "technocrat", "sleeper", "sorcerer", "spirit", "creature"];
+  return {
+    kind, description, title: d.title ?? "", summary: d.summary ?? "", mapPlace: d.map_place ?? "",
+    npcs: (d.npcs ?? []).filter(n => n.name).map(n => ({ name: n.name, role: n.role ?? "", type: kinds.includes(n.type) ? n.type : "sleeper", brief: n.brief ?? "", where: n.where ?? "", uuid: null })),
+    sceneUuid: null
+  };
+}
+
 export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-journal-gen"],
     window: { title: "Journal Generator", icon: "fa-solid fa-feather-pointed", resizable: true },
     position: { width: 620, height: "auto" },
-    actions: { generate: JournalGenerator.#onGenerate, cancel: JournalGenerator.#onCancel, open: JournalGenerator.#onOpen, settings: () => new AiSettingsApp().render(true) }
+    actions: { generate: JournalGenerator.#onGenerate, cancel: JournalGenerator.#onCancel, open: JournalGenerator.#onOpen, build: JournalGenerator.#onBuild, settings: () => new AiSettingsApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-generator.hbs" } };
 
@@ -87,7 +105,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     const k = JOURNAL_KINDS[this.inputs.kind];
     return {
       form: this.inputs, kinds: Object.fromEntries(Object.entries(JOURNAL_KINDS).map(([id, v]) => [id, v.label])), example: k.example,
-      aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created
+      aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created, isGM: game.user.isGM
     };
   }
 
@@ -100,6 +118,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static #onCancel() { this.progress.cancel(); }
   static async #onOpen() { (await fromUuid(this.created?.uuid))?.sheet?.render(true); }
+  static async #onBuild() { const j = await fromUuid(this.created?.uuid); if (j) new JournalBuilder({ journal: j }).render(true); }
 
   static async #onGenerate() {
     const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
@@ -131,7 +150,8 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
         }
       }
       const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
-      const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc }) });
+      const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc }),
+        flags: { mta20: { aiJournal: aiJournalFlag(d, kind, desc) } } });
       this.created = { uuid: doc.uuid, name: doc.name, usage: usageText(res) };
       if (note) this.error = `${doc.name} was created.${note}`;
       doc.sheet?.render(true);
