@@ -41,9 +41,25 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (item.type === "sphere") {
       ctx.ranks = await Promise.all((s.ranks ?? []).map(async r => ({ ...r, enriched: await TE.enrichHTML(r.html, { relativeTo: item }) })));
     }
-    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear"]) ctx[`is_${t}`] = item.type === t;
+    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence"]) ctx[`is_${t}`] = item.type === t;
+    if (item.type === "affiliation") {
+      ctx.affinityChoices = MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], on: s.affinity.includes(k) }));
+      ctx.categoryOptions = { "Traditions": "Traditions", "Technocratic Union": "Technocratic Union", "Disparates": "Disparates", "Nephandi": "Nephandi", "Marauders": "Marauders" };
+    }
+    ctx.dropToSheet = ["affiliation", "sect", "archetype", "essence"].includes(item.type);
     ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power"].includes(item.type);
     return ctx;
+  }
+
+  /** Turn the affinity checkboxes into the affinity array before the schema check, which would drop the unknown keys. */
+  _processFormData(event, form, formData) {
+    const data = super._processFormData(event, form, formData);
+    const flags = data.system?.affinityFlags;
+    if (flags) {
+      data.system.affinity = MTA.spheres.filter(k => flags[k]);
+      delete data.system.affinityFlags;
+    }
+    return data;
   }
 
   static async #onSetDots(event, target) {

@@ -5,6 +5,53 @@ const { ActorSheetV2 } = foundry.applications.sheets;
 const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
 const T = "systems/mta20/templates/actor";
 
+/** Item types that describe who a character is; dropping one fills in an identity field instead of adding an item. */
+export const IDENTITY_TYPES = ["affiliation", "sect", "archetype", "essence"];
+
+/**
+ * Apply an Affiliation, Sect, Archetype or Essence item to an actor's identity fields.
+ * Archetypes ask whether they are the Nature or the Demeanor.
+ */
+export async function applyIdentityItem(actor, item) {
+  const upd = {};
+  const isMage = actor.type === "mage";
+  switch (item.type) {
+    case "affiliation":
+      upd["system.identity.affiliation"] = item.name;
+      if (isMage) upd["system.technocratic"] = !!item.system.technocratic;
+      break;
+    case "sect":
+      upd["system.identity.sect"] = item.name;
+      if (!actor.system.identity?.affiliation && item.system.affiliation) upd["system.identity.affiliation"] = item.system.affiliation;
+      break;
+    case "essence":
+      if (!isMage) return ui.notifications.warn("Only mages have an Avatar Essence.");
+      upd["system.identity.essence"] = item.name;
+      break;
+    case "archetype": {
+      if (actor.type === "spirit") return ui.notifications.warn("Spirits don't have a Nature or Demeanor.");
+      const which = await foundry.applications.api.DialogV2.wait({
+        window: { title: `${item.name}: Nature or Demeanor?` },
+        classes: ["mta20", "mta-dialog"],
+        content: `<p>Use <b>${foundry.utils.escapeHTML(item.name)}</b> as ${foundry.utils.escapeHTML(actor.name)}'s:</p>${item.system.willpower ? `<p class="mta-hint">${foundry.utils.escapeHTML(item.system.willpower)}</p>` : ""}`,
+        rejectClose: false,
+        buttons: [
+          { action: "nature", label: "Nature", icon: "fa-solid fa-heart", default: true },
+          { action: "demeanor", label: "Demeanor", icon: "fa-solid fa-masks-theater" },
+          { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }
+        ]
+      });
+      if (which !== "nature" && which !== "demeanor") return null;
+      upd[`system.identity.${which}`] = item.name;
+      break;
+    }
+  }
+  await actor.update(upd);
+  const field = { affiliation: "affiliation", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor" }[item.type];
+  ui.notifications.info(`${actor.name}: ${field} set to ${item.name}.`);
+  return null;
+}
+
 export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-sheet", "actor"],
@@ -170,6 +217,10 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   /** Sphere reference items explain a Sphere; dropping one never embeds it. */
   async _onDropItem(event, item) {
+    if (IDENTITY_TYPES.includes(item.type)) {
+      if (!this.isEditable) return null;
+      return applyIdentityItem(this.actor, item);
+    }
     if (item.type === "sphere") {
       ui.notifications.info(`${item.name} is a reference entry. Set the Sphere's dots on the Magick tab.`);
       return null;

@@ -79,6 +79,24 @@
         <label><span>Technocratic name</span><input type="text" name="system.techName" value="{{system.techName}}"/></label>
         <label class="wide"><span>Specialties</span><input type="text" name="system.specialties" value="{{system.specialties}}"/></label>
       {{/if}}
+      {{#if is_affiliation}}
+        <label><span>Category</span><select name="system.category">{{selectOptions categoryOptions selected=system.category}}</select></label>
+        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>Technocratic (uses Enlightenment and Technocratic Sphere names)</span></label>
+        <label class="wide"><span>Also known as</span><input type="text" name="system.altNames" value="{{system.altNames}}"/></label>
+        <div class="wide mta-affinity-pick"><span class="mta-field-label">Affinity Spheres <em>(none ticked = any Sphere)</em></span>
+          <div class="mta-affinity-grid">{{#each affinityChoices}}<label class="mta-check">{{mtaSphereGlyph key}}<input type="checkbox" name="system.affinityFlags.{{key}}" {{checked on}}/><span>{{label}}</span></label>{{/each}}</div>
+        </div>
+        <label class="wide"><span>Affinity note</span><input type="text" name="system.affinityNote" value="{{system.affinityNote}}"/></label>
+      {{/if}}
+      {{#if is_sect}}
+        <label class="wide"><span>Affiliation</span><input type="text" name="system.affiliation" value="{{system.affiliation}}"/></label>
+      {{/if}}
+      {{#if is_archetype}}
+        <label class="wide"><span>Regain Willpower</span><textarea name="system.willpower" rows="2">{{system.willpower}}</textarea></label>
+      {{/if}}
+      {{#if is_essence}}
+        <label class="wide"><span>The Avatar seeks</span><input type="text" name="system.seeks" value="{{system.seeks}}"/></label>
+      {{/if}}
       <label class="wide"><span>Source</span><input type="text" name="system.source" value="{{system.source}}" placeholder="Book and page"/></label>
     </div>
     {{#if (mtaOr is_rote is_wonder)}}
@@ -88,6 +106,7 @@
       {{/each}}
     </div>
     {{/if}}
+    {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag this onto a character sheet or into the Character Builder to {{#if is_archetype}}set their Nature or Demeanor{{else if is_essence}}set their Avatar Essence{{else if is_sect}}set their sect{{else}}set their affiliation{{/if}}.</p>{{/if}}
     <div class="mta-panel mta-prose">
       <h3 class="mta-panel-title">Description</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>

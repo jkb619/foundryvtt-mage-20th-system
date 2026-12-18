@@ -113,3 +113,35 @@ export class PowerData extends foundry.abstract.TypeDataModel {
 export class GearData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), quantity: int(1, 0, 9999) }; }
 }
+
+/** A Tradition, Convention, Disparate Craft or other faction. Dropping it on a character sets their affiliation. */
+export class AffiliationData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      category: str("Traditions"),
+      technocratic: bool(false),
+      affinity: new F.ArrayField(new F.StringField({ choices: MTA.spheres })),
+      affinityNote: str(),
+      altNames: str()
+    };
+  }
+  prepareDerivedData() {
+    this.affinityText = this.affinity.length ? this.affinity.map(k => (this.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]).join(", ") : "Any Sphere";
+  }
+}
+
+/** A sect, House or Methodology within an affiliation. */
+export class SectData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), affiliation: str() }; }
+}
+
+/** A personality Archetype, used for both Nature and Demeanor. */
+export class ArchetypeData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), willpower: str() }; }
+}
+
+/** An Avatar Essence: Dynamic, Pattern, Primordial, Questing. */
+export class EssenceData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), seeks: str() }; }
+}

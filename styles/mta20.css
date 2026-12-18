@@ -557,3 +557,8 @@
 .mta-rote-preview { border: 1px solid var(--mta-line); border-left: 3px solid var(--mta-violet-bright); border-radius: 3px; background: rgba(10, 5, 18, 0.55); padding: 6px 10px; font-size: 13.5px; max-height: 180px; overflow-y: auto; }
 .mta-rote-preview p { margin: 3px 0; }
 .mta-rote-preview-head { font-family: var(--mta-font-head); font-size: 12px; color: var(--mta-violet-bright); letter-spacing: 0.04em; }
+
+.mta-affinity-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; margin-top: 2px; }
+.mta-affinity-grid .mta-glyph { width: 18px; height: 18px; border: none; }
+.mta-field-label { font-family: var(--mta-font-head); font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--mta-dim); }
+.mta-field-label em { text-transform: none; letter-spacing: 0; }

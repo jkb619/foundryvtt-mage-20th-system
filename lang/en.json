@@ -1,10 +1,26 @@
 {
   "TYPES": {
-    "Actor": { "mage": "Mage", "mortal": "Mortal / Sorcerer / Agent", "spirit": "Spirit" },
+    "Actor": {
+      "mage": "Mage",
+      "mortal": "Mortal / Sorcerer / Agent",
+      "spirit": "Spirit"
+    },
     "Item": {
-      "ability": "Secondary Ability", "background": "Background", "merit": "Merit", "flaw": "Flaw",
-      "rote": "Rote", "weapon": "Weapon", "armor": "Armor", "wonder": "Wonder / Device",
-      "sphere": "Sphere (reference)", "power": "Power / Charm / Path", "gear": "Equipment"
+      "ability": "Secondary Ability",
+      "background": "Background",
+      "merit": "Merit",
+      "flaw": "Flaw",
+      "rote": "Rote",
+      "weapon": "Weapon",
+      "armor": "Armor",
+      "wonder": "Wonder / Device",
+      "sphere": "Sphere (reference)",
+      "power": "Power / Charm / Path",
+      "gear": "Equipment",
+      "affiliation": "Affiliation",
+      "sect": "Sect / Methodology",
+      "archetype": "Archetype (Nature / Demeanor)",
+      "essence": "Avatar Essence"
     }
   }
 }

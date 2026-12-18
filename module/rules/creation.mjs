@@ -21,7 +21,7 @@ export const TEMPLATES = {
   sleeper: { label: "Sleeper (WoD 20th mortal template, Storyteller option)", attr: [6, 4, 3], abil: [11, 7, 4], abilCap: 3,
     backgrounds: 5, spheres: 0, arete: 0, areteMax: 0, willpower: 3, freebies: 21, flawMax: 7, ref: "Storyteller option based on the 20th-anniversary mortal rules" },
   sorcerer: { label: "Sorcerer / Psychic (Storyteller option)", attr: [6, 4, 3], abil: [11, 7, 4], abilCap: 3, backgrounds: 5,
-    spheres: 0, arete: 0, areteMax: 0, willpower: 3, freebies: 21, flawMax: 7, paths: 5, ref: "Storyteller option; Paths and Numina per M20 pp. 572-583" }
+    spheres: 0, arete: 0, areteMax: 0, willpower: 3, freebies: 21, flawMax: 7, paths: 5, ref: "Storyteller option; hedge magic per M20 Gods & Monsters p. 54 (Paths duplicate Common Magickal Effects, M20 pp. 508-510)" }
 };
 
 /** Affinity Spheres by affiliation (M20 pp. 249-250). */
@@ -60,6 +60,8 @@ export function blankSpec(kind = "mage") {
 
 export function templateFor(spec) { return TEMPLATES[spec.kind] ?? TEMPLATES.mage; }
 export function affinityOptions(spec) {
+  // An affiliation dropped from a compendium carries its own affinity list.
+  if (Array.isArray(spec.affinityList)) return spec.affinityList.length ? spec.affinityList : MTA.spheres;
   const list = AFFINITY[spec.affiliation];
   return list ?? MTA.spheres;
 }

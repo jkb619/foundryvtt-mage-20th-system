@@ -25,6 +25,9 @@
         <label><span>{{#if isSpirit}}Allegiance{{else}}Role{{/if}}</span><input type="text" data-bind="sect" value="{{spec.sect}}"/></label>
         {{/if}}
       </div>
+      <div class="mta-panel mta-drop" data-drop="identity">
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop an <b>Affiliation</b>, <b>Sect</b>, <b>Archetype</b> (asks Nature or Demeanor) or <b>Essence</b> here from the compendium to fill these in.{{#if hasCompendium}} <a data-action="openPack" data-pack="mta-compendium.m20-spheres">Affiliations &amp; Sects</a> · <a data-action="openPack" data-pack="mta-compendium.m20-traits">Archetypes &amp; Essences</a>{{/if}}</p>
+      </div>
       <p class="mta-hint">Template: <b>{{template.label}}</b>{{#if template.ref}} ({{template.ref}}){{/if}}.</p>
       {{/if}}
 
@@ -104,7 +107,7 @@
       <div class="mta-panel">
         {{#each spec.paths}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "paths." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="paths" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
         <div class="mta-add-row"><input type="text" data-name placeholder="Path or Numina, e.g. Divination, Psychometry"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
-        <p class="mta-hint">Linear sorcery Paths and psychic Numina: M20 pp. 572-583.</p>
+        <p class="mta-hint">Hedge-magic Paths and psychic Numina (Storyteller option, after M20 Gods &amp; Monsters p. 54). Drag them from the Paths, Numina and Charms pack.</p>
       </div>
       {{/if}}
       {{/if}}

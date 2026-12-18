@@ -119,9 +119,9 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
   /** Compendium names for Merits, Flaws and gear: stable per world, so it sits in a cached system block. */
   async #listsBlock() {
-    const [merits, flaws, weapons, armor, wonders] = await Promise.all(["merit", "flaw", "weapon", "armor", "wonder"].map(t => listItems(t)));
+    const [merits, flaws, weapons, armor, wonders, archetypes, essences, sects] = await Promise.all(["merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "sect"].map(t => listItems(t)));
     const names = l => l.map(x => x.name).sort().join("; ") || "(none installed)";
-    return `# Lists available in this world (compendium names)\nMerits: ${names(merits)}\nFlaws: ${names(flaws)}\nWeapons: ${names(weapons)}\nArmor: ${names(armor)}\nWonders and Devices: ${names(wonders)}`;
+    return `# Lists available in this world (compendium names)\nArchetypes (use for Nature and Demeanor): ${names(archetypes)}\nAvatar Essences: ${names(essences)}\nSects and Methodologies: ${names(sects)}\nMerits: ${names(merits)}\nFlaws: ${names(flaws)}\nWeapons: ${names(weapons)}\nArmor: ${names(armor)}\nWonders and Devices: ${names(wonders)}`;
   }
 
   static async #onCreate() {

@@ -7,6 +7,7 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 ## Features
 
 - **Mage interface theme**: the purple grimoire look for all of Foundry (sidebar, chat, tool bar, hotbar, players, scene tabs, combat tracker, journals, menus, dialogs, notifications and the pause screen), not just the sheets. Each player can turn it off in System Settings.
+- **Mage cursor**: a gold, black-outlined arrow and wand cursor while Foundry has focus (sharp on high-DPI screens). Each player can turn it off in System Settings.
 - **Character sheets** for Mages, Sleepers / Sorcerers and Spirits: Attributes, Abilities (plus secondary Abilities), Spheres with Technocratic names, Arete, Willpower, Health with wound penalties, the Quintessence/Paradox wheel, Resonance, focus, rotes, Wonders, Backgrounds, Merits and Flaws.
 - **Dice engine** following M20: difficulty, specialties (10s count twice), 1s cancel successes, botches, Willpower automatic successes, difficulties above 10, successes needed, degrees of success.
 - **Magick casting**: difficulty from the highest Sphere (+3 coincidental, +4 vulgar, +5 vulgar with witnesses), modifiers capped at ±3, Quintessence, Willpower, automatic Paradox, extended rituals and Paradox backlash.
@@ -14,6 +15,7 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 - **Reality Ledger**: a Storyteller overview of every character's Willpower, Quintessence, Paradox and health.
 - **Mage Tools** compendium (macros): Dice Roller, Character Builder, Character Generator, Effect Translator, Cast Magick, Reality Ledger, Paradox Backlash, Refresh Willpower.
 - **Character Builder**: a step-by-step wizard that enforces the M20 creation rules, with drag-and-drop from compendia.
+- **Identity items**: Affiliation, Sect, Archetype and Avatar Essence item types. Drag one onto a character sheet or the Character Builder to fill in that field (Archetypes ask whether they're the Nature or the Demeanor; Affiliations also set the Affinity Sphere choices and the Technocratic names). The companion compendium ships all of them.
 - **AI tools (optional)**: a Character Generator and an Effect Translator using Anthropic (Claude) or xAI (Grok), with structured output, prompt caching, a validator that keeps generated characters rules-legal, and an optional local PDF library for retrieval. See *AI features* below.
 
 ## Installation

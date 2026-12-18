@@ -31,7 +31,8 @@ Hooks.once("init", () => {
   Object.assign(CONFIG.Item.dataModels, {
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
-    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData
+    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData,
+    affiliation: ItemModels.AffiliationData, sect: ItemModels.SectData, archetype: ItemModels.ArchetypeData, essence: ItemModels.EssenceData
   });
 
   CONFIG.Actor.trackableAttributes = {
@@ -47,6 +48,7 @@ Hooks.once("init", () => {
   registerSettings();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
+  applyCursors(game.settings.get("mta20", "mageCursor"), { apply: false });
   registerHelpers();
   preloadTemplates();
   rolls.registerChatListeners();
@@ -69,6 +71,27 @@ Hooks.once("init", () => {
       actor ? rolls.rollTrait(actor, { first, second }) : ui.notifications.warn("Select a token first.")
   };
 });
+
+/**
+ * Mage cursors through Foundry's CONFIG.cursors: a gold arrow (hotspot at its tip) and a star-tipped wand
+ * for clickable things (hotspot at the star), each with a pressed version. Sharp 2x images are used on
+ * high-DPI screens where the browser supports image-set() for cursors. Text and grab cursors stay standard.
+ */
+function applyCursors(on, { apply = true } = {}) {
+  const dir = "systems/mta20/assets/cursors";
+  const hiDpi = globalThis.CSS?.supports?.("cursor", 'image-set(url("a.png") 1x, url("b.png") 2x) 2 2, default');
+  const cursor = (name, x, y, fallback) => {
+    if (!hiDpi) return { url: `${dir}/${name}.png`, x, y };
+    const r = f => foundry.utils.getRoute(`${dir}/${f}`);
+    return `image-set(url("${r(`${name}.png`)}") 1x, url("${r(`${name}@2x.png`)}") 2x) ${x} ${y}, ${fallback}`;
+  };
+  const C = CONST.CURSOR_STYLES;
+  Object.assign(CONFIG.cursors, on ? {
+    default: cursor("arrow", 2, 2, "default"), "default-down": cursor("arrow-down", 3, 3, "default"),
+    pointer: cursor("wand", 6, 6, "pointer"), "pointer-down": cursor("wand-down", 6, 6, "pointer")
+  } : { default: C.default, "default-down": C["default-down"], pointer: C.pointer, "pointer-down": C["pointer-down"] });
+  if (apply) game.configureCursors?.();
+}
 
 function registerSettings() {
   game.settings.register("mta20", "paradoxRule", {
@@ -93,6 +116,12 @@ function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => document.body.classList.toggle("mta20-ui", !!v)
   });
+  game.settings.register("mta20", "mageCursor", {
+    name: "Mage cursor",
+    hint: "Use an ornate gold arrow, and a star-tipped wand over things you can click, instead of the normal mouse pointer. Stored per player on this computer.",
+    scope: "client", config: true, type: Boolean, default: true,
+    onChange: v => applyCursors(v)
+  });
   game.settings.register("mta20", "whisperHealth", {
     name: "Whisper damage reports to the Storyteller",
     hint: "Send health change notes only to GMs and the player who made the change.",
@@ -103,6 +132,7 @@ function registerSettings() {
 Hooks.once("ready", () => {
   // Make the system's own glyph font and look available to every sheet.
   document.body.classList.add("mta20-system");
+  game.configureCursors?.();
   maybeShowWelcome();
 });
 

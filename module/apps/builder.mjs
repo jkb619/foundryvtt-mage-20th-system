@@ -11,7 +11,7 @@ const STEPS = {
   spirit: [["concept", "Concept"], ["spirit", "Spirit Traits"], ["review", "Review"]]
 };
 /** Which item types each drop zone accepts. */
-const DROP = { backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
+const DROP = { identity: ["affiliation", "sect", "archetype", "essence"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
 
 export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -47,7 +47,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       isFirst: this.steps[0][0] === this.step, isLast: this.steps.at(-1)[0] === this.step,
       kinds: { mage: "Mage (Tradition, Technocrat or Disparate)", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer / Psychic", spirit: "Spirit" },
       template: T, analysis: a,
-      affiliations: Object.fromEntries(Object.keys(AFFINITY).map(k => [k, k])),
+      affiliations: Object.fromEntries([...Object.keys(AFFINITY), ...(s.affiliation && !(s.affiliation in AFFINITY) ? [s.affiliation] : [])].map(k => [k, k])),
       affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),
       essences: { "": "—", Dynamic: "Dynamic", Pattern: "Pattern", Primordial: "Primordial", Questing: "Questing" },
       backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
@@ -86,6 +86,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       if (inp.type === "number") v = Number(v) || 0;
       foundry.utils.setProperty(this.spec, path, v);
       if (path === "affiliation") {
+        delete this.spec.affinityList;
         this.spec.technocratic = TECHNOCRACY.includes(v);
         const aff = AFFINITY[v];
         if (aff && !aff.includes(this.spec.affinity)) this.spec.affinity = aff[0];
@@ -110,6 +111,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!item) return;
     if (!DROP[list].includes(item.type)) return ui.notifications.warn(`${item.name} is a ${item.type}; this box takes ${DROP[list].join(" or ")} items.`);
     const s = this.spec;
+    if (list === "identity") return this.#applyIdentity(item);
     if (list === "rotes") {
       const over = MTA.spheres.filter(k => (item.system.spheres?.[k] ?? 0) > (s.spheres[k] ?? 0));
       if (over.length) ui.notifications.warn(`${item.name} needs ${over.map(k => `${MTA.sphereLabels[k]} ${item.system.spheres[k]}`).join(", ")}; raise those Spheres or the rote won't be castable.`);
@@ -120,6 +122,33 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       if (s[list].some(e => e.name === item.name)) return ui.notifications.info(`${item.name} is already on the list.`);
       const v = list === "backgrounds" ? 1 : Math.max(1, Number(item.system.value) || 1);
       s[list].push({ name: item.name, value: v, uuid: item.uuid });
+    }
+    this.render();
+  }
+
+  /** Affiliation, Sect, Archetype or Essence dropped on the Concept step. */
+  async #applyIdentity(item) {
+    const s = this.spec;
+    if (item.type === "affiliation") {
+      s.affiliation = item.name;
+      s.technocratic = !!item.system.technocratic;
+      s.affinityList = [...(item.system.affinity ?? [])];
+      const opts = s.affinityList.length ? s.affinityList : MTA.spheres;
+      if (!opts.includes(s.affinity)) s.affinity = opts.length < MTA.spheres.length ? opts[0] : s.affinity;
+    } else if (item.type === "sect") {
+      s.sect = item.name;
+      if (!s.affiliation && item.system.affiliation) s.affiliation = item.system.affiliation;
+    } else if (item.type === "essence") {
+      if (s.kind !== "mage") return ui.notifications.warn("Only mages have an Avatar Essence.");
+      s.essence = item.name;
+    } else if (item.type === "archetype") {
+      const which = await DialogV2.wait({
+        window: { title: `${item.name}: Nature or Demeanor?` }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+        content: `<p>Use <b>${foundry.utils.escapeHTML(item.name)}</b> as the character's:</p>`,
+        buttons: [{ action: "nature", label: "Nature", default: true }, { action: "demeanor", label: "Demeanor" }, { action: "cancel", label: "Cancel" }]
+      });
+      if (which !== "nature" && which !== "demeanor") return;
+      s[which] = item.name;
     }
     this.render();
   }
