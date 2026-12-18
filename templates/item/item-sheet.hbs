@@ -97,6 +97,7 @@
       {{#if is_essence}}
         <label class="wide"><span>The Avatar seeks</span><input type="text" name="system.seeks" value="{{system.seeks}}"/></label>
       {{/if}}
+      {{#if showDetail}}<label class="wide"><span>Details</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
       <label class="wide"><span>Source</span><input type="text" name="system.source" value="{{system.source}}" placeholder="Book and page"/></label>
     </div>
     {{#if (mtaOr is_rote is_wonder)}}

@@ -5,7 +5,8 @@ const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: tr
 const str = (initial = "") => new F.StringField({ required: true, blank: true, initial });
 const html = () => new F.HTMLField({ required: true, blank: true });
 const bool = (initial = false) => new F.BooleanField({ initial });
-const base = () => ({ description: html(), source: str() });
+/** description: the general rules text; detail: what this item is for this particular character (who the Ally is, what the Resources are). */
+const base = () => ({ description: html(), source: str(), detail: str() });
 const sphereLevels = () => {
   const s = {};
   for (const k of MTA.spheres) s[k] = int(0, 0, 5);

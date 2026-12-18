@@ -4,40 +4,73 @@ import { MTA } from "../config.mjs";
 const norm = s => String(s ?? "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 let _index = null;
 
-/** Index Item compendia for this system: name -> {uuid, type}. Built lazily and cached for the session. */
+/** Lower is better: this system's packs, then the Mage compendium, then anything else (adventure modules last). */
+function packRank(pack) {
+  const pkg = pack.metadata.packageName;
+  if (pkg === game.system.id) return 0;
+  if (pkg === "mta-compendium") return 1;
+  return pack.metadata.packageType === "world" ? 2 : 3;
+}
+
+/**
+ * Index Item compendia for this system: a list of {uuid, name, type, keys, rank}.
+ * keys holds the normalised name plus each part of "A / B" names, so "Sanctum" finds "Sanctum / Laboratory".
+ */
 export async function itemIndex() {
   if (_index) return _index;
-  _index = new Map();
-  for (const pack of game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))) {
-    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost"] });
+  const index = [];
+  const packs = game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))
+    .sort((a, b) => packRank(a) - packRank(b));
+  for (const pack of packs) {
+    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation"] });
     for (const e of idx) {
-      const key = `${e.type}|${norm(e.name)}`;
-      if (!_index.has(key)) _index.set(key, { uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, type: e.type, spheres: e.system?.spheres });
-      const bare = `*|${norm(e.name)}`;
-      if (!_index.has(bare)) _index.set(bare, _index.get(key));
+      const full = norm(e.name);
+      const parts = e.name.includes("/") ? e.name.split("/").map(norm).filter(Boolean) : [];
+      index.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, type: e.type, kind: e.system?.kind, style: e.system?.style, affiliation: e.system?.affiliation,
+        spheres: e.system?.spheres, full, parts, rank: packRank(pack) });
     }
   }
-  return _index;
+  // Only keep it once Foundry has finished loading, so an early call can't leave an empty index for the session.
+  if (game.ready) _index = index;
+  return index;
 }
 
-/** List compendium entries of one type (for AI prompts and drop-down choices). */
-export async function listItems(type) {
-  const idx = await itemIndex();
-  return [...idx.entries()].filter(([k, v]) => k.startsWith(`${type}|`)).map(([, v]) => v);
+/**
+ * List compendium entries of one type (for AI prompts and choices), best pack first, one per name.
+ * An entry whose name repeats a better one, or one part of it ("Sanctum (...)" after "Sanctum / Laboratory"), is left out.
+ */
+export async function listItems(type, { kind } = {}) {
+  const seen = new Set();
+  const out = [];
+  for (const e of await itemIndex()) {
+    if (e.type !== type || (kind && e.kind !== kind) || seen.has(e.full)) continue;
+    out.push(e);
+    seen.add(e.full);
+    for (const p of e.parts) seen.add(p);
+  }
+  return out;
 }
 
-async function findItem(type, name) {
-  const idx = await itemIndex();
+/**
+ * Best compendium match for a name: exact name, then one part of an "A / B" name, then a name it starts; better packs win ties.
+ * Other modules' packs (adventures and the like) are used only when this system, the Mage compendium and the world have no match.
+ */
+export async function findItem(type, name) {
   const n = norm(name);
-  const exact = idx.get(`${type}|${n}`) ?? (type === "gear" ? idx.get(`weapon|${n}`) ?? idx.get(`armor|${n}`) ?? idx.get(`wonder|${n}`) : null);
-  if (exact || !n) return exact;
-  // Prefix match for names like "Avatar" -> "Avatar / Genius".
-  for (const [k, v] of idx) if (k.startsWith(`${type}|${n} `)) return v;
-  return null;
+  if (!n) return null;
+  const types = type === "gear" ? ["gear", "weapon", "armor", "wonder"] : [type];
+  const pool = (await itemIndex()).filter(e => types.includes(e.type));
+  const score = e => e.full === n ? 0 : e.parts.includes(n) ? 1 : (e.full.startsWith(n + " ") || n.startsWith(e.full + " ")) ? 2 : 9;
+  let best = null, bestScore = 9;
+  for (const e of pool) {
+    const sc = (e.rank >= 3 ? 100 : 0) + score(e) * 10 + e.rank;
+    if (score(e) < 9 && (best === null || sc < bestScore)) { best = e; bestScore = sc; }
+  }
+  return best;
 }
 
 async function itemData(entry, fallback) {
-  const uuid = entry.uuid ?? (await findItem(fallback.type, entry.name))?.uuid;
+  const uuid = entry.uuid ?? (await findItem(entry.type ?? fallback.type, entry.name))?.uuid;
   if (uuid) {
     const doc = await fromUuid(uuid);
     if (doc) {
@@ -60,7 +93,11 @@ export async function specToActorData(spec) {
         willpower: { value: s.willpower, max: s.willpower }, rage: { value: s.rage, max: s.rage }, gnosis: { value: s.gnosis, max: s.gnosis },
         essence: { value: s.essence, max: s.essence }, biography: spec.biography, notes: spec.notes
       },
-      items: (s.charms ?? []).map(c => ({ name: c.name, type: "power", system: { kind: "charm", description: c.description ? `<p>${foundry.utils.escapeHTML(c.description)}</p>` : "" } }))
+      items: await Promise.all((s.charms ?? []).map(async c => {
+        const d = await itemData(c, { type: "power", system: { kind: "charm", description: c.description ? `<p>${foundry.utils.escapeHTML(c.description)}</p>` : "" } });
+        if (d._stats && c.description) d.system.detail = c.description;
+        return d;
+      }))
     };
   }
   const isMage = spec.kind === "mage";
@@ -78,10 +115,14 @@ export async function specToActorData(spec) {
   });
   const items = [];
   for (const s of spec.secondary) items.push({ name: s.name, type: "ability", system: { group: s.group, value: s.value, spec: s.spec ?? "" } });
-  for (const b of spec.backgrounds) { const d = await itemData(b, { type: "background", system: { max: 5 } }); d.system.value = b.value; items.push(d); }
-  for (const m of spec.merits) { const d = await itemData(m, { type: "merit" }); d.system.value = m.value; items.push(d); }
-  for (const f of spec.flaws) { const d = await itemData(f, { type: "flaw" }); d.system.value = f.value; items.push(d); }
-  for (const p of spec.paths ?? []) items.push({ name: p.name, type: "power", system: { kind: "path", value: p.value, pool: "Path rating" } });
+  const withDetail = (d, e) => { if (e.detail) d.system.detail = e.detail; return d; };
+  for (const b of spec.backgrounds) { const d = await itemData(b, { type: "background", system: { max: 5 } }); d.system.value = b.value; items.push(withDetail(d, b)); }
+  for (const m of spec.merits) { const d = await itemData(m, { type: "merit" }); d.system.value = m.value; items.push(withDetail(d, m)); }
+  for (const f of spec.flaws) { const d = await itemData(f, { type: "flaw" }); d.system.value = f.value; items.push(withDetail(d, f)); }
+  for (const p of spec.paths ?? []) {
+    const d = await itemData(p, { type: "power", system: { kind: "path", pool: "Path rating" } });
+    d.system.value = p.value; items.push(withDetail(d, p));
+  }
   for (const r of spec.rotes ?? []) {
     const d = await itemData(r, { type: "rote", system: { spheres: { ...Object.fromEntries(MTA.spheres.map(k => [k, 0])), ...(r.spheres ?? {}) }, style: r.style ?? "coincidental" } });
     if (!d._stats) {
@@ -96,7 +137,13 @@ export async function specToActorData(spec) {
     }
     items.push(d);
   }
-  for (const g of spec.gear ?? []) items.push(await itemData(g, { type: "gear", system: { quantity: 1 } }));
+  for (const g of spec.gear ?? []) {
+    const d = await itemData(g, { type: g.type ?? "gear", system: { quantity: 1 } });
+    // Weapons and armor from the generator start equipped; compendium items keep their rules text and get the character's note as details.
+    if (["weapon", "armor"].includes(d.type) && g.equipped !== false) d.system.equipped = true;
+    if (g.detail) d.system.detail = g.detail;
+    items.push(d);
+  }
   return { name: spec.name || "New Character", type: isMage ? "mage" : "mortal", system, items };
 }
 

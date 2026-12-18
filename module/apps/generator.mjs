@@ -3,7 +3,7 @@ import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRa
 import { createActorFromSpec, listItems } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
-import { SHARED_RULES, GENERATE_INSTRUCTIONS, GENERATE_SCHEMA } from "../ai/knowledge.mjs";
+import { SHARED_RULES, GENERATE_INSTRUCTIONS, generateSchema } from "../ai/knowledge.mjs";
 import { roteIndex, libraryContext } from "../ai/retrieval.mjs";
 import { CharacterBuilder } from "./builder.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
@@ -40,9 +40,12 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
         abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}${s.specs[k] ? ` (${s.specs[k]})` : ""}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", "),
         bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", "),
         spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${(s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]} ${s.spheres[k]}${k === s.affinity ? "★" : ""}`).join(", "),
-        arete: s.arete, willpower: s.willpower, quintessence: s.quintessence, paths: s.paths.map(p => `${p.name} ${p.value}`).join(", "),
+        arete: s.arete, willpower: s.willpower, quintessence: s.quintessence, paths: s.paths.map(p => `${p.name} ${p.value}${p.detail ? ` (${p.detail})` : ""}`).join("; "),
         merits: s.merits.map(m => `${m.name} (${m.value})`).join(", "), flaws: s.flaws.map(m => `${m.name} (${m.value})`).join(", "),
-        rotes: s.rotes.map(x => x.name + (x.uuid ? "" : " (new)")).join(", "), gear: s.gear.map(g => g.name).join(", "),
+        rotes: s.rotes.map(x => x.name + (x.uuid ? "" : " (new)")).join(", "),
+        bgList: s.backgrounds.map(b => ({ name: `${b.name} ${b.value}`, detail: b.detail })),
+        mfList: [...s.merits.map(m => ({ name: `${m.name} (Merit, ${m.value})`, detail: m.detail })), ...s.flaws.map(f => ({ name: `${f.name} (Flaw, ${f.value})`, detail: f.detail }))],
+        gearList: s.gear.map(g => ({ name: g.type ? `${g.name} (${g.type})` : g.name, detail: g.detail })),
         focus: s.focus, bio: s.biography, notes: s.notes, spirit: s.spirit,
         charms: s.spirit.charms.map(c => c.name).join(", ")
       };
@@ -87,7 +90,8 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     await this.render();
     try {
       const kind = this.#kind();
-      const listsBlock = await this.#listsBlock();
+      const lists = await gatherLists();
+      const listsBlock = listsText(lists, kind);
       P.set("Searching rotes…");
       const roteHits = kind === "mage" ? (await roteIndex()).search(desc, 12) : [];
       P.set("Searching your PDF library…");
@@ -99,9 +103,9 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       const typeLine = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" }[this.inputs.type];
       const prompt = `Create ${typeLine}.${this.inputs.affiliation ? ` Affiliation: ${this.inputs.affiliation}.` : ""}\n\nDescription from the Storyteller:\n${desc}`;
       P.set(`Waiting for ${aiConfig().model}… a full character often takes one to three minutes.`);
-      const res = await generateStructured({ system: [SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], context, prompt, schema: GENERATE_SCHEMA, name: "character", maxTokens: 16000, signal: P.signal });
+      const res = await generateStructured({ system: [SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], context, prompt, schema: generateSchema(namesOf(lists, kind)), name: "character", maxTokens: 16000, signal: P.signal });
       P.set("Checking the rules…");
-      const raw = aiToSpec(res.data, kind, this.inputs, roteHits);
+      const raw = aiToSpec(res.data, kind, this.inputs, [...roteHits, ...lists.rotes], lists);
       const { spec, fixes } = repair(raw);
       const dropped = pruneRotes(spec);
       if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
@@ -117,13 +121,6 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
   static #onCancel() { this.progress.cancel(); }
 
-  /** Compendium names for Merits, Flaws and gear: stable per world, so it sits in a cached system block. */
-  async #listsBlock() {
-    const [merits, flaws, weapons, armor, wonders, archetypes, essences, sects] = await Promise.all(["merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "sect"].map(t => listItems(t)));
-    const names = l => l.map(x => x.name).sort().join("; ") || "(none installed)";
-    return `# Lists available in this world (compendium names)\nArchetypes (use for Nature and Demeanor): ${names(archetypes)}\nAvatar Essences: ${names(essences)}\nSects and Methodologies: ${names(sects)}\nMerits: ${names(merits)}\nFlaws: ${names(flaws)}\nWeapons: ${names(weapons)}\nArmor: ${names(armor)}\nWonders and Devices: ${names(wonders)}`;
-  }
-
   static async #onCreate() {
     if (!this.result) return;
     const actor = await createActorFromSpec(this.result.spec);
@@ -136,26 +133,64 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   }
 }
 
+/** Every compendium list the generator offers, best pack first. */
+export async function gatherLists() {
+  const types = ["background", "merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "affiliation", "sect", "rote", "power"];
+  const got = Object.fromEntries(await Promise.all(types.map(async t => [t, await listItems(t)])));
+  return {
+    backgrounds: got.background, merits: got.merit, flaws: got.flaw, weapons: got.weapon, armor: got.armor, wonders: got.wonder,
+    archetypes: got.archetype, essences: got.essence, affiliations: got.affiliation, sects: got.sect, rotes: got.rote,
+    paths: got.power.filter(p => p.kind === "path" || p.kind === "numina"), charms: got.power.filter(p => p.kind === "charm")
+  };
+}
+
+/** Names for the schema's enums, limited to what this kind of character uses. */
+export function namesOf(lists, kind) {
+  const n = l => l.map(x => x.name);
+  const out = { archetypes: n(lists.archetypes), essences: n(lists.essences), backgrounds: n(lists.backgrounds), merits: n(lists.merits), flaws: n(lists.flaws),
+    weapons: n(lists.weapons), armor: n(lists.armor), wonders: n(lists.wonders) };
+  if (kind === "sorcerer") out.paths = n(lists.paths);
+  if (kind === "spirit") out.charms = n(lists.charms);
+  return out;
+}
+
+/** The lists as prompt text: stable per world and character kind, so it sits in a cached system block. */
+export function listsText(L, kind) {
+  const names = l => l.map(x => x.name).sort().join("; ") || "(none installed)";
+  const parts = [`# Lists available in this world (compendium names; use them exactly)`,
+    `Affiliations: ${names(L.affiliations)}`,
+    `Sects (with their affiliation): ${L.sects.map(x => `${x.name} (${x.affiliation || "?"})`).sort().join("; ") || "(none installed)"}`,
+    `Archetypes (use for Nature and Demeanor): ${names(L.archetypes)}`, `Avatar Essences: ${names(L.essences)}`,
+    `Backgrounds: ${names(L.backgrounds)}`, `Merits: ${names(L.merits)}`, `Flaws: ${names(L.flaws)}`,
+    `Weapons: ${names(L.weapons)}`, `Armor: ${names(L.armor)}`, `Wonders and Devices: ${names(L.wonders)}`];
+  if (kind === "mage") parts.push(`Rotes [Spheres; style]: ${L.rotes.map(r => `${r.name} [${Object.entries(r.spheres ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style ?? "coincidental"}]`).sort().join("; ") || "(none installed)"}`);
+  if (kind === "sorcerer") parts.push(`Paths and Numina: ${L.paths.map(p => `${p.name} (${p.kind === "numina" ? "Numina" : "Path"})`).sort().join("; ") || "(none installed)"}`);
+  if (kind === "spirit") parts.push(`Spirit Charms: ${names(L.charms)}`);
+  return parts.join("\n");
+}
+
 /** Map the model's JSON onto a creation spec. */
-function aiToSpec(d, kind, form, roteHits) {
+export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   const spec = blankSpec(kind);
   const s = (v) => String(v ?? "").trim();
   Object.assign(spec, { name: s(d.name), concept: s(d.concept), nature: s(d.nature), demeanor: s(d.demeanor), essence: s(d.essence), affiliation: s(form.affiliation || d.affiliation), sect: s(d.sect) });
+  fixAffiliation(spec, lists);
   if (kind === "spirit") {
     const sp = d.spirit ?? {};
     spec.spirit = { willpower: sp.willpower, rage: sp.rage, gnosis: sp.gnosis, essence: sp.essence || (sp.willpower + sp.rage + sp.gnosis),
-      charms: (sp.charms ?? []).map(c => ({ name: s(c.name), description: s(c.description) })) };
+      charms: (sp.charms ?? []).map(c => ({ name: s(c.name), description: s(c.description), type: "power" })) };
     spec.biography = toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
     return spec;
   }
   for (const k of Object.keys(spec.attributes)) spec.attributes[k] = Number(d.attributes?.[k]) || 1;
   for (const a of d.abilities ?? []) if (a.key in spec.abilities) { spec.abilities[a.key] = Number(a.value) || 0; if (a.specialty) spec.specs[a.key] = s(a.specialty); }
   spec.secondary = (d.secondary ?? []).map(x => ({ name: s(x.name), group: x.group, value: Number(x.value) || 0, spec: s(x.specialty) })).filter(x => x.value > 0);
-  spec.backgrounds = (d.backgrounds ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 0 })).filter(b => b.value > 0);
-  spec.merits = (d.merits ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1 }));
-  spec.flaws = (d.flaws ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1 }));
+  spec.backgrounds = (d.backgrounds ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 0, detail: s(b.detail) })).filter(b => b.value > 0);
+  spec.merits = (d.merits ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) }));
+  spec.flaws = (d.flaws ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) }));
   spec.willpower = Number(d.willpower) || 0;
-  spec.gear = (d.gear ?? []).map(g => ({ name: s(g) })).filter(g => g.name);
+  const gear = (list, type) => (list ?? []).map(g => ({ name: s(g.name), detail: s(g.detail), type })).filter(g => g.name);
+  spec.gear = [...gear(d.weapons, "weapon"), ...gear(d.armor, "armor"), ...gear(d.wonders, "wonder"), ...gear(d.other_gear, null).map(g => ({ ...g, type: undefined }))];
   spec.focus = { paradigm: s(d.focus?.paradigm), practice: s(d.focus?.practice), instruments: s(d.focus?.instruments) };
   spec.biography = toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
   if (kind === "mage") {
@@ -164,15 +199,30 @@ function aiToSpec(d, kind, form, roteHits) {
     spec.arete = Number(d.arete) || 1;
     spec.affinity = d.affinity !== "none" ? d.affinity : "";
     spec.quintessence = Number(d.quintessence) || avatarRating(spec);
-    const known = new Map(roteHits.map(r => [r.name.toLowerCase(), r]));
+    const known = new Map();
+    for (const r of roteHits) if (r?.name && !known.has(r.name.toLowerCase())) known.set(r.name.toLowerCase(), r);
     spec.rotes = (d.rotes ?? []).map(r => {
       const hit = known.get(s(r.name).toLowerCase());
-      return hit ? { name: hit.name, uuid: hit.uuid, spheres: hit.spheres, style: hit.style }
+      return hit ? { name: hit.name, uuid: hit.uuid, spheres: { ...hit.spheres }, style: hit.style ?? "coincidental" }
         : { name: s(r.name), spheres: r.spheres, style: r.style, description: s(r.description), successes: s(r.successes), instruments: s(r.instruments), invented: true };
     });
   }
-  if (kind === "sorcerer") spec.paths = (d.paths ?? []).map(p => ({ name: s(p.name), value: Number(p.value) || 1 })).filter(p => p.name);
+  if (kind === "sorcerer") spec.paths = (d.paths ?? []).map(p => ({ name: s(p.name), value: Number(p.value) || 1, detail: s(p.detail) })).filter(p => p.name);
   return spec;
+}
+
+/**
+ * Keep affiliation and sect straight: a generic word ("Disparate") with a faction in the sect slot becomes that faction,
+ * and a known sect fills in its own affiliation.
+ */
+function fixAffiliation(spec, lists) {
+  const lc = x => String(x ?? "").toLowerCase();
+  const affs = new Map((lists.affiliations ?? []).map(a => [lc(a.name), a.name]));
+  const sects = new Map((lists.sects ?? []).map(x => [lc(x.name), x]));
+  if (!affs.size) return;
+  if (!affs.has(lc(spec.affiliation)) && affs.has(lc(spec.sect))) { spec.affiliation = affs.get(lc(spec.sect)); spec.sect = ""; }
+  const sect = sects.get(lc(spec.sect));
+  if (sect?.affiliation && !affs.has(lc(spec.affiliation))) spec.affiliation = sect.affiliation;
 }
 
 /** Rotes the character can't cast (Spheres above their ratings) are dropped after repair. */

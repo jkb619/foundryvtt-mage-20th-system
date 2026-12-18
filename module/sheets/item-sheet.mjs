@@ -47,6 +47,10 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       ctx.categoryOptions = { "Traditions": "Traditions", "Technocratic Union": "Technocratic Union", "Disparates": "Disparates", "Nephandi": "Nephandi", "Marauders": "Marauders" };
     }
     ctx.dropToSheet = ["affiliation", "sect", "archetype", "essence"].includes(item.type);
+    // Per-character details only make sense once the item belongs to someone (or for loose world items being prepared).
+    ctx.showDetail = !item.pack && ["background", "merit", "flaw", "power", "wonder", "weapon", "armor", "gear"].includes(item.type);
+    ctx.detailHint = ({ background: "For this character: who or what it is, and why (e.g. which allies, what the Sanctum looks like)",
+      merit: "How this shows up for this character", flaw: "How this shows up for this character" })[item.type] ?? "Notes for this character";
     ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power"].includes(item.type);
     return ctx;
   }

@@ -5,7 +5,7 @@
     {{#each list}}
     <li class="mta-item" data-item-id="{{id}}" draggable="true">
       <img src="{{img}}" alt="" class="mta-item-img"/>
-      <a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{../use}}{{else}}Use{{/if}}">{{name}}</a>
+      <span class="mta-item-main"><a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{../use}}{{else}}Use{{/if}}">{{name}}</a>{{#if system.detail}}<span class="mta-item-detail">{{system.detail}}</span>{{/if}}</span>
       <span class="mta-item-meta">
         {{#if (mtaEq ../cols "rote")}}{{system.sphereText}} · {{system.style}}{{/if}}
         {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · Q {{system.quintessence.value}}/{{system.quintessence.max}}{{/if}}{{/if}}

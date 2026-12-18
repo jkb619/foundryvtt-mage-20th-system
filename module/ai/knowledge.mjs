@@ -1,7 +1,7 @@
 /** Prompts and JSON schemas for the AI features. Static text is kept byte-stable so prompt caching works. */
 import { MTA } from "../config.mjs";
 import { SPHERE_LADDER } from "./knowledge-data.mjs";
-import { TEMPLATES, AFFINITY, BACKGROUND_NAMES, COSTS } from "../rules/creation.mjs";
+import { TEMPLATES, AFFINITY, COSTS } from "../rules/creation.mjs";
 
 const ABILS = Object.values(MTA.abilities).flat();
 
@@ -49,11 +49,16 @@ Build one complete, rules-legal starting character from the user's description. 
 - Spirit: Willpower, Rage and Gnosis each 1-10; Essence normally equals their sum; give 3-6 fitting Charms. Leave the character fields at minimal values.
 - Freebie costs: Attribute ${COSTS.attribute}/dot, Ability ${COSTS.ability}, Background ${COSTS.background}, Sphere ${COSTS.sphere}, Arete ${COSTS.arete}, Willpower ${COSTS.willpower}, Quintessence 1 per 4 points, Paths ${COSTS.path}. Merits cost their points; Flaws give up to 7 extra freebies in total.
 - Affinity Spheres: ${Object.entries(AFFINITY).map(([a, s]) => `${a}: ${s ? s.join("/") : "any"}`).join("; ")}.
-- Background names to use: ${BACKGROUND_NAMES.join(", ")}.
+- Use the exact names from the lists supplied for Backgrounds, Merits, Flaws, Paths and Numina, weapons, armor, Wonders, Charms, Archetypes, Essences, affiliations and sects.
 - Spend the budget fully but never exceed it. A validator will check your numbers and trim any overspend, so stay inside the rules.
 
 ## Content
-- Prefer rotes, Merits, Flaws and gear from the lists supplied; set from_compendium true for those. You may invent a rote when nothing fits, but its Spheres must be within the character's ratings. For an invented rote, write: description = what the Effect does in play and how it looks (two or three sentences); successes = what one, two, three or more successes achieve; instruments = the tools the character uses for it. For a compendium rote, leave those three fields "".
+- Affiliation and sect: affiliation is the faction itself (a Tradition, Convention, Disparate Craft such as Bata'a or Hollow Ones, Nephandi or Marauders); sect is a group inside it from the sect list, or "" if none fits. Never use a generic word such as "Disparate" or "Tradition" as the affiliation.
+- Backgrounds: every Background gets a detail of one or two sentences saying what it is for this character, with names and specifics. Allies and Contacts: who each person is, their job or position, and why they help. Resources: where the money comes from and what it buys. Sanctum: where it is and what it looks like. Mentor, Patron, Retainers, Familiar: who or what they are. Avatar: how the Avatar shows itself. Library, Node, Chantry, Wonder, Influence, Fame, Rank and the rest: what, where and how much.
+- Merits and Flaws: pick one to three Merits and one to three Flaws from the lists that fit the concept, unless the Storyteller's description rules them out. Merits cost their points in freebies; Flaws grant freebies up to 7 in total. Each gets a detail sentence on how it shows up for this character.
+- Equipment, from the lists only: give at least one weapon (a knife, staff, bat or pistol is fine) unless the description rules it out, and armor when the character would plausibly wear any (a biker jacket, leather duster or reinforced clothing counts for street-level characters; flak or Kevlar vests for operatives, police and soldiers). Give a Wonder only if the character has the Wonder Background, matching its rating. Each piece gets a short detail (how they carry it, where it came from). other_gear holds up to four signature mundane belongings with a short detail each.
+- Sorcerers: Paths and Numina come only from the Paths and Numina list, each with a detail on how the character works it.
+- Rotes: prefer rotes from the rote list and use their exact names; set from_compendium true for those and leave description, successes and instruments "". Invent a rote only when nothing on the list fits; its Spheres must be within the character's ratings, and write description = what the Effect does in play and how it looks (two or three sentences), successes = what one, two, three or more successes achieve, instruments = the tools the character uses.
 - Write an original biography of two or three short paragraphs and a sentence or two of Storyteller notes (hooks, secrets). Unused numeric fields are 0, unused text fields "".`;
 
 /* ------------------------------------------------------------------ */
@@ -75,21 +80,32 @@ export const TRANSLATE_SCHEMA = obj({
   feasible: bool, feasibility_note: str, rules_notes: str
 });
 
-export const GENERATE_SCHEMA = obj({
-  name: str, concept: str, nature: str, demeanor: str, essence: str, affiliation: str, sect: str,
-  affinity: { type: "string", enum: [...MTA.spheres, "none"] },
-  attributes: obj(Object.fromEntries(Object.values(MTA.attributes).flat().map(k => [k, int]))),
-  abilities: arr(obj({ key: { type: "string", enum: ABILS }, value: int, specialty: str })),
-  secondary: arr(obj({ name: str, group: { type: "string", enum: ["talent", "skill", "knowledge"] }, value: int, specialty: str })),
-  backgrounds: arr(obj({ name: str, value: int })),
-  merits: arr(obj({ name: str, value: int })), flaws: arr(obj({ name: str, value: int })),
-  spheres: sphereObj, arete: int, willpower: int, quintessence: int,
-  paths: arr(obj({ name: str, value: int })),
-  rotes: arr(obj({ name: str, from_compendium: bool, spheres: sphereObj, style: { type: "string", enum: ["coincidental", "vulgar"] }, description: str, successes: str, instruments: str })),
-  gear: arr(str),
-  focus: obj({ paradigm: str, practice: str, instruments: str }),
-  biography: str, storyteller_notes: str,
-  spirit: obj({ willpower: int, rage: int, gnosis: int, essence: int, charms: arr(obj({ name: str, description: str })) })
-});
+/**
+ * The character schema. Names that should come from compendium items are enums of the names installed in this
+ * world, so the model can only pick real items; an empty list falls back to free text.
+ */
+export function generateSchema(lists = {}) {
+  const pick = (names) => names?.length ? { type: "string", enum: [...new Set(names)] } : str;
+  return obj({
+    name: str, concept: str, nature: pick(lists.archetypes), demeanor: pick(lists.archetypes), essence: lists.essences?.length ? pick([...lists.essences, ""]) : str,
+    affiliation: str, sect: str,
+    affinity: { type: "string", enum: [...MTA.spheres, "none"] },
+    attributes: obj(Object.fromEntries(Object.values(MTA.attributes).flat().map(k => [k, int]))),
+    abilities: arr(obj({ key: { type: "string", enum: ABILS }, value: int, specialty: str })),
+    secondary: arr(obj({ name: str, group: { type: "string", enum: ["talent", "skill", "knowledge"] }, value: int, specialty: str })),
+    backgrounds: arr(obj({ name: pick(lists.backgrounds), value: int, detail: str })),
+    merits: arr(obj({ name: pick(lists.merits), value: int, detail: str })), flaws: arr(obj({ name: pick(lists.flaws), value: int, detail: str })),
+    spheres: sphereObj, arete: int, willpower: int, quintessence: int,
+    paths: arr(obj({ name: pick(lists.paths), value: int, detail: str })),
+    rotes: arr(obj({ name: str, from_compendium: bool, spheres: sphereObj, style: { type: "string", enum: ["coincidental", "vulgar"] }, description: str, successes: str, instruments: str })),
+    weapons: arr(obj({ name: pick(lists.weapons), detail: str })),
+    armor: arr(obj({ name: pick(lists.armor), detail: str })),
+    wonders: arr(obj({ name: pick(lists.wonders), detail: str })),
+    other_gear: arr(obj({ name: str, detail: str })),
+    focus: obj({ paradigm: str, practice: str, instruments: str }),
+    biography: str, storyteller_notes: str,
+    spirit: obj({ willpower: int, rage: int, gnosis: int, essence: int, charms: arr(obj({ name: pick(lists.charms), description: str })) })
+  });
+}
 
 export function templateRulesLabel(kind) { return TEMPLATES[kind]?.label ?? "Spirit"; }
