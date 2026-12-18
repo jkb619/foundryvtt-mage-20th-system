@@ -131,16 +131,16 @@ export class MtaItem extends Item {
   }
 
   /** Using an item from the sheet or a hotbar macro. */
-  async use() {
+  async use({ queue = false } = {}) {
     const actor = this.actor;
     const R = game.mta20.rolls;
     if (!actor) return this.sheet.render(true);
     switch (this.type) {
-      case "weapon": return R.rollAttack(actor, this);
-      case "rote": return R.castMagick(actor, { rote: this });
-      case "ability": return R.rollTrait(actor, { first: "attribute.dexterity", second: `item.${this.id}` });
+      case "weapon": return R.rollAttack(actor, this, { queue });
+      case "rote": return R.castMagick(actor, { rote: this, queue });
+      case "ability": return R.rollTrait(actor, { first: "attribute.dexterity", second: `item.${this.id}`, queue });
       case "background": case "power":
-        return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name });
+        return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name, queue });
       default: return this.toChat();
     }
   }

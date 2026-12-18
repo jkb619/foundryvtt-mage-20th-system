@@ -45,6 +45,7 @@
     {{/unless}}
     <div class="mta-tracker mta-tracker-init">
       <a class="mta-init-btn" data-action="initiative" data-tooltip="Roll initiative (Dexterity + Wits + 1d10)"><i class="fa-solid fa-bolt"></i> Initiative {{initiativeRating}}</a>
+      {{#if owner}}<a class="mta-turn-btn {{#if turnActive}}active{{/if}}" data-action="turn" data-op="toggle" data-tooltip="{{#if turnActive}}Turn off and clear this turn's actions{{else}}Several actions this turn: roll buttons add actions to a tray that splits the dice pool (M20 p. 388). Tip: shift-click any roll button to add it without turning this on{{/if}}"><i class="fa-solid fa-layer-group"></i> {{#if turnDesperate}}Desperate defence{{else}}Multiple actions{{/if}}</a>{{/if}}
     </div>
   </div>
 </header>

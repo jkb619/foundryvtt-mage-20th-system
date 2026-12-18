@@ -98,12 +98,14 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemChat: MtaActorSheet.#onItemChat,
       itemToggle: MtaActorSheet.#onItemToggle,
       resonance: MtaActorSheet.#onResonance,
-      spirit: MtaActorSheet.#onSpirit
+      spirit: MtaActorSheet.#onSpirit,
+      turn: MtaActorSheet.#onTurn
     }
   };
 
   static PARTS = {
     header: { template: `${T}/parts/header.hbs` },
+    turn: { template: `${T}/parts/turn.hbs` },
     tabs: { template: `${T}/parts/tabs.hbs` },
     traits: { template: `${T}/parts/traits.hbs`, scrollable: [""] },
     magick: { template: `${T}/parts/magick.hbs`, scrollable: [""] },
@@ -193,6 +195,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       };
     }
     ctx.initiativeRating = s.initiative?.rating ?? 0;
+    ctx.turnActive = game.mta20.rolls.Turn.isActive(actor);
+    ctx.turnDesperate = game.mta20.rolls.Turn.isDesperate(actor);
     if (actor.type === "spirit") ctx.essencePct = s.essence.max ? Math.round(100 * s.essence.value / s.essence.max) : 0;
     const enrich = h => TextEditor().enrichHTML(h ?? "", { relativeTo: actor, secrets: actor.isOwner });
     ctx.enriched = { biography: await enrich(s.biography), notes: await enrich(s.notes) };
@@ -203,6 +207,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   async _preparePartContext(partId, ctx, options) {
     ctx = await super._preparePartContext(partId, ctx, options);
     if (ctx.tabs?.[partId]) ctx.tab = ctx.tabs[partId];
+    if (partId === "turn") ctx.turn = game.mta20.rolls.Turn.view(this.actor);
     return ctx;
   }
 
@@ -221,6 +226,16 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const i = Number(el.dataset.index);
       this.actor.update({ "system.wheel.paradox": 20 - i });
     }));
+    // "This turn" tray: extra-action ticks and the one-Willpower-per-turn picker.
+    const Turn = game.mta20.rolls.Turn;
+    this.element.querySelectorAll("[data-turn-extra]").forEach(el => el.addEventListener("change", ev => {
+      ev.stopPropagation();
+      Turn.setExtra(this.actor, el.dataset.turnExtra, el.checked);
+    }));
+    this.element.querySelector("[data-turn-wp]")?.addEventListener("change", ev => {
+      ev.stopPropagation();
+      Turn.setWillpower(this.actor, ev.target.value);
+    });
     // Item rows can be dragged to the hotbar or other sheets.
     this.element.querySelectorAll("[data-item-id][draggable]").forEach(el => el.addEventListener("dragstart", ev => {
       const item = this.actor.items.get(el.dataset.itemId);
@@ -275,12 +290,13 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     await this.actor.update({ [path]: value });
   }
 
+  /** Shift-click any roll button to add it to the turn's tray (M20 p. 388: multiple actions). */
   static #onRoll(event, target) {
-    const { first, second, difficulty } = target.dataset;
-    return game.mta20.rolls.rollTrait(this.actor, { first, second, difficulty: difficulty ? Number(difficulty) : undefined });
+    const { first, second, difficulty, defence } = target.dataset;
+    return game.mta20.rolls.rollTrait(this.actor, { first, second, difficulty: difficulty ? Number(difficulty) : undefined, defence, queue: event.shiftKey });
   }
 
-  static #onCast() { return game.mta20.rolls.castMagick(this.actor); }
+  static #onCast(event) { return game.mta20.rolls.castMagick(this.actor, { queue: event.shiftKey }); }
   static #onBacklash() { return game.mta20.rolls.rollBacklash(this.actor); }
 
   static async #onWheel(event, target) {
@@ -340,7 +356,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Remove Item" }, content: `<p>Remove <b>${item.name}</b> from ${this.actor.name}?</p>` });
     if (ok) return item.delete();
   }
-  static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use(); }
+  static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use({ queue: event.shiftKey }); }
   static #onItemChat(event, target) { return MtaActorSheet.#item.call(this, target)?.toChat(); }
   static #onItemToggle(event, target) {
     const item = MtaActorSheet.#item.call(this, target);
@@ -352,6 +368,24 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (target.dataset.op === "add") list.push({ name: "", kind: "dynamic", value: 1 });
     else list.splice(Number(target.dataset.index), 1);
     return this.actor.update({ "system.resonance": list });
+  }
+
+  static async #onTurn(event, target) {
+    const T = game.mta20.rolls.Turn;
+    const a = this.actor;
+    const id = target.closest("[data-turn-id]")?.dataset.turnId;
+    switch (target.dataset.op) {
+      case "toggle": return T.toggle(a);
+      case "clear": return T.clear(a);
+      case "rollAll": return T.rollAll(a);
+      case "roll": return T.rollOne(a, id);
+      case "remove": return T.remove(a, id);
+      case "plus": return T.step(a, id, 1);
+      case "minus": return T.step(a, id, -1);
+      case "defence": return T.addDefence(a, target.dataset.type);
+      case "desperate": return T.toggleDesperate(a);
+      case "dodge": return T.desperateDodge(a);
+    }
   }
 
   static async #onSpirit(event, target) {

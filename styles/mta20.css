@@ -627,3 +627,29 @@
 .mta-tarot-create label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mta-dim); }
 .mta-tarot-created { margin: 2px 0 6px; font-size: 13px; }
 .mta-tarot-created a { color: var(--mta-gold, #e8c46a); text-decoration: underline; cursor: var(--cursor-pointer, pointer); }
+
+/* Multiple actions: header toggle and the "This turn" tray (M20 pp. 388, 411) */
+.mta-turn-btn { font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.08em; display: block; margin-top: 4px; padding: 2px 4px; border: 1px solid var(--mta-line); border-radius: 3px; }
+.mta-turn-btn.active { background: linear-gradient(180deg, #6b3fa0, #3b1f5c); color: #fff; box-shadow: 0 0 8px rgba(155, 106, 214, 0.6); }
+.mta-turn { margin: 6px 14px 4px; padding: 6px 10px; background: rgba(10, 5, 18, 0.7); border: 1px solid var(--mta-violet); border-radius: 4px; flex: none; }
+.mta-turn[hidden] { display: none; }
+.mta-turn.desperate { border-color: var(--mta-paradox); }
+.mta-turn-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.mta-turn-head h4 { margin: 0; font-family: var(--mta-font-head); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mta-silver); border: none; }
+.mta-turn-pool { color: var(--mta-dim); font-size: 13px; }
+.mta-turn-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.mta-turn-row { display: flex; align-items: center; gap: 10px; padding: 2px 4px; border-bottom: 1px dotted var(--mta-line); }
+.mta-turn-row.defence .mta-turn-name b::before { content: "⛨ "; color: var(--mta-quint); }
+.mta-turn-row.rolled { opacity: 0.6; }
+.mta-turn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mta-turn-name small { color: var(--mta-faint); }
+.mta-turn-dice { display: inline-flex; align-items: center; gap: 6px; min-width: 70px; justify-content: center; }
+.mta-turn-dice a.disabled { opacity: 0.25; pointer-events: none; }
+.mta-turn-result { color: var(--mta-good); font-style: italic; min-width: 90px; text-align: right; }
+.mta-turn-extra { font-size: 11px; }
+.mta20 .mta-turn .mta-btn { padding: 1px 8px; font-size: 11px; }
+.mta-turn-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; font-size: 12px; }
+.mta-turn-add { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--mta-dim); }
+.mta-turn-buttons { margin-left: auto; display: inline-flex; gap: 4px; }
+.mta-turn-wp select { font-size: 12px; height: auto; }
+.mta-cap { align-self: end; color: var(--mta-quint); }

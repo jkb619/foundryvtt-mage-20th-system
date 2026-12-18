@@ -53,6 +53,7 @@ Hooks.once("init", () => {
   registerHelpers();
   preloadTemplates();
   rolls.registerChatListeners();
+  rolls.Turn.registerTurnHooks();
 
   game.mta20 = {
     config: MTA, rolls, evaluatePool, RealityLedger, creation,

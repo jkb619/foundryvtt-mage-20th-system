@@ -1,5 +1,6 @@
 import { MTA } from "../config.mjs";
 import { rollPool, render, messageOptions } from "./pool.mjs";
+import * as Turn from "./turn.mjs";
 
 const DialogV2 = () => foundry.applications.api.DialogV2;
 const FDE = () => foundry.applications.ux.FormDataExtended;
@@ -72,12 +73,29 @@ export function resolveTrait(actor, key) {
   return { label: key, value: 0, spec: "" };
 }
 
+/** Whether a roll should go to the "This turn" tray instead of rolling now. */
+function queued(actor, opts) { return !opts.direct && (opts.queue || Turn.isActive(actor)); }
+
 /**
  * Roll any combination of two traits (Attribute + Ability by default).
  * @param {Actor} actor
- * @param {object} preset  {first, second, difficulty, title}
+ * @param {object} preset  {first, second, difficulty, title, dice, defence, queue, direct, cap, note, hint, forceWillpower, noWillpower}
+ *   defence: "dodge"|"block"|"parry"|"countermagick" marks a defensive roll (reserved in the tray, or a desperate dodge).
+ *   queue: add to the tray even if the actor's tray is off; direct: roll now even if it is on.
+ *   cap: use at most this many dice (the action's share of a split pool).
  */
 export async function rollTrait(actor, preset = {}) {
+  if (!preset.direct && preset.defence) {
+    if (Turn.isDesperate(actor)) {
+      if (preset.defence === "dodge") return Turn.desperateDodge(actor);
+      return ui.notifications.warn("Desperate defence allows only dodging this turn (M20 p. 411).");
+    }
+    if (queued(actor, preset)) return Turn.addDefence(actor, preset.defence);
+  } else if (!preset.direct && Turn.isDesperate(actor)) {
+    return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411). Turn it off in the tray to act.");
+  }
+  const toTray = queued(actor, preset);
+  const cap = num(preset.cap);
   const choices = traitChoices(actor);
   const first = resolveTrait(actor, preset.first);
   const second = resolveTrait(actor, preset.second);
@@ -86,18 +104,21 @@ export async function rollTrait(actor, preset = {}) {
   const data = {
     choices, first: preset.first ?? "", second: preset.second ?? "", difficulty: preset.difficulty ?? 6,
     specialty: !!hasSpec, specNames: [first.value >= 4 && first.spec, second.value >= 4 && second.spec].filter(Boolean).join(", "),
-    penalty, willpowerLeft: actor.system.willpower?.value ?? 0, multiOptions: [1, 2, 3, 4]
+    penalty, willpowerLeft: preset.noWillpower ? 0 : (actor.system.willpower?.value ?? 0),
+    dice: num(preset.dice), cap, hint: preset.hint ?? "", toTray,
+    forceWillpower: !!preset.forceWillpower, noWillpower: !!preset.noWillpower
   };
   const form = await formDialog({
-    title: `${actor.name}: Roll Dice`, template: "dialog/trait-roll.hbs", data,
+    title: `${actor.name}: ${toTray ? "Add to This Turn" : "Roll Dice"}`, template: "dialog/trait-roll.hbs", data,
+    label: toTray ? "Add to turn" : "Roll", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-dice-d10",
     render: (event, dialog) => {
       const el = dialog.element;
       const update = () => {
         const f = new (FDE())(el.querySelector("form")).object;
         const a = resolveTrait(actor, f.first), b = resolveTrait(actor, f.second);
         let pool = a.value + b.value + num(f.dice) + (f.wounds ? penalty : 0);
-        // Multiple actions: the player splits the lowest pool between the actions (M20 p. 388).
-        if (num(f.split) > 0) pool = Math.min(pool, num(f.split));
+        // Multiple actions: this action's share of the split pool (M20 p. 388).
+        if (cap > 0) pool = Math.min(pool, cap);
         el.querySelector("[data-preview=pool]").textContent = Math.max(0, pool);
         const spec = [a.value >= 4 && a.spec, b.value >= 4 && b.spec].filter(Boolean).join(", ");
         el.querySelector("[data-preview=spec]").textContent = spec ? `(${spec})` : "";
@@ -110,18 +131,18 @@ export async function rollTrait(actor, preset = {}) {
   if (!form) return null;
   const a = resolveTrait(actor, form.first), b = resolveTrait(actor, form.second);
   const pen = form.wounds ? penalty : 0;
-  let pool = a.value + b.value + num(form.dice) + pen;
-  const split = num(form.split);
-  if (split > 0) pool = Math.min(pool, split);
+  const full = a.value + b.value + num(form.dice) + pen;
   const title = preset.title ?? [a.label, b.label].filter(Boolean).join(" + ");
   const notes = [];
   if (pen) notes.push(`wounds ${pen}`);
   if (num(form.dice)) notes.push(`${num(form.dice) > 0 ? "+" : ""}${num(form.dice)} dice`);
-  if (split > 0) notes.push(`split pool: ${pool} dice`);
-  return rollPool({
-    actor, title, subtitle: notes.join(" · "), pool, difficulty: num(form.difficulty, 6),
-    specialty: !!form.specialty, willpower: !!form.willpower, penalty: pen
+  const exec = ({ pool = full, willpower = !!form.willpower, note = preset.note ?? "" } = {}) => rollPool({
+    actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.min(full, pool), difficulty: num(form.difficulty, 6),
+    specialty: !!form.specialty, willpower, penalty: pen
   });
+  if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice · difficulty ${num(form.difficulty, 6)}`, full, willpower: !!form.willpower, exec });
+  if (cap > 0) return exec({ pool: cap, willpower: preset.forceWillpower || !!form.willpower });
+  return exec();
 }
 
 /** Quick Willpower roll (pool = permanent Willpower). */
@@ -166,6 +187,9 @@ export function paradoxGained({ style, highest, outcome }) {
  */
 export async function castMagick(actor, opts = {}) {
   if (actor.type !== "mage") return ui.notifications.warn("Only mages can cast magick.");
+  if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
+  // Extended rituals take many turns, so they never share a turn's split pool.
+  const toTray = !opts.extended && queued(actor, opts);
   const s = actor.system;
   const rote = opts.rote ?? null;
   const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
@@ -191,7 +215,7 @@ export async function castMagick(actor, opts = {}) {
     styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
-    extended: opts.extended ?? null, effect: opts.effect ?? ""
+    extended: opts.extended ?? null, effect: opts.effect ?? "", toTray
   };
   const compute = f => {
     const lv = MTA.spheres.map(k => num(f[`sphere.${k}`]));
@@ -202,7 +226,8 @@ export async function castMagick(actor, opts = {}) {
     return { highest, lv, mods, q, ...magickDifficulty({ highest, style: f.style, mods, quintessence: q }) };
   };
   const form = await formDialog({
-    title: `${actor.name}: Cast Magick`, template: "dialog/magick.hbs", data, label: "Cast", icon: "fa-solid fa-wand-sparkles", width: 560,
+    title: `${actor.name}: Cast Magick`, template: "dialog/magick.hbs", data, label: toTray ? "Add to turn" : "Cast",
+    icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-wand-sparkles", width: 560,
     render: (event, dialog) => {
       const el = dialog.element;
       const formEl = el.querySelector("form");
@@ -245,19 +270,21 @@ export async function castMagick(actor, opts = {}) {
   const roteItem = form.roteId ? actor.items.get(form.roteId) : null;
   const sphereText = MTA.spheres.filter((k, i) => c.lv[i] > 0).map((k, i) => `${actor.sphereLabel(k)} ${num(form[`sphere.${k}`])}`).join(", ");
 
-  // Spend Quintessence first (declared before the roll).
-  if (c.q > 0) await actor.update({ "system.wheel.quintessence": Math.max(0, s.wheel.quintessence - c.q) });
-
   // Sphere specialty: the specialty of the highest Sphere used (M20 p. 517).
   const lead = MTA.spheres.find((k, i) => c.lv[i] === c.highest);
   const specialty = !!form.specialty;
-  const ext = opts.extended ?? (form.extended ? { target: Math.max(1, num(form.target, 1)), total: 0, rolls: 0 } : null);
+  const ext = opts.extended ?? (form.extended && !toTray ? { target: Math.max(1, num(form.target, 1)), total: 0, rolls: 0 } : null);
+  if (form.extended && toTray) ui.notifications.info("Extended rituals take several turns, so this one is added as a single casting roll.");
   const title = roteItem?.name ?? (form.effect || "Magickal Effect");
   const styleLabel = MTA.castingStyles[form.style].label;
+  const full = s.effectiveArete;
+  const exec = async ({ pool = full, willpower = !!form.willpower, note = "" } = {}) => {
+  // Spend Quintessence first (declared before the roll).
+  if (c.q > 0) await actor.update({ "system.wheel.quintessence": Math.max(0, actor.system.wheel.quintessence - c.q) });
   const r = await rollPool({
     actor, title, kind: "magick",
-    subtitle: `${sphereText} · ${styleLabel}`,
-    pool: s.effectiveArete, difficulty: c.diff, specialty, willpower: !!form.willpower,
+    subtitle: `${sphereText} · ${styleLabel}${note ? " · " + note : ""}`,
+    pool: Math.min(full, pool), difficulty: c.diff, specialty, willpower,
     flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead }
   });
 
@@ -266,7 +293,7 @@ export async function castMagick(actor, opts = {}) {
   const lines = [];
   lines.push(`<li><b>Difficulty</b> ${c.base} base ${c.capped >= 0 ? "+" : ""}${c.capped} mods${c.q ? ` −${c.q} Quintessence` : ""} = <b>${r.requestedDifficulty}</b></li>`);
   if (c.q) lines.push(`<li><b>Quintessence spent:</b> ${c.q}</li>`);
-  if (form.willpower) lines.push(`<li><b>Willpower spent:</b> 1 automatic success</li>`);
+  if (r.willpower) lines.push(`<li><b>Willpower spent:</b> 1 automatic success</li>`);
   if (gained > 0) {
     if (setting("autoParadox")) await actor.addParadox(gained);
     lines.push(`<li class="mta-paradox"><b>Paradox gained:</b> ${gained}${setting("autoParadox") ? "" : " (not applied)"}</li>`);
@@ -294,6 +321,9 @@ export async function castMagick(actor, opts = {}) {
   if (roteItem?.system.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${roteItem.system.successes}</li>`);
   await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
   return r;
+  };
+  if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice (${s.technocratic ? "Enlightenment" : "Arete"}) · difficulty ${c.diff} · ${sphereText}`, full, kind: "magick", willpower: !!form.willpower, exec });
+  return exec();
 }
 
 /** Add extra HTML and buttons to a posted roll card. */
@@ -345,7 +375,9 @@ async function findTable(re) {
 /* -------------------------------------------- */
 
 /** Attack with a weapon item: Dexterity/Strength + Ability vs weapon difficulty. */
-export async function rollAttack(actor, weapon) {
+export async function rollAttack(actor, weapon, opts = {}) {
+  if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
+  const toTray = queued(actor, opts);
   const w = weapon.system;
   const attr = resolveTrait(actor, `attribute.${w.attribute || "dexterity"}`);
   // Primary Ability, or a secondary Ability item of the same name (e.g. Archery).
@@ -359,9 +391,10 @@ export async function rollAttack(actor, weapon) {
   const data = {
     weapon: weapon.name, attr, abil, difficulty: w.difficulty, penalty, ranged: w.kind === "ranged",
     specialty: (attr.value >= 4 && !!attr.spec) || (abil.value >= 4 && !!abil.spec), willpowerLeft: actor.system.willpower?.value ?? 0,
-    damageText: w.damageText, rate: w.rate
+    damageText: w.damageText, rate: w.rate, toTray
   };
-  const form = await formDialog({ title: `${actor.name}: ${weapon.name}`, template: "dialog/attack.hbs", data, label: "Attack", icon: "fa-solid fa-crosshairs" });
+  const form = await formDialog({ title: `${actor.name}: ${weapon.name}`, template: "dialog/attack.hbs", data,
+    label: toTray ? "Add to turn" : "Attack", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-crosshairs" });
   if (!form) return null;
   let pool = attr.value + abil.value + num(form.dice) + (form.wounds ? penalty : 0);
   let diff = num(form.difficulty, w.difficulty);
@@ -376,12 +409,13 @@ export async function rollAttack(actor, weapon) {
   if (num(form.cover)) { diff += num(form.cover); notes.push("target in cover"); }
   const called = num(form.called);
   if (called) { diff += called; notes.push(`called shot +${called}`); }
-  const split = num(form.split);
-  if (split > 0) { pool = Math.min(pool, split); notes.push(`split pool: ${pool} dice`); }
+  const full = pool;
+  const exec = async ({ pool = full, willpower = !!form.willpower, note = "" } = {}) => {
+  pool = Math.min(full, pool);
   const targets = [...game.user.targets].map(t => t.document.uuid);
   const r = await rollPool({
-    actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abil.label}${notes.length ? " · " + notes.join(", ") : ""}`,
-    kind: "attack", pool, difficulty: diff, specialty: !!form.specialty, willpower: !!form.willpower,
+    actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abil.label}${notes.length ? " · " + notes.join(", ") : ""}${note ? " · " + note : ""}`,
+    kind: "attack", pool, difficulty: diff, specialty: !!form.specialty, willpower,
     flags: { weapon: weapon.uuid, targets }
   });
   if (r.successes > 0) {
@@ -397,6 +431,9 @@ export async function rollAttack(actor, weapon) {
     await weapon.update({ "system.ammo": Math.max(0, w.ammo - used) });
   }
   return r;
+  };
+  if (toTray) return Turn.add(actor, { label: weapon.name, detail: `${full} dice · difficulty ${diff}${notes.length ? " · " + notes.join(", ") : ""}`, full, kind: "attack", willpower: !!form.willpower, exec });
+  return exec();
 }
 
 /** Damage dice: weapon damage (+ Strength) + extra attack successes beyond the first (M20 p. 410). */
@@ -523,4 +560,4 @@ async function onChatButton(event, message) {
 }
 
 /** Re-export helpers used by sheets and macros. */
-export { rollPool };
+export { rollPool, Turn };

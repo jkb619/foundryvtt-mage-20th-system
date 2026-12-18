@@ -3,7 +3,6 @@
   <div class="mta-form-row">
     <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
     <label>Bonus / penalty dice <input type="number" name="dice" value="0"/></label>
-    <label>Split: use <input type="number" name="split" value="0" min="0"/> dice</label>
   </div>
   <div class="mta-form-row">
     <label>Called shot
@@ -33,4 +32,5 @@
     <label class="mta-check"><input type="checkbox" name="wounds" {{#if penalty}}checked{{/if}}/><span>Wound penalty ({{penalty}})</span></label>
   </div>
   <p class="mta-hint">Target tokens first to have damage applied to them automatically.</p>
+  {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the attack to the turn's tray. Target tokens when you roll it.</p>{{/if}}
 </form>

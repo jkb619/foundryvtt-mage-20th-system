@@ -1,0 +1,66 @@
+<section class="mta-turn {{#if turn.desperate}}desperate{{/if}}" {{#unless turn.active}}hidden{{/unless}}>
+  {{#if turn.active}}
+  <header class="mta-turn-head">
+    <h4><i class="fa-solid fa-layer-group"></i> This turn</h4>
+    {{#if turn.desperate}}
+    <span class="mta-turn-pool">Desperate defence: dodging only, nothing else this turn. Next dodge: <b>{{turn.nextDodge}}</b> dice{{#if turn.dodges}} ({{turn.dodges}} made){{/if}}</span>
+    {{else if turn.actions.length}}
+    <span class="mta-turn-pool"><b>{{turn.used}} / {{turn.pool}}</b> shared dice (lowest pool, M20 p. 388)</span>
+    {{else}}
+    <span class="mta-turn-pool">Use the roll buttons as usual: each one adds an action here instead of rolling.</span>
+    {{/if}}
+  </header>
+
+  {{#if turn.desperate}}
+  <div class="mta-turn-foot">
+    <a class="mta-btn" data-action="turn" data-op="dodge"><i class="fa-solid fa-person-running"></i> Dodge ({{turn.nextDodge}} dice)</a>
+    <a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="Stop the desperate defence"><i class="fa-solid fa-xmark"></i> Cancel desperate defence</a>
+    <a class="mta-btn" data-action="turn" data-op="clear"><i class="fa-solid fa-flag-checkered"></i> End turn</a>
+  </div>
+  {{else}}
+  {{#if turn.actions.length}}
+  <ol class="mta-turn-list">
+    {{#each turn.actions}}
+    <li class="mta-turn-row {{#if rolled}}rolled{{/if}} {{#if defence}}defence{{/if}}" data-turn-id="{{id}}">
+      <span class="mta-turn-name"><b>{{label}}</b>{{#if detail}} <small>{{detail}}</small>{{/if}}</span>
+      {{#if extra}}
+      <span class="mta-turn-dice"><b>{{dice}}</b> dice (full pool)</span>
+      {{else}}
+      <span class="mta-turn-dice">
+        <a data-action="turn" data-op="minus" class="{{#unless canMinus}}disabled{{/unless}}" data-tooltip="One die fewer"><i class="fa-solid fa-minus"></i></a>
+        <b>{{dice}}</b>
+        <a data-action="turn" data-op="plus" class="{{#unless canPlus}}disabled{{/unless}}" data-tooltip="One die more"><i class="fa-solid fa-plus"></i></a>
+      </span>
+      {{/if}}
+      {{#if rolled}}
+      <span class="mta-turn-result">{{result}}</span>
+      {{else}}
+      <label class="mta-check mta-turn-extra" data-tooltip="An extra action from Time magick: not part of the split, rolls its full pool"><input type="checkbox" data-turn-extra="{{id}}" {{#if extra}}checked{{/if}}/><span>Time</span></label>
+      <a class="mta-btn mta-turn-roll" data-action="turn" data-op="roll" data-tooltip="{{#if defence}}Roll when an attack comes in{{else}}Roll this action now{{/if}}"><i class="fa-solid fa-dice-d10"></i> {{#if defence}}Defend{{else}}Roll{{/if}}</a>
+      <a data-action="turn" data-op="remove" data-tooltip="Remove"><i class="fa-solid fa-xmark"></i></a>
+      {{/if}}
+    </li>
+    {{/each}}
+  </ol>
+  {{/if}}
+  <div class="mta-turn-foot">
+    <span class="mta-turn-add">Defend:
+      {{#each turn.defences}}<a class="mta-btn" data-action="turn" data-op="defence" data-type="{{key}}" data-tooltip="Reserve dice for {{label}}; roll it when an attack comes in"><i class="{{icon}}"></i> {{label}}</a>{{/each}}
+    </span>
+    {{#if turn.actions.length}}
+    <label class="mta-turn-wp">Willpower on
+      <select data-turn-wp {{#if turn.wpUsed}}disabled{{/if}}>
+        <option value="">{{#if turn.wpUsed}}spent this turn{{else}}none{{/if}}</option>
+        {{#each turn.actions}}{{#unless rolled}}<option value="{{id}}" {{#if willpower}}selected{{/if}}>{{n}}. {{label}}</option>{{/unless}}{{/each}}
+      </select>
+    </label>
+    {{/if}}
+    <span class="mta-turn-buttons">
+      {{#if turn.canDesperate}}<a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="All-out escape: dodge only, full pool on the first dodge and one die fewer on each later one (M20 p. 411)"><i class="fa-solid fa-person-running"></i> Desperate defence</a>{{/if}}
+      {{#if turn.pending}}<a class="mta-btn active" data-action="turn" data-op="rollAll"><i class="fa-solid fa-dice"></i> Roll all</a>{{/if}}
+      <a class="mta-btn" data-action="turn" data-op="clear" data-tooltip="Forget this turn's actions"><i class="fa-solid fa-flag-checkered"></i> End turn</a>
+    </span>
+  </div>
+  {{/if}}
+  {{/if}}
+</section>
