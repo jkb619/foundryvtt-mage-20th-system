@@ -6,6 +6,7 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 
 ## Features
 
+- **Mage interface theme**: the purple grimoire look for all of Foundry (sidebar, chat, tool bar, hotbar, players, scene tabs, combat tracker, journals, menus, dialogs, notifications and the pause screen), not just the sheets. Each player can turn it off in System Settings.
 - **Character sheets** for Mages, Sleepers / Sorcerers and Spirits: Attributes, Abilities (plus secondary Abilities), Spheres with Technocratic names, Arete, Willpower, Health with wound penalties, the Quintessence/Paradox wheel, Resonance, focus, rotes, Wonders, Backgrounds, Merits and Flaws.
 - **Dice engine** following M20: difficulty, specialties (10s count twice), 1s cancel successes, botches, Willpower automatic successes, difficulties above 10, successes needed, degrees of success.
 - **Magick casting**: difficulty from the highest Sphere (+3 coincidental, +4 vulgar, +5 vulgar with witnesses), modifiers capped at ±3, Quintessence, Willpower, automatic Paradox, extended rituals and Paradox backlash.

@@ -1,0 +1,371 @@
+/* ==========================================================================
+   Mage: The Ascension (M20) — interface theme for all of Foundry's UI.
+   Active only while <body> has the "mta20-ui" class (Configure Settings → System Settings → Mage interface theme).
+   Unlayered, so it overrides Foundry's layered core styles.
+   ========================================================================== */
+
+/* ---------- Palette and fonts: re-point Foundry's own variables ---------- */
+body.mta20-ui,
+body.mta20-ui .themed,
+body.mta20-ui .theme-dark,
+body.mta20-ui .theme-light {
+  --color-cool-5: #0e0817;
+  --color-cool-5-25: rgba(14, 8, 23, 0.25);
+  --color-cool-5-50: rgba(14, 8, 23, 0.5);
+  --color-cool-5-75: rgba(14, 8, 23, 0.75);
+  --color-cool-5-90: rgba(14, 8, 23, 0.92);
+  --color-cool-4: #3a2458;
+  --color-cool-3: #5b2f8f;
+  --color-light-1: #f6f0ff;
+  --color-light-2: #ede5f7;
+  --color-light-3: #d8c8ee;
+  --color-light-4: #b9a9d0;
+  --color-light-5: #9a88b5;
+  --color-light-6: #7f6d99;
+  --color-warm-1: #c39bff;
+  --color-warm-2: #9b6ad6;
+  --color-warm-3: #4b2577;
+
+  /* Dark semantics everywhere, even for players who picked Foundry's light theme. */
+  --color-scheme: dark;
+  --color-text-emphatic: var(--color-light-1);
+  --color-text-primary: var(--color-light-2);
+  --color-text-secondary: var(--color-light-3);
+  --color-text-subtle: var(--color-light-5);
+  --color-text-accent: var(--color-warm-1);
+  --color-text-selection: #ffffff;
+  --color-text-selection-bg: var(--color-cool-3);
+  --color-border: var(--color-cool-4);
+  --color-header-background: linear-gradient(180deg, #2b1645, #170c26);
+  --color-tabs-border: var(--color-cool-4);
+  --color-fieldset-border: var(--color-cool-4);
+  --color-form-label: var(--color-light-3);
+  --color-form-label-hover: var(--color-light-1);
+  --color-form-hint: var(--color-light-5);
+  --color-form-hint-hover: var(--color-light-4);
+  --color-select-option-bg: #1c1029;
+  --color-data-background: rgba(10, 5, 18, 0.55);
+  --color-data-border: var(--color-cool-4);
+  --color-scrollbar: #6b3fa0;
+  --color-scrollbar-track: rgba(10, 5, 18, 0.6);
+  --hr-border: 0;
+  --hr-gradient: linear-gradient(90deg, transparent 0%, rgba(155, 106, 214, 0.7) 50%, transparent 100%);
+  --fa-inverse: var(--color-cool-5);
+  --chat-input-border: 1px solid rgba(155, 106, 214, 0.45);
+  --content-link-background: rgba(43, 22, 69, 0.85);
+  --content-link-border-color: #7a52ad;
+  --content-link-icon-color: #c39bff;
+  --content-link-text-color: var(--color-light-2);
+  --sidebar-background: #120a1c url("../assets/tex/page.webp") repeat;
+  --sidebar-separator: 1px solid rgba(155, 106, 214, 0.35);
+  --sidebar-entry-hover-bg: rgba(155, 106, 214, 0.18);
+  --sidebar-folder-color: #2b1645;
+  --table-background-color: rgba(10, 5, 18, 0.5);
+  --table-header-bg-color: #2b1645;
+  --table-header-border-color: #3a2458;
+  --table-header-text-color: var(--color-light-1);
+  --table-row-color-even: rgba(155, 106, 214, 0.07);
+  --table-row-color-odd: transparent;
+  --table-row-color-highlight: rgba(91, 47, 143, 0.45);
+  --background: #120a1c url("../assets/tex/page.webp") repeat;
+
+  --font-sans: "EB Garamond", "Georgia", serif;
+  --font-body: "EB Garamond", "Georgia", serif;
+  --font-primary: "EB Garamond", "Georgia", serif;
+  --font-serif: "EB Garamond", "Georgia", serif;
+  --font-blockquote: "IM Fell English", "EB Garamond", serif;
+  --font-h1: "Cinzel Decorative", "Cinzel", serif;
+  --font-h2: "Cinzel", serif;
+  --font-h3: "Cinzel", serif;
+  --font-h4: "Cinzel", serif;
+  --font-h5: "Cinzel", serif;
+  --font-h6: "Cinzel", serif;
+}
+
+/* Garamond sits smaller than Signika; nudge the base size so lists stay readable. */
+body.mta20-ui { font-size: 15px; }
+body.mta20-ui ::selection { background: #5b2f8f; color: #fff; }
+body.mta20-ui * { scrollbar-color: #6b3fa0 rgba(10, 5, 18, 0.6); }
+
+/* ---------- Shared panel look for the floating UI ---------- */
+body.mta20-ui #players,
+body.mta20-ui #hotbar #action-bar,
+body.mta20-ui #scene-navigation .scene,
+body.mta20-ui #notifications .notification,
+body.mta20-ui #context-menu,
+body.mta20-ui #tooltip,
+body.mta20-ui .locked-tooltip {
+  font-family: var(--mta-font-body, "EB Garamond", serif);
+}
+
+/* ---------- Sidebar ---------- */
+body.mta20-ui #sidebar {
+  border-left: 1px solid #6c46a3;
+  box-shadow: -4px 0 18px rgba(0, 0, 0, 0.7), -1px 0 10px rgba(120, 60, 200, 0.25);
+}
+body.mta20-ui #sidebar-content { background: var(--sidebar-background); background-size: 640px; }
+body.mta20-ui #sidebar-tabs { background: linear-gradient(180deg, #24123a, #140a20); border-bottom: 1px solid #6c46a3; }
+body.mta20-ui #sidebar-tabs button,
+body.mta20-ui #sidebar-tabs [data-action="tab"] { color: #b9a9d0; }
+body.mta20-ui #sidebar-tabs button:hover { color: #fff; text-shadow: 0 0 8px #9b6ad6; }
+body.mta20-ui #sidebar-tabs button.active,
+body.mta20-ui #sidebar-tabs [aria-pressed="true"] {
+  color: #fff; text-shadow: 0 0 10px #c39bff;
+  box-shadow: inset 0 -2px 0 #c39bff; background: radial-gradient(ellipse at bottom, rgba(155, 106, 214, 0.35), transparent 70%);
+}
+body.mta20-ui .directory .directory-header,
+body.mta20-ui .directory .header-actions,
+body.mta20-ui .directory .header-search { font-family: "Cinzel", serif; }
+body.mta20-ui .directory .directory-list .directory-item:hover,
+body.mta20-ui .directory .directory-list .entry:hover { background: var(--sidebar-entry-hover-bg); }
+body.mta20-ui .directory .folder > .folder-header {
+  background: linear-gradient(90deg, rgba(75, 37, 119, 0.85), rgba(43, 22, 69, 0.75)) !important;
+  border-top: 1px solid rgba(195, 155, 255, 0.25); border-bottom: 1px solid rgba(0, 0, 0, 0.5);
+  font-family: "Cinzel", serif; letter-spacing: 0.04em; color: #f1e8ff; text-shadow: 0 1px 0 #000;
+}
+body.mta20-ui .directory .entry-name,
+body.mta20-ui .directory .document-name { font-size: 15px; }
+body.mta20-ui .directory img.thumbnail { border: 1px solid #7a52ad; border-radius: 3px; }
+body.mta20-ui .directory .action-buttons button,
+body.mta20-ui .sidebar-tab .action-buttons button,
+body.mta20-ui .sidebar-tab button.create-entry,
+body.mta20-ui .directory-footer button {
+  font-family: "Cinzel", serif; letter-spacing: 0.03em; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; color: #e2d6f5;
+}
+body.mta20-ui .sidebar-tab button:hover:not(:disabled) { box-shadow: 0 0 10px rgba(155, 106, 214, 0.6); color: #fff; }
+body.mta20-ui .sidebar-tab input[type="search"],
+body.mta20-ui .sidebar-tab input[type="text"] { background: rgba(10, 5, 18, 0.6); border: 1px solid rgba(155, 106, 214, 0.45); color: #ede5f7; }
+
+/* ---------- Chat ---------- */
+body.mta20-ui #chat-message,
+body.mta20-ui .chat-form textarea {
+  background: rgba(10, 5, 18, 0.75); color: #ede5f7; border: 1px solid rgba(155, 106, 214, 0.45);
+  font-family: "EB Garamond", serif; font-size: 15px; border-radius: 4px;
+}
+body.mta20-ui #chat-message:focus { border-color: #c39bff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.5); }
+body.mta20-ui .chat-message {
+  background: linear-gradient(180deg, rgba(36, 18, 58, 0.92), rgba(20, 10, 32, 0.92));
+  border: 1px solid #5a3a8a; border-radius: 4px; color: #ede5f7;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+body.mta20-ui .chat-message .message-header { font-family: "Cinzel", serif; }
+body.mta20-ui .chat-message .message-sender { color: #e2d6f5; font-weight: 600; letter-spacing: 0.02em; }
+body.mta20-ui .chat-message .message-metadata,
+body.mta20-ui .chat-message .message-timestamp { color: #9a88b5; }
+body.mta20-ui .chat-message.whisper { border-color: #8e6bc7; background: linear-gradient(180deg, rgba(58, 29, 94, 0.92), rgba(30, 15, 48, 0.92)); }
+body.mta20-ui .chat-message.blind { border-color: #a8384f; }
+body.mta20-ui .chat-message .dice-roll .dice-total { background: rgba(10, 5, 18, 0.7); border: 1px solid #7a52ad; color: #fff; font-family: "Cinzel", serif; }
+body.mta20-ui .chat-message .dice-roll .dice-total.critical { color: #c39bff; }
+body.mta20-ui .chat-message .dice-roll .dice-total.fumble { color: #ff4f6d; }
+body.mta20-ui #chat-controls { color: #b9a9d0; }
+
+/* ---------- Scene controls (left tool bar) ---------- */
+body.mta20-ui #scene-controls button.control,
+body.mta20-ui #scene-controls .control {
+  background: radial-gradient(circle at 50% 35%, #3a1d5e, #150a22);
+  border: 1px solid #6c46a3; color: #d8c8ee;
+  box-shadow: 0 0 0 1px #000, 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+body.mta20-ui #scene-controls button.control:hover { color: #fff; box-shadow: 0 0 0 1px #000, 0 0 10px rgba(155, 106, 214, 0.8); }
+body.mta20-ui #scene-controls button.control.active,
+body.mta20-ui #scene-controls button.control[aria-pressed="true"] {
+  background: radial-gradient(circle at 50% 35%, #8e5cd0, #4b2577); color: #fff; border-color: #e2d6f5;
+  box-shadow: 0 0 0 1px #000, 0 0 14px rgba(195, 155, 255, 0.9);
+}
+
+/* ---------- Hotbar ---------- */
+body.mta20-ui #hotbar .slot,
+body.mta20-ui #hotbar #action-bar .slot {
+  background: rgba(14, 8, 23, 0.85) url("../assets/tex/panel.webp"); background-size: 160px;
+  border: 1px solid #6c46a3; border-radius: 4px; color: #b9a9d0;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8);
+}
+body.mta20-ui #hotbar .slot:hover { border-color: #c39bff; box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8), 0 0 10px rgba(155, 106, 214, 0.7); }
+body.mta20-ui #hotbar .slot.full,
+body.mta20-ui #hotbar .slot.active { border-color: #a77ae6; }
+body.mta20-ui #hotbar .slot .key { font-family: "Cinzel", serif; color: #c39bff; text-shadow: 0 1px 0 #000; }
+body.mta20-ui #hotbar button,
+body.mta20-ui #hotbar .page-control,
+body.mta20-ui #hotbar #hotbar-controls-left button,
+body.mta20-ui #hotbar #hotbar-controls-right button { color: #b9a9d0; }
+
+/* ---------- Players and scene navigation ---------- */
+body.mta20-ui #players {
+  background: rgba(14, 8, 23, 0.88) url("../assets/tex/panel.webp"); background-size: 240px;
+  border: 1px solid #6c46a3; border-radius: 4px; color: #ede5f7;
+  box-shadow: 0 0 0 1px #000, 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+body.mta20-ui #players .player-name,
+body.mta20-ui #players h3 { font-family: "Cinzel", serif; }
+body.mta20-ui #scene-navigation .scene,
+body.mta20-ui #scene-navigation li {
+  background: linear-gradient(180deg, rgba(43, 22, 69, 0.95), rgba(20, 10, 32, 0.95));
+  border: 1px solid #6c46a3; color: #e2d6f5; font-family: "Cinzel", serif; letter-spacing: 0.03em;
+  box-shadow: 0 0 0 1px #000;
+}
+body.mta20-ui #scene-navigation .scene.active,
+body.mta20-ui #scene-navigation .scene.view {
+  background: linear-gradient(180deg, #6b3fa0, #3a1d5e); color: #fff; border-color: #e2d6f5;
+  box-shadow: 0 0 0 1px #000, 0 0 12px rgba(195, 155, 255, 0.7);
+}
+
+/* ---------- Combat tracker ---------- */
+body.mta20-ui .combat-tracker .combatant.active,
+body.mta20-ui #combat .combatant.active {
+  background: linear-gradient(90deg, rgba(107, 63, 160, 0.55), rgba(43, 22, 69, 0.2));
+  box-shadow: inset 3px 0 0 #c39bff;
+}
+body.mta20-ui .combat-tracker .token-initiative .initiative,
+body.mta20-ui #combat .token-initiative .initiative { font-family: "Cinzel", serif; color: #f1e8ff; }
+body.mta20-ui .combat-tracker .encounter-title,
+body.mta20-ui #combat .encounter-title { font-family: "Cinzel", serif; letter-spacing: 0.06em; }
+
+/* ---------- Every other Foundry window ---------- */
+body.mta20-ui .application:not(.mta20) {
+  background: #120a1c url("../assets/tex/page.webp") repeat; background-size: 640px;
+  border: 1px solid #6c46a3; color: #ede5f7;
+  box-shadow: 0 0 0 1px #000, 0 0 20px rgba(120, 60, 200, 0.35), 0 12px 36px rgba(0, 0, 0, 0.8);
+}
+body.mta20-ui .application:not(.mta20) > .window-header {
+  background: linear-gradient(180deg, #2b1645 0%, #170c26 100%); border-bottom: 1px solid #6c46a3;
+  color: #e2d6f5; font-family: "Cinzel", serif; letter-spacing: 0.06em;
+}
+body.mta20-ui .application:not(.mta20) > .window-header .window-title { text-shadow: 0 0 8px rgba(155, 106, 214, 0.8); }
+body.mta20-ui .application:not(.mta20) > .window-content { background: transparent; color: #ede5f7; }
+body.mta20-ui .application h1, body.mta20-ui .application h2, body.mta20-ui .application h3,
+body.mta20-ui .application h4 { color: #f1e8ff; }
+body.mta20-ui .application:not(.mta20) h1, body.mta20-ui .application:not(.mta20) h2,
+body.mta20-ui .application:not(.mta20) h3 { border-bottom-color: rgba(155, 106, 214, 0.4); }
+body.mta20-ui .application:not(.mta20) .tabs .item.active,
+body.mta20-ui .application:not(.mta20) nav.tabs [aria-pressed="true"],
+body.mta20-ui .application:not(.mta20) nav.tabs .active {
+  color: #fff; text-shadow: 0 0 8px #c39bff; border-color: #c39bff;
+}
+body.mta20-ui .application:not(.mta20) nav.tabs { font-family: "Cinzel", serif; letter-spacing: 0.04em; }
+
+/* Buttons and inputs in core windows */
+body.mta20-ui .application:not(.mta20) button:not(.header-control):not(.icon),
+body.mta20-ui .dialog button {
+  background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; color: #e2d6f5;
+  font-family: "EB Garamond", serif; font-weight: 600; font-size: 15px; letter-spacing: 0.01em;
+}
+/* Cinzel's wide capitals only on the main submit buttons, where there is room. */
+body.mta20-ui .application:not(.mta20) .form-footer button { font-family: "Cinzel", serif; font-weight: 600; font-size: 13px; letter-spacing: 0.05em; }
+body.mta20-ui .application:not(.mta20) button:not(.header-control):not(.icon):hover:not(:disabled) {
+  background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.65);
+}
+body.mta20-ui .application:not(.mta20) input[type="text"],
+body.mta20-ui .application:not(.mta20) input[type="number"],
+body.mta20-ui .application:not(.mta20) input[type="search"],
+body.mta20-ui .application:not(.mta20) input[type="password"],
+body.mta20-ui .application:not(.mta20) select,
+body.mta20-ui .application:not(.mta20) textarea {
+  background: rgba(10, 5, 18, 0.6); color: #ede5f7; border: 1px solid rgba(155, 106, 214, 0.45);
+}
+body.mta20-ui .application:not(.mta20) input:focus,
+body.mta20-ui .application:not(.mta20) select:focus,
+body.mta20-ui .application:not(.mta20) textarea:focus { border-color: #c39bff; box-shadow: 0 0 8px rgba(155, 106, 214, 0.55); outline: none; }
+body.mta20-ui .application:not(.mta20) input[type="checkbox"],
+body.mta20-ui .application:not(.mta20) input[type="radio"],
+body.mta20-ui .application:not(.mta20) input[type="range"] { accent-color: #9b6ad6; }
+body.mta20-ui .application:not(.mta20) select option { background: #1c1029; color: #ede5f7; }
+body.mta20-ui .application:not(.mta20) fieldset { border-color: rgba(155, 106, 214, 0.45); }
+body.mta20-ui .application:not(.mta20) fieldset legend { font-family: "Cinzel", serif; color: #c39bff; }
+
+/* Journal pages read like the book */
+body.mta20-ui .journal-entry-page,
+body.mta20-ui .journal-page-content { font-family: "EB Garamond", serif; font-size: 16px; line-height: 1.5; color: #ede5f7; }
+body.mta20-ui .journal-entry-page h1, body.mta20-ui .journal-page-content h1 { font-family: "Cinzel Decorative", serif; color: #f6f0ff; text-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
+body.mta20-ui .journal-entry-page h2, body.mta20-ui .journal-page-content h2,
+body.mta20-ui .journal-entry-page h3, body.mta20-ui .journal-page-content h3 { font-family: "Cinzel", serif; color: #e2d6f5; border-bottom: 1px solid rgba(155, 106, 214, 0.4); }
+body.mta20-ui .journal-entry-page blockquote, body.mta20-ui .journal-page-content blockquote {
+  font-family: "IM Fell English", serif; font-style: italic; border-left: 3px solid #9b6ad6; background: rgba(43, 22, 69, 0.45); color: #ede5f7;
+}
+body.mta20-ui .journal-sidebar .toc,
+body.mta20-ui .journal-entry .pages-list { font-family: "Cinzel", serif; }
+body.mta20-ui a.content-link,
+body.mta20-ui a.inline-roll { background: var(--content-link-background); border: 1px solid var(--content-link-border-color); color: var(--content-link-text-color); }
+body.mta20-ui a.content-link i,
+body.mta20-ui a.inline-roll i { color: var(--content-link-icon-color); }
+
+/* ---------- Pop-ups ---------- */
+body.mta20-ui #context-menu,
+body.mta20-ui .context-menu,
+body.mta20-ui nav#context-menu {
+  background: #160c22 url("../assets/tex/panel.webp"); border: 1px solid #7a52ad; color: #ede5f7;
+  box-shadow: 0 0 0 1px #000, 0 6px 18px rgba(0, 0, 0, 0.8), 0 0 10px rgba(120, 60, 200, 0.35);
+}
+body.mta20-ui #context-menu li.context-item:hover,
+body.mta20-ui .context-menu li.context-item:hover { background: rgba(155, 106, 214, 0.28); color: #fff; text-shadow: 0 0 6px #9b6ad6; }
+body.mta20-ui #context-menu li.context-item i { color: #c39bff; }
+body.mta20-ui #tooltip,
+body.mta20-ui .locked-tooltip {
+  background: #1a0e28; border: 1px solid #7a52ad; color: #ede5f7; font-family: "EB Garamond", serif; font-size: 14px;
+  box-shadow: 0 0 10px rgba(120, 60, 200, 0.45);
+}
+body.mta20-ui #notifications .notification {
+  background: linear-gradient(180deg, rgba(43, 22, 69, 0.96), rgba(20, 10, 32, 0.96)); border: 1px solid #7a52ad;
+  color: #ede5f7; font-family: "EB Garamond", serif; font-size: 15px; box-shadow: 0 0 12px rgba(120, 60, 200, 0.45);
+}
+body.mta20-ui #notifications .notification.warning { border-color: #ffb36b; box-shadow: 0 0 12px rgba(255, 179, 107, 0.4); }
+body.mta20-ui #notifications .notification.error { border-color: #ff4f6d; box-shadow: 0 0 12px rgba(255, 79, 109, 0.45); }
+body.mta20-ui #notifications .notification.info { border-color: #9b6ad6; }
+
+/* ---------- Pause ---------- */
+body.mta20-ui #pause {
+  background: radial-gradient(ellipse at center, rgba(43, 22, 69, 0.85) 0%, rgba(14, 8, 23, 0.6) 55%, transparent 75%);
+}
+body.mta20-ui #pause img { content: url("../assets/glyphs/prime.svg"); filter: drop-shadow(0 0 14px #9b6ad6); }
+body.mta20-ui #pause figcaption,
+body.mta20-ui #pause h3 {
+  font-family: "Cinzel Decorative", serif; letter-spacing: 0.12em; color: #f6f0ff;
+  text-shadow: 0 0 14px #9b6ad6, 0 2px 0 #000;
+}
+
+/* ---------- Loading bar ---------- */
+body.mta20-ui #loading { background: rgba(14, 8, 23, 0.9); border: 1px solid #6c46a3; color: #ede5f7; font-family: "Cinzel", serif; }
+body.mta20-ui #loading #loading-bar { background: linear-gradient(90deg, #4b2577, #9b6ad6, #c39bff); box-shadow: 0 0 10px #9b6ad6; }
+
+/* Readable roll flavour and whisper lines */
+body.mta20-ui .chat-message .flavor-text,
+body.mta20-ui .chat-message .whisper-to { color: #cdbbe8; font-style: italic; }
+
+/* Sidebar headings: keep Cinzel's wide capitals inside the narrow column */
+body.mta20-ui #sidebar h1.title { font-family: "Cinzel Decorative", serif; font-size: 18px; line-height: 1.2; white-space: normal; text-align: center; text-shadow: 0 0 10px rgba(155, 106, 214, 0.8); }
+body.mta20-ui #sidebar h4.divider { font-family: "Cinzel", serif; font-size: 11.5px; letter-spacing: 0.04em; white-space: normal; text-align: center; color: #c39bff; }
+body.mta20-ui #sidebar h1, body.mta20-ui #sidebar h2, body.mta20-ui #sidebar h3 { overflow-wrap: anywhere; }
+
+/* ---------- Foundry's shared tool-button colours (sidebar tabs, chat controls, hotbar, token HUD) ---------- */
+body.mta20-ui .ui-control,
+body.mta20-ui .placeable-hud,
+body.mta20-ui .placeable-hud .control-icon {
+  --control-bg-color: rgba(26, 14, 42, 0.88);
+  --control-border-color: #4b2f73;
+  --control-icon-color: #d8c8ee;
+  --control-hover-bg-color: #2b1645;
+  --control-hover-border-color: #9b6ad6;
+  --control-hover-icon-color: #ffffff;
+  --control-active-bg-color: #4b2577;
+  --control-active-border-color: #c39bff;
+  --control-active-icon-color: #ffffff;
+  --control-button-border-color: #9b6ad6;
+  --control-button-hover-bg-color: #5b2f8f;
+  --control-button-hover-border-color: #c39bff;
+  --control-icon-filter: none;
+}
+body.mta20-ui .ui-control:hover { box-shadow: 0 0 8px rgba(155, 106, 214, 0.55); }
+body.mta20-ui .placeable-hud .control-icon.active { box-shadow: 0 0 10px rgba(195, 155, 255, 0.8); }
+
+/* Light-theme leftovers: chat editor and players list */
+body.mta20-ui .chat-form .editor-menu,
+body.mta20-ui .chat-form .editor-container,
+body.mta20-ui #chat .editor-menu,
+body.mta20-ui #chat .editor-container { background: rgba(14, 8, 23, 0.85); color: #ede5f7; border-color: rgba(155, 106, 214, 0.4); }
+body.mta20-ui #chat .editor-menu button,
+body.mta20-ui #chat .editor-menu .pm-dropdown { color: #d8c8ee; }
+body.mta20-ui .concurrent-users li,
+body.mta20-ui li.concurrent-users { background: #2b1645; color: #ede5f7; }
+body.mta20-ui #players-inactive,
+body.mta20-ui #players-active { background: transparent; }
+body.mta20-ui #players .player { color: #ede5f7; }

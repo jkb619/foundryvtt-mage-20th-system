@@ -46,6 +46,7 @@ Hooks.once("init", () => {
 
   registerSettings();
   registerAiSettings();
+  document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
   registerHelpers();
   preloadTemplates();
   rolls.registerChatListeners();
@@ -85,6 +86,12 @@ function registerSettings() {
     name: "Roll initiative every turn",
     hint: "M20 offers two options (p. 399): one initiative for the whole scene, or a fresh roll each turn.",
     scope: "world", config: true, type: Boolean, default: false
+  });
+  game.settings.register("mta20", "uiTheme", {
+    name: "Mage interface theme",
+    hint: "Give all of Foundry's interface (sidebar, chat, tool bars, hotbar, menus and windows) the Mage grimoire look. Stored per player on this computer; turn it off for Foundry's normal look.",
+    scope: "client", config: true, type: Boolean, default: true,
+    onChange: v => document.body.classList.toggle("mta20-ui", !!v)
   });
   game.settings.register("mta20", "whisperHealth", {
     name: "Whisper damage reports to the Storyteller",
