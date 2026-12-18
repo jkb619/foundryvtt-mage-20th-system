@@ -53,7 +53,7 @@ Build one complete, rules-legal starting character from the user's description. 
 - Spend the budget fully but never exceed it. A validator will check your numbers and trim any overspend, so stay inside the rules.
 
 ## Content
-- Prefer rotes, Merits, Flaws and gear from the lists supplied; set from_compendium true for those. You may invent a rote when nothing fits, but its Spheres must be within the character's ratings.
+- Prefer rotes, Merits, Flaws and gear from the lists supplied; set from_compendium true for those. You may invent a rote when nothing fits, but its Spheres must be within the character's ratings. For an invented rote, write: description = what the Effect does in play and how it looks (two or three sentences); successes = what one, two, three or more successes achieve; instruments = the tools the character uses for it. For a compendium rote, leave those three fields "".
 - Write an original biography of two or three short paragraphs and a sentence or two of Storyteller notes (hooks, secrets). Unused numeric fields are 0, unused text fields "".`;
 
 /* ------------------------------------------------------------------ */
@@ -85,7 +85,7 @@ export const GENERATE_SCHEMA = obj({
   merits: arr(obj({ name: str, value: int })), flaws: arr(obj({ name: str, value: int })),
   spheres: sphereObj, arete: int, willpower: int, quintessence: int,
   paths: arr(obj({ name: str, value: int })),
-  rotes: arr(obj({ name: str, from_compendium: bool, spheres: sphereObj, style: { type: "string", enum: ["coincidental", "vulgar"] }, description: str })),
+  rotes: arr(obj({ name: str, from_compendium: bool, spheres: sphereObj, style: { type: "string", enum: ["coincidental", "vulgar"] }, description: str, successes: str, instruments: str })),
   gear: arr(str),
   focus: obj({ paradigm: str, practice: str, instruments: str }),
   biography: str, storyteller_notes: str,

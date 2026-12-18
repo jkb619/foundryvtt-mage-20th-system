@@ -167,7 +167,8 @@ function aiToSpec(d, kind, form, roteHits) {
     const known = new Map(roteHits.map(r => [r.name.toLowerCase(), r]));
     spec.rotes = (d.rotes ?? []).map(r => {
       const hit = known.get(s(r.name).toLowerCase());
-      return hit ? { name: hit.name, uuid: hit.uuid, spheres: hit.spheres, style: hit.style } : { name: s(r.name), spheres: r.spheres, style: r.style, description: s(r.description) };
+      return hit ? { name: hit.name, uuid: hit.uuid, spheres: hit.spheres, style: hit.style }
+        : { name: s(r.name), spheres: r.spheres, style: r.style, description: s(r.description), successes: s(r.successes), instruments: s(r.instruments), invented: true };
     });
   }
   if (kind === "sorcerer") spec.paths = (d.paths ?? []).map(p => ({ name: s(p.name), value: Number(p.value) || 1 })).filter(p => p.name);

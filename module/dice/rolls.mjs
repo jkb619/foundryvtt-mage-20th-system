@@ -174,8 +174,19 @@ export async function castMagick(actor, opts = {}) {
     value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0)
   }));
   const rotes = actor.items.filter(i => i.type === "rote").map(r => ({ id: r.id, name: r.name, selected: r.id === rote?.id }));
+  /** The rote's effect text, Spheres and success notes, shown in the dialog when a rote is chosen. */
+  const rotePreview = async r => {
+    if (!r) return "";
+    const TE = foundry.applications.ux.TextEditor.implementation;
+    const desc = await TE.enrichHTML(r.system.description || "<p><em>No description yet. Open the rote to write one.</em></p>", { relativeTo: r });
+    const extra = [
+      r.system.successes && `<p><b>Successes:</b> ${foundry.utils.escapeHTML(r.system.successes)}</p>`,
+      r.system.instruments && `<p><b>Instruments:</b> ${foundry.utils.escapeHTML(r.system.instruments)}</p>`
+    ].filter(Boolean).join("");
+    return `<div class="mta-rote-preview-head"><b>${foundry.utils.escapeHTML(r.name)}</b> · ${foundry.utils.escapeHTML(r.system.sphereText || "")} · ${r.system.style === "vulgar" ? "vulgar" : "coincidental"}</div>${desc}${extra}`;
+  };
   const data = {
-    spheres, rotes, rote: rote ? { id: rote.id, name: rote.name } : null,
+    spheres, rotes, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
     style: opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"),
     styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
@@ -208,8 +219,12 @@ export async function castMagick(actor, opts = {}) {
         if (over) over.hidden = c.highest <= 0 || MTA.spheres.every((k, i) => c.lv[i] <= s.spheres[k].value);
       };
       // Choosing a rote fills in its Sphere levels.
-      el.querySelector("select[name=roteId]")?.addEventListener("change", ev => {
+      el.querySelector("select[name=roteId]")?.addEventListener("change", async ev => {
         const r = actor.items.get(ev.target.value);
+        const box = el.querySelector("[data-rote-preview]");
+        box.innerHTML = await rotePreview(r);
+        box.hidden = !r;
+        el.querySelector("[data-improvised]").hidden = !!r;
         for (const k of MTA.spheres) {
           const inp = el.querySelector(`[name="sphere.${k}"]`);
           if (inp) inp.value = r ? r.system.spheres[k] : 0;

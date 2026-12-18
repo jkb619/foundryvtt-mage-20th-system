@@ -84,7 +84,16 @@ export async function specToActorData(spec) {
   for (const p of spec.paths ?? []) items.push({ name: p.name, type: "power", system: { kind: "path", value: p.value, pool: "Path rating" } });
   for (const r of spec.rotes ?? []) {
     const d = await itemData(r, { type: "rote", system: { spheres: { ...Object.fromEntries(MTA.spheres.map(k => [k, 0])), ...(r.spheres ?? {}) }, style: r.style ?? "coincidental" } });
-    if (!r.uuid && r.description && !d._stats) d.system.description = `<p>${foundry.utils.escapeHTML(r.description)}</p>`;
+    if (!d._stats) {
+      // A rote that isn't in any compendium (for example invented by the Character Generator): fill it out and say where it came from.
+      const esc = foundry.utils.escapeHTML;
+      d.system.description = (r.description ? `<p>${esc(r.description)}</p>` : "") +
+        `<p class="mta-ref"><em>${r.invented ? `Created by the Character Generator for ${esc(spec.name || "this character")}` : "Custom rote"}; not from a compendium. Check it with your Storyteller.</em></p>`;
+      d.system.successes = r.successes ?? "";
+      d.system.instruments = r.instruments || spec.focus?.instruments || "";
+      d.system.practice = spec.focus?.practice ?? "";
+      d.system.faction = spec.affiliation ?? "";
+    }
     items.push(d);
   }
   for (const g of spec.gear ?? []) items.push(await itemData(g, { type: "gear", system: { quantity: 1 } }));
