@@ -120,8 +120,9 @@ def save(im, name):
 
 save(arrow(GOLD), "arrow")
 save(arrow(GOLD_DOWN, pressed=True), "arrow-down")
-save(wand(GOLD), "wand")
-save(wand(GOLD_DOWN, pressed=True), "wand-down")
+# The wand is no longer used (the arrow is shown over clickable things too).
+# save(wand(GOLD), "wand")
+# save(wand(GOLD_DOWN, pressed=True), "wand-down")
 
 # Preview sheet on light and dark backgrounds, enlarged.
 sheet = Image.new("RGBA", (S * 4 * 4 + 50, S * 4 * 2 + 30), (0, 0, 0, 0))

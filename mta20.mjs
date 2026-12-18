@@ -73,9 +73,9 @@ Hooks.once("init", () => {
 });
 
 /**
- * Mage cursors through Foundry's CONFIG.cursors: a gold arrow (hotspot at its tip) and a star-tipped wand
- * for clickable things (hotspot at the star), each with a pressed version. Sharp 2x images are used on
- * high-DPI screens where the browser supports image-set() for cursors. Text and grab cursors stay standard.
+ * Mage cursor through Foundry's CONFIG.cursors: a gold arrow (hotspot at its tip) with a pressed version,
+ * used for clickable things too. Sharp 2x images are used on high-DPI screens where the browser supports
+ * image-set() for cursors. Text and grab cursors stay standard.
  */
 function applyCursors(on, { apply = true } = {}) {
   const dir = "systems/mta20/assets/cursors";
@@ -88,7 +88,7 @@ function applyCursors(on, { apply = true } = {}) {
   const C = CONST.CURSOR_STYLES;
   Object.assign(CONFIG.cursors, on ? {
     default: cursor("arrow", 2, 2, "default"), "default-down": cursor("arrow-down", 3, 3, "default"),
-    pointer: cursor("wand", 6, 6, "pointer"), "pointer-down": cursor("wand-down", 6, 6, "pointer")
+    pointer: cursor("arrow", 2, 2, "pointer"), "pointer-down": cursor("arrow-down", 3, 3, "pointer")
   } : { default: C.default, "default-down": C["default-down"], pointer: C.pointer, "pointer-down": C["pointer-down"] });
   if (apply) game.configureCursors?.();
 }
@@ -118,7 +118,7 @@ function registerSettings() {
   });
   game.settings.register("mta20", "mageCursor", {
     name: "Mage cursor",
-    hint: "Use an ornate gold arrow, and a star-tipped wand over things you can click, instead of the normal mouse pointer. Stored per player on this computer.",
+    hint: "Use an ornate gold arrow instead of the normal mouse pointer. Stored per player on this computer.",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => applyCursors(v)
   });

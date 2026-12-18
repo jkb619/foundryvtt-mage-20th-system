@@ -92,7 +92,7 @@
 .mta20 textarea { width: 100%; resize: vertical; border: 1px solid var(--mta-line); }
 .mta20 a { color: var(--mta-violet-bright); }
 .mta20 a:hover { color: #fff; text-shadow: 0 0 6px var(--mta-violet); }
-.mta20 .rollable { cursor: pointer; }
+.mta20 .rollable { cursor: var(--cursor-pointer, pointer); }
 .mta20 .rollable:hover { color: #fff; text-shadow: 0 0 8px var(--mta-violet-bright); }
 .mta20 .mta-hint { color: var(--mta-faint); font-style: italic; font-size: 13px; margin: 4px 0; }
 .mta20 .mta-warn { color: #ffb36b; font-style: italic; font-size: 13px; margin: 4px 0; }
@@ -102,7 +102,7 @@
   display: inline-flex; align-items: center; gap: 6px; justify-content: center;
   font-family: var(--mta-font-head); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a);
-  border: 1px solid #7a52ad; border-radius: 3px; padding: 4px 10px; cursor: pointer; line-height: 1.4;
+  border: 1px solid #7a52ad; border-radius: 3px; padding: 4px 10px; cursor: var(--cursor-pointer, pointer); line-height: 1.4;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .mta20 .mta-btn:hover, .mta20 .mta-big-btn:hover { background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
@@ -116,7 +116,7 @@
 /* ---------- Dots and boxes ---------- */
 .mta-dots { display: inline-flex; gap: 3px; align-items: center; flex-wrap: nowrap; }
 .mta-dot {
-  width: 13px; height: 13px; border-radius: 50%; cursor: pointer; flex: none;
+  width: 13px; height: 13px; border-radius: 50%; cursor: var(--cursor-pointer, pointer); flex: none;
   border: 1.5px solid #b9a3dd; background: rgba(0, 0, 0, 0.45);
   transition: transform 0.1s, box-shadow 0.15s;
 }
@@ -128,7 +128,7 @@
 .mta-dot:hover { transform: scale(1.25); }
 .mta-dot-gap { width: 5px; }
 .mta-boxes { display: inline-flex; gap: 3px; flex-wrap: nowrap; }
-.mta-box { width: 13px; height: 13px; border: 1.5px solid #b9a3dd; background: rgba(0, 0, 0, 0.45); cursor: pointer; }
+.mta-box { width: 13px; height: 13px; border: 1.5px solid #b9a3dd; background: rgba(0, 0, 0, 0.45); cursor: var(--cursor-pointer, pointer); }
 .mta-box.on { background: linear-gradient(135deg, #d8c2ff, #7b4cc0); box-shadow: 0 0 5px rgba(184, 140, 255, 0.7); }
 .mta-box.off { opacity: 0.18; cursor: default; }
 
@@ -144,7 +144,7 @@
   background: conic-gradient(from 0deg, #c39bff, #4b2577, #e2d6f5, #4b2577, #c39bff);
   box-shadow: 0 0 18px rgba(155, 106, 214, 0.6);
 }
-.mta-portrait { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #0d0616; cursor: pointer; background: #0d0616; }
+.mta-portrait { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid #0d0616; cursor: var(--cursor-pointer, pointer); background: #0d0616; }
 .mta-kicker { font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.35em; text-transform: uppercase; color: var(--mta-violet-bright); }
 .mta20 input.mta-name {
   font-family: var(--mta-font-title); font-weight: 700; font-size: clamp(20px, 2.4vw, 28px); height: auto; width: 100%; text-overflow: ellipsis;
@@ -155,7 +155,7 @@
 .mta-identity label { display: flex; flex-direction: column; font-size: 13px; }
 .mta-identity label > span { font-family: var(--mta-font-head); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mta-dim); }
 .mta-identity input { height: 22px; padding: 0 2px; }
-.mta20 .mta-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.mta20 .mta-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: var(--cursor-pointer, pointer); }
 .mta20 .mta-check input { margin: 0; accent-color: var(--mta-violet); }
 .mta-identity .mta-check { flex-direction: row; align-self: end; }
 
@@ -262,7 +262,7 @@
 .mta-wheel { position: relative; width: 220px; height: 220px; margin: 6px auto; border-radius: 50%;
   background: radial-gradient(circle, rgba(75, 37, 119, 0.5) 0%, rgba(10, 5, 18, 0.8) 70%); border: 1px solid var(--mta-line); }
 .mta-wbox {
-  position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; cursor: pointer;
+  position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; cursor: var(--cursor-pointer, pointer);
   transform: rotate(calc(var(--i) * 18deg - 90deg)) translate(92px) rotate(45deg);
   border: 1.5px solid #b9a3dd; background: rgba(0, 0, 0, 0.6);
 }
@@ -308,7 +308,7 @@
 .mta-item-sheet { display: flex; flex-direction: column; height: 100%; }
 .mta-item-header { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; padding: 14px 20px 8px; border-bottom: 1px solid var(--mta-line);
   background: linear-gradient(180deg, rgba(40, 18, 68, 0.75), rgba(14, 7, 24, 0.2)); }
-.mta-item-portrait { width: 68px; height: 68px; border: 2px solid #c39bff; border-radius: 50%; object-fit: cover; background: #0d0616; cursor: pointer; }
+.mta-item-portrait { width: 68px; height: 68px; border: 2px solid #c39bff; border-radius: 50%; object-fit: cover; background: #0d0616; cursor: var(--cursor-pointer, pointer); }
 .mta-item-header .mta-name { font-size: 24px; }
 .mta-item-actions { display: flex; flex-direction: column; gap: 4px; }
 .mta-item-body { padding: 8px 20px 20px; overflow-y: auto; flex: 1; }
@@ -408,7 +408,7 @@
 .mta-card-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .mta-card .mta-chat-btn {
   flex: 1 1 45%; font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; border-radius: 3px; line-height: 24px; cursor: pointer;
+  color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; border-radius: 3px; line-height: 24px; cursor: var(--cursor-pointer, pointer);
 }
 .mta-card .mta-chat-btn:hover { background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
 .mta-health-note { display: flex; gap: 8px; align-items: center; }
@@ -533,7 +533,7 @@
 .mta-welcome-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--mta-line); background: rgba(8, 4, 14, 0.6); }
 .mta-builder .mta-sphere .mta-trait-name { font-size: 11.5px; letter-spacing: 0; text-overflow: clip; }
 
-.mta-pdf-drop { margin: 8px 0; padding: 14px; text-align: center; cursor: pointer; border: 2px dashed rgba(155, 106, 214, 0.55); border-radius: 6px; background: rgba(10, 5, 18, 0.5); color: var(--mta-dim); transition: all 0.15s; }
+.mta-pdf-drop { margin: 8px 0; padding: 14px; text-align: center; cursor: var(--cursor-pointer, pointer); border: 2px dashed rgba(155, 106, 214, 0.55); border-radius: 6px; background: rgba(10, 5, 18, 0.5); color: var(--mta-dim); transition: all 0.15s; }
 .mta-pdf-drop > i { font-size: 26px; color: var(--mta-violet-bright); display: block; width: 100%; text-align: center; margin-bottom: 4px; }
 .mta-pdf-drop b { color: var(--mta-ink); }
 .mta-pdf-drop:hover, .mta-pdf-drop.drag { border-color: var(--mta-violet-bright); background: rgba(91, 47, 143, 0.35); box-shadow: 0 0 14px rgba(155, 106, 214, 0.5); }
