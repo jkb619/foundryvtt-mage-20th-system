@@ -9,6 +9,7 @@ import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { SHARED_RULES } from "../ai/knowledge.mjs";
 import { aiCharacter } from "./generator.mjs";
+import { libraryContext } from "../ai/retrieval.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { MTA } from "../config.mjs";
 
@@ -485,8 +486,10 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
         doc = actor; usage = usageText(res);
       } else {
         const schema = { journal: JOURNAL_SCHEMA, rote: ROTE_SCHEMA, wonder: WONDER_SCHEMA }[what];
+        P.set("Searching your PDF library…");
+        const context = await this.#libraryFor(what === "journal" ? "story" : what);
         P.set(`Waiting for ${aiConfig().model}…`);
-        const res = await generateStructured({ system: [SHARED_RULES, BUILD_TASK[what]], context: "", prompt: reading, schema, name: `tarot_${what}`, maxTokens: what === "journal" ? 6000 : 3000, signal: P.signal });
+        const res = await generateStructured({ system: [SHARED_RULES, BUILD_TASK[what]], context, prompt: reading, schema, name: `tarot_${what}`, maxTokens: what === "journal" ? 6000 : 3000, signal: P.signal });
         const d = res.data; usage = usageText(res);
         const p = t => String(t ?? "").split(/\n{2,}/).filter(Boolean).map(x => `<p>${esc(x.trim())}</p>`).join("");
         const spread = this.#spreadHtml();
@@ -526,6 +529,14 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onOpenCreated() { (await fromUuid(this.created?.uuid))?.sheet?.render(true); }
 
+  /** Library passages for the dealt cards (the Tarot booklet, the suits' factions), for the AI requests. */
+  async #libraryFor(extra) {
+    const cards = this.dealt.map(d => d.card.name);
+    if (this.querent) cards.push(this.querent.card.name);
+    const factions = [...new Set(this.dealt.map(d => SUITS[d.card.suit]?.faction).filter(Boolean))];
+    return libraryContext(`${cards.join(" ")} ${factions.join(" ")} ${READINGS[this.opts.reading].label} ${extra}`).catch(() => "");
+  }
+
   /** The spread as HTML (card images and the per-position reading), kept on created documents. */
   #spreadHtml() {
     const lay = LAYS[this.opts.lay];
@@ -550,7 +561,8 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     P.start(`Asking ${aiConfig().model}…`);
     await this.render();
     try {
-      const res = await generateStructured({ system: [TAROT_INSTRUCTIONS], context: "", prompt, schema: TAROT_SCHEMA, name: "tarot_reading", maxTokens: 3000, signal: P.signal });
+      const context = await this.#libraryFor("");
+      const res = await generateStructured({ system: [TAROT_INSTRUCTIONS], context, prompt, schema: TAROT_SCHEMA, name: "tarot_reading", maxTokens: 3000, signal: P.signal });
       this.ai = { ...res.data, usage: usageText(res) };
     } catch (err) {
       console.error("mta20 | tarot", err);

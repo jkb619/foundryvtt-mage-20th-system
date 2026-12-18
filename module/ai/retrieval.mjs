@@ -174,15 +174,81 @@ export async function buildLibraryIndex(progress = () => {}) {
   return { files: data.files.length, chunks: chunks.length };
 }
 
+/** Character sheets, Storyteller screens and table reprints: they repeat the core book and crowd out better passages. */
+const SKIP_BOOKS = /character[_ ]sheet|interactive|(^|[_ -])screen([_ (.-]|$)|pantalla|[_ -]tables?[_ (]/i;
+/** The books whose passages explain how Spheres and Effects work. */
+export const CORE_BOOKS = /mage[_ ]20th[_ ]anniversary|how[_ ]do[_ ]you[_ ]do[_ ]that/i;
+const passageKey = t => tokenize(t).slice(0, 30).join(" ");
+
+/**
+ * The best passages for a query: books the Storyteller added twice count once, sheets and screens are skipped,
+ * and no book supplies more than `perBook` passages, so one long book can't fill every slot.
+ * @param {string} query
+ * @param {object} [o]  {k, filter(book) → boolean, perBook, exclude: Set of passage keys already chosen}
+ */
+export async function libraryPassages(query, { k = 4, filter = null, perBook = 2, exclude = new Set() } = {}) {
+  const bm = await libraryIndex();
+  if (!bm || k <= 0 || !String(query ?? "").trim()) return [];
+  const out = [], perBookCount = new Map(), seen = new Set(exclude);
+  for (const h of bm.search(query, Math.max(40, k * 12))) {
+    if (SKIP_BOOKS.test(h.book) || (filter && !filter(h.book))) continue;
+    const key = passageKey(h.text);
+    if (seen.has(key)) continue;
+    const c = perBookCount.get(h.book) ?? 0;
+    if (c >= perBook) continue;
+    seen.add(key); perBookCount.set(h.book, c + 1);
+    out.push({ ...h, key });
+    if (out.length >= k) break;
+  }
+  return out;
+}
+
+const SPHERE_NAMES = { correspondence: ["Correspondence", "Data"], entropy: ["Entropy"], forces: ["Forces"], life: ["Life"], matter: ["Matter"],
+  mind: ["Mind"], prime: ["Prime", "Primal Utility"], spirit: ["Spirit", "Dimensional Science"], time: ["Time"] };
+const count = (text, word) => (text.match(new RegExp(`\\b${word}\\b`, "g")) ?? []).length;
+
+/**
+ * The core book's own passages on given Spheres: its Spheres chapter is found by the first rank of Correspondence
+ * ("Immediate Spatial Perceptions"), and within it the passages that name each Sphere most often are taken.
+ * Returns [] if the core book isn't in the library.
+ * @param {string[]} spheres  Sphere keys, most important first
+ * @param {number} k          passages wanted in total
+ */
+export async function spherePassages(spheres, k = 2, exclude = new Set()) {
+  const bm = await libraryIndex();
+  if (!bm || !spheres.length || k <= 0) return [];
+  const core = bm.docs.filter(c => /mage[_ ]20th[_ ]anniversary/i.test(c.book));
+  const start = Math.min(...core.filter(c => /immediate spatial perceptions/i.test(c.text)).map(c => c.page));
+  if (!Number.isFinite(start)) return [];
+  const chapter = core.filter(c => c.page >= start - 2 && c.page <= start + 14);
+  const out = [], seen = new Set(exclude);
+  const per = Math.max(1, Math.floor(k / spheres.length));
+  for (const key of spheres) {
+    const names = SPHERE_NAMES[key] ?? [];
+    const ranked = chapter.map(c => ({ c, n: names.reduce((t, w) => t + count(c.text, w), 0) })).filter(x => x.n >= 2).sort((a, b) => b.n - a.n);
+    let took = 0;
+    for (const { c } of ranked) {
+      const pk = passageKey(c.text);
+      if (seen.has(pk)) continue;
+      seen.add(pk); out.push({ ...c, key: pk }); took++;
+      if (took >= per || out.length >= k) break;
+    }
+    if (out.length >= k) break;
+  }
+  return out;
+}
+
+/** Passages formatted for a prompt; empty string when there are none. */
+export function formatPassages(hits) {
+  if (!hits?.length) return "";
+  return `<library_passages>\nExcerpts from the Storyteller's own rulebooks, most relevant first. Prefer them over general knowledge when they apply, and cite the book and PDF page.\n${hits.map(h => `[${h.book}, PDF page ${h.page}] ${h.text}`).join("\n\n")}\n</library_passages>`;
+}
+
 /** Top passages for a query, formatted for a prompt; empty string when no library is configured. */
-export async function libraryContext(query, k = null) {
+export async function libraryContext(query, k = null, opts = {}) {
   const n = k ?? game.settings.get("mta20", "aiLibraryChunks");
   if (!n) return "";
-  const bm = await libraryIndex();
-  if (!bm) return "";
-  const hits = bm.search(query, n);
-  if (!hits.length) return "";
-  return `<library_passages>\nExcerpts from the Storyteller's own rulebooks, most relevant first. Prefer them over general knowledge when they apply, and cite the book and PDF page.\n${hits.map(h => `[${h.book}, PDF page ${h.page}] ${h.text}`).join("\n\n")}\n</library_passages>`;
+  return formatPassages(await libraryPassages(query, { ...opts, k: n }));
 }
 
 /**

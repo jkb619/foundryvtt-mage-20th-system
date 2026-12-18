@@ -1,12 +1,51 @@
 import { MTA } from "../config.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
-import { SHARED_RULES, TRANSLATE_INSTRUCTIONS, TRANSLATE_SCHEMA } from "../ai/knowledge.mjs";
-import { roteIndex, libraryContext } from "../ai/retrieval.mjs";
+import { SHARED_RULES, TRANSLATE_INSTRUCTIONS, TRANSLATE_SCHEMA, PLAN_INSTRUCTIONS, PLAN_SCHEMA } from "../ai/knowledge.mjs";
+import { roteIndex, libraryPassages, formatPassages, spherePassages } from "../ai/retrieval.mjs";
 import { magickDifficulty, paradoxGained, castMagick } from "../dice/rolls.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+
+/** Step 1 of a translation: likely Spheres and search terms. Returns null if it fails (the translation still runs). */
+async function planEffect(description, signal) {
+  try {
+    const res = await generateStructured({ system: [SHARED_RULES, PLAN_INSTRUCTIONS], prompt: `The player describes this magickal Effect:\n${description}`,
+      schema: PLAN_SCHEMA, name: "effect_plan", maxTokens: 1500, signal });
+    return { spheres: res.data.spheres ?? [], terms: res.data.search_terms ?? [], res };
+  } catch (err) {
+    if (err instanceof AiError && err.kind === "cancelled") throw err;
+    console.warn("mta20 | translator: Sphere first look failed, searching with the description only", err);
+    return null;
+  }
+}
+
+/**
+ * Library passages for an Effect: the core book's own pages on the likely Spheres (highest rank first), then the
+ * best matches from the whole library for what the player described. Without a first look, the closest rotes'
+ * Spheres stand in for it.
+ */
+async function effectPassages(description, plan, roteHits) {
+  const n = game.settings.get("mta20", "aiLibraryChunks");
+  if (!n) return "";
+  const spheres = plan?.spheres?.length ? [...plan.spheres].sort((a, b) => b.rank - a.rank).map(x => x.sphere)
+    : [...new Set(roteHits.slice(0, 2).flatMap(h => Object.entries(h.spheres).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k]) => k)))];
+  const sphereSlots = Math.min(n - 1, Math.max(2, Math.min(spheres.length, 3)));
+  const core = await spherePassages([...new Set(spheres)], sphereSlots);
+  const terms = (plan?.terms ?? []).join(" ");
+  const rest = await libraryPassages(`${description} ${terms}`, { k: n - core.length, exclude: new Set(core.map(h => h.key)) });
+  return formatPassages([...core, ...rest]);
+}
+
+/** Usage of two requests added together, for the cost line. */
+function addUsage(main, extra) {
+  if (!extra?.usage) return main;
+  const usage = { ...main.usage };
+  for (const k of ["input", "cached", "cacheWrite", "output", "reasoning"]) usage[k] = (usage[k] ?? 0) + (extra.usage[k] ?? 0);
+  const cost = main.cost != null && extra.cost != null ? main.cost + extra.cost : null;
+  return { ...main, usage, cost };
+}
 
 export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -79,8 +118,11 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const rotes = await roteIndex();
       const hits = rotes.search(this.description, 6);
       this.similar = hits.map(h => ({ name: h.name, uuid: h.uuid, spheres: Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels[k]} ${v}`).join(", ") }));
+      // Step 1: a short request names the likely Spheres and rules terms, so the library search can aim at the right pages.
+      P.set("Working out which Spheres apply…");
+      const plan = await planEffect(this.description, P.signal);
       P.set("Searching your PDF library…");
-      const lib = await libraryContext(`${this.description} sphere magick effect`);
+      const lib = await effectPassages(this.description, plan, hits);
       const a = this.actor;
       const caster = a ? `<caster>\nName: ${a.name}${a.system.technocratic ? " (Technocrat)" : ""}\nArete: ${a.system.arete}\nSpheres: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}\nParadigm: ${a.system.focus.paradigm || "unknown"}\nPractice: ${a.system.focus.practice || "unknown"}\nInstruments: ${a.system.focus.instruments || "unknown"}\n</caster>` : "";
       const examples = hits.length ? `<similar_rotes>\nExisting rotes that may be related (for calibration, not necessarily the answer):\n${hits.map(h => `- ${h.name} [${Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}]: ${h.summary.slice(0, 200)}`).join("\n")}\n</similar_rotes>` : "";
@@ -90,7 +132,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const res = await generateStructured({ system: [SHARED_RULES, TRANSLATE_INSTRUCTIONS], context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
       this.result = res.data;
       this.styleChoice = null;
-      this.usage = { ...usageInfo(res), seconds: P.elapsed };
+      this.usage = { ...usageInfo(addUsage(res, plan?.res)), seconds: P.elapsed };
     } catch (err) {
       console.error("mta20 | translator", err);
       this.error = err instanceof AiError ? err.message : `Translation failed: ${err.message}`;

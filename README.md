@@ -49,7 +49,7 @@ Open **Game Settings → System Settings → Configure AI Assistant**:
 - Choose **Anthropic** or **xAI (Grok)**, paste your own API key and press **Load models** to pick a model.
 - The key is stored only in your browser (a client setting), never in the world.
 - Each result shows the tokens used and the estimated cost; the settings keep a running total.
-- **PDF library**: drop your own PDFs on the drop zone (or use *Choose a folder…*). They are stored in `systems/mta20/storage/mta20-library` (persistent storage, kept through Foundry updates), indexed locally with BM25, and only a few relevant passages are sent with each request. Your PDFs are excluded from this repository by `.gitignore`.
+- **PDF library**: drop your own PDFs on the drop zone (or use *Choose a folder…*). They are stored in `systems/mta20/storage/mta20-library` (persistent storage, kept through Foundry updates), indexed locally with BM25, and only a few relevant passages are sent with each request: the Effect Translator first asks which Spheres apply and sends the core book's pages on those Spheres; the Character Generator sends the pages on any faction the description names; the Tarot reader searches on the dealt cards. Duplicate books, character sheets and Storyteller screens are skipped, and no single book fills every slot. Your PDFs are excluded from this repository by `.gitignore`.
 
 If Foundry runs as administrator, Windows blocks dragging files into it; use the *Choose a folder…* button or open Foundry in a normal browser.
 

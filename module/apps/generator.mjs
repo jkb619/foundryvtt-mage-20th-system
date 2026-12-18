@@ -4,7 +4,7 @@ import { createActorFromSpec, listItems } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
 import { SHARED_RULES, GENERATE_INSTRUCTIONS, generateSchema } from "../ai/knowledge.mjs";
-import { roteIndex, libraryContext } from "../ai/retrieval.mjs";
+import { roteIndex, libraryPassages, formatPassages } from "../ai/retrieval.mjs";
 import { CharacterBuilder } from "./builder.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 
@@ -129,7 +129,7 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
   onStep("Searching rotes…");
   const roteHits = kind === "mage" ? (await roteIndex()).search(description, 12) : [];
   onStep("Searching your PDF library…");
-  const lib = await libraryContext(`${description.slice(0, 600)} ${type} character creation`);
+  const lib = await characterPassages({ type, kind, affiliation, description, lists });
   const context = [
     roteHits.length ? `<rote_candidates>\n${roteHits.map(r => `- ${r.name} [${Object.entries(r.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style}]: ${r.summary.slice(0, 160)}`).join("\n")}\n</rote_candidates>` : "",
     lib
@@ -143,6 +143,31 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
   const dropped = pruneRotes(spec);
   if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
   return { spec, fixes, res };
+}
+
+/** Books that describe the factions in depth. */
+const FACTION_BOOKS = /mage[_ ]20th[_ ]anniversary|lore[_ ]of[_ ]the[_ ]traditions|technocracy[_ ]reloaded|book[_ ]of[_ ]the[_ ]fallen/i;
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Library passages for a character: first the pages on any faction named (the chosen affiliation, or a Tradition,
+ * Convention, Craft or sect the description mentions), then the best matches for the description itself.
+ * Generic words like "character creation" are left out of the search: they only pull in overview pages.
+ */
+async function characterPassages({ type, kind, affiliation, description, lists }) {
+  const n = game.settings.get("mta20", "aiLibraryChunks");
+  if (!n) return "";
+  const text = description.toLowerCase();
+  const names = [...(lists.affiliations ?? []), ...(lists.sects ?? [])].flatMap(e => [e.name, ...(e.parts ?? [])]).filter(x => x && x.length > 3);
+  const named = names.filter(x => new RegExp(`\\b${reEsc(x.toLowerCase().replace(/s$/, ""))}`).test(text));
+  const factions = [...new Set([affiliation, ...named].filter(Boolean))].slice(0, 2);
+  const chosen = [];
+  for (const f of factions) {
+    const hit = await libraryPassages(f, { k: 1, filter: b => FACTION_BOOKS.test(b), exclude: new Set(chosen.map(h => h.key)) });
+    chosen.push(...hit);
+  }
+  const rest = await libraryPassages(`${affiliation} ${description.slice(0, 600)} ${kind === "mage" ? type : ""}`, { k: n - chosen.length, exclude: new Set(chosen.map(h => h.key)) });
+  return formatPassages([...chosen, ...rest]);
 }
 
 /** Every compendium list the generator offers, best pack first. */

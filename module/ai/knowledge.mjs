@@ -39,6 +39,9 @@ Turn the player's description of what their character wants to do into an M20 ma
 - Mark Storyteller-option rulings as such. Cite M20 page numbers only when you are confident of them.
 - Keep every text field brief (one to three sentences).`;
 
+export const PLAN_INSTRUCTIONS = `# Task: first look at an Effect (for searching the rulebooks)
+Read the player's description and say which Spheres and ranks the Effect most likely needs, and give short search terms a rulebook index would use for it (rules words such as "memory", "healing", "aggravated damage", "teleport", "ward", plus any named practice or creature). No explanations; this only steers a search, and the full answer comes later.`;
+
 export const GENERATE_INSTRUCTIONS = `# Task: character generation
 Build one complete, rules-legal starting character from the user's description. Return final trait values (not purchase steps).
 
@@ -70,6 +73,11 @@ const obj = (properties) => ({ type: "object", properties, required: Object.keys
 const arr = (items) => ({ type: "array", items });
 const sphereEnum = { type: "string", enum: MTA.spheres };
 const sphereObj = obj(Object.fromEntries(MTA.spheres.map(k => [k, int])));
+
+export const PLAN_SCHEMA = obj({
+  spheres: arr(obj({ sphere: sphereEnum, rank: int })),
+  search_terms: arr(str)
+});
 
 export const TRANSLATE_SCHEMA = obj({
   title: str, summary: str,
