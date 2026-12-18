@@ -3,7 +3,7 @@
     <img class="mta-portrait" src="{{actor.img}}" alt="{{actor.name}}" data-action="editImage" data-edit="img" data-tooltip="Change portrait"/>
   </div>
   <div class="mta-title-block">
-    <div class="mta-kicker">{{#if isMage}}{{#if system.technocratic}}Technocratic Union{{else}}The Awakened{{/if}}{{else if isSpirit}}Umbrood{{else}}The Sleepers{{/if}}</div>
+    <div class="mta-kicker">{{#if isMage}}{{#if system.technocratic}}Technocratic Union{{else}}The Awakened{{/if}}{{else if isSpirit}}Umbrood{{else if isCreature}}Creature{{else}}The Sleepers{{/if}}</div>
     <input class="mta-name" type="text" name="name" value="{{actor.name}}" placeholder="Name"/>
     {{#unless isSpirit}}
     <div class="mta-identity">

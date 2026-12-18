@@ -63,6 +63,7 @@ Build one complete, rules-legal starting character from the user's description. 
 - Focus (mages): pick the practice from the Practices list and three to six instruments from the Instruments list where they fit; the paradigm may be a name from the Paradigms list followed by a sentence in the character's own voice.
 - Sorcerers: Paths and Numina come only from the Paths and Numina list, each with a detail on how the character works it.
 - Rotes: prefer rotes from the rote list and use their exact names; set from_compendium true for those and leave description, successes and instruments "". Invent a rote only when nothing on the list fits; its Spheres must be within the character's ratings, and write description = what the Effect does in play and how it looks (two or three sentences), successes = what one, two, three or more successes achieve, instruments = the tools the character uses.
+- Appearance: one or two sentences on how the character looks, for a painted portrait: apparent age, build, face, hair, skin, clothing, and one telling detail (for a spirit, its form). No names of real people.
 - Write an original biography of two or three short paragraphs and a sentence or two of Storyteller notes (hooks, secrets). Unused numeric fields are 0, unused text fields "".`;
 
 /* ------------------------------------------------------------------ */
@@ -112,9 +113,52 @@ export function generateSchema(lists = {}) {
     wonders: arr(obj({ name: pick(lists.wonders), detail: str })),
     other_gear: arr(obj({ name: str, detail: str })),
     focus: obj({ paradigm: str, practice: str, instruments: str }),
-    biography: str, storyteller_notes: str,
+    appearance: str, biography: str, storyteller_notes: str,
     spirit: obj({ willpower: int, rage: int, gnosis: int, essence: int, charms: arr(obj({ name: pick(lists.charms), description: str })) })
   });
 }
 
 export function templateRulesLabel(kind) { return TEMPLATES[kind]?.label ?? "Spirit"; }
+
+/* ------------------------------------------------------------------ */
+/*  Creatures                                                          */
+/* ------------------------------------------------------------------ */
+
+export const CREATURE_INSTRUCTIONS = `# Task: creature generation
+Build one creature or monster for the Storyteller from the description: anything from a shambling corpse or a ghoul to a Technocratic experiment, a Marauder-warped beast, a Nephandic summoning or something vast from beyond the Horizon. It uses the ordinary character traits (Attributes 1-10, Abilities 0-10, Willpower, health levels) with no point budget: give it what the description and its scale call for.
+
+## Scale
+- minion: one of a pack. Attributes mostly 1-3, a few Abilities, Willpower 1-4, 0-2 extra health levels, one attack, zero to two simple powers.
+- threat: a fair fight for a starting cabal. Attributes 2-5, Willpower 4-7, 1-5 extra health levels, one or two attacks, two to four powers.
+- horror: beyond a straight fight. Physical Attributes 5-10, Willpower 7-10, 5-20 extra health levels, may soak aggravated damage, powers that warp the scene; it should have a weakness the players can discover and use.
+
+## Traits
+- Health: every creature has the seven usual levels; extra_health adds Bruised levels on top. Unliving or inhuman bodies often soak lethal damage (soak.lethal true); only truly unnatural ones soak aggravated. soak.bonus adds armor-like dice (hide, chitin, dead flesh).
+- Attacks are natural weapons (claws, bite, crushing grip, a corrosive touch) or the weapons it carries. adds_strength true means damage is Strength plus damage_bonus; damage_type is bashing, lethal or aggravated (claws and fangs of supernatural things are usually aggravated; ordinary animals lethal).
+- Powers: each has a dice rating (the pool rolled to use it, 1-10), a difficulty (usually 6-8), a cost (e.g. "1 Willpower", "none") and a description of what it does in play and how it looks, in two or three sentences. Use Mage terms where they fit (Paradox, Quintessence, the Gauntlet, Resonance).
+- Special Advantages and Flaws: the Merits list includes the Gods and Monsters Special Advantages for non-human beings (natural weapons, soaking lethal or aggravated damage, armor, regrowth, hazardous breath, extra limbs, spirit vision and the like) and the Flaws list includes creature Flaws (such as Thaumivore, Unbelief, Weak Spot). Pick the ones that fit, by their exact names, with value = the points or level taken and a detail sentence on how it shows. Still write each attack, soak and extra health level into the matching fields so the numbers are on the sheet.
+- Reference creatures: when <reference_creatures> are given, they are statted examples from the Storyteller's bestiary. If one matches what was asked for, use it as the base and adapt it to the description; otherwise use them only as a guide to scale.
+- Weaknesses: one to three concrete weaknesses or banes (fire, running water, its true name, sunlight, a ward, a ritual), each with what exploiting it does.
+- Appearance: one or two sentences on how it looks, for a painted portrait.
+- Biography: two short paragraphs on what it is, where it comes from and what it wants; Storyteller notes: how to use it in a scene, and a hook or secret.
+Original prose only; World of Darkness tone. Unused text fields "".`;
+
+const ATTR_KEYS = Object.values(MTA.attributes).flat();
+export function creatureSchema(lists = {}) {
+  const pick = (names) => names?.length ? { type: "string", enum: [...new Set(names)] } : str;
+  return obj({
+    name: str, concept: str, scale: { type: "string", enum: ["minion", "threat", "horror"] }, origin: str,
+    appearance: str,
+    attributes: obj(Object.fromEntries(ATTR_KEYS.map(k => [k, int]))),
+    abilities: arr(obj({ key: { type: "string", enum: ABILS }, value: int, specialty: str })),
+    willpower: int, extra_health: int,
+    soak: obj({ lethal: bool, aggravated: bool, bonus: int }),
+    attacks: arr(obj({ name: str, attribute: { type: "string", enum: ["strength", "dexterity"] }, ability: { type: "string", enum: ["brawl", "melee", "firearms", "athletics"] },
+      adds_strength: bool, damage_bonus: int, damage_type: { type: "string", enum: ["bashing", "lethal", "aggravated"] }, difficulty: int, detail: str })),
+    powers: arr(obj({ name: str, dice: int, difficulty: int, cost: str, description: str })),
+    merits: arr(obj({ name: pick(lists.merits), value: int, detail: str })),
+    flaws: arr(obj({ name: pick(lists.flaws), value: int, detail: str })),
+    weaknesses: arr(obj({ name: str, effect: str })),
+    biography: str, storyteller_notes: str
+  });
+}

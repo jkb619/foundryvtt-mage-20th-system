@@ -134,17 +134,18 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   _configureRenderOptions(options) {
     super._configureRenderOptions(options);
     const t = this.actor.type;
-    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" ? ["magick", "spirit"] : ["spirit"];
+    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" || t === "creature" ? ["magick", "spirit"] : ["spirit"];
     options.parts = options.parts.filter(p => !skip.includes(p));
   }
 
   _getTabsConfig(group) {
     const cfg = foundry.utils.deepClone(super._getTabsConfig(group));
     const t = this.actor.type;
-    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" ? ["magick", "spirit"] : ["spirit"];
+    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" || t === "creature" ? ["magick", "spirit"] : ["spirit"];
     cfg.tabs = cfg.tabs.filter(x => !skip.includes(x.id));
     if (t === "spirit") cfg.initial = "spirit";
     if (t === "mortal") cfg.tabs.find(x => x.id === "advantages").label = "Advantages & Powers";
+    if (t === "creature") cfg.tabs.find(x => x.id === "advantages").label = "Powers & Weaknesses";
     if (!cfg.tabs.some(x => x.id === this.tabGroups[group])) this.tabGroups[group] = cfg.initial;
     return cfg;
   }
@@ -155,7 +156,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const s = actor.system;
     Object.assign(ctx, {
       actor, system: s, type: actor.type, isMage: actor.type === "mage", isMortal: actor.type === "mortal",
-      isSpirit: actor.type === "spirit", editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM,
+      isSpirit: actor.type === "spirit", isCreature: actor.type === "creature", scales: MTA.creatureScales, editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM,
       config: MTA
     });
     if (actor.type !== "spirit") {

@@ -2,7 +2,7 @@
  * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
  */
 import { MTA } from "./module/config.mjs";
-import { MageData, MortalData, SpiritData } from "./module/data/actor-models.mjs";
+import { MageData, MortalData, SpiritData, CreatureData } from "./module/data/actor-models.mjs";
 import * as ItemModels from "./module/data/item-models.mjs";
 import { MtaActor, MtaItem, MtaCombat } from "./module/documents/documents.mjs";
 import { MtaActorSheet } from "./module/sheets/actor-sheet.mjs";
@@ -16,7 +16,9 @@ import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
+import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls } from "./module/apps/scene-builder.mjs";
+import { registerPortraitSocket } from "./module/ai/portrait.mjs";
 import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
 import { registerZoneOverlay } from "./module/zones/overlay.mjs";
 import * as zones from "./module/zones/zones.mjs";
@@ -33,7 +35,7 @@ Hooks.once("init", () => {
   CONFIG.Combat.documentClass = MtaCombat;
   CONFIG.Combat.initiative = { formula: "1d10 + @initiative.rating", decimals: 0 };
 
-  Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData });
+  Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData, creature: CreatureData });
   Object.assign(CONFIG.Item.dataModels, {
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
@@ -44,11 +46,12 @@ Hooks.once("init", () => {
   CONFIG.Actor.trackableAttributes = {
     mage: { bar: ["health", "willpower"], value: ["arete", "wheel.quintessence", "wheel.paradox"] },
     mortal: { bar: ["health", "willpower"], value: [] },
+    creature: { bar: ["health", "willpower"], value: [] },
     spirit: { bar: ["essence", "willpower", "rage", "gnosis"], value: [] }
   };
 
   const DSC = foundry.applications.apps.DocumentSheetConfig;
-  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit"], makeDefault: true, label: "Mage: The Ascension Sheet" });
+  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature"], makeDefault: true, label: "Mage: The Ascension Sheet" });
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
 
   registerSettings();
@@ -70,6 +73,7 @@ Hooks.once("init", () => {
     generator: () => new CharacterGenerator().render(true),
     translator: () => new EffectTranslator().render(true),
     tarot: () => new TarotReader().render(true),
+    journal: () => new JournalGenerator().render(true),
     sceneBuilder: () => new SceneBuilder().render(true),
     mapTest: () => new SceneBuilder().render(true),
     mood: { show: moodSpotlight, set: setMood },
@@ -159,6 +163,7 @@ Hooks.once("ready", () => {
   document.body.classList.add("mta20-system");
   game.configureCursors?.();
   maybeShowWelcome();
+  registerPortraitSocket();
   realignBuiltScenes().catch(err => console.warn("mta20 | Scene Builder repair", err));
 });
 
@@ -198,6 +203,20 @@ Hooks.on("renderActorDirectory", (app, html) => {
   btn.className = "mta-ledger-btn";
   btn.innerHTML = `<i class="fa-solid fa-scale-balanced"></i> Reality Ledger`;
   btn.addEventListener("click", () => game.mta20.ledger());
+  const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
+  target?.after(btn);
+});
+
+/** Journal Generator button in the Journal sidebar, for anyone who may create journal entries. */
+Hooks.on("renderJournalDirectory", (app, html) => {
+  if (!game.user.can("JOURNAL_CREATE")) return;
+  const root = html instanceof HTMLElement ? html : html[0];
+  if (root.querySelector(".mta-journalgen-btn")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mta-journalgen-btn";
+  btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Generate with AI`;
+  btn.addEventListener("click", () => game.mta20.journal());
   const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
   target?.after(btn);
 });

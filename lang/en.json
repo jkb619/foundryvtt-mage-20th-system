@@ -3,7 +3,8 @@
     "Actor": {
       "mage": "Mage",
       "mortal": "Mortal / Sorcerer / Agent",
-      "spirit": "Spirit"
+      "spirit": "Spirit",
+      "creature": "Creature"
     },
     "Item": {
       "ability": "Secondary Ability",

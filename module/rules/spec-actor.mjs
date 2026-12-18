@@ -100,6 +100,7 @@ export async function specToActorData(spec) {
       }))
     };
   }
+  if (spec.kind === "creature") return creatureActorData(spec);
   const isMage = spec.kind === "mage";
   const system = {
     identity: { concept: spec.concept, nature: spec.nature, demeanor: spec.demeanor, essence: spec.essence, affiliation: spec.affiliation, sect: spec.sect },
@@ -145,6 +146,36 @@ export async function specToActorData(spec) {
     items.push(d);
   }
   return { name: spec.name || "New Character", type: isMage ? "mage" : "mortal", system, items };
+}
+
+/** A generated creature: the "creature" actor type, natural attacks as weapons, powers as rollable Power items. */
+async function creatureActorData(spec) {
+  const c = spec.creature;
+  const esc = foundry.utils.escapeHTML;
+  const items = [];
+  const withDetail = (d, e) => { if (e.detail) d.system.detail = e.detail; return d; };
+  for (const m of spec.merits ?? []) { const d = await itemData(m, { type: "merit" }); d.system.value = m.value; items.push(withDetail(d, m)); }
+  for (const f of spec.flaws ?? []) { const d = await itemData(f, { type: "flaw" }); d.system.value = f.value; items.push(withDetail(d, f)); }
+  for (const a of c.attacks) items.push({ name: a.name, type: "weapon", system: {
+    kind: a.ability === "firearms" ? "ranged" : a.ability === "brawl" ? "brawl" : "melee", attribute: a.attribute, ability: a.ability, difficulty: a.difficulty,
+    damage: { base: a.bonus, strength: a.strength, type: a.type }, equipped: true, detail: a.detail, description: a.detail ? `<p>${esc(a.detail)}</p>` : "" } });
+  for (const p of c.powers) items.push({ name: p.name, type: "power", system: {
+    kind: "power", value: p.dice, difficulty: p.difficulty, cost: p.cost, pool: `${p.dice} dice`, description: p.description ? `<p>${esc(p.description)}</p>` : "" } });
+  return {
+    name: spec.name || "New Creature", type: "creature",
+    system: {
+      identity: { concept: spec.concept, affiliation: spec.affiliation },
+      attributes: Object.fromEntries(Object.entries(spec.attributes).map(([k, v]) => [k, { value: v, spec: "" }])),
+      abilities: Object.fromEntries(Object.entries(spec.abilities).map(([k, v]) => [k, { value: v, spec: spec.specs?.[k] ?? "" }])),
+      willpower: { value: spec.willpower, max: spec.willpower },
+      health: { extra: c.extraHealth },
+      soak: { lethal: c.soak.lethal || c.soak.aggravated, aggravated: c.soak.aggravated, bonus: c.soak.bonus },
+      scale: c.scale,
+      weaknesses: c.weaknesses.map(w => `${w.name}: ${w.effect}`).join("\n"),
+      biography: spec.biography, notes: spec.notes
+    },
+    items
+  };
 }
 
 export async function createActorFromSpec(spec, { render = true } = {}) {

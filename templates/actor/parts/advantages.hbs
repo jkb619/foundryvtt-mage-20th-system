@@ -6,6 +6,13 @@
       {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Flaws" type="flaw" list=items.flaws cols="merit"}}
     </div>
   </div>
+  {{#if isCreature}}
+  <div class="mta-panel">
+    <h3 class="mta-panel-title">Creature</h3>
+    <label class="mta-trait"><span class="mta-trait-name">Scale</span><select name="system.scale">{{selectOptions scales selected=system.scale}}</select></label>
+    <label class="mta-stack"><span>Weaknesses</span><textarea name="system.weaknesses" rows="3">{{system.weaknesses}}</textarea></label>
+  </div>
+  {{/if}}
   {{#if isMortal}}
   <div class="mta-panel">
     <h3 class="mta-panel-title">Other Traits</h3>

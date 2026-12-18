@@ -50,7 +50,8 @@
       </div>
       <div class="mta-tarot-create">
         <label>Create <select data-opt="create">{{selectOptions createKinds selected=opts.create}}</select></label>
-        {{#if isActor}}<label>As <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>{{/if}}
+        {{#if isActor}}<label>As <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>
+        {{#if canPaint}}<label class="mta-check" data-tooltip="xAI paints a portrait for the sheet and token."><input type="checkbox" data-opt="portrait" {{checked opts.portrait}}/><span>Portrait</span></label>{{/if}}{{/if}}
         <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-hat-wizard"></i> Create with AI</button>
       </div>
       {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{created.kind}} created: <a data-action="openCreated">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}

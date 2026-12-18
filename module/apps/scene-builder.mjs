@@ -12,10 +12,10 @@ import { aiConfig, generateStructured, AiError, usageText } from "../ai/provider
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { detectWalls, roomsFromWalls } from "./walls.mjs";
+import { DEFAULT_IMAGE_MODEL, imageModels, generateImages } from "../ai/images.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const SAVE_DIR = "mta20-maps";
-const DEFAULT_IMAGE_MODEL = "grok-imagine-image";
 const GRID_COLS = 12;
 
 export const MAP_STYLES = {
@@ -107,65 +107,6 @@ function plainPrompt(description, style, walls = false, wallColor = null) {
     + `Style: ${MAP_STYLES[style]?.text ?? style}.${walls ? WALL_PLAIN : ""}${walls && wallColor ? " " + wallColourRule(wallColor) : ""}`;
 }
 
-
-/* ------------------------------------------------------------------ */
-/*  xAI images                                                         */
-/* ------------------------------------------------------------------ */
-
-/** xAI REST helper: the address and key from the AI Assistant settings. */
-async function xai(path, { method = "GET", body = null, signal = null } = {}) {
-  const cfg = aiConfig();
-  let res;
-  try {
-    res = await fetch(`${cfg.url}${path}`, {
-      method, signal, headers: { Authorization: `Bearer ${cfg.apiKey}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined
-    });
-  } catch (err) {
-    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError("Could not reach the xAI API (network, or the browser blocked it).", { kind: "network" });
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const m = data?.error?.message ?? data?.error ?? res.statusText;
-    if (res.status === 401 || res.status === 403) throw new AiError(`xAI rejected the API key (${res.status}).`, { kind: "auth" });
-    if (res.status === 429) throw new AiError("Rate limited by xAI (429). Wait a moment and try again.", { kind: "rate" });
-    const e = new AiError(`xAI error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
-    e.status = res.status;
-    throw e;
-  }
-  return data;
-}
-
-/** The image models this key can use (GET /image-generation-models, else image-like ids from /models). */
-async function imageModels() {
-  try {
-    const d = await xai("/image-generation-models");
-    if (d?.models?.length) return d.models.map(m => ({ id: m.id, label: m.id + (m.aliases?.length ? ` (also ${m.aliases.join(", ")})` : ""), price: m.image_price ?? null }));
-  } catch (err) { if (err.kind === "auth" || err.kind === "network") throw err; }
-  const all = await xai("/models");
-  return (all?.data ?? []).filter(m => /image|imagine/i.test(m.id) && !/video/i.test(m.id)).map(m => ({ id: m.id, label: m.id, price: null }));
-}
-
-/**
- * Generate n images. Asks for a wide frame; if the API refuses that option, asks again without it.
- * @returns {Promise<{images: {src, revised}[], cost: number|null}>}
- */
-async function generateImages({ model, prompt, n, signal }) {
-  const base = { model, prompt, n, response_format: "b64_json" };
-  let data;
-  try { data = await xai("/images/generations", { method: "POST", body: { ...base, aspect_ratio: "16:9" }, signal }); }
-  catch (err) {
-    if (err.kind !== "request" || err.status !== 400 || !/aspect|ratio|unknown|unrecognized|invalid/i.test(err.message)) throw err;
-    data = await xai("/images/generations", { method: "POST", body: base, signal });
-  }
-  const images = (data?.data ?? []).map(d => ({
-    src: d.b64_json ? `data:${d.mime_type ?? "image/jpeg"};base64,${d.b64_json}` : d.url,
-    revised: d.revised_prompt ?? ""
-  })).filter(i => i.src);
-  const ticks = Number(data?.usage?.cost_in_usd_ticks ?? data?.usage?.costInUsdTicks);
-  return { images, cost: Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : null };
-}
 
 /* ------------------------------------------------------------------ */
 /*  Zone reading                                                       */

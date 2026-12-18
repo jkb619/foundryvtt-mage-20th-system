@@ -73,6 +73,8 @@ MTA.wonderKinds = {
   talisman: "Talisman", artifact: "Artifact", charm: "Charm", fetish: "Fetish", periapt: "Periapt",
   matrix: "Matrix", grimoire: "Grimoire", device: "Device", invention: "Invention", other: "Other"
 };
+/** Creature threat scale: how much of a fight it is for a starting cabal. */
+MTA.creatureScales = { minion: "Minion (one of many)", threat: "Threat (a fair fight)", horror: "Horror (run, or plan)" };
 MTA.powerKinds = { charm: "Spirit Charm", path: "Sorcerous Path", ritual: "Ritual", numina: "Numina / Psychic Phenomenon", power: "Other Power" };
 MTA.weaponKinds = { brawl: "Brawl", melee: "Melee", thrown: "Thrown", ranged: "Ranged" };
 MTA.meritCategories = { physical: "Physical", mental: "Mental", social: "Social", supernatural: "Supernatural", other: "Other" };

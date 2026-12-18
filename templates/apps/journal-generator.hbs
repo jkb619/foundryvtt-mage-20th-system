@@ -1,0 +1,17 @@
+<div class="mta-gen-wrap mta-jgen">
+  <div class="mta-form-row">
+    <label class="grow">Kind of entry <select data-field="kind">{{selectOptions kinds selected=form.kind}}</select></label>
+  </div>
+  <label class="mta-stack"><span>Describe it (a sentence or a short paragraph)</span>
+    <textarea data-field="description" rows="5" placeholder="{{example}}">{{form.description}}</textarea>
+  </label>
+  <div class="mta-form-row">
+    <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Writing…{{else}}Generate with AI{{/if}}</button>
+    {{#if canPaint}}<label class="mta-check" data-tooltip="xAI paints a picture for the entry's first page."><input type="checkbox" data-field="picture" {{checked form.picture}}/> Add a picture</label>{{/if}}
+    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+  </div>
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+  {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Journal entry created: <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
+  <p class="mta-hint">Entries go in the <i>AI Journals</i> folder. Your PDF library, if set up, gives the AI facts and tone; the text is always new.</p>
+</div>

@@ -9,6 +9,7 @@ import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { SHARED_RULES } from "../ai/knowledge.mjs";
 import { aiCharacter } from "./generator.mjs";
+import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
 import { libraryContext } from "../ai/retrieval.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { MTA } from "../config.mjs";
@@ -284,7 +285,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   static PARTS = { body: { template: "systems/mta20/templates/apps/tarot.hbs" } };
 
   deck = null; order = []; dealt = []; querent = null;
-  opts = { reading: "character", lay: "linear3", querent: "random", subset: "full", reversals: true, create: "actor", actorType: "mage" };
+  opts = { reading: "character", lay: "linear3", querent: "random", subset: "full", reversals: true, create: "actor", actorType: "mage", portrait: true };
   created = null;
   selected = null; ai = null; busy = false; error = ""; shuffles = 0;
   progress = new AiProgress(this);
@@ -312,8 +313,8 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
       allRevealed: this.dealt.length > 0 && this.dealt.every(d => d.revealed), readingHtml: this.#readingHtml(),
       aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, shuffles: this.shuffles,
       createKinds: { actor: "Character (Actor)", journal: "Journal entry (story)", rote: "Rote (Item)", wonder: "Wonder (Item)" },
-      actorTypes: { auto: "Let the cards decide", mage: "Mage", technocrat: "Technocrat", sleeper: "Sleeper", sorcerer: "Sorcerer or psychic", spirit: "Spirit" },
-      isActor: this.opts.create === "actor", created: this.created
+      actorTypes: { auto: "Let the cards decide", mage: "Mage", technocrat: "Technocrat", sleeper: "Sleeper", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster" },
+      isActor: this.opts.create === "actor", canPaint: portraitsReady(), created: this.created
     };
   }
 
@@ -484,6 +485,11 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
         const actor = await createActorFromSpec(spec, { render: false });
         if (actor) await actor.update({ folder: (await tarotFolder("Actor")).id });
         doc = actor; usage = usageText(res);
+        if (actor && this.opts.portrait && portraitsReady()) {
+          P.set("Painting a portrait…");
+          try { const { src } = await paintPortrait(spec, { signal: P.signal }); if (!await applyPortrait(actor, src)) ui.notifications.info("Portrait sent to the Storyteller to save."); }
+          catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | tarot portrait", err); ui.notifications.warn(`${actor.name} was created, but the portrait failed: ${err.message}`); }
+        }
       } else {
         const schema = { journal: JOURNAL_SCHEMA, rote: ROTE_SCHEMA, wonder: WONDER_SCHEMA }[what];
         P.set("Searching your PDF library…");

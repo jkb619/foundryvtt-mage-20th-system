@@ -1,0 +1,146 @@
+/**
+ * Journal Generator: a Storyteller document written by the AI from a short description, opened from the Journal
+ * sidebar. Kinds: a story or plot, a place, a group, lore, or an in-world handout. Uses the PDF library for context
+ * and, with xAI set up, can paint an illustration for the entry's first page.
+ */
+import { generateStructured, aiReady, usageText, aiConfig, AiError } from "../ai/providers.mjs";
+import { SHARED_RULES } from "../ai/knowledge.mjs";
+import { libraryContext } from "../ai/retrieval.mjs";
+import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
+import { AiProgress } from "./progress.mjs";
+import { AiSettingsApp } from "../ai/settings.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+const FOLDER = "AI Journals";
+const IMAGE_DIR = "mta20-journals";
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+
+/** What each kind of entry holds; `task` goes to the AI, `example` is the description box's placeholder. */
+export const JOURNAL_KINDS = {
+  story: { label: "Story or plot", icon: "fa-book-open",
+    example: "e.g. A Virtual Adept goes missing after posting about a 'perfect' algorithm; the Syndicate wants it, so does a Nephandus who taught her.",
+    task: "a plot the Storyteller can run: the situation and what is really going on, three to five scenes or stages with where they happen and what the players can do, and how it might end (more than one way)." },
+  location: { label: "Place (Sanctum, Node, Realm, haunt)", icon: "fa-location-dot",
+    example: "e.g. A flooded subway station that a Verbena cabal uses as a Node; the Technocracy has noticed the Resonance.",
+    task: "a place the players can visit: what it looks, sounds and smells like, its areas or rooms, who is found there and when, its Resonance, any Node, wards or Gauntlet rating, and what can happen there." },
+  group: { label: "Group (cabal, Chantry, Construct, gang)", icon: "fa-people-group",
+    example: "e.g. A Progenitor Construct hidden inside a private clinic in Seattle, run by a doctor who thinks she is curing death.",
+    task: "a group: what it is and wants, how it is organised, its resources and territory, its leading members, its methods, its allies and enemies, and how it reacts when the players interfere." },
+  lore: { label: "Lore (history, legend, secret)", icon: "fa-scroll",
+    example: "e.g. The legend of the Weeping Saint, a Celestial Chorus relic that may be a Talisman or a Nephandic trap.",
+    task: "a piece of setting lore: the story as it is usually told, what is actually true, who knows which version, the evidence that can be found, and how it can come into play." },
+  handout: { label: "Handout (letter, report, diary page)", icon: "fa-envelope-open-text",
+    example: "e.g. A torn diary page from a Sleeper journalist who photographed a vulgar Effect and is now being followed.",
+    task: "an in-world document the players can be given: write the document itself in its author's voice, split into sections the way the document would be (entries, paragraphs of a letter, parts of a report). In the summary, add a short Storyteller note on who wrote it and what it reveals; npcs are the people it mentions." }
+};
+
+const TASK = `# Task: a journal entry for the Storyteller
+Write the document asked for from the Storyteller's description: a short evocative title, a one-paragraph summary, three to six sections with headings, the NPCs involved with one-line roles (name and what they want), and three to five hooks to bring it into play.
+Make it concrete and playable in the World of Darkness: names, places, motives, Spheres and Backgrounds where they fit. Original prose only; never copy the library passages, use them only for facts and tone.
+image_prompt: one or two sentences describing a fitting picture for the entry (a scene, place or object, no people's faces in close-up, no text or lettering).`;
+
+const SCHEMA = {
+  type: "object", additionalProperties: false, required: ["title", "summary", "sections", "npcs", "hooks", "image_prompt"],
+  properties: {
+    title: { type: "string" }, summary: { type: "string" },
+    sections: { type: "array", items: { type: "object", additionalProperties: false, required: ["heading", "text"], properties: { heading: { type: "string" }, text: { type: "string" } } } },
+    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "role"], properties: { name: { type: "string" }, role: { type: "string" } } } },
+    hooks: { type: "array", items: { type: "string" } },
+    image_prompt: { type: "string" }
+  }
+};
+
+const paras = t => String(t ?? "").split(/\n{2,}/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("");
+
+/** The AI's answer as journal pages: the text page, and an image page when a picture was painted. */
+export function journalPages(d, kind, { image = null, description = "" } = {}) {
+  const k = JOURNAL_KINDS[kind] ?? JOURNAL_KINDS.story;
+  const handout = kind === "handout";
+  const body = (d.sections ?? []).map(x => `<h2>${esc(x.heading)}</h2>${paras(x.text)}`).join("");
+  const npcs = d.npcs?.length ? `<h2>${handout ? "People mentioned" : "Who's involved"}</h2><ul>${d.npcs.map(n => `<li><b>${esc(n.name)}</b>: ${esc(n.role)}</li>`).join("")}</ul>` : "";
+  const hooks = d.hooks?.length ? `<h2>Hooks</h2><ul>${d.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : "";
+  const pages = [];
+  if (image) pages.push({ name: "Picture", type: "image", src: image, image: { caption: d.title } });
+  if (handout) {
+    pages.push({ name: "Handout", type: "text", text: { content: body } });
+    pages.push({ name: "Storyteller notes", type: "text", text: { content: `${paras(d.summary)}${npcs}${hooks}<p class="mta-hint"><em>Written by the AI from: ${esc(description)}</em></p>` } });
+  } else {
+    pages.push({ name: k.label.replace(/ \(.*/, ""), type: "text", text: { content: `<p><em>${esc(d.summary)}</em></p>${body}${npcs}${hooks}<p class="mta-hint"><em>Written by the AI from: ${esc(description)}</em></p>` } });
+  }
+  return pages;
+}
+
+export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-journal-gen"],
+    window: { title: "Journal Generator", icon: "fa-solid fa-feather-pointed", resizable: true },
+    position: { width: 620, height: "auto" },
+    actions: { generate: JournalGenerator.#onGenerate, cancel: JournalGenerator.#onCancel, open: JournalGenerator.#onOpen, settings: () => new AiSettingsApp().render(true) }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/journal-generator.hbs" } };
+
+  inputs = { kind: "story", description: "", picture: true };
+  busy = false; error = ""; created = null;
+  progress = new AiProgress(this);
+
+  async _prepareContext() {
+    const k = JOURNAL_KINDS[this.inputs.kind];
+    return {
+      form: this.inputs, kinds: Object.fromEntries(Object.entries(JOURNAL_KINDS).map(([id, v]) => [id, v.label])), example: k.example,
+      aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created
+    };
+  }
+
+  _onRender() {
+    this.element.querySelectorAll("[data-field]").forEach(el => el.addEventListener("change", () => {
+      this.inputs[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value;
+      if (el.dataset.field === "kind") this.render();
+    }));
+  }
+
+  static #onCancel() { this.progress.cancel(); }
+  static async #onOpen() { (await fromUuid(this.created?.uuid))?.sheet?.render(true); }
+
+  static async #onGenerate() {
+    const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
+    this.inputs.description = desc;
+    if (!desc) { this.error = "Write a short description first."; return this.render(); }
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    const kind = this.inputs.kind;
+    this.busy = true; this.error = ""; this.created = null;
+    const P = this.progress;
+    P.start("Searching your PDF library…");
+    await this.render();
+    try {
+      const context = await libraryContext(`${JOURNAL_KINDS[kind].label} ${desc.slice(0, 600)}`).catch(() => "");
+      P.set(`Waiting for ${aiConfig().model}…`);
+      const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
+        prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}\n\nDescription from the Storyteller:\n${desc}`,
+        schema: SCHEMA, name: "journal_entry", maxTokens: 6000, signal: P.signal });
+      const d = res.data;
+      let image = null, note = "";
+      if (this.inputs.picture && imagesReady() && canUpload() && d.image_prompt) {
+        P.set("Painting a picture…");
+        try {
+          const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a modern urban gothic tabletop RPG (World of Darkness, present day), no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal: P.signal });
+          if (images[0]) image = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(d.title || "journal"));
+        } catch (err) {
+          if (err?.kind === "cancelled") throw err;
+          console.error("mta20 | journal picture", err);
+          note = ` The picture failed: ${err.message}`;
+        }
+      }
+      const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
+      const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc }) });
+      this.created = { uuid: doc.uuid, name: doc.name, usage: usageText(res) };
+      if (note) this.error = `${doc.name} was created.${note}`;
+      doc.sheet?.render(true);
+      ui.notifications.info(`${doc.name} created in the ${FOLDER} folder.`);
+    } catch (err) {
+      console.error("mta20 | journal generator", err);
+      this.error = err instanceof AiError ? err.message : `Writing it failed: ${err.message}`;
+    }
+    P.stop(); this.busy = false;
+    this.render();
+  }
+}

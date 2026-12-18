@@ -108,6 +108,20 @@ export class MortalData extends CharacterData {
   }
 }
 
+/**
+ * A creature or monster: a zombie, a ghoul, a beast, a Nephandic horror. Full Attributes and Abilities like a mortal,
+ * plus a threat scale and its weaknesses; powers are Power items, natural attacks are weapons. Never a Sleeper witness.
+ */
+export class CreatureData extends CharacterData {
+  static defineSchema() {
+    return {
+      ...characterSchema(),
+      scale: str("threat"),
+      weaknesses: str()
+    };
+  }
+}
+
 export class SpiritData extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {

@@ -17,7 +17,7 @@ export class MtaActor extends Actor {
   async _preCreate(data, options, user) {
     if ((await super._preCreate(data, options, user)) === false) return false;
     const proto = { displayBars: CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER, displayName: CONST.TOKEN_DISPLAY_MODES.OWNER_HOVER };
-    if (this.type === "mage" || this.type === "mortal") {
+    if (["mage", "mortal", "creature"].includes(this.type)) {
       Object.assign(proto, { bar1: { attribute: "health" }, bar2: { attribute: "willpower" } });
       if (this.type === "mage" && !data.prototypeToken?.actorLink) proto.actorLink = true;
     }

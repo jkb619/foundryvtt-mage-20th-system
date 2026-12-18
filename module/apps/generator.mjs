@@ -3,15 +3,16 @@ import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRa
 import { createActorFromSpec, listItems } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
-import { SHARED_RULES, GENERATE_INSTRUCTIONS, generateSchema } from "../ai/knowledge.mjs";
+import { SHARED_RULES, GENERATE_INSTRUCTIONS, generateSchema, CREATURE_INSTRUCTIONS, creatureSchema } from "../ai/knowledge.mjs";
 import { roteIndex, libraryPassages, formatPassages } from "../ai/retrieval.mjs";
 import { CharacterBuilder } from "./builder.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 const TYPES = {
-  mage: "Mage (Traditions or Disparates)", technocrat: "Technocrat", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer or psychic", spirit: "Spirit"
+  mage: "Mage (Traditions or Disparates)", technocrat: "Technocrat", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster"
 };
 
 export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -19,19 +20,20 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     classes: ["mta20", "mta-generator"],
     window: { title: "Character Generator", icon: "fa-solid fa-dice-d20", resizable: true },
     position: { width: 820, height: 780 },
-    actions: { cancel: CharacterGenerator.#onCancel, ai: CharacterGenerator.#onAi, random: CharacterGenerator.#onRandom, create: CharacterGenerator.#onCreate, builder: CharacterGenerator.#onBuilder, settings: () => new AiSettingsApp().render(true) }
+    actions: { cancel: CharacterGenerator.#onCancel, ai: CharacterGenerator.#onAi, random: CharacterGenerator.#onRandom, create: CharacterGenerator.#onCreate, portrait: CharacterGenerator.#onPortrait, builder: CharacterGenerator.#onBuilder, settings: () => new AiSettingsApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/generator.hbs", scrollable: [".mta-gen-body"] } };
 
-  inputs = { type: "mage", affiliation: "", description: "" };
-  result = null; busy = false; error = "";
+  inputs = { type: "mage", affiliation: "", description: "", portrait: true };
+  result = null; busy = false; painting = false; error = "";
   progress = new AiProgress(this);
 
   async _prepareContext() {
     const affs = this.inputs.type === "technocrat" ? TECHNOCRACY : this.inputs.type === "mage" ? Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a)) : [];
     const r = this.result;
     let view = null;
-    if (r) {
+    if (r?.spec.kind === "creature") view = creatureView(r.spec);
+    else if (r) {
       const s = r.spec;
       view = {
         name: s.name, concept: s.concept, kind: s.kind, isSpirit: s.kind === "spirit", isMage: s.kind === "mage",
@@ -51,24 +53,26 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       };
     }
     return {
-      form: this.inputs, types: TYPES, affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
-      aiReady: aiReady(), busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
+      form: this.inputs, types: TYPES, isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
+      aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
+      busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step
     };
   }
 
   _onRender() {
     this.element.querySelectorAll("[data-field]").forEach(el => el.addEventListener("change", () => {
-      this.inputs[el.dataset.field] = el.value;
+      this.inputs[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value;
       if (el.dataset.field === "type") { this.inputs.affiliation = ""; this.render(); }
     }));
   }
 
   /** "technocrat" is a mage with a Convention. */
-  #kind() { return ({ technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit" })[this.inputs.type]; }
+  #kind() { return ({ technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit", creature: "creature" })[this.inputs.type]; }
 
   static async #onRandom() {
     const kind = this.#kind();
+    if (kind === "creature") { this.error = "Creatures are made by the AI: describe one and press Generate with AI."; return this.render(); }
     let aff = this.inputs.affiliation;
     if (!aff && this.inputs.type === "technocrat") aff = TECHNOCRACY[Math.floor(Math.random() * TECHNOCRACY.length)];
     if (!aff && this.inputs.type === "mage") { const l = Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a)); aff = l[Math.floor(Math.random() * l.length)]; }
@@ -90,7 +94,11 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     await this.render();
     try {
       const { spec, fixes, res } = await aiCharacter({ type: this.inputs.type, affiliation: this.inputs.affiliation, description: desc, signal: P.signal, onStep: t => P.set(t) });
-      this.result = { spec, analysis: analyze(spec), fixes, usage: { ...usageInfo(res), seconds: P.elapsed } };
+      this.result = { spec, analysis: checkSpec(spec), fixes, usage: { ...usageInfo(res), seconds: P.elapsed } };
+      if (this.inputs.portrait && portraitsReady()) {
+        P.set("Painting a portrait…");
+        await this.#paint(P.signal);
+      }
     } catch (err) {
       console.error("mta20 | generator", err);
       this.error = err instanceof AiError ? err.message : `Generation failed: ${err.message}`;
@@ -102,19 +110,44 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
   static #onCancel() { this.progress.cancel(); }
 
+  /** Paint (or repaint) the result's portrait. A failure is shown but never loses the character. */
+  async #paint(signal = null) {
+    const r = this.result;
+    if (!r) return;
+    r.portraitError = "";
+    try { r.portrait = (await paintPortrait(r.spec, { signal })).src; }
+    catch (err) {
+      if (err?.kind === "cancelled") throw err;
+      console.error("mta20 | portrait", err);
+      r.portraitError = `Portrait failed: ${err.message}`;
+    }
+  }
+
+  static async #onPortrait() {
+    if (!this.result || this.painting) return;
+    this.painting = true; await this.render();
+    await this.#paint().catch(() => {});
+    this.painting = false; this.render();
+  }
+
   static async #onCreate() {
     if (!this.result) return;
     const actor = await createActorFromSpec(this.result.spec);
-    if (actor) ui.notifications.info(`${actor.name} created.`);
+    if (!actor) return;
+    ui.notifications.info(`${actor.name} created.`);
+    if (this.result.portrait) {
+      try { if (!await applyPortrait(actor, this.result.portrait)) ui.notifications.info("Portrait sent to the Storyteller to save."); }
+      catch (err) { ui.notifications.warn(`The portrait was not saved: ${err.message}`); }
+    }
   }
 
   static #onBuilder() {
-    if (!this.result) return;
+    if (!this.result || this.result.spec.kind === "creature") return;
     new CharacterBuilder({ spec: this.result.spec }).render(true);
   }
 }
 
-const KIND_OF = { technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit" };
+const KIND_OF = { technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit", creature: "creature" };
 const TYPE_LINE = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" };
 
 /**
@@ -122,6 +155,7 @@ const TYPE_LINE = { mage: "a Tradition or Disparate mage (M20 mage template)", t
  * type: mage, technocrat, sleeper, sorcerer or spirit. Returns { spec, fixes, res } (res carries usage and cost).
  */
 export async function aiCharacter({ type = "mage", affiliation = "", description, signal = null, onStep = () => {} }) {
+  if (type === "creature") return aiCreature({ description, signal, onStep });
   const kind = KIND_OF[type] ?? "mage";
   onStep("Gathering compendium lists…");
   const lists = await gatherLists();
@@ -143,6 +177,116 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
   const dropped = pruneRotes(spec);
   if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
   return { spec, fixes, res };
+}
+
+/** Creatures have no point budget, so the rules check only says so. */
+function checkSpec(spec) {
+  return spec.kind === "creature" ? { ok: true, creature: true, template: { label: "Creature" }, errors: [], warnings: [] } : analyze(spec);
+}
+
+const SCALE_LABEL = { minion: "Minion", threat: "Threat", horror: "Horror" };
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+
+/** Generate a creature or monster with the AI: no point budget, scaled to the threat asked for. */
+export async function aiCreature({ description, signal = null, onStep = () => {} }) {
+  onStep("Gathering compendium lists…");
+  const lists = await gatherLists();
+  const names = l => l.map(x => x.name).sort().join("; ") || "(none installed)";
+  const listsBlock = `# Lists available in this world (compendium names; use them exactly)\nMerits and Special Advantages: ${names(lists.merits)}\nFlaws: ${names(lists.flaws)}`;
+  onStep("Searching the bestiary…");
+  const refs = await bestiary(description, 3);
+  onStep("Searching your PDF library…");
+  const n = game.settings.get("mta20", "aiLibraryChunks");
+  const lib = n ? formatPassages(await libraryPassages(description.slice(0, 600), { k: n })) : "";
+  const context = [refs.length ? `<reference_creatures>\n${refs.join("\n\n")}\n</reference_creatures>` : "", lib].filter(Boolean).join("\n\n");
+  onStep(`Waiting for ${aiConfig().model}…`);
+  const res = await generateStructured({ system: [SHARED_RULES, CREATURE_INSTRUCTIONS, listsBlock], context, prompt: `Create this creature.\n\nDescription from the Storyteller:\n${description}`,
+    schema: creatureSchema({ merits: lists.merits.map(x => x.name), flaws: lists.flaws.map(x => x.name) }), name: "creature", maxTokens: 8000, signal });
+  return { spec: creatureToSpec(res.data), fixes: [], res };
+}
+
+const plain = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The bestiary creatures (non-mage actors in any compendium) closest to the description, as short stat summaries:
+ * matched on name, concept and group, with long words cut to a five-letter stem so "zombie" finds "Zombi".
+ */
+export async function bestiary(description, k = 3) {
+  const stop = new Set(["about", "which", "their", "there", "would", "could", "these", "those", "thing", "something", "creature", "monster", "being"]);
+  const words = [...new Set(description.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter(w => !stop.has(w)).map(w => w.length > 5 ? w.slice(0, 5) : w);
+  if (!words.length) return [];
+  const hits = [];
+  for (const pack of game.packs.filter(p => p.documentName === "Actor")) {
+    const index = await pack.getIndex({ fields: ["system.identity.concept", "system.identity.affiliation"] });
+    for (const e of index) {
+      if (e.type === "mage") continue;
+      const text = `${e.name} ${e.system?.identity?.concept ?? ""} ${e.system?.identity?.affiliation ?? ""}`.toLowerCase();
+      const score = words.reduce((t, w) => t + (new RegExp(`\\b${w}`).test(text) ? (e.name.toLowerCase().includes(w) ? 2 : 1) : 0), 0);
+      if (score) hits.push({ score, uuid: e.uuid });
+    }
+  }
+  hits.sort((a, b) => b.score - a.score);
+  const out = [];
+  for (const h of hits.slice(0, k)) {
+    const a = await fromUuid(h.uuid);
+    if (!a) continue;
+    const s = a.system;
+    const lines = [`## ${a.name}${s.identity?.concept ? ` (${s.identity.concept})` : ""}`];
+    if (a.type === "spirit") lines.push(`Spirit: Willpower ${s.willpower.max}, Rage ${s.rage.max}, Gnosis ${s.gnosis.max}, Essence ${s.essence.max}`);
+    else {
+      lines.push(`Attributes: ${Object.values(MTA.attributes).flat().map(x => `${MTA.attributeLabels[x]} ${s.attributes[x].value}`).join(", ")}`);
+      lines.push(`Abilities: ${Object.values(MTA.abilities).flat().filter(x => s.abilities[x].value > 0).map(x => `${MTA.abilityLabels[x]} ${s.abilities[x].value}`).join(", ") || "none"}`);
+      lines.push(`Willpower ${s.willpower.max}; extra health levels ${s.health.extra}`);
+    }
+    for (const i of a.items) if (["power", "merit", "flaw", "weapon", "armor"].includes(i.type)) lines.push(`- ${i.name} (${i.type}): ${plain(i.system.description).slice(0, 220)}`);
+    lines.push(plain(s.biography).slice(0, 500));
+    out.push(lines.join("\n"));
+  }
+  return out;
+}
+
+/** The model's creature JSON as a spec (kind "creature"), values clamped to what the sheet holds. */
+export function creatureToSpec(d) {
+  const s = v => String(v ?? "").trim();
+  const spec = blankSpec("sleeper");
+  Object.assign(spec, { kind: "creature", name: s(d.name), concept: s(d.concept), affiliation: s(d.origin), appearance: s(d.appearance) });
+  for (const k of Object.keys(spec.attributes)) spec.attributes[k] = clamp(d.attributes?.[k] ?? 1, 0, 10);
+  for (const a of d.abilities ?? []) if (a.key in spec.abilities) { spec.abilities[a.key] = clamp(a.value, 0, 10); if (a.specialty) spec.specs[a.key] = s(a.specialty); }
+  spec.willpower = clamp(d.willpower || 3, 1, 10);
+  spec.creature = {
+    scale: ["minion", "threat", "horror"].includes(d.scale) ? d.scale : "threat",
+    extraHealth: clamp(d.extra_health, 0, 20),
+    soak: { lethal: !!d.soak?.lethal, aggravated: !!d.soak?.aggravated, bonus: clamp(d.soak?.bonus, 0, 20) },
+    attacks: (d.attacks ?? []).filter(a => s(a.name)).map(a => ({ name: s(a.name), attribute: a.attribute === "dexterity" ? "dexterity" : "strength", ability: a.ability || "brawl",
+      strength: !!a.adds_strength, bonus: clamp(a.damage_bonus, 0, 30), type: ["bashing", "lethal", "aggravated"].includes(a.damage_type) ? a.damage_type : "lethal",
+      difficulty: clamp(a.difficulty || 6, 2, 10), detail: s(a.detail) })),
+    powers: (d.powers ?? []).filter(p => s(p.name)).map(p => ({ name: s(p.name), dice: clamp(p.dice, 0, 10), difficulty: clamp(p.difficulty || 6, 2, 10), cost: s(p.cost), description: s(p.description) })),
+    weaknesses: (d.weaknesses ?? []).filter(w => s(w.name)).map(w => ({ name: s(w.name), effect: s(w.effect) }))
+  };
+  spec.merits = (d.merits ?? []).filter(m => s(m.name)).map(m => ({ name: s(m.name), value: clamp(m.value || 1, 0, 20), detail: s(m.detail) }));
+  spec.flaws = (d.flaws ?? []).filter(m => s(m.name)).map(m => ({ name: s(m.name), value: clamp(m.value || 1, 0, 20), detail: s(m.detail) }));
+  spec.biography = looks(spec.appearance) + toHtml(d.biography);
+  spec.notes = toHtml(d.storyteller_notes);
+  return spec;
+}
+
+function creatureView(s) {
+  const c = s.creature;
+  const dmg = a => `${a.strength ? `Str${a.bonus ? ` + ${a.bonus}` : ""}` : a.bonus} ${a.type}`;
+  return {
+    isCreature: true, name: s.name, concept: s.concept,
+    line1: [SCALE_LABEL[c.scale], s.affiliation].filter(Boolean).join(" · "),
+    attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g, list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
+    abils: Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}${s.specs[k] ? ` (${s.specs[k]})` : ""}`).join(", "),
+    willpower: s.willpower,
+    health: `${7 + c.extraHealth} levels${c.extraHealth ? ` (${c.extraHealth} extra)` : ""}`,
+    soak: ["bashing", c.soak.lethal && "lethal", c.soak.aggravated && "aggravated"].filter(Boolean).join(", ") + (c.soak.bonus ? `, +${c.soak.bonus} dice` : ""),
+    attackList: c.attacks.map(a => ({ name: `${a.name} (${MTA.attributeLabels[a.attribute]} + ${MTA.abilityLabels[a.ability] ?? a.ability}, diff ${a.difficulty}; ${dmg(a)})`, detail: a.detail })),
+    powerList: c.powers.map(p => ({ name: `${p.name} (${p.dice} dice, diff ${p.difficulty}${p.cost && !/^none$/i.test(p.cost) ? `, ${p.cost}` : ""})`, detail: p.description })),
+    weakList: c.weaknesses.map(w => ({ name: w.name, detail: w.effect })),
+    mfList: [...s.merits.map(m => ({ name: `${m.name} (${m.value})`, detail: m.detail })), ...s.flaws.map(f => ({ name: `${f.name} (Flaw, ${f.value})`, detail: f.detail }))],
+    bio: s.biography, notes: s.notes
+  };
 }
 
 /** Books that describe the factions in depth. */
@@ -218,7 +362,8 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
     const sp = d.spirit ?? {};
     spec.spirit = { willpower: sp.willpower, rage: sp.rage, gnosis: sp.gnosis, essence: sp.essence || (sp.willpower + sp.rage + sp.gnosis),
       charms: (sp.charms ?? []).map(c => ({ name: s(c.name), description: s(c.description), type: "power" })) };
-    spec.biography = toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
+    spec.appearance = s(d.appearance);
+    spec.biography = looks(spec.appearance) + toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
     return spec;
   }
   for (const k of Object.keys(spec.attributes)) spec.attributes[k] = Number(d.attributes?.[k]) || 1;
@@ -231,7 +376,8 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   const gear = (list, type) => (list ?? []).map(g => ({ name: s(g.name), detail: s(g.detail), type })).filter(g => g.name);
   spec.gear = [...gear(d.weapons, "weapon"), ...gear(d.armor, "armor"), ...gear(d.wonders, "wonder"), ...gear(d.other_gear, null).map(g => ({ ...g, type: undefined }))];
   spec.focus = { paradigm: s(d.focus?.paradigm), practice: s(d.focus?.practice), instruments: s(d.focus?.instruments) };
-  spec.biography = toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
+  spec.appearance = s(d.appearance);
+  spec.biography = looks(spec.appearance) + toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
   if (kind === "mage") {
     spec.technocratic = TECHNOCRACY.includes(spec.affiliation) || form.type === "technocrat";
     for (const k of MTA.spheres) spec.spheres[k] = Number(d.spheres?.[k]) || 0;
@@ -270,6 +416,8 @@ export function pruneRotes(spec) {
   spec.rotes = spec.rotes.filter(r => MTA.spheres.every(k => (r.spheres?.[k] ?? 0) <= (spec.spheres[k] ?? 0)));
   return before - spec.rotes.length;
 }
+
+const looks = a => a ? `<p><b>Appearance:</b> ${foundry.utils.escapeHTML(a)}</p>` : "";
 
 function toHtml(t) {
   const txt = String(t ?? "").trim();

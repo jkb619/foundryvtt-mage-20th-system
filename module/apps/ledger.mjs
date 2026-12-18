@@ -35,7 +35,7 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _actors() {
-    const all = game.actors.filter(a => a.type !== "spirit");
+    const all = game.actors.filter(a => a.type !== "spirit" && a.type !== "creature");
     if (this.scope === "scene") {
       const ids = new Set(canvas.scene?.tokens.map(t => t.actor?.id).filter(Boolean));
       return all.filter(a => ids.has(a.id));
