@@ -15,6 +15,7 @@ import { MTA } from "../config.mjs";
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const DECK_DIR = "modules/mta-compendium/assets/tarot";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+import { zoomAttrs, hideZoom } from "./card-zoom.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Suits                                                              */
@@ -267,61 +268,6 @@ function synthesis(drawn, readingKey) {
 
 /* ------------------------------------------------------------------ */
 /*  The window                                                         */
-/* ------------------------------------------------------------------ */
-/*  Hover preview: rest the cursor on a revealed card to see it large  */
-/* ------------------------------------------------------------------ */
-
-const ZOOM_DELAY = 500;   // ms the cursor must rest on a card
-let zoomEl = null, zoomTimer = null, zoomFor = null;
-
-/** Attributes that make an element show the large preview (only for face-up cards). */
-function zoomAttrs(src, caption, reversed) {
-  return `data-mta-zoom="${esc(src)}" data-mta-zoom-caption="${esc(caption)}"${reversed ? ' data-mta-zoom-rev="1"' : ""}`;
-}
-
-function hideZoom() {
-  clearTimeout(zoomTimer); zoomTimer = null; zoomFor = null;
-  zoomEl?.classList.remove("show");
-}
-
-function showZoom(target) {
-  if (!target.isConnected) return;
-  zoomEl ??= Object.assign(document.createElement("div"), { className: "mta20 mta-card-zoom", innerHTML: '<img alt=""/><div class="cap"></div>' });
-  if (!zoomEl.isConnected) document.body.append(zoomEl);
-  const img = zoomEl.querySelector("img");
-  img.src = target.dataset.mtaZoom;
-  img.classList.toggle("rev", target.dataset.mtaZoomRev === "1");
-  zoomEl.querySelector(".cap").textContent = target.dataset.mtaZoomCaption ?? "";
-  // About 2.5 times the table card, never taller than most of the screen.
-  const h = Math.min(360, Math.round(window.innerHeight * 0.8) - 40), w = Math.round(h * 0.6);
-  zoomEl.style.setProperty("--zw", `${w}px`); zoomEl.style.setProperty("--zh", `${h}px`);
-  const r = target.getBoundingClientRect(), gap = 14, boxH = h + 34;
-  let left = r.right + gap;
-  if (left + w > window.innerWidth - 8) left = r.left - gap - w;
-  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-  const top = Math.max(8, Math.min(r.top + r.height / 2 - boxH / 2, window.innerHeight - boxH - 8));
-  zoomEl.style.left = `${left}px`; zoomEl.style.top = `${top}px`;
-  zoomEl.classList.add("show");
-}
-
-/** One set of document listeners serves the Tarot table, chat cards and spreads saved into journals or sheets. */
-export function registerCardZoom() {
-  document.addEventListener("mouseover", ev => {
-    const t = ev.target.closest?.("[data-mta-zoom]");
-    if (t === zoomFor) return;
-    hideZoom();
-    if (!t) return;
-    zoomFor = t;
-    zoomTimer = setTimeout(() => { if (zoomFor === t) showZoom(t); }, ZOOM_DELAY);
-  });
-  document.addEventListener("mouseout", ev => {
-    if (!zoomFor) return;
-    if (ev.relatedTarget && zoomFor.contains(ev.relatedTarget)) return;
-    if (ev.target === zoomFor || zoomFor.contains(ev.target)) hideZoom();
-  });
-  for (const type of ["pointerdown", "wheel", "keydown"]) document.addEventListener(type, hideZoom, { capture: true, passive: true });
-}
-
 export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-tarot"],

@@ -15,7 +15,8 @@ import { registerAiSettings, maybeShowWelcome, AiSettingsApp, WelcomeApp } from 
 import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
-import { TarotReader, registerCardZoom } from "./module/apps/tarot.mjs";
+import { TarotReader } from "./module/apps/tarot.mjs";
+import { registerCardZoom, registerCardZoomSetting } from "./module/apps/card-zoom.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
 
@@ -120,6 +121,7 @@ function registerSettings() {
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => document.body.classList.toggle("mta20-ui", !!v)
   });
+  registerCardZoomSetting();
   game.settings.register("mta20", "mageCursor", {
     name: "Mage cursor",
     hint: "Use an ornate gold arrow instead of the normal mouse pointer. Stored per player on this computer.",
