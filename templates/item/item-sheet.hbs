@@ -94,6 +94,11 @@
       {{#if is_archetype}}
         <label class="wide"><span>Regain Willpower</span><textarea name="system.willpower" rows="2">{{system.willpower}}</textarea></label>
       {{/if}}
+      {{#if is_focus}}
+        <label class="wide"><span>{{#if is_paradigm}}Common practices and factions{{else if is_practice}}Common paradigms and instruments{{else}}Used by these practices{{/if}}</span><textarea name="system.related" rows="2">{{system.related}}</textarea></label>
+        {{#if is_practice}}<label class="wide"><span>Associated Abilities</span><input type="text" name="system.abilities" value="{{system.abilities}}"/></label>{{/if}}
+        <label class="wide"><span>Common Resonance</span><input type="text" name="system.resonance" value="{{system.resonance}}"/></label>
+      {{/if}}
       {{#if is_concept}}
         <label class="wide"><span>Examples</span><input type="text" name="system.examples" value="{{system.examples}}"/></label>
       {{/if}}
@@ -110,7 +115,7 @@
       {{/each}}
     </div>
     {{/if}}
-    {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag this onto a character sheet or into the Character Builder to {{#if is_archetype}}set their Nature or Demeanor{{else if is_concept}}set their concept{{else if is_essence}}set their Avatar Essence{{else if is_sect}}set their sect{{else}}set their affiliation{{/if}}.</p>{{/if}}
+    {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag this onto a character sheet or into the Character Builder to {{#if is_archetype}}set their Nature or Demeanor{{else if is_concept}}set their concept{{else if is_paradigm}}set their paradigm{{else if is_practice}}set their practice{{else if is_instrument}}add it to their instruments{{else if is_essence}}set their Avatar Essence{{else if is_sect}}set their sect{{else}}set their affiliation{{/if}}.</p>{{/if}}
     <div class="mta-panel mta-prose">
       <h3 class="mta-panel-title">Description</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>

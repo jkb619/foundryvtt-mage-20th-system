@@ -33,7 +33,7 @@ Hooks.once("init", () => {
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
     wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData,
-    affiliation: ItemModels.AffiliationData, sect: ItemModels.SectData, archetype: ItemModels.ArchetypeData, essence: ItemModels.EssenceData, concept: ItemModels.ConceptData
+    affiliation: ItemModels.AffiliationData, sect: ItemModels.SectData, archetype: ItemModels.ArchetypeData, essence: ItemModels.EssenceData, concept: ItemModels.ConceptData, paradigm: ItemModels.FocusData, practice: ItemModels.FocusData, instrument: ItemModels.FocusData
   });
 
   CONFIG.Actor.trackableAttributes = {

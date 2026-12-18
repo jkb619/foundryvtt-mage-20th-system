@@ -115,8 +115,9 @@
       {{#if (mtaEq step "focus")}}
       <h2 class="mta-step-title">{{#if isMage}}Focus, Rotes &amp; Gear{{else}}Story &amp; Gear{{/if}}</h2>
       {{#if isMage}}
-      <div class="mta-panel">
-        <h3 class="mta-panel-title">Focus</h3>
+      <div class="mta-panel mta-drop" data-drop="focus">
+        <h3 class="mta-panel-title">Focus{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-focus" data-tooltip="Open the Focus compendium"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop a <b>Paradigm</b>, <b>Practice</b> or <b>Instrument</b> here from the compendium, or write your own.</p>
         <label class="mta-stack"><span>Paradigm</span><textarea data-bind="focus.paradigm" rows="2">{{spec.focus.paradigm}}</textarea></label>
         <label class="mta-stack"><span>Practice</span><input type="text" data-bind="focus.practice" value="{{spec.focus.practice}}"/></label>
         <label class="mta-stack"><span>Instruments</span><textarea data-bind="focus.instruments" rows="2">{{spec.focus.instruments}}</textarea></label>

@@ -147,6 +147,14 @@ export class ConceptData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), examples: str() }; }
 }
 
+/**
+ * Focus (M20 pp. 565-601): a Paradigm, Practice or Instrument. related = associated practices, paradigms or
+ * instruments; abilities = a practice's usual Abilities; resonance = common Resonance traits.
+ */
+export class FocusData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), related: str(), abilities: str(), resonance: str() }; }
+}
+
 /** An Avatar Essence: Dynamic, Pattern, Primordial, Questing. */
 export class EssenceData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), seeks: str() }; }

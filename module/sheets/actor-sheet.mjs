@@ -6,7 +6,7 @@ const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
 const T = "systems/mta20/templates/actor";
 
 /** Item types that describe who a character is; dropping one fills in an identity field instead of adding an item. */
-export const IDENTITY_TYPES = ["affiliation", "sect", "archetype", "essence", "concept"];
+export const IDENTITY_TYPES = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"];
 
 /**
  * Apply an Affiliation, Sect, Archetype or Essence item to an actor's identity fields.
@@ -24,6 +24,27 @@ export async function applyIdentityItem(actor, item) {
       upd["system.identity.sect"] = item.name;
       if (!actor.system.identity?.affiliation && item.system.affiliation) upd["system.identity.affiliation"] = item.system.affiliation;
       break;
+    case "paradigm":
+    case "practice": {
+      if (!isMage) return ui.notifications.warn("Only mages have a focus (paradigm, practice and instruments).");
+      const cur = String(actor.system.focus?.[item.type] ?? "").trim();
+      if (cur && cur !== item.name) {
+        const ok = await foundry.applications.api.DialogV2.confirm({
+          window: { title: `Replace ${item.type}?` }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+          content: `<p>${foundry.utils.escapeHTML(actor.name)}'s ${item.type} is currently <b>${foundry.utils.escapeHTML(cur.slice(0, 200))}</b>. Replace it with <b>${foundry.utils.escapeHTML(item.name)}</b>?</p>`
+        });
+        if (!ok) return null;
+      }
+      upd[`system.focus.${item.type}`] = item.name;
+      break;
+    }
+    case "instrument": {
+      if (!isMage) return ui.notifications.warn("Only mages have a focus (paradigm, practice and instruments).");
+      const list = String(actor.system.focus?.instruments ?? "").split(/\s*[,;\n]\s*/).filter(Boolean);
+      if (list.some(x => x.toLowerCase() === item.name.toLowerCase())) return ui.notifications.info(`${item.name} is already one of ${actor.name}'s instruments.`);
+      upd["system.focus.instruments"] = [...list, item.name].join(", ");
+      break;
+    }
     case "concept":
       upd["system.identity.concept"] = item.name;
       break;
@@ -50,7 +71,7 @@ export async function applyIdentityItem(actor, item) {
     }
   }
   await actor.update(upd);
-  const field = { affiliation: "affiliation", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor", concept: "concept" }[item.type];
+  const field = { affiliation: "affiliation", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor", concept: "concept", paradigm: "paradigm", practice: "practice", instrument: "instruments" }[item.type];
   ui.notifications.info(`${actor.name}: ${field} set to ${item.name}.`);
   return null;
 }

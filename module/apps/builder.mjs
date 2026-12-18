@@ -11,7 +11,7 @@ const STEPS = {
   spirit: [["concept", "Concept"], ["spirit", "Spirit Traits"], ["review", "Review"]]
 };
 /** Which item types each drop zone accepts. */
-const DROP = { identity: ["affiliation", "sect", "archetype", "essence", "concept"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
+const DROP = { identity: ["affiliation", "sect", "archetype", "essence", "concept"], focus: ["paradigm", "practice", "instrument"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
 
 export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -112,6 +112,14 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     if (!DROP[list].includes(item.type)) return ui.notifications.warn(`${item.name} is a ${item.type}; this box takes ${DROP[list].join(" or ")} items.`);
     const s = this.spec;
     if (list === "identity") return this.#applyIdentity(item);
+    if (list === "focus") {
+      s.focus ??= { paradigm: "", practice: "", instruments: "" };
+      if (item.type === "instrument") {
+        const l = String(s.focus.instruments ?? "").split(/\s*[,;\n]\s*/).filter(Boolean);
+        if (!l.some(x => x.toLowerCase() === item.name.toLowerCase())) s.focus.instruments = [...l, item.name].join(", ");
+      } else s.focus[item.type] = item.name;
+      return this.render();
+    }
     if (list === "rotes") {
       const over = MTA.spheres.filter(k => (item.system.spheres?.[k] ?? 0) > (s.spheres[k] ?? 0));
       if (over.length) ui.notifications.warn(`${item.name} needs ${over.map(k => `${MTA.sphereLabels[k]} ${item.system.spheres[k]}`).join(", ")}; raise those Spheres or the rote won't be castable.`);

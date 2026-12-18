@@ -147,11 +147,11 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
 
 /** Every compendium list the generator offers, best pack first. */
 export async function gatherLists() {
-  const types = ["background", "merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "affiliation", "sect", "rote", "power", "concept"];
+  const types = ["background", "merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "affiliation", "sect", "rote", "power", "concept", "paradigm", "practice", "instrument"];
   const got = Object.fromEntries(await Promise.all(types.map(async t => [t, await listItems(t)])));
   return {
     backgrounds: got.background, merits: got.merit, flaws: got.flaw, weapons: got.weapon, armor: got.armor, wonders: got.wonder,
-    archetypes: got.archetype, essences: got.essence, concepts: got.concept, affiliations: got.affiliation, sects: got.sect, rotes: got.rote,
+    archetypes: got.archetype, essences: got.essence, concepts: got.concept, paradigms: got.paradigm, practices: got.practice, instruments: got.instrument, affiliations: got.affiliation, sects: got.sect, rotes: got.rote,
     paths: got.power.filter(p => p.kind === "path" || p.kind === "numina"), charms: got.power.filter(p => p.kind === "charm")
   };
 }
@@ -176,6 +176,7 @@ export function listsText(L, kind) {
     `Archetypes (use for Nature and Demeanor): ${names(L.archetypes)}`, `Avatar Essences: ${names(L.essences)}`,
     `Backgrounds: ${names(L.backgrounds)}`, `Merits: ${names(L.merits)}`, `Flaws: ${names(L.flaws)}`,
     `Weapons: ${names(L.weapons)}`, `Armor: ${names(L.armor)}`, `Wonders and Devices: ${names(L.wonders)}`];
+  if (kind === "mage") parts.push(`Paradigms: ${names(L.paradigms ?? [])}`, `Practices: ${names(L.practices ?? [])}`, `Instruments: ${names(L.instruments ?? [])}`);
   if (kind === "mage") parts.push(`Rotes [Spheres; style]: ${L.rotes.map(r => `${r.name} [${Object.entries(r.spheres ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style ?? "coincidental"}]`).sort().join("; ") || "(none installed)"}`);
   if (kind === "sorcerer") parts.push(`Paths and Numina: ${L.paths.map(p => `${p.name} (${p.kind === "numina" ? "Numina" : "Path"})`).sort().join("; ") || "(none installed)"}`);
   if (kind === "spirit") parts.push(`Spirit Charms: ${names(L.charms)}`);

@@ -21,7 +21,10 @@
       "sect": "Sect / Methodology",
       "archetype": "Archetype (Nature / Demeanor)",
       "essence": "Avatar Essence",
-      "concept": "Concept"
+      "concept": "Concept",
+      "paradigm": "Paradigm",
+      "practice": "Practice",
+      "instrument": "Instrument"
     }
   }
 }
