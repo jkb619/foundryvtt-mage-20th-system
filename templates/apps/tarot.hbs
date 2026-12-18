@@ -26,10 +26,11 @@
     </div>
     <div class="mta-tarot-table">
       <div class="mta-tarot-felt" style="width:{{tableW}}px;height:{{tableH}}px">
-        {{#if querent}}<div class="mta-tarot-querent" style="left:{{querent.left}}px;top:{{querent.top}}px" data-tooltip="Querent: {{querent.card.name}}"><img src="{{querent.src}}" alt=""/></div>{{/if}}
+        {{#if querent}}<div class="mta-tarot-querent" style="left:{{querent.left}}px;top:{{querent.top}}px" data-mta-zoom="{{querent.src}}" data-mta-zoom-caption="Querent: {{querent.card.name}}"><img src="{{querent.src}}" alt=""/></div>{{/if}}
         {{#each slots}}
         <div class="mta-tarot-slot {{#if revealed}}flipped{{/if}} {{#if reversed}}rev{{/if}} {{#if selected}}sel{{/if}}" data-index="{{i}}" data-action="flip"
-             style="left:{{left}}px;top:{{top}}px;z-index:{{z}};--rot:{{rot}}deg" data-tooltip="{{label}}{{#if revealed}}: {{card.name}}{{#if reversed}} (reversed){{/if}}{{/if}}">
+             style="left:{{left}}px;top:{{top}}px;z-index:{{z}};--rot:{{rot}}deg"
+             {{#if revealed}}data-mta-zoom="{{src}}" data-mta-zoom-caption="{{label}}: {{card.name}}{{#if reversed}} (reversed){{/if}}" {{#if reversed}}data-mta-zoom-rev="1"{{/if}}{{else}}data-tooltip="{{label}}"{{/if}}>
           <div class="mta-tarot-card">
             <img class="back" src="{{@root.backSrc}}" alt=""/>
             <img class="front" src="{{src}}" alt="{{card.name}}"/>

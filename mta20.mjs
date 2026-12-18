@@ -15,7 +15,7 @@ import { registerAiSettings, maybeShowWelcome, AiSettingsApp, WelcomeApp } from 
 import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
-import { TarotReader } from "./module/apps/tarot.mjs";
+import { TarotReader, registerCardZoom } from "./module/apps/tarot.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
 
@@ -54,6 +54,7 @@ Hooks.once("init", () => {
   preloadTemplates();
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
+  registerCardZoom();
 
   game.mta20 = {
     config: MTA, rolls, evaluatePool, RealityLedger, creation,

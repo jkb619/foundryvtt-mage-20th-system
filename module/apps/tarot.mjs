@@ -268,6 +268,59 @@ function synthesis(drawn, readingKey) {
 /* ------------------------------------------------------------------ */
 /*  The window                                                         */
 /* ------------------------------------------------------------------ */
+/*  Hover preview: rest the cursor on a revealed card to see it large  */
+/* ------------------------------------------------------------------ */
+
+const ZOOM_DELAY = 500;   // ms the cursor must rest on a card
+let zoomEl = null, zoomTimer = null, zoomFor = null;
+
+/** Attributes that make an element show the large preview (only for face-up cards). */
+function zoomAttrs(src, caption, reversed) {
+  return `data-mta-zoom="${esc(src)}" data-mta-zoom-caption="${esc(caption)}"${reversed ? ' data-mta-zoom-rev="1"' : ""}`;
+}
+
+function hideZoom() {
+  clearTimeout(zoomTimer); zoomTimer = null; zoomFor = null;
+  zoomEl?.classList.remove("show");
+}
+
+function showZoom(target) {
+  if (!target.isConnected) return;
+  zoomEl ??= Object.assign(document.createElement("div"), { className: "mta20 mta-card-zoom", innerHTML: '<img alt=""/><div class="cap"></div>' });
+  if (!zoomEl.isConnected) document.body.append(zoomEl);
+  const img = zoomEl.querySelector("img");
+  img.src = target.dataset.mtaZoom;
+  img.classList.toggle("rev", target.dataset.mtaZoomRev === "1");
+  zoomEl.querySelector(".cap").textContent = target.dataset.mtaZoomCaption ?? "";
+  // About 2.5 times the table card, never taller than most of the screen.
+  const h = Math.min(360, Math.round(window.innerHeight * 0.8) - 40), w = Math.round(h * 0.6);
+  zoomEl.style.setProperty("--zw", `${w}px`); zoomEl.style.setProperty("--zh", `${h}px`);
+  const r = target.getBoundingClientRect(), gap = 14, boxH = h + 34;
+  let left = r.right + gap;
+  if (left + w > window.innerWidth - 8) left = r.left - gap - w;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  const top = Math.max(8, Math.min(r.top + r.height / 2 - boxH / 2, window.innerHeight - boxH - 8));
+  zoomEl.style.left = `${left}px`; zoomEl.style.top = `${top}px`;
+  zoomEl.classList.add("show");
+}
+
+/** One set of document listeners serves the Tarot table, chat cards and spreads saved into journals or sheets. */
+export function registerCardZoom() {
+  document.addEventListener("mouseover", ev => {
+    const t = ev.target.closest?.("[data-mta-zoom]");
+    if (t === zoomFor) return;
+    hideZoom();
+    if (!t) return;
+    zoomFor = t;
+    zoomTimer = setTimeout(() => { if (zoomFor === t) showZoom(t); }, ZOOM_DELAY);
+  });
+  document.addEventListener("mouseout", ev => {
+    if (!zoomFor) return;
+    if (ev.relatedTarget && zoomFor.contains(ev.relatedTarget)) return;
+    if (ev.target === zoomFor || zoomFor.contains(ev.target)) hideZoom();
+  });
+  for (const type of ["pointerdown", "wheel", "keydown"]) document.addEventListener(type, hideZoom, { capture: true, passive: true });
+}
 
 export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -318,6 +371,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _onRender() {
+    hideZoom();
     this.#fitTable();
     this.element.querySelectorAll("[data-opt]").forEach(el => el.addEventListener("change", () => {
       const k = el.dataset.opt;
@@ -343,6 +397,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _onPosition(position) { super._onPosition?.(position); this.#fitTable(); }
+  _onClose(options) { hideZoom(); super._onClose?.(options); }
 
   /** Cards for the current subset, minus the querent card if one is chosen. */
   #pool() {
@@ -434,7 +489,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.dealt.length) return;
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
-    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}"><img src="${d.revealed ? d.card.src : this.deck.backSrc}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
+    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${d.revealed ? zoomAttrs(d.card.src, `${lay.positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`, d.reversed) : ""}><img src="${d.revealed ? d.card.src : this.deck.backSrc}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
     const content = `<div class="mta20 mta-chat mta-tarot-chat"><h3>${esc(r.label)}: ${esc(lay.label)}</h3>
       ${this.querent ? `<p><b>Querent:</b> ${esc(this.querent.card.name)}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
     await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ alias: "Mage Tarot" }) });
@@ -528,7 +583,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   /** The spread as HTML (card images and the per-position reading), kept on created documents. */
   #spreadHtml() {
     const lay = LAYS[this.opts.lay];
-    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}"><img src="${d.card.src}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
+    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${zoomAttrs(d.card.src, `${lay.positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`, d.reversed)}><img src="${d.card.src}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
     return `<div class="mta20 mta-tarot-chat"><h3>${esc(READINGS[this.opts.reading].label)}: ${esc(lay.label)}</h3>${this.querent ? `<p><b>Querent:</b> ${esc(this.querent.card.name)}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
   }
 
