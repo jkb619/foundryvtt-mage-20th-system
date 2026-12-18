@@ -11,7 +11,7 @@ const STEPS = {
   spirit: [["concept", "Concept"], ["spirit", "Spirit Traits"], ["review", "Review"]]
 };
 /** Which item types each drop zone accepts. */
-const DROP = { identity: ["affiliation", "sect", "archetype", "essence"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
+const DROP = { identity: ["affiliation", "sect", "archetype", "essence", "concept"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
 
 export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -138,6 +138,8 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     } else if (item.type === "sect") {
       s.sect = item.name;
       if (!s.affiliation && item.system.affiliation) s.affiliation = item.system.affiliation;
+    } else if (item.type === "concept") {
+      s.concept = item.name;
     } else if (item.type === "essence") {
       if (s.kind !== "mage") return ui.notifications.warn("Only mages have an Avatar Essence.");
       s.essence = item.name;

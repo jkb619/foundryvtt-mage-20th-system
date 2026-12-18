@@ -142,6 +142,11 @@ export class ArchetypeData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), willpower: str() }; }
 }
 
+/** A character concept (M20 p. 250): Activist, Artist, Criminal and so on. Dropping it on a character sets their concept. */
+export class ConceptData extends foundry.abstract.TypeDataModel {
+  static defineSchema() { return { ...base(), examples: str() }; }
+}
+
 /** An Avatar Essence: Dynamic, Pattern, Primordial, Questing. */
 export class EssenceData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), seeks: str() }; }

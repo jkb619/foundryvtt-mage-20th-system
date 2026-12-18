@@ -147,11 +147,11 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
 
 /** Every compendium list the generator offers, best pack first. */
 export async function gatherLists() {
-  const types = ["background", "merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "affiliation", "sect", "rote", "power"];
+  const types = ["background", "merit", "flaw", "weapon", "armor", "wonder", "archetype", "essence", "affiliation", "sect", "rote", "power", "concept"];
   const got = Object.fromEntries(await Promise.all(types.map(async t => [t, await listItems(t)])));
   return {
     backgrounds: got.background, merits: got.merit, flaws: got.flaw, weapons: got.weapon, armor: got.armor, wonders: got.wonder,
-    archetypes: got.archetype, essences: got.essence, affiliations: got.affiliation, sects: got.sect, rotes: got.rote,
+    archetypes: got.archetype, essences: got.essence, concepts: got.concept, affiliations: got.affiliation, sects: got.sect, rotes: got.rote,
     paths: got.power.filter(p => p.kind === "path" || p.kind === "numina"), charms: got.power.filter(p => p.kind === "charm")
   };
 }
@@ -172,6 +172,7 @@ export function listsText(L, kind) {
   const parts = [`# Lists available in this world (compendium names; use them exactly)`,
     `Affiliations: ${names(L.affiliations)}`,
     `Sects (with their affiliation): ${L.sects.map(x => `${x.name} (${x.affiliation || "?"})`).sort().join("; ") || "(none installed)"}`,
+    `Concepts (pick one, or a more specific variation of one): ${names(L.concepts)}`,
     `Archetypes (use for Nature and Demeanor): ${names(L.archetypes)}`, `Avatar Essences: ${names(L.essences)}`,
     `Backgrounds: ${names(L.backgrounds)}`, `Merits: ${names(L.merits)}`, `Flaws: ${names(L.flaws)}`,
     `Weapons: ${names(L.weapons)}`, `Armor: ${names(L.armor)}`, `Wonders and Devices: ${names(L.wonders)}`];
