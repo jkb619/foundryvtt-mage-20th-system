@@ -1,0 +1,55 @@
+<div class="mta-mt-wrap">
+  {{#unless aiReady}}
+  <p class="mta-warn">The Scene Builder uses the AI Assistant: xAI (Grok) to paint maps, and any vision-capable model to read zones. Set it up in <a data-action="settings">the AI Assistant settings</a>.</p>
+  {{/unless}}
+  <div class="mta-mt-form">
+    <label class="mta-mt-desc">Place to map
+      <textarea data-field="description" rows="3" placeholder="e.g. A run-down neon bar: booths along one wall, a long counter, a small stage, a back door to a rain-soaked alley">{{description}}</textarea>
+    </label>
+    <div class="mta-form-row">
+      <label>Style <select data-field="style">{{selectOptions styles selected=style}}</select></label>
+      <label>Maps <select data-field="count">{{selectOptions counts selected=count}}</select></label>
+      <label class="mta-check" data-tooltip="Grok's text model rewrites your description as a strict top-down image prompt. Untick to send a fixed template instead (no text cost)."><input type="checkbox" data-field="useAi" {{checked useAi}}/><span>Let the text AI write the prompt</span></label>
+      <label class="mta-check" data-tooltip="When building a scene, also paint a cinematic eye-level picture of the place for the mood panel above the map (one more image)."><input type="checkbox" data-field="mood" {{checked mood}}/><span>Paint a mood picture</span></label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Image model
+        <input type="text" data-field="model" value="{{model}}" list="mta-mt-models"/>
+        <datalist id="mta-mt-models">{{#each models}}<option value="{{id}}">{{label}}</option>{{/each}}</datalist>
+      </label>
+      <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask xAI which image models this key can use"><i class="fa-solid fa-list"></i> Load image models</button>
+      <button type="button" class="mta-btn" data-action="pick" data-tooltip="Build a scene from an image you already have"><i class="fa-solid fa-folder-open"></i> Use an image…</button>
+      <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Generate maps</button>
+    </div>
+  </div>
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+  {{#if built}}
+  <div class="mta-mt-built">
+    <p><i class="fa-solid fa-circle-check"></i> Built <b>{{built.name}}</b>: {{built.zones.length}} zones, {{built.lights}} lights, darkness {{built.darkness}}{{#if built.mood}}, mood picture{{/if}} · {{built.cost}}
+      <button type="button" class="mta-btn small active" data-action="view"><i class="fa-solid fa-eye"></i> Open scene</button></p>
+    <ul>{{#each built.zones}}<li><b>{{name}}</b>{{#if sleepers}} <span class="mta-mt-tag">Sleepers</span>{{/if}}{{#if notes}}: {{notes}}{{/if}}{{#if adjacent.length}} <span class="mta-hint">(touches {{#each adjacent}}{{this}}{{#unless @last}}, {{/unless}}{{/each}})</span>{{/if}}</li>{{/each}}</ul>
+    <p class="mta-hint">Zones are Regions: drag their edges on the Regions layer if one is off.</p>
+  </div>
+  {{/if}}
+  {{#if prompt}}<details class="mta-mt-prompt"><summary>Prompt sent to the image model</summary><p>{{prompt}}</p></details>{{/if}}
+  {{#if costLine}}<p class="mta-hint">{{costLine}}</p>{{/if}}
+  <div class="mta-mt-results">
+    {{#each results}}
+    <figure class="mta-mt-card" data-result="{{index}}">
+      <img src="{{src}}" alt="Map {{index}}" data-index="{{index}}" data-action="open" data-tooltip="Open full size"/>
+      <figcaption>
+        <span data-size="{{index}}">…</span>
+        {{#if saved}}<span class="mta-hint">{{saved}}</span>{{/if}}
+        {{#if @root.isGM}}
+        <span class="mta-mt-buttons">
+          {{#unless saved}}<button type="button" class="mta-btn small" data-action="save"><i class="fa-solid fa-floppy-disk"></i> Save</button>{{/unless}}
+          <button type="button" class="mta-btn small active" data-action="build" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> Build scene</button>
+        </span>
+        {{/if}}
+      </figcaption>
+    </figure>
+    {{/each}}
+    {{#unless results.length}}{{#unless busy}}<p class="mta-hint mta-mt-empty">Describe a place and generate maps, or use an image you already have. Then press <b>Build scene</b> on the one you like: the AI marks the zones and light sources, and the scene is created ready to play.</p>{{/unless}}{{/unless}}
+  </div>
+</div>

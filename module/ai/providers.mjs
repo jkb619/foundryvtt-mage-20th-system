@@ -56,19 +56,27 @@ async function anthropicClient(cfg) {
  * @param {object}   o.schema     JSON schema (objects: additionalProperties false, all properties required)
  * @param {string}   o.name       schema name (Grok requires one)
  * @param {number}   [o.maxTokens]
+ * @param {string[]} [o.images]   data: URLs of pictures for the model to look at (needs a vision-capable model)
  * @returns {Promise<{data:object, usage:object, cost:number|null, model:string}>}
  */
 /** One AI request may take at most this long before it is abandoned with a clear message. */
 export const TIMEOUT_MS = 240000;
 
-export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null }) {
+export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [] }) {
   const cfg = aiConfig();
   if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
-  return cfg.provider === "anthropic" ? callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal }) : callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal });
+  return cfg.provider === "anthropic" ? callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images }) : callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal, images });
 }
 
-async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal }) {
+/** A data: URL split into its media type and base64 payload. */
+function dataUrlParts(url) {
+  const m = /^data:([^;,]+);base64,(.*)$/s.exec(String(url));
+  if (!m) throw new AiError("Pictures must be sent as data: URLs.", { kind: "request" });
+  return { media: m[1], data: m[2] };
+}
+
+async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images = [] }) {
   const { sdk, client } = await anthropicClient(cfg);
   const params = {
     model: cfg.model,
@@ -76,6 +84,7 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
     // Stable blocks first, each marked for caching, so repeat requests pay ~5% for the rules text.
     system: system.map(text => ({ type: "text", text, cache_control: { type: "ephemeral" } })),
     messages: [{ role: "user", content: [
+      ...images.map(u => { const { media, data } = dataUrlParts(u); return { type: "image", source: { type: "base64", media_type: media, data } }; }),
       ...(context ? [{ type: "text", text: context }] : []),
       { type: "text", text: prompt }
     ] }],
@@ -111,7 +120,7 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
   return record({ data, usage, cost: costOf(cfg.model, usage), model: msg.model ?? cfg.model });
 }
 
-async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal }) {
+async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal, images = [] }) {
   let res;
   // Abort on Cancel or after the timeout, whichever comes first.
   const ctrl = new AbortController();
@@ -127,7 +136,9 @@ async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens,
         max_output_tokens: maxTokens,
         input: [
           { role: "system", content: system.join("\n\n") },
-          { role: "user", content: [context, prompt].filter(Boolean).join("\n\n") }
+          { role: "user", content: images.length
+            ? [...images.map(u => ({ type: "input_image", image_url: u, detail: "high" })), { type: "input_text", text: [context, prompt].filter(Boolean).join("\n\n") }]
+            : [context, prompt].filter(Boolean).join("\n\n") }
         ],
         text: { format: { type: "json_schema", name: name || "result", schema, strict: true } },
         ...(reasoning ? { reasoning: { effort: reasoning } } : {})

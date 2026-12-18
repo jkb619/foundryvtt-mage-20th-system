@@ -16,6 +16,8 @@ import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
+import { SceneBuilder, realignBuiltScenes } from "./module/apps/scene-builder.mjs";
+import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
 import { registerCardZoom, registerCardZoomSetting } from "./module/apps/card-zoom.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
@@ -56,6 +58,7 @@ Hooks.once("init", () => {
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
   registerCardZoom();
+  registerMoodPanel();
 
   game.mta20 = {
     config: MTA, rolls, evaluatePool, RealityLedger, creation,
@@ -64,6 +67,9 @@ Hooks.once("init", () => {
     generator: () => new CharacterGenerator().render(true),
     translator: () => new EffectTranslator().render(true),
     tarot: () => new TarotReader().render(true),
+    sceneBuilder: () => new SceneBuilder().render(true),
+    mapTest: () => new SceneBuilder().render(true),
+    mood: { show: moodSpotlight, set: setMood },
     aiSettings: () => new AiSettingsApp().render(true),
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
@@ -140,9 +146,24 @@ Hooks.once("ready", () => {
   document.body.classList.add("mta20-system");
   game.configureCursors?.();
   maybeShowWelcome();
+  realignBuiltScenes().catch(err => console.warn("mta20 | Scene Builder repair", err));
 });
 
 /** Reality Ledger button for the Storyteller in the Actors sidebar. */
+/** Storyteller: Scene Builder button at the top of the Scenes sidebar. */
+Hooks.on("renderSceneDirectory", (app, html) => {
+  if (!game.user.isGM) return;
+  const root = html instanceof HTMLElement ? html : html[0];
+  if (root.querySelector(".mta-maptest-btn")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "mta-maptest-btn";
+  btn.innerHTML = `<i class="fa-solid fa-map"></i> Scene Builder`;
+  btn.addEventListener("click", () => game.mta20.sceneBuilder());
+  const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
+  target?.after(btn);
+});
+
 Hooks.on("renderActorDirectory", (app, html) => {
   if (!game.user.isGM) return;
   const root = html instanceof HTMLElement ? html : html[0];

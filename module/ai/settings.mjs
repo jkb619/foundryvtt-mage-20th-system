@@ -18,6 +18,7 @@ export function registerAiSettings() {
   // The PDF library is shared by the whole table, so it is a world setting (it holds no secrets).
   reg("aiLibraryPath", { scope: "world", type: String, default: DEFAULT_LIBRARY });
   reg("aiLibraryChunks", { scope: "client", type: Number, default: 4 });
+  reg("aiImageModel", { scope: "client", type: String, default: "" });
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
 
   game.settings.registerMenu("mta20", "aiMenu", {
