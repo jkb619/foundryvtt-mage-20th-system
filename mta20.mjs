@@ -15,6 +15,7 @@ import { registerAiSettings, maybeShowWelcome, AiSettingsApp, WelcomeApp } from 
 import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
+import { TarotReader } from "./module/apps/tarot.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
 
@@ -59,6 +60,7 @@ Hooks.once("init", () => {
     builder: (spec = null) => new CharacterBuilder({ spec }).render(true),
     generator: () => new CharacterGenerator().render(true),
     translator: () => new EffectTranslator().render(true),
+    tarot: () => new TarotReader().render(true),
     aiSettings: () => new AiSettingsApp().render(true),
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),

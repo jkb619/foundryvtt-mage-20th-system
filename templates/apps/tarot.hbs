@@ -1,0 +1,57 @@
+<div class="mta-tarot-wrap">
+  {{#unless hasDeck}}
+  <div class="mta-panel">
+    <h3 class="mta-panel-title">The Mage Tarot deck isn't installed</h3>
+    <p>The card art and meanings come with the <b>Mage: The Ascension Compendium</b> module (in <code>{{deckDir}}</code>). Install and enable it in this world, then open this window again.</p>
+  </div>
+  {{else}}
+  <div class="mta-tarot-controls">
+    <label>Reading <select data-opt="reading">{{selectOptions readings selected=opts.reading}}</select></label>
+    <label>Lay <select data-opt="lay">{{selectOptions lays selected=opts.lay}}</select></label>
+    <label>Deck <select data-opt="subset">{{selectOptions subsets selected=opts.subset}}</select></label>
+    {{#if lay.querent}}<label>Querent <select data-opt="querent">{{selectOptions querents selected=opts.querent}}</select></label>{{/if}}
+    <label class="mta-check"><input type="checkbox" data-opt="reversals" {{checked opts.reversals}}/><span>Reversed cards</span></label>
+  </div>
+  <div class="mta-tarot-main">
+    <div class="mta-tarot-side">
+      <div class="mta-tarot-deck" data-action="shuffle" data-tooltip="Shuffle">
+        {{#each (mtaRange stackDepth)}}<img src="{{@root.backSrc}}" alt="" style="--i:{{this}}"/>{{/each}}
+        <img class="top" src="{{backSrc}}" alt=""/>
+      </div>
+      <div class="mta-tarot-count">{{remaining}} cards in the deck</div>
+      <button type="button" class="mta-btn" data-action="shuffle"><i class="fa-solid fa-shuffle"></i> Shuffle</button>
+      <button type="button" class="mta-btn active" data-action="deal"><i class="fa-solid fa-hand-sparkles"></i> {{#if dealtAny}}Deal again{{else}}Deal{{/if}}</button>
+      {{#if dealtAny}}{{#unless allRevealed}}<button type="button" class="mta-btn" data-action="revealAll"><i class="fa-solid fa-eye"></i> Turn all</button>{{/unless}}{{/if}}
+      <p class="mta-hint">{{lay.hint}}</p>
+    </div>
+    <div class="mta-tarot-table">
+      <div class="mta-tarot-felt" style="width:{{tableW}}px;height:{{tableH}}px">
+        {{#if querent}}<div class="mta-tarot-querent" style="left:{{querent.left}}px;top:{{querent.top}}px" data-tooltip="Querent: {{querent.card.name}}"><img src="{{querent.src}}" alt=""/></div>{{/if}}
+        {{#each slots}}
+        <div class="mta-tarot-slot {{#if revealed}}flipped{{/if}} {{#if reversed}}rev{{/if}} {{#if selected}}sel{{/if}}" data-index="{{i}}" data-action="flip"
+             style="left:{{left}}px;top:{{top}}px;z-index:{{z}};--rot:{{rot}}deg" data-tooltip="{{label}}{{#if revealed}}: {{card.name}}{{#if reversed}} (reversed){{/if}}{{/if}}">
+          <div class="mta-tarot-card">
+            <img class="back" src="{{@root.backSrc}}" alt=""/>
+            <img class="front" src="{{src}}" alt="{{card.name}}"/>
+          </div>
+        </div>
+        {{/each}}
+        {{#unless dealtAny}}<div class="mta-tarot-empty">Shuffle, choose a reading and a lay, then deal.</div>{{/unless}}
+      </div>
+    </div>
+    <div class="mta-tarot-reading">
+      <h3 class="mta-panel-title">{{reading.label}}</h3>
+      {{#if dealtAny}}
+      <div class="mta-form-row">
+        <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> Post to chat</button>
+        <button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Reading…{{else}}Interpret with AI{{/if}}</button>
+        {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+      </div>
+      {{/if}}
+      {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+      {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+      <div class="mta-tarot-text">{{#if dealtAny}}{{{readingHtml}}}{{else}}<p class="mta-hint">{{reading.intro}}</p>{{/if}}</div>
+    </div>
+  </div>
+  {{/unless}}
+</div>

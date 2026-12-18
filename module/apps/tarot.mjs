@@ -1,0 +1,465 @@
+/**
+ * Mage Tarot: shuffle, lay out a spread and read it for one of the Storyteller uses described in the
+ * Mage Tarot booklet (character creation, NPCs, plots, unexpected developments, spirits, unpredictable
+ * elements, coincidental effects, rites of passage). The deck (card art and meanings) ships with the
+ * Mage compendium module; this file holds only the table logic and original reading text.
+ */
+import { generateStructured, aiReady, usageText, aiConfig, AiError } from "../ai/providers.mjs";
+import { AiProgress } from "./progress.mjs";
+import { AiSettingsApp } from "../ai/settings.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+const DECK_DIR = "modules/mta-compendium/assets/tarot";
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+
+/* ------------------------------------------------------------------ */
+/*  Suits                                                              */
+/* ------------------------------------------------------------------ */
+
+/** The booklet pairs each suit with an Essence, a faction and an element. Flavour lines are original. */
+export const SUITS = {
+  Major: { label: "Major Arcana", faction: "", element: "", essence: "",
+    flavor: { general: "a force of fate rather than circumstance", person: "someone who embodies a great archetype", place: "a place where fate gathers" } },
+  Questing: { label: "Questing", essence: "Questing", faction: "the Traditions", element: "Fire", tarot: "Wands",
+    flavor: { general: "drive, purpose and the search for perfection", person: "a seeker, often a Tradition mage", place: "somewhere bright, hot or full of purpose" } },
+  Primordialism: { label: "Primordialism", essence: "Primordial", faction: "the Nephandi", element: "Water", tarot: "Cups",
+    flavor: { general: "emotion, instinct and the pull of the depths", person: "someone ruled by feeling or appetite, perhaps touched by the Nephandi", place: "somewhere wet, dark, sensual or hidden" } },
+  Dynamism: { label: "Dynamism", essence: "Dynamic", faction: "the Marauders", element: "Air", tarot: "Swords",
+    flavor: { general: "change, thought and upheaval", person: "someone restless, sharp or unstable, perhaps a Marauder", place: "somewhere open, windy, chaotic or in flux" } },
+  Pattern: { label: "Pattern", essence: "Pattern", faction: "the Technocracy", element: "Earth", tarot: "Pentacles",
+    flavor: { general: "order, wealth and the material world", person: "someone practical, monied or methodical, perhaps a Technocrat", place: "somewhere solid, built, owned or engineered" } }
+};
+const RANK_PERSON = {
+  Page: "a young person, apprentice or messenger", Knight: "a driven younger adult who acts first",
+  Queen: "a woman, or anyone, who rules by presence", King: "a man, or anyone, who holds authority"
+};
+
+/* ------------------------------------------------------------------ */
+/*  Spreads (lays)                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Card positions in table units: x in card-widths, y in card-heights, plus optional rotation.
+ * Celtic Cross follows the booklet: 1 covers the querent, 2 crosses, 3 below, 4 above, 5 right (recent past),
+ * 6 left (long-term future), 7-10 rise in a staff on the right.
+ */
+const ring = (n, labels) => labels.map((label, i) => {
+  const a = (-90 + (360 / n) * (i + 0.5)) * Math.PI / 180;   // first card just right of twelve o'clock, then clockwise
+  return { label, x: 2.45 + Math.cos(a) * 2.2, y: 1.95 + Math.sin(a) * 1.55 };
+});
+export const LAYS = {
+  single: { label: "Single card", querent: false, size: [1.4, 1.2], hint: "One card for quick inspiration.",
+    positions: [{ label: "The card", role: "focus", x: 0.2, y: 0.1 }] },
+  linear3: { label: "Linear: three cards (body, mind, spirit)", querent: false, size: [3.8, 1.2],
+    hint: "Laid left to right: body or past, mind or present, spirit or future ambitions.",
+    positions: [
+      { label: "Body / past", role: "body", x: 0.2, y: 0.1 },
+      { label: "Mind / present", role: "mind", x: 1.4, y: 0.1 },
+      { label: "Spirit / future", role: "spirit", x: 2.6, y: 0.1 }] },
+  linear4: { label: "Linear: four cards (a progression)", querent: false, size: [5.0, 1.2],
+    hint: "Laid right to left toward the future; each card comments on the one before it.",
+    positions: [
+      { label: "Starting point", role: "start", x: 3.8, y: 0.1 },
+      { label: "Development", role: "develop", x: 2.6, y: 0.1 },
+      { label: "Complication", role: "complicate", x: 1.4, y: 0.1 },
+      { label: "Where it leads", role: "outcome", x: 0.2, y: 0.1 }] },
+  celtic: { label: "Celtic Cross (ten cards)", querent: true, size: [5.4, 4.5],
+    hint: "The full spread: the querent's present, past, future, fears, influences, hopes and the end result.",
+    querentPos: { x: 1.12, y: 1.68 },
+    positions: [
+      { label: "1. Covers: the forces at work now", role: "present", x: 1.25, y: 1.75 },
+      { label: "2. Crosses: the conflict or obstacle", role: "obstacle", x: 1.25, y: 1.75, rot: 90 },
+      { label: "3. Beneath: the basis, the short-term past", role: "basis", x: 1.25, y: 3.05 },
+      { label: "4. Crowns: the immediate future", role: "crown", x: 1.25, y: 0.45 },
+      { label: "5. Behind: the recent past", role: "recent", x: 2.45, y: 1.75 },
+      { label: "6. Before: the long-term future", role: "future", x: 0.05, y: 1.75 },
+      { label: "7. Inner concerns and fears", role: "fears", x: 4.0, y: 3.35 },
+      { label: "8. Outside influences: friends and society", role: "influences", x: 4.0, y: 2.25 },
+      { label: "9. Hopes and ideals", role: "hopes", x: 4.0, y: 1.15 },
+      { label: "10. The end result", role: "result", x: 4.0, y: 0.05 }] },
+  circle7: { label: "Circular: seven cards (a week)", querent: true, size: [5.8, 4.5],
+    hint: "Seven cards around the querent, one per day, starting at the upper right for Sunday.",
+    querentPos: { x: 2.45, y: 1.95 },
+    positions: ring(7, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]).map(p => ({ ...p, role: "step" })) },
+  circle12: { label: "Circular: twelve cards (a year)", querent: true, size: [5.8, 4.5],
+    hint: "Twelve cards around the querent, one per month, starting at the upper right.",
+    querentPos: { x: 2.45, y: 1.95 },
+    positions: ring(12, ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]).map(p => ({ ...p, role: "step" })) }
+};
+
+/* ------------------------------------------------------------------ */
+/*  Readings (the booklet's Storyteller uses), all text original       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * aspects: what each card is asked about, in order; they repeat if the spread has more cards.
+ * Spreads whose positions carry their own meaning (Celtic Cross, the three-card line) use those instead,
+ * read through the lens below.
+ */
+export const READINGS = {
+  character: { label: "Character creation", lay: "linear3",
+    intro: "Build a player character from the cards: look, concept, temperament, Backgrounds, magick and destiny.",
+    lens: "for the character",
+    aspects: ["Looks, background and concept", "Temperament, Nature and Demeanor", "Ambitions, destiny and the Path to Ascension",
+      "Backgrounds and connections", "Magick: Essence, Spheres and style", "A Merit or Flaw", "A secret from their past"] },
+  npc: { label: "Non-player character", lay: "single",
+    intro: "A quick personality for a Storyteller character. Limit the deck to one suit to fix their faction (Pattern for a Technocrat).",
+    lens: "for the NPC",
+    aspects: ["Who they are", "What they want", "How they treat the characters", "What they hide"] },
+  plot: { label: "Plots and subplots", lay: "linear4",
+    intro: "Story seeds: the picture, meaning, number and suit of each card can all suggest a thread.",
+    lens: "for the story",
+    aspects: ["The situation", "The complication", "Who is involved", "What is at stake", "The turning point", "A twist", "How it might end"] },
+  unexpected: { label: "Unexpected developments", lay: "single",
+    intro: "When the players go off-script: somewhere to go, someone to meet, or something they find.",
+    lens: "for this scene",
+    aspects: ["What suddenly happens", "Who turns up", "Where it leads"] },
+  spirits: { label: "Spirits and effects", lay: "single",
+    intro: "Spirits, familiars, Umbral denizens and Realms, and how they react to the characters.",
+    lens: "for the spirit or Realm",
+    aspects: ["Its form and look", "Its nature and attitude", "Its Realm or haunt", "What it wants", "What it can give"] },
+  unpredictable: { label: "Unpredictable elements", lay: "single",
+    intro: "How a Paradox backlash shows itself, what a Paradox spirit looks like or wants, a Paradox Realm, or an episode of Quiet and the way out of it.",
+    lens: "for the Paradox or Quiet",
+    aspects: ["How the backlash or Quiet shows itself", "The Paradox spirit or presence", "The Realm or delusion", "The way out"] },
+  coincidental: { label: "Coincidental effects", lay: "single",
+    intro: "Advanced option: the card suggests something nearby that could make a mage's Effect look coincidental. The Storyteller decides whether it fits, and can rule it vulgar if pushed too far.",
+    lens: "as cover for magick",
+    aspects: ["What is happening nearby", "How the magick could hide in it", "What could give it away"] },
+  rites: { label: "Rites of passage", lay: "celtic",
+    intro: "An ordeal, Seeking or journey of self-discovery, such as raising Arete. Full spreads work best.",
+    lens: "for the Seeking",
+    aspects: ["The nature of the ordeal", "The obstacle", "Why the mage seeks", "What comes next", "What set it in motion",
+      "What they will face", "Their fear", "Who judges or helps them", "What they hope to gain", "What is won and what is lost"] }
+};
+
+/** Position roles with a meaning of their own, phrased per reading. */
+const ROLE_TEXT = {
+  body: "the body and the past", mind: "the mind and the present", spirit: "the spirit and future ambitions",
+  present: "what is at work now", obstacle: "what stands in the way", basis: "what this rests on", crown: "what comes next",
+  recent: "what has just happened", future: "the long-term future", fears: "inner concerns and fears",
+  influences: "outside influences", hopes: "hopes and ideals", result: "the end result"
+};
+
+const FACTIONS = ["Akashic Brotherhood", "Akashayana", "Celestial Chorus", "Cult of Ecstasy", "Dreamspeakers", "Euthanatos", "Order of Hermes",
+  "Sons of Ether", "Society of Ether", "Verbena", "Virtual Adepts", "Hollow Ones", "Ahl-i-Batin", "Technocracy", "Iteration X", "New World Order",
+  "Progenitors", "Syndicate", "Void Engineers", "Nephandi", "Marauders", "Traditions"];
+const SPHERES = ["Correspondence", "Entropy", "Forces", "Life", "Matter", "Mind", "Prime", "Spirit", "Time"];
+
+/* ------------------------------------------------------------------ */
+/*  Deck loading and shuffling                                         */
+/* ------------------------------------------------------------------ */
+
+let _deck = null;
+export async function loadDeck() {
+  if (_deck) return _deck;
+  const res = await fetch(foundry.utils.getRoute(`${DECK_DIR}/deck.json`)).catch(() => null);
+  if (!res?.ok) return null;
+  const data = await res.json();
+  data.cards.forEach(c => { c.src = `${DECK_DIR}/${c.img}`; });
+  data.backSrc = `${DECK_DIR}/${data.back}`;
+  _deck = data;
+  return data;
+}
+
+/** Fisher-Yates with crypto-strength random numbers. */
+function shuffleArray(a) {
+  const out = [...a];
+  const r = new Uint32Array(out.length);
+  crypto.getRandomValues(r);
+  for (let i = out.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+  return out;
+}
+const coin = (p) => { const r = new Uint32Array(1); crypto.getRandomValues(r); return r[0] / 2 ** 32 < p; };
+
+/* ------------------------------------------------------------------ */
+/*  Interpretation                                                     */
+/* ------------------------------------------------------------------ */
+
+const lower = s => String(s ?? "").charAt(0).toLowerCase() + String(s ?? "").slice(1);
+const list = (a) => a.length <= 1 ? (a[0] ?? "") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
+function keywords(card, reversed, n = 3) { return (reversed ? card.reversed : card.upright).slice(0, n).map(lower); }
+function hintsFrom(card) {
+  const a = card.association ?? "";
+  return { factions: FACTIONS.filter(f => a.includes(f)), spheres: SPHERES.filter(s => a.includes(`Sphere of ${s}`) || a === s) };
+}
+
+/** One card's reading line for this reading type and aspect. */
+function cardText(card, reversed, aspect, readingKey, pos) {
+  const suit = SUITS[card.suit];
+  const kw = list(keywords(card, reversed));
+  const meaning = reversed ? `${card.meaning}, reversed` : card.meaning;
+  const person = card.rank ? RANK_PERSON[card.rank] : "";
+  const h = hintsFrom(card);
+  const assoc = card.association ? ` The card is associated with ${card.association}.` : "";
+  const roleNote = ROLE_TEXT[pos.role] ? ` In this position it speaks to ${ROLE_TEXT[pos.role]}.` : "";
+  const rev = reversed ? " Reversed, its energy is blocked, twisted or turned inward." : "";
+  const base = `${meaning}: ${kw}.`;
+  let idea;
+  switch (readingKey) {
+    case "character":
+      idea = person ? `Consider making them ${person}, marked by ${suit.flavor.general}.`
+        : card.suit === "Major" ? `Something fated shapes them: build on ${lower(card.meaning)}.`
+        : `Give them a streak of ${suit.flavor.general}${suit.essence ? `; a ${suit.essence} Essence would fit` : ""}.`;
+      if (h.factions.length) idea += ` A link to the ${list(h.factions)} could fit.`;
+      if (h.spheres.length) idea += ` ${list(h.spheres)} could be a favoured Sphere.`;
+      break;
+    case "npc":
+      idea = person ? `Picture ${person}: ${suit.flavor.person}.` : `They are ${suit.flavor.person}, driven by ${lower(card.meaning)}.`;
+      if (h.factions.length) idea += ` They might belong to or deal with the ${list(h.factions)}.`;
+      break;
+    case "plot":
+      idea = `A thread about ${lower(card.meaning)}, coloured by ${suit.flavor.general}${suit.faction ? `; it could tie in ${suit.faction}` : ""}${suit.element ? ` or the element of ${suit.element.toLowerCase()}` : ""}.`;
+      if (person) idea += ` Someone involved: ${person}.`;
+      break;
+    case "unexpected":
+      idea = person ? `${person.charAt(0).toUpperCase() + person.slice(1)} steps in, bringing ${keywords(card, reversed, 1)[0] ?? lower(card.meaning)}.`
+        : `The scene lurches toward ${lower(card.meaning)}: ${suit.flavor.place}, or news that changes the plan.`;
+      break;
+    case "spirits":
+      idea = `A spirit of ${lower(card.meaning)}${suit.element ? `, elementally tied to ${suit.element.toLowerCase()}` : ""}, showing ${kw}. Its Realm could be ${suit.flavor.place}.`;
+      if (person) idea += ` It may take the shape of ${person}.`;
+      break;
+    case "unpredictable":
+      idea = `Paradox takes the shape of ${lower(card.meaning)}: the mage is trapped by ${kw}. ${reversed ? "Escape lies in accepting the lesson rather than fighting it." : "Escape lies in recognising the pattern and answering it with its opposite."}`;
+      break;
+    case "coincidental":
+      idea = `Nearby: something that fits ${lower(card.meaning)} and ${suit.flavor.general}. A mage who works with it rather than against it has cover for an Effect.`;
+      break;
+    case "rites":
+      idea = `The ordeal turns on ${lower(card.meaning)}; the mage must face ${kw}.${person ? ` A figure in it: ${person}.` : ""}`;
+      break;
+    default:
+      idea = "";
+  }
+  return { aspect, base, idea, extra: `${roleNote}${rev}${assoc}`.trim() };
+}
+
+/** Overall notes: suit balance, Major Arcana, reversals and court cards. */
+function synthesis(drawn, readingKey) {
+  const counts = {};
+  for (const d of drawn) counts[d.card.suit] = (counts[d.card.suit] ?? 0) + 1;
+  const total = drawn.length;
+  const notes = [];
+  const minor = Object.entries(counts).filter(([s]) => s !== "Major").sort((a, b) => b[1] - a[1]);
+  if (minor.length && total > 1 && minor[0][1] >= 2 && (minor.length === 1 || minor[0][1] > minor[1][1])) {
+    const s = SUITS[minor[0][0]];
+    notes.push(`${s.label} dominates: ${s.flavor.general}${s.faction ? `, with the shadow of ${s.faction}` : ""}.`);
+    if (readingKey === "character" && s.essence) notes.push(`A ${s.essence} Avatar Essence would suit this character.`);
+    if (readingKey === "npc" && s.faction) notes.push(`This NPC most likely belongs to, or works for, ${s.faction}.`);
+  }
+  const majors = counts.Major ?? 0;
+  if (total >= 3 && majors / total >= 0.4) notes.push(`${majors} of ${total} cards are Major Arcana: fate and larger forces are at work, not just circumstance.`);
+  const rev = drawn.filter(d => d.reversed).length;
+  if (total >= 3 && rev / total >= 0.5) notes.push(`${rev} reversed cards: expect delays, resistance and things turned inward.`);
+  const court = drawn.filter(d => d.card.rank && RANK_PERSON[d.card.rank]);
+  if (court.length >= 2) notes.push(`${court.length} court cards: several people will matter here (${court.map(d => d.card.name).join(", ")}).`);
+  const h = drawn.flatMap(d => hintsFrom(d.card).factions);
+  if (h.length && ["character", "npc", "plot"].includes(readingKey)) notes.push(`Factions named by the cards: ${list([...new Set(h)])}.`);
+  const sp = [...new Set(drawn.flatMap(d => hintsFrom(d.card).spheres))];
+  if (sp.length && ["character", "rites", "spirits"].includes(readingKey)) notes.push(`Spheres named by the cards: ${list(sp)}.`);
+  return notes;
+}
+
+/* ------------------------------------------------------------------ */
+/*  The window                                                         */
+/* ------------------------------------------------------------------ */
+
+export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-tarot"],
+    window: { title: "Mage Tarot", icon: "fa-solid fa-star-and-crescent", resizable: true },
+    position: { width: 1080, height: 820 },
+    actions: {
+      shuffle: TarotReader.#onShuffle, deal: TarotReader.#onDeal, flip: TarotReader.#onFlip, revealAll: TarotReader.#onRevealAll,
+      select: TarotReader.#onSelect, chat: TarotReader.#onChat, ai: TarotReader.#onAi, cancel: TarotReader.#onCancel,
+      settings: () => new AiSettingsApp().render(true)
+    }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/tarot.hbs" } };
+
+  deck = null; order = []; dealt = []; querent = null;
+  opts = { reading: "character", lay: "linear3", querent: "random", subset: "full", reversals: true };
+  selected = null; ai = null; busy = false; error = ""; shuffles = 0;
+  progress = new AiProgress(this);
+
+  async _prepareContext() {
+    this.deck ??= await loadDeck();
+    if (this.deck && !this.order.length && !this.dealt.length) this.#freshDeck();
+    const lay = LAYS[this.opts.lay];
+    const W = 92, H = 152;   // card cell size in px (the card itself is a bit smaller)
+    const reading = READINGS[this.opts.reading];
+    const slots = this.dealt.map((d, i) => ({
+      i, ...d, label: lay.positions[i].label, left: Math.round(lay.positions[i].x * W), top: Math.round(lay.positions[i].y * H),
+      rot: lay.positions[i].rot ?? 0, z: (lay.positions[i].rot ? 5 : 2), src: d.card.src, selected: this.selected === i
+    }));
+    const q = this.querent && lay.querent && lay.querentPos ? { ...this.querent, left: Math.round(lay.querentPos.x * W), top: Math.round(lay.querentPos.y * H) } : null;
+    const court = this.deck ? this.deck.cards.filter(c => c.rank && RANK_PERSON[c.rank]) : [];
+    return {
+      hasDeck: !!this.deck, deckDir: DECK_DIR, backSrc: this.deck?.backSrc,
+      lays: Object.fromEntries(Object.entries(LAYS).map(([k, v]) => [k, v.label])),
+      readings: Object.fromEntries(Object.entries(READINGS).map(([k, v]) => [k, v.label])),
+      subsets: { full: "Full deck (78 cards)", major: "Major Arcana only", Questing: "Questing only (Traditions)", Primordialism: "Primordialism only (Nephandi)", Dynamism: "Dynamism only (Marauders)", Pattern: "Pattern only (Technocracy)" },
+      querents: Object.fromEntries([["random", "A random court card"], ["none", "No querent card"], ...court.map(c => [c.id, c.name])]),
+      opts: this.opts, lay, reading, slots, querent: q, remaining: this.order.length, stackDepth: Math.min(6, Math.ceil(this.order.length / 12)),
+      tableW: Math.round(lay.size[0] * W), tableH: Math.round(lay.size[1] * H), dealtAny: this.dealt.length > 0,
+      allRevealed: this.dealt.length > 0 && this.dealt.every(d => d.revealed), readingHtml: this.#readingHtml(),
+      aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, shuffles: this.shuffles
+    };
+  }
+
+  _onRender() {
+    this.#fitTable();
+    this.element.querySelectorAll("[data-opt]").forEach(el => el.addEventListener("change", () => {
+      const k = el.dataset.opt;
+      this.opts[k] = el.type === "checkbox" ? el.checked : el.value;
+      if (k === "reading") this.opts.lay = READINGS[el.value].lay;      // the booklet's recommended spread; can be changed after
+      if (["reading", "lay", "subset", "querent"].includes(k)) this.#gather();
+      this.render();
+    }));
+  }
+
+  /** Shrink the spread to fit the table area when the window is small. */
+  #fitTable() {
+    const t = this.element.querySelector(".mta-tarot-table"), f = this.element.querySelector(".mta-tarot-felt");
+    if (!t || !f) return;
+    f.style.zoom = 1;
+    const k = Math.min(1, (t.clientWidth - 24) / f.offsetWidth, (t.clientHeight - 24) / f.offsetHeight);
+    f.style.zoom = k > 0.3 ? k : 0.3;
+  }
+
+  _onPosition(position) { super._onPosition?.(position); this.#fitTable(); }
+
+  /** Cards for the current subset, minus the querent card if one is chosen. */
+  #pool() {
+    const s = this.opts.subset;
+    return this.deck.cards.filter(c => s === "full" || (s === "major" ? c.suit === "Major" : c.suit === s));
+  }
+  #freshDeck() { this.order = shuffleArray(this.#pool()); this.dealt = []; this.querent = null; this.ai = null; this.selected = null; }
+  /** Put the dealt cards back without shuffling (used when the options change). */
+  #gather() { this.#freshDeck(); }
+
+  static async #onShuffle() {
+    if (!this.deck) return;
+    this.#freshDeck();
+    this.shuffles++;
+    const stack = this.element.querySelector(".mta-tarot-deck");
+    if (stack) { stack.classList.remove("shuffling"); void stack.offsetWidth; stack.classList.add("shuffling"); }
+    setTimeout(() => this.render(), 900);
+  }
+
+  static async #onDeal() {
+    if (!this.deck) return;
+    if (this.dealt.length) this.#freshDeck();
+    const lay = LAYS[this.opts.lay];
+    let pool = this.order;
+    // The querent (significator) is chosen before dealing and taken out of the deck.
+    this.querent = null;
+    if (lay.querent && this.opts.querent !== "none") {
+      const court = this.deck.cards.filter(c => c.rank && RANK_PERSON[c.rank]);
+      const card = this.opts.querent === "random" ? court[Math.floor(Math.random() * court.length)] : this.deck.cards.find(c => c.id === this.opts.querent);
+      if (card) { this.querent = { card, src: card.src }; pool = pool.filter(c => c.id !== card.id); }
+    }
+    if (pool.length < lay.positions.length) { ui.notifications.warn(`Only ${pool.length} cards left in this deck; choose a smaller spread or the full deck.`); return; }
+    this.dealt = lay.positions.map((p, i) => ({ card: pool[i], reversed: this.opts.reversals && coin(1 / 3), revealed: false }));
+    this.order = pool.slice(lay.positions.length);
+    this.ai = null; this.selected = null;
+    await this.render();
+    this.element.querySelectorAll(".mta-tarot-slot").forEach((el, i) => { el.style.animationDelay = `${i * 90}ms`; el.classList.add("dealt"); });
+  }
+
+  static #onFlip(event, target) {
+    const i = Number(target.closest("[data-index]").dataset.index);
+    const d = this.dealt[i];
+    if (!d) return;
+    if (d.revealed) { this.selected = i; return this.render(); }
+    d.revealed = true;
+    this.selected = i;
+    target.closest(".mta-tarot-slot")?.classList.add("flipped");
+    setTimeout(() => this.render(), 650);
+  }
+
+  static #onRevealAll() {
+    this.dealt.forEach(d => { d.revealed = true; });
+    this.element.querySelectorAll(".mta-tarot-slot").forEach(el => el.classList.add("flipped"));
+    setTimeout(() => this.render(), 650);
+  }
+
+  static #onSelect(event, target) { this.selected = Number(target.dataset.index); this.render(); }
+
+  /** The reading for the cards turned up so far. */
+  #lines() {
+    const lay = LAYS[this.opts.lay];
+    const r = READINGS[this.opts.reading];
+    return this.dealt.map((d, i) => {
+      const pos = lay.positions[i];
+      const useRole = ROLE_TEXT[pos.role] && this.opts.reading !== "rites";
+      const aspect = useRole ? pos.label : lay.positions.length === 1 ? r.aspects[0] : `${pos.label} · ${r.aspects[i % r.aspects.length]}`;
+      return { i, d, pos, ...(d.revealed ? cardText(d.card, d.reversed, aspect, this.opts.reading, pos) : { aspect: pos.label }) };
+    });
+  }
+
+  #readingHtml() {
+    if (!this.dealt.length) return "";
+    const r = READINGS[this.opts.reading];
+    const lines = this.#lines();
+    const q = this.querent ? `<p class="mta-tarot-q"><b>Querent:</b> ${esc(this.querent.card.name)} represents the subject of the reading.</p>` : "";
+    const items = lines.map(l => l.d.revealed
+      ? `<li class="${this.selected === l.i ? "sel" : ""}" data-action="select" data-index="${l.i}"><div class="hd"><b>${esc(l.aspect)}</b> <span class="card">${esc(l.d.card.name)}${l.d.reversed ? " (reversed)" : ""}</span></div>
+         <div>${esc(l.base)} ${esc(l.idea)}</div>${l.extra ? `<div class="ex">${esc(l.extra)}</div>` : ""}</li>`
+      : `<li class="hidden" data-index="${l.i}"><b>${esc(l.aspect)}</b> <span class="mta-hint">face down: click the card to turn it</span></li>`).join("");
+    const revealed = this.dealt.filter(d => d.revealed);
+    const notes = revealed.length === this.dealt.length ? synthesis(this.dealt, this.opts.reading) : [];
+    const ai = this.ai ? `<div class="mta-tarot-ai"><h4>${esc(this.ai.title)}</h4>${this.ai.reading.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join("")}
+      ${this.ai.hooks?.length ? `<p><b>Hooks</b></p><ul>${this.ai.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+      ${this.ai.usage ? `<p class="mta-hint">${esc(this.ai.usage)}</p>` : ""}</div>` : "";
+    return `<p class="mta-hint">${esc(r.intro)}</p>${q}<ol class="mta-tarot-lines">${items}</ol>${notes.length ? `<div class="mta-tarot-notes"><b>Overall</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}${ai}`;
+  }
+
+  static async #onChat() {
+    if (!this.dealt.length) return;
+    const lay = LAYS[this.opts.lay];
+    const r = READINGS[this.opts.reading];
+    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}"><img src="${d.revealed ? d.card.src : this.deck.backSrc}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
+    const content = `<div class="mta20 mta-chat mta-tarot-chat"><h3>${esc(r.label)}: ${esc(lay.label)}</h3>
+      ${this.querent ? `<p><b>Querent:</b> ${esc(this.querent.card.name)}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
+    await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ alias: "Mage Tarot" }) });
+  }
+
+  static #onCancel() { this.progress.cancel(); }
+
+  /** Optional: a narrative reading from the AI, using the cards, positions and keywords (no rulebook text). */
+  static async #onAi() {
+    if (!this.dealt.length) return;
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    this.dealt.forEach(d => { d.revealed = true; });
+    const lay = LAYS[this.opts.lay];
+    const r = READINGS[this.opts.reading];
+    const lines = this.#lines();
+    const prompt = `Reading type: ${r.label}. ${r.intro}\nSpread: ${lay.label}. ${lay.hint}\n` +
+      (this.querent ? `Querent card: ${this.querent.card.name}.\n` : "") +
+      lines.map(l => `- ${l.aspect}: ${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}; meaning ${l.d.card.meaning}; keywords ${(l.d.reversed ? l.d.card.reversed : l.d.card.upright).join(", ")}; suit ${SUITS[l.d.card.suit].label}${SUITS[l.d.card.suit].faction ? ` (${SUITS[l.d.card.suit].faction}, ${SUITS[l.d.card.suit].element})` : ""}${l.d.card.association ? `; association ${l.d.card.association}` : ""}`).join("\n");
+    this.busy = true; this.error = "";
+    const P = this.progress;
+    P.start(`Asking ${aiConfig().model}…`);
+    await this.render();
+    try {
+      const res = await generateStructured({ system: [TAROT_INSTRUCTIONS], context: "", prompt, schema: TAROT_SCHEMA, name: "tarot_reading", maxTokens: 3000, signal: P.signal });
+      this.ai = { ...res.data, usage: usageText(res) };
+    } catch (err) {
+      console.error("mta20 | tarot", err);
+      this.error = err instanceof AiError ? err.message : `The reading failed: ${err.message}`;
+    }
+    P.stop(); this.busy = false;
+    this.render();
+  }
+}
+
+const TAROT_INSTRUCTIONS = `You are a Storyteller's assistant for Mage: The Ascension (20th Anniversary Edition) using the Mage Tarot.
+Interpret the spread for the stated reading type. Weave the cards together rather than listing them: each card's position, meaning, keywords, suit (Questing = the Traditions and fire, Primordialism = the Nephandi and water, Dynamism = the Marauders and air, Pattern = the Technocracy and earth) and association all count, and court cards often suggest people.
+Give concrete, playable ideas in the World of Darkness: names, places, motives, Spheres, Backgrounds, Merits and Flaws where they fit. Reversed cards are blocked, twisted or turned inward.
+Write original prose: a title, a reading of three to five short paragraphs, and three to five hooks the Storyteller can use at the table.`;
+const TAROT_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["title", "reading", "hooks"],
+  properties: { title: { type: "string" }, reading: { type: "string" }, hooks: { type: "array", items: { type: "string" } } }
+};
