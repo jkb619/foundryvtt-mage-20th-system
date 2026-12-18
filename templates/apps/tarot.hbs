@@ -47,6 +47,12 @@
         <button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Reading…{{else}}Interpret with AI{{/if}}</button>
         {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
       </div>
+      <div class="mta-tarot-create">
+        <label>Create <select data-opt="create">{{selectOptions createKinds selected=opts.create}}</select></label>
+        {{#if isActor}}<label>As <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>{{/if}}
+        <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-hat-wizard"></i> Create with AI</button>
+      </div>
+      {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{created.kind}} created: <a data-action="openCreated">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
       {{/if}}
       {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
       {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}

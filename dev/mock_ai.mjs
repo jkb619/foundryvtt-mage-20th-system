@@ -32,8 +32,21 @@ const effect = {
   alternatives: [{ spheres: "Mind 2", note: "Just make him look away for a moment." }], feasible: true, feasibility_note: "", rules_notes: "Mind 3 affects another's thoughts (M20 p. 524)."
 };
 
+const tarotJournal = { title: "The Chantry Under Siege", summary: "A week of pressure on the cabal's Chantry, ending in a chance to set things right.",
+  sections: [{ heading: "The situation", text: "The Tower suggests a sudden crisis.\n\nThe Queen of Questing pushes back." }, { heading: "How it might end", text: "The Nine of Pattern promises order restored." }],
+  npcs: [{ name: "Sister Odile", role: "A Chorister who warns them first" }], hooks: ["A crack appears in the Chantry wall overnight.", "A Syndicate buyer makes an offer."] };
+const tarotRote = { name: "Lost in the Crowd", spheres: { correspondence: 0, entropy: 1, forces: 0, life: 0, matter: 0, mind: 2, prime: 0, spirit: 0, time: 0 }, style: "coincidental",
+  description: "The mage slips into the rite's crowd and is simply overlooked.", successes: "One: a moment's cover. Three: the pursuers lose the trail.", instruments: "Dance, borrowed beads", practice: "Crazy Wisdom", cover: "A street festival where everyone is masked." };
+const tarotWonder = { name: "The Hanged Man's Key", kind: "talisman", rating: 3, arete: 3, spheres: { correspondence: 2, entropy: 0, forces: 0, life: 0, matter: 0, mind: 0, prime: 0, spirit: 0, time: 1 },
+  quintessence: 5, description: "An old iron key that opens a door to the moment you need.", technocratic: false };
+const tarotReading = { title: "A Week of Storms", reading: "The cards turn on crisis and recovery.\n\nAuthority helps in the end.", hooks: ["Someone powerful watches.", "The Chantry's wards falter."] };
+
 function answerFor(schema) {
   const p = schema?.properties ?? {};
+  if ("sections" in p) return tarotJournal;
+  if ("cover" in p) return tarotRote;
+  if ("quintessence" in p && "kind" in p) return tarotWonder;
+  if ("hooks" in p && "reading" in p) return tarotReading;
   if ("attributes" in p) return character;
   if ("style_reason" in p) return effect;
   return { ok: true };

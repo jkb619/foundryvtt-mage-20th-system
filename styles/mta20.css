@@ -623,3 +623,7 @@
 .mta-tarot-chip img { width: 54px; height: 90px; border-radius: 3px; border: 1px solid #000; object-fit: cover; }
 .mta-tarot-chip.rev img { transform: rotate(180deg); }
 .mta-tarot-chat .mta-tarot-lines li { cursor: default; }
+.mta-tarot-create { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 4px 0 6px; padding: 6px 8px; border: 1px solid rgba(155,106,214,.35); border-radius: 4px; background: rgba(10,5,18,.35); }
+.mta-tarot-create label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mta-dim); }
+.mta-tarot-created { margin: 2px 0 6px; font-size: 13px; }
+.mta-tarot-created a { color: var(--mta-gold, #e8c46a); text-decoration: underline; cursor: var(--cursor-pointer, pointer); }

@@ -89,26 +89,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     P.start("Gathering compendium lists…");
     await this.render();
     try {
-      const kind = this.#kind();
-      const lists = await gatherLists();
-      const listsBlock = listsText(lists, kind);
-      P.set("Searching rotes…");
-      const roteHits = kind === "mage" ? (await roteIndex()).search(desc, 12) : [];
-      P.set("Searching your PDF library…");
-      const lib = await libraryContext(`${desc} ${this.inputs.type} character creation`);
-      const context = [
-        roteHits.length ? `<rote_candidates>\n${roteHits.map(r => `- ${r.name} [${Object.entries(r.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style}]: ${r.summary.slice(0, 160)}`).join("\n")}\n</rote_candidates>` : "",
-        lib
-      ].filter(Boolean).join("\n\n");
-      const typeLine = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" }[this.inputs.type];
-      const prompt = `Create ${typeLine}.${this.inputs.affiliation ? ` Affiliation: ${this.inputs.affiliation}.` : ""}\n\nDescription from the Storyteller:\n${desc}`;
-      P.set(`Waiting for ${aiConfig().model}… a full character often takes one to three minutes.`);
-      const res = await generateStructured({ system: [SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], context, prompt, schema: generateSchema(namesOf(lists, kind)), name: "character", maxTokens: 16000, signal: P.signal });
-      P.set("Checking the rules…");
-      const raw = aiToSpec(res.data, kind, this.inputs, [...roteHits, ...lists.rotes], lists);
-      const { spec, fixes } = repair(raw);
-      const dropped = pruneRotes(spec);
-      if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
+      const { spec, fixes, res } = await aiCharacter({ type: this.inputs.type, affiliation: this.inputs.affiliation, description: desc, signal: P.signal, onStep: t => P.set(t) });
       this.result = { spec, analysis: analyze(spec), fixes, usage: { ...usageInfo(res), seconds: P.elapsed } };
     } catch (err) {
       console.error("mta20 | generator", err);
@@ -131,6 +112,37 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     if (!this.result) return;
     new CharacterBuilder({ spec: this.result.spec }).render(true);
   }
+}
+
+const KIND_OF = { technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit" };
+const TYPE_LINE = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" };
+
+/**
+ * Generate a rules-checked character spec with the AI. Shared by the Character Generator and the Tarot.
+ * type: mage, technocrat, sleeper, sorcerer or spirit. Returns { spec, fixes, res } (res carries usage and cost).
+ */
+export async function aiCharacter({ type = "mage", affiliation = "", description, signal = null, onStep = () => {} }) {
+  const kind = KIND_OF[type] ?? "mage";
+  onStep("Gathering compendium lists…");
+  const lists = await gatherLists();
+  const listsBlock = listsText(lists, kind);
+  onStep("Searching rotes…");
+  const roteHits = kind === "mage" ? (await roteIndex()).search(description, 12) : [];
+  onStep("Searching your PDF library…");
+  const lib = await libraryContext(`${description.slice(0, 600)} ${type} character creation`);
+  const context = [
+    roteHits.length ? `<rote_candidates>\n${roteHits.map(r => `- ${r.name} [${Object.entries(r.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style}]: ${r.summary.slice(0, 160)}`).join("\n")}\n</rote_candidates>` : "",
+    lib
+  ].filter(Boolean).join("\n\n");
+  const prompt = `Create ${TYPE_LINE[type] ?? TYPE_LINE.mage}.${affiliation ? ` Affiliation: ${affiliation}.` : ""}\n\nDescription from the Storyteller:\n${description}`;
+  onStep(`Waiting for ${aiConfig().model}… a full character often takes one to three minutes.`);
+  const res = await generateStructured({ system: [SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], context, prompt, schema: generateSchema(namesOf(lists, kind)), name: "character", maxTokens: 16000, signal });
+  onStep("Checking the rules…");
+  const raw = aiToSpec(res.data, kind, { type, affiliation }, [...roteHits, ...lists.rotes], lists);
+  const { spec, fixes } = repair(raw);
+  const dropped = pruneRotes(spec);
+  if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
+  return { spec, fixes, res };
 }
 
 /** Every compendium list the generator offers, best pack first. */
