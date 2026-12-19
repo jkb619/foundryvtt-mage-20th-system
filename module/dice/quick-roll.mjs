@@ -34,6 +34,7 @@ export async function quickRoll({ actor = null } = {}) {
     actor: form.useActor ? actor : null,
     title: form.label?.trim() || "Dice Roll",
     subtitle: [form.specialty && "specialty", form.ignoreOnes && "damage or soak (1s ignored)"].filter(Boolean).join(" · "),
-    pool, difficulty, needed, specialty: !!form.specialty, willpower: !!form.willpower, ignoreOnes: !!form.ignoreOnes
+    pool, difficulty, needed, specialty: !!form.specialty, willpower: !!form.willpower, ignoreOnes: !!form.ignoreOnes,
+    breakdown: `${pool} ${pool === 1 ? "die" : "dice"} chosen in the Dice Roller`
   });
 }

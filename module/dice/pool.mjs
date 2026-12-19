@@ -82,6 +82,24 @@ export async function evaluatePool({ pool, difficulty = 6, specialty = false, wi
  * @param {string} [o.extraHtml]   additional HTML under the result
  * @param {Array}  [o.buttons]     [{action, label, icon, data}]
  */
+/**
+ * "Stamina 2 + Armour 4 (Riot vest) = 6": how a pool was made, from parts [{label, value}]. Zero parts are left out
+ * unless marked keep (a trait at 0) or note (shown as words only); a pool smaller than the parts' total says why.
+ */
+export function poolBreakdown(parts, pool) {
+  const list = (parts ?? []).filter(p => p && p.label && (p.value || p.keep || parts.length === 1));
+  if (!list.length) return "";
+  const sum = list.reduce((t, p) => t + (Number(p.value) || 0), 0);
+  const text = list.map((p, i) => {
+    const v = Number(p.value) || 0;
+    const term = p.note && !v ? p.label : `${p.label} ${Math.abs(v)}`;
+    return i === 0 ? (v < 0 ? `−${term}` : term) : `${v < 0 ? "−" : "+"} ${term}`;
+  }).join(" ");
+  if (list.length === 1 && pool === sum) return text;
+  const tail = pool < sum ? ` = ${sum}, ${pool} rolled${pool === 0 && sum < 0 ? "" : " (shared among actions)"}` : ` = ${pool}`;
+  return `${text}${sum < 0 && pool === 0 ? ` = ${sum}, so no dice` : tail}`;
+}
+
 export async function rollPool(o) {
   const actor = o.actor ?? null;
   if (o.willpower && actor) {
@@ -95,6 +113,7 @@ export async function rollPool(o) {
   const content = await render("chat/roll-card.hbs", {
     ...r, title: o.title, subtitle: o.subtitle ?? "", kind: o.kind ?? "standard",
     actorName: actor?.name ?? "", img: actor?.img ?? "", extraHtml: o.extraHtml ?? "",
+    breakdown: o.breakdown ?? poolBreakdown(o.parts, Math.max(0, Number(o.pool) || 0)),
     buttons: o.buttons ?? [], penalty: o.penalty ?? 0
   });
   const msg = await ChatMessage.implementation.create({

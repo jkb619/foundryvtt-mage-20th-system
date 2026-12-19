@@ -14,6 +14,7 @@
     {{#if willpower}}<span class="tag wp">Willpower</span>{{/if}}
     {{#if ignoreOnes}}<span class="tag">1s ignored</span>{{/if}}
   </div>
+  {{#if breakdown}}<div class="mta-card-pool" data-tooltip="How the dice pool was made">{{breakdown}}</div>{{/if}}
   <div class="mta-dice">
     {{#each dice}}<span class="mta-die {{cls}}">{{value}}</span>{{/each}}
     {{#if willpower}}<span class="mta-die auto" data-tooltip="Willpower">✦</span>{{/if}}

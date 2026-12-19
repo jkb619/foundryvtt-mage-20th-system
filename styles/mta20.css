@@ -735,3 +735,6 @@
 
 /* Item Creator */
 .mta-item-gen .window-content { padding: 10px 12px; }
+
+/* Roll cards: how the dice pool was made */
+.mta-card .mta-card-pool { margin: -2px 0 6px; font-size: 12px; font-style: italic; opacity: 0.85; text-align: center; }

@@ -1,5 +1,5 @@
 import { MTA } from "../config.mjs";
-import { rollPool, render, messageOptions } from "./pool.mjs";
+import { rollPool, render, messageOptions, poolBreakdown } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
 import { rangeContext } from "../zones/overlay.mjs";
 
@@ -137,9 +137,11 @@ export async function rollTrait(actor, preset = {}) {
   const notes = [];
   if (pen) notes.push(`wounds ${pen}`);
   if (num(form.dice)) notes.push(`${num(form.dice) > 0 ? "+" : ""}${num(form.dice)} dice`);
+  const parts = [{ label: a.label, value: a.value, keep: true }, b.label ? { label: b.label, value: b.value, keep: true } : null,
+    num(form.dice) ? { label: preset.diceLabel ?? "bonus", value: num(form.dice) } : null, pen ? { label: "wounds", value: pen } : null].filter(Boolean);
   const exec = ({ pool = full, willpower = !!form.willpower, note = preset.note ?? "" } = {}) => rollPool({
-    actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.min(full, pool), difficulty: num(form.difficulty, 6),
-    specialty: !!form.specialty, willpower, penalty: pen
+    actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.max(0, Math.min(full, pool)), difficulty: num(form.difficulty, 6),
+    specialty: !!form.specialty, willpower, penalty: pen, parts
   });
   if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice · difficulty ${num(form.difficulty, 6)}`, full, willpower: !!form.willpower, exec });
   if (cap > 0) return exec({ pool: cap, willpower: preset.forceWillpower || !!form.willpower });
@@ -305,6 +307,7 @@ export async function castMagick(actor, opts = {}) {
     actor, title, kind: "magick",
     subtitle: `${sphereText} · ${styleLabel}${note ? " · " + note : ""}`,
     pool: Math.min(full, pool), difficulty: c.diff, specialty, willpower,
+    parts: [{ label: `${s.technocratic ? "Enlightenment" : "Arete"}${s.effectiveArete < s.arete ? ` (${s.arete}, limited by Willpower)` : ""}`, value: full }],
     flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead }
   });
 
@@ -366,7 +369,7 @@ export async function rollBacklash(actor) {
   const w = actor.system.wheel;
   const pool = w.paradox; // permanent points are part of the Paradox total and count again
   if (pool <= 0) return ui.notifications.info(`${actor.name} has no Paradox to discharge.`);
-  const r = await rollPool({ actor, title: "Paradox Backlash", subtitle: `${pool} Paradox · difficulty 6`, kind: "backlash", pool, difficulty: 6 });
+  const r = await rollPool({ actor, title: "Paradox Backlash", subtitle: `${pool} Paradox · difficulty 6`, kind: "backlash", pool, difficulty: 6, parts: [{ label: "Paradox", value: pool }] });
   const discharge = r.botch ? Math.max(0, w.paradox - w.permanent) : Math.min(r.successes, Math.max(0, w.paradox - w.permanent));
   if (discharge) await actor.update({ "system.wheel.paradox": w.paradox - discharge });
   const table = await findTable(/paradox.*(backlash|flaw)/i);
@@ -434,13 +437,19 @@ export async function rollAttack(actor, weapon, opts = {}) {
     label: toTray ? "Add to turn" : "Attack", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-crosshairs" });
   if (!form) return null;
   let pool = attr.value + abil.value + num(form.dice) + (form.wounds ? penalty : 0);
+  const parts = [{ label: attr.label, value: attr.value, keep: true }, { label: abil.label, value: abil.value, keep: true },
+    num(form.dice) ? { label: "bonus", value: num(form.dice) } : null, form.wounds && penalty ? { label: "wounds", value: penalty } : null].filter(Boolean);
   let diff = num(form.difficulty, w.difficulty);
   const notes = [];
   // Ranged options (M20 pp. 418-420)
-  if (form.mode === "aim") { pool += Math.min(num(form.aimTurns, 1), actor.system.attributes.perception.value) + (form.scope ? 2 : 0); notes.push("aimed"); }
-  if (form.mode === "burst") { pool += 3; diff += 1; notes.push("three-round burst"); }
-  if (form.mode === "auto") { pool += 10; diff += 2; notes.push("full auto"); }
-  if (form.mode === "spray") { pool += 10; diff += 2; notes.push("strafing (split successes between targets)"); }
+  if (form.mode === "aim") {
+    const aim = Math.min(num(form.aimTurns, 1), actor.system.attributes.perception.value);
+    pool += aim + (form.scope ? 2 : 0); notes.push("aimed");
+    parts.push({ label: "aiming", value: aim }); if (form.scope) parts.push({ label: "scope", value: 2 });
+  }
+  if (form.mode === "burst") { pool += 3; diff += 1; notes.push("three-round burst"); parts.push({ label: "burst", value: 3 }); }
+  if (form.mode === "auto") { pool += 10; diff += 2; notes.push("full auto"); parts.push({ label: "full auto", value: 10 }); }
+  if (form.mode === "spray") { pool += 10; diff += 2; notes.push("strafing (split successes between targets)"); parts.push({ label: "strafing", value: 10 }); }
   if (form.range === "short") { diff = 4; notes.push("point blank"); }
   if (form.range === "long") { diff = Math.max(diff, 8); notes.push("long range"); }
   if (num(form.cover)) { diff += num(form.cover); notes.push("target in cover"); }
@@ -452,7 +461,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
   const targets = [...game.user.targets].map(t => t.document.uuid);
   const r = await rollPool({
     actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abil.label}${notes.length ? " · " + notes.join(", ") : ""}${note ? " · " + note : ""}`,
-    kind: "attack", pool, difficulty: diff, specialty: !!form.specialty, willpower,
+    kind: "attack", pool: Math.max(0, pool), difficulty: diff, specialty: !!form.specialty, willpower, parts,
     flags: { weapon: weapon.uuid, targets }
   });
   if (r.successes > 0) {
@@ -460,7 +469,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
     const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${[...game.user.targets].map(t => t.name).join(", ")}</p>` : "";
     await appendToMessage(r.message, extra, [{
       action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
-      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto }
+      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown }
     }]);
   }
   if (w.kind === "ranged" && w.clip > 0) {
@@ -476,17 +485,20 @@ export async function rollAttack(actor, weapon, opts = {}) {
 /** Damage dice: weapon damage (+ Strength) + extra attack successes beyond the first (M20 p. 410). */
 export function damagePool(actor, weapon, attackSuccesses, called = 0) {
   const w = weapon.system;
-  let pool = w.damage.base + (w.damage.strength ? actor.system.attributes.strength.value : 0) + Math.max(0, attackSuccesses - 1);
-  // Called shots add damage dice equal to the difficulty increase (M20 p. 417).
-  if (called) pool += called;
-  return { pool, type: w.damage.type, auto: 0 };
+  const parts = [w.damage.strength ? { label: "Strength", value: actor.system.attributes.strength.value } : null,
+    { label: weapon.name, value: w.damage.base },
+    attackSuccesses > 1 ? { label: "extra successes", value: attackSuccesses - 1 } : null,
+    // Called shots add damage dice equal to the difficulty increase (M20 p. 417).
+    called ? { label: "called shot", value: called } : null].filter(Boolean);
+  const pool = parts.reduce((t, p) => t + p.value, 0);
+  return { pool, type: w.damage.type, auto: 0, parts, breakdown: poolBreakdown(parts, pool) };
 }
 
 /** Roll damage dice (difficulty 6, 1s ignored) and offer to apply it. */
-export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0 }) {
+export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "" }) {
   const r = await rollPool({
     actor, title: `${label}: Damage`, subtitle: `${pool} dice · ${MTA.damageTypes[type] ?? type}`, kind: "damage",
-    pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, flags: { damage: true, type }
+    pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, breakdown, flags: { damage: true, type }
   });
   if (r.successes > 0) {
     await appendToMessage(r.message, "", [
@@ -497,16 +509,24 @@ export async function rollDamage({ actor, pool, type = "lethal", label = "Damage
   return r;
 }
 
-/** Soak dice for a given damage type (M20 pp. 412-413). */
-export function soakPool(actor, type) {
+/**
+ * The parts of a soak pool for a damage type (M20 pp. 412-413): Stamina (for lethal and aggravated only if the
+ * character can soak them), each piece of equipped armour, and any bonus soak.
+ */
+export function soakParts(actor, type) {
   const s = actor.system;
-  if (actor.type === "spirit") return s.willpower.value + s.soak.bonus;
-  const armor = actor.items.filter(i => i.type === "armor" && i.system.equipped).reduce((t, i) => t + i.system.rating, 0);
-  const stamina = s.attributes.stamina.value;
   const bonus = s.soak?.bonus ?? 0;
-  if (type === "bashing") return stamina + armor + bonus;
-  if (type === "lethal") return (s.soak.lethal ? stamina : 0) + armor + bonus;
-  return s.soak.aggravated ? stamina + armor + bonus : bonus;
+  if (actor.type === "spirit") return [{ label: "Willpower", value: s.willpower.value }, bonus ? { label: "bonus soak", value: bonus } : null].filter(Boolean);
+  const armour = actor.items.filter(i => i.type === "armor" && i.system.equipped && i.system.rating).map(i => ({ label: `Armour (${i.name})`, value: i.system.rating }));
+  const stamina = type === "bashing" || (type === "lethal" && s.soak.lethal) || s.soak.aggravated ? [{ label: "Stamina", value: s.attributes.stamina.value }]
+    : [{ label: `Stamina (doesn't soak ${type})`, value: 0, keep: true, note: true }];
+  if (type === "aggravated" && !s.soak.aggravated) return bonus ? [{ label: "bonus soak", value: bonus }] : [];
+  return [...stamina, ...armour, bonus ? { label: "bonus soak", value: bonus } : null].filter(Boolean);
+}
+
+/** Soak dice for a given damage type. */
+export function soakPool(actor, type) {
+  return soakParts(actor, type).reduce((t, p) => t + p.value, 0);
 }
 
 /** Roll soak for an actor and apply the remainder. */
@@ -515,7 +535,7 @@ export async function soakAndApply(actor, amount, type, { soak = true } = {}) {
   if (soak) {
     const pool = soakPool(actor, type);
     if (pool > 0) {
-      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true });
+      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true, parts: soakParts(actor, type) });
       soaked = r.successes;
     } else {
       await ChatMessage.implementation.create({
@@ -532,7 +552,7 @@ export async function soakAndApply(actor, amount, type, { soak = true } = {}) {
 /** Spirit attack: roll Rage (difficulty 6); each success is one health level (M20 p. 418). */
 export async function rollRage(actor) {
   const targets = [...game.user.targets].map(t => t.document.uuid);
-  const r = await rollPool({ actor, title: "Rage Damage", subtitle: `${actor.system.rage.value} dice`, kind: "damage", pool: actor.system.rage.value, difficulty: 6, ignoreOnes: true });
+  const r = await rollPool({ actor, title: "Rage Damage", subtitle: `${actor.system.rage.value} dice`, kind: "damage", pool: actor.system.rage.value, difficulty: 6, ignoreOnes: true, parts: [{ label: "Rage", value: actor.system.rage.value }] });
   if (r.successes > 0) await appendToMessage(r.message, "", [
     { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 1 } },
     { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 0 } }
@@ -567,7 +587,7 @@ async function onChatButton(event, message) {
   switch (b.mtaAction) {
     case "damage":
       if (actor && !actor.isOwner) return ui.notifications.warn("Only the attacker's owner can roll this damage.");
-      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto) });
+      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto), breakdown: b.breakdown ?? "" });
     case "apply": {
       let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(t => t.actor ?? t) : [];
       if (!targets.length) targets = [...game.user.targets].map(t => t.actor).filter(Boolean);

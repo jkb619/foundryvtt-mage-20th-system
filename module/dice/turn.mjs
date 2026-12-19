@@ -245,7 +245,7 @@ export async function desperateDodge(actor) {
   const d = defencesFor(actor).dodge;
   const r = await game.mta20.rolls.rollTrait(actor, {
     first: d.first, second: d.second, difficulty: d.difficulty, direct: true,
-    title: `Desperate defence: dodge ${k + 1}`, dice: -k, noWillpower: p.wpUsed,
+    title: `Desperate defence: dodge ${k + 1}`, dice: -k, diceLabel: "earlier dodges", noWillpower: p.wpUsed,
     note: k ? `desperate defence: −${k} for earlier dodges this turn` : "desperate defence: full pool",
     hint: "Each success removes one of the attacker's successes (M20 p. 411)."
   });
