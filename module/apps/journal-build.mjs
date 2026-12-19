@@ -14,6 +14,8 @@ import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs
 import { SceneBuilder } from "./scene-builder.mjs";
 import { zonesOf, zoneSpot } from "../zones/zones.mjs";
 import { AiProgress } from "./progress.mjs";
+import { aiItem, itemFolder, ITEM_KINDS } from "./item-generator.mjs";
+import { imagesReady, canUpload } from "../ai/images.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -122,13 +124,19 @@ export async function resolveLinks(journal) {
     }
     npcs.push({ ...n, uuid });
   }
+  const items = [];
+  for (const it of flag.items ?? []) {
+    let uuid = it.uuid;
+    if (uuid && !(await fromUuid(uuid).catch(() => null))) { uuid = game.items.find(i => i.name === it.name)?.uuid ?? null; changed = true; }
+    items.push({ ...it, uuid });
+  }
   const places = [];
   for (const p of placesOf(flag)) {
     let sceneUuid = p.sceneUuid;
     if (sceneUuid && !(await fromUuid(sceneUuid).catch(() => null))) { sceneUuid = null; changed = true; }
     places.push({ ...p, sceneUuid });
   }
-  if (changed || !Array.isArray(flag.places)) await journal.setFlag("mta20", "aiJournal", { ...flag, npcs, places });
+  if (changed || !Array.isArray(flag.places)) await journal.setFlag("mta20", "aiJournal", { ...flag, npcs, places, items });
 }
 
 /** Link every made NPC and built place in the entry's text pages (not the Cast page). Returns the pages changed. */
@@ -137,7 +145,8 @@ export async function linkJournal(journal) {
   const flag = journal.getFlag("mta20", "aiJournal");
   const links = [
     ...(flag?.npcs ?? []).filter(n => n.uuid).map(n => ({ name: n.name, uuid: n.uuid })),
-    ...placesOf(flag).filter(p => p.sceneUuid).map(p => ({ name: p.name, uuid: p.sceneUuid }))
+    ...placesOf(flag).filter(p => p.sceneUuid).map(p => ({ name: p.name, uuid: p.sceneUuid })),
+    ...(flag?.items ?? []).filter(i => i.uuid).map(i => ({ name: i.name, uuid: i.uuid }))
   ];
   if (!links.length) return 0;
   const updates = [];
@@ -159,9 +168,11 @@ export async function writeCastPage(journal) {
   const flag = journal.getFlag("mta20", "aiJournal");
   const made = (flag?.npcs ?? []).filter(n => n.uuid);
   const maps = placesOf(flag).filter(p => p.sceneUuid);
-  if (!made.length && !maps.length) return;
+  const things = (flag?.items ?? []).filter(i => i.uuid);
+  if (!made.length && !maps.length && !things.length) return;
   const content = (maps.length ? `<h2>Maps</h2><ul>${maps.map(p => `<li>@UUID[${p.sceneUuid}]{${esc(p.name)}}</li>`).join("")}</ul>` : "")
-    + (made.length ? `<h2>NPCs</h2><ul>${made.map(n => `<li>@UUID[${n.uuid}]{${esc(n.name)}}: ${esc(n.role)}${n.place || n.where ? ` <em>(${esc([n.place, n.where].filter(Boolean).join(", "))})</em>` : ""}</li>`).join("")}</ul>` : "");
+    + (made.length ? `<h2>NPCs</h2><ul>${made.map(n => `<li>@UUID[${n.uuid}]{${esc(n.name)}}: ${esc(n.role)}${n.place || n.where ? ` <em>(${esc([n.place, n.where].filter(Boolean).join(", "))})</em>` : ""}</li>`).join("")}</ul>` : "")
+    + (things.length ? `<h2>Items</h2><ul>${things.map(i => `<li>@UUID[${i.uuid}]{${esc(i.name)}}${i.owner ? ` <em>(held by ${esc(i.owner)})</em>` : ""}</li>`).join("")}</ul>` : "");
   const page = journal.pages.find(p => p.getFlag("mta20", "cast"));
   if (page) await page.update({ "text.content": content });
   else await journal.createEmbeddedDocuments("JournalEntryPage", [{ name: "Cast", type: "text", text: { content }, flags: { mta20: { cast: true } } }]);
@@ -177,19 +188,21 @@ const PLACES_SCHEMA = {
   type: "object", additionalProperties: false, required: ["places", "npcs"],
   properties: {
     places: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "description"], properties: { name: { type: "string" }, description: { type: "string" } } } },
-    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "place", "where"], properties: { name: { type: "string" }, place: { type: "string" }, where: { type: "string" } } } }
+    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "place", "where"], properties: { name: { type: "string" }, place: { type: "string" }, where: { type: "string" } } } },
+    items: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "brief", "owner"], properties: { name: { type: "string" }, brief: { type: "string" }, owner: { type: "string" } } } }
   }
 };
 const PLACES_TASK = `# Task: find the places in a Storyteller document
-List every distinct location the players could visit in the document below (each scene's setting, a lair, a safehouse...), up to six. For each give a short name exactly as the document calls it, and a description for a top-down battle map in two or three sentences (its kind, size, layout, main areas, era and mood), in original words. Then, for each NPC named in the list given, say which of those places they are usually found in (its name, or "") and which part of it (or "").`;
+List every distinct location the players could visit in the document below (each scene's setting, a lair, a safehouse...), up to six. For each give a short name exactly as the document calls it, and a description for a top-down battle map in two or three sentences (its kind, size, layout, main areas, era and mood), in original words. Then, for each NPC named in the list given, say which of those places they are usually found in (its name, or "") and which part of it (or "").
+Last, list the notable objects in the document the players might find, take, use or fight over (a relic, a Wonder or Device, an unusual weapon, a key document), up to five, each with its name as the document gives it, a brief of one or two sentences on what it is and does, and owner (the NPC who holds it, or "").`;
 
 export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-journal-build"],
-    window: { title: "Build NPCs and map", icon: "fa-solid fa-hammer", resizable: true },
+    window: { title: "Build NPCs, items and maps", icon: "fa-solid fa-hammer", resizable: true },
     position: { width: 680, height: 720 },
     actions: { npcs: JournalBuilder.#onNpcs, map: JournalBuilder.#onMap, tokens: JournalBuilder.#onTokens, addPlace: JournalBuilder.#onAddPlace,
-      findPlaces: JournalBuilder.#onFindPlaces, link: JournalBuilder.#onLink, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen }
+      findPlaces: JournalBuilder.#onFindPlaces, makeItems: JournalBuilder.#onItems, link: JournalBuilder.#onLink, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-build.hbs", scrollable: [""] } };
 
@@ -200,7 +213,8 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
     this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
     this.places = placesOf(flag).map(p => ({ ...p }));
-    this.portrait = true; this.tokens = true;
+    this.items = (flag.items ?? []).map(i => ({ type: "auto", ...i, pick: !i.uuid }));
+    this.portrait = true; this.tokens = true; this.itemPictures = true;
   }
 
   get title() { return `Build from: ${this.journal.name}`; }
@@ -216,6 +230,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
       this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
       this.places = placesOf(flag).map(p => ({ ...p }));
+      this.items = (flag.items ?? []).map(i => ({ type: "auto", ...i, pick: !i.uuid }));
     }
     const places = [];
     for (const [i, p] of this.places.entries()) {
@@ -225,8 +240,9 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid, at: [r.place, r.where].filter(Boolean).join(", ") })), types: NPC_TYPES,
       places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(),
+      items: this.items.map((r, i) => ({ ...r, i, done: !!r.uuid })), itemKinds: ITEM_KINDS, itemPictures: this.itemPictures, canPaintItems: imagesReady() && canUpload(), itemsLeft: this.items.some(r => !r.uuid),
       busy: this.busy, step: this.progress.step, error: this.error, note: this.note,
-      anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid), anyLeft: this.rows.some(r => !r.uuid)
+      anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid) || this.items.some(i => i.uuid), anyLeft: this.rows.some(r => !r.uuid)
     };
   }
 
@@ -242,6 +258,12 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       box.querySelector("[data-pname]")?.addEventListener("change", ev => { p.name = ev.target.value.trim(); this.#save(); });
       box.querySelector("[data-pdesc]")?.addEventListener("change", ev => { p.description = ev.target.value; this.#save(); });
     });
+    el.querySelectorAll("[data-item]").forEach(row => {
+      const r = this.items[Number(row.dataset.item)];
+      row.querySelector("[data-pick]")?.addEventListener("change", ev => { r.pick = ev.target.checked; });
+      row.querySelector("[data-type]")?.addEventListener("change", ev => { r.type = ev.target.value; });
+    });
+    el.querySelector("[data-field=itemPictures]")?.addEventListener("change", ev => { this.itemPictures = ev.target.checked; });
     el.querySelector("[data-field=portrait]")?.addEventListener("change", ev => { this.portrait = ev.target.checked; });
     el.querySelector("[data-field=tokens]")?.addEventListener("change", ev => { this.tokens = ev.target.checked; });
   }
@@ -249,7 +271,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Save the rows and places back onto the entry. */
   async #save() {
     const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
-    await this.journal.setFlag("mta20", "aiJournal", { ...flag, places: this.places, npcs: this.rows.map(({ pick, ...n }) => n) });
+    await this.journal.setFlag("mta20", "aiJournal", { ...flag, places: this.places, npcs: this.rows.map(({ pick, ...n }) => n), items: this.items.map(({ pick, ...i }) => i) });
   }
 
   static #onCancel() { this.progress.cancel(); }
@@ -313,6 +335,53 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** Make the ticked items with the AI Item Creator; an item whose owner has been made is also given to them. */
+  static async #onItems() {
+    const todo = this.items.filter(r => r.pick && !r.uuid);
+    if (!todo.length) { this.error = "Tick at least one item to make."; return this.render(); }
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
+    this.busy = true; this.error = ""; this.note = "";
+    const P = this.progress;
+    P.start("Starting…");
+    await this.render();
+    const failed = [];
+    let made = 0, given = 0;
+    try {
+      const folder = await itemFolder(this.journal.name);
+      for (const [i, r] of todo.entries()) {
+        const tag = `${r.name} (${i + 1} of ${todo.length})`;
+        try {
+          const { data } = await aiItem({ description: `Its name is ${r.name}. ${r.brief}${r.owner ? ` Held by ${r.owner}.` : ""}`, type: r.type || "auto",
+            context: `The item appears in the Storyteller's story "${flag.title || this.journal.name}": ${flag.summary ?? ""}`, picture: this.itemPictures,
+            signal: P.signal, onStep: t => P.set(`${tag}: ${t}`) });
+          data.name = r.name;
+          data.folder = folder?.id ?? null;
+          const item = await Item.implementation.create(data);
+          r.uuid = item.uuid; r.pick = false; made++;
+          const owner = this.rows.find(n => n.uuid && n.name.toLowerCase() === String(r.owner).toLowerCase());
+          const actor = owner ? await fromUuid(owner.uuid) : null;
+          if (actor) { const d = item.toObject(); delete d._id; delete d.folder; await actor.createEmbeddedDocuments("Item", [d]); given++; }
+          await this.#save();
+          this.render();
+        } catch (err) {
+          if (err?.kind === "cancelled" || P.signal?.aborted) throw err;
+          console.error("mta20 | journal item", err);
+          failed.push(`${r.name} (${err.message})`);
+        }
+      }
+    } catch (err) {
+      this.error = err instanceof AiError ? err.message : `Stopped: ${err.message}`;
+    }
+    P.stop(); this.busy = false;
+    if (made) {
+      await refreshLinks(this.journal);
+      this.note = `Made ${made} item${made > 1 ? "s" : ""} in the ${this.journal.name} folder${given ? `, ${given} given to ${given > 1 ? "their owners" : "its owner"}` : ""}, and linked in the entry.`;
+    }
+    if (failed.length) this.error = `${this.error ? this.error + " " : ""}Not made: ${failed.join("; ")}.`;
+    this.render();
+  }
+
   static #onMap(event, target) {
     const p = this.places[Number(target.closest("[data-place]")?.dataset.place)];
     if (!p) return;
@@ -371,12 +440,15 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const known = new Set(this.places.map(p => p.name.toLowerCase()));
       let added = 0;
       for (const p of res.data.places ?? []) if (p.name && !known.has(p.name.toLowerCase())) { this.places.push({ name: p.name, description: p.description ?? "", sceneUuid: null }); added++; }
+      const knownItems = new Set(this.items.map(i => i.name.toLowerCase()));
+      let addedItems = 0;
+      for (const i of res.data.items ?? []) if (i.name && !knownItems.has(i.name.toLowerCase())) { this.items.push({ name: i.name, brief: i.brief ?? "", owner: i.owner ?? "", type: "auto", uuid: null, pick: true }); addedItems++; }
       for (const n of res.data.npcs ?? []) {
         const r = this.rows.find(x => x.name.toLowerCase() === String(n.name).toLowerCase());
         if (r && !r.place) { r.place = n.place ?? ""; r.where ||= n.where ?? ""; }
       }
       await this.#save();
-      this.note = added ? `Found ${added} place${added > 1 ? "s" : ""}.` : "No new places found.";
+      this.note = added || addedItems ? `Found ${added} place${added === 1 ? "" : "s"} and ${addedItems} item${addedItems === 1 ? "" : "s"}.` : "No new places or items found.";
     } catch (err) {
       console.error("mta20 | find places", err);
       this.error = err instanceof AiError ? err.message : `Finding places failed: ${err.message}`;
@@ -390,7 +462,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 export function registerJournalBuild() {
   Hooks.on("getHeaderControlsJournalEntrySheet", (app, controls) => {
     if (!game.user.isGM || !app.document?.getFlag?.("mta20", "aiJournal")) return;
-    controls.unshift({ icon: "fa-solid fa-hammer", label: "Build NPCs and map", action: "mta20BuildFromEntry",
+    controls.unshift({ icon: "fa-solid fa-hammer", label: "Build NPCs, items and maps", action: "mta20BuildFromEntry",
       onClick: () => new JournalBuilder({ journal: app.document }).render(true) });
   });
 }

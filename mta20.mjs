@@ -18,6 +18,7 @@ import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { registerJournalBuild } from "./module/apps/journal-build.mjs";
+import { registerItemGenerator, ItemGenerator } from "./module/apps/item-generator.mjs";
 import { registerTokenRingSettings, applyTokenRings } from "./module/documents/token-rings.mjs";
 import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls, rescaleScene } from "./module/apps/scene-builder.mjs";
 import { registerPortraitSocket } from "./module/ai/portrait.mjs";
@@ -67,6 +68,7 @@ Hooks.once("init", () => {
   rolls.Turn.registerTurnHooks();
   registerCardZoom();
   registerJournalBuild();
+  registerItemGenerator();
   registerMoodPanel();
   registerZoneOverlay();
 
@@ -78,6 +80,7 @@ Hooks.once("init", () => {
     translator: () => new EffectTranslator().render(true),
     tarot: () => new TarotReader().render(true),
     journal: () => new JournalGenerator().render(true),
+    itemCreator: () => new ItemGenerator().render(true),
     sceneBuilder: () => new SceneBuilder().render(true),
     mapTest: () => new SceneBuilder().render(true),
     mood: { show: moodSpotlight, set: setMood },

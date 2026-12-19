@@ -1,0 +1,17 @@
+<div class="mta-gen-wrap mta-jgen">
+  <div class="mta-form-row">
+    <label class="grow">Kind of item <select data-field="type">{{selectOptions kinds selected=form.type}}</select></label>
+  </div>
+  <label class="mta-stack"><span>Describe it (a sentence or a short paragraph)</span>
+    <textarea data-field="description" rows="4" placeholder="e.g. A Verbena athame of black glass that drinks a little blood each time it cuts, and lets its owner feel where that blood has gone.">{{form.description}}</textarea>
+  </label>
+  <div class="mta-form-row">
+    <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Making…{{else}}Generate with AI{{/if}}</button>
+    {{#if canPaint}}<label class="mta-check" data-tooltip="xAI paints a picture of the item for its icon."><input type="checkbox" data-field="picture" {{checked form.picture}}/> Paint a picture</label>{{/if}}
+    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+  </div>
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+  {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{created.kind}} created: <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
+  <p class="mta-hint">Items go in the <i>AI Items</i> folder (rotes in <i>Rotes</i>). Drag them onto a character's sheet to give them.</p>
+</div>

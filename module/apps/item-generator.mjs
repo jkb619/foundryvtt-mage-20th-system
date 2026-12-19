@@ -1,0 +1,178 @@
+/**
+ * AI Item Creator: an item from a short description. The AI chooses what kind of item it is (weapon, armour, Wonder,
+ * gear, rote, power, Merit, Flaw or Background) unless told, and fills in its rules: damage and difficulty, armour
+ * rating, a Wonder's rating, Arete and Spheres, a rote's Spheres and style, and so on. With xAI set up it can also
+ * paint the item's picture. Used from the Items sidebar and from "Build NPCs and map" for a story's items.
+ */
+import { MTA } from "../config.mjs";
+import { generateStructured, aiReady, usageText, aiConfig, AiError } from "../ai/providers.mjs";
+import { SHARED_RULES } from "../ai/knowledge.mjs";
+import { libraryContext } from "../ai/retrieval.mjs";
+import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
+import { AiProgress } from "./progress.mjs";
+import { AiSettingsApp } from "../ai/settings.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+export const ITEM_FOLDER = "AI Items";
+const IMAGE_DIR = "mta20-items";
+
+export const ITEM_KINDS = {
+  auto: "Let the AI choose", weapon: "Weapon", armor: "Armour", wonder: "Wonder (Talisman, Device, Fetish…)", gear: "Gear (mundane item)",
+  rote: "Rote", power: "Power (Charm, Path, Numina, Ritual)", merit: "Merit", flaw: "Flaw", background: "Background"
+};
+
+const TASK = `# Task: one item for the Storyteller
+Make the item described. First choose its type:
+- weapon: anything used to hurt someone (knife, pistol, bat, sword, claws on a glove). Fill weapon.
+- armor: worn protection (vest, riot gear, leather duster). Fill armor.
+- wonder: an enchanted or Enlightened object that holds magick: Talisman (casts Effects, has Arete), Artifact (permanent Effect, no Arete), Charm or Fetish (one Effect or a bound spirit), Periapt (stores Quintessence), Matrix, Grimoire, Technocratic Device or Invention. Fill wonder.
+- gear: a mundane thing with no rules of its own (a phone, a car, a lockpick set, a ledger). Fill gear.
+- rote: a learned magickal procedure rather than an object. Fill rote.
+- power: a Spirit Charm, Sorcerous Path, Ritual or Numina. Fill power.
+- merit, flaw, background: a trait rather than an object. Fill trait.
+Unused sections: zeros, false and "".
+Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
+Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3.
+Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
+Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental or vulgar, what one, two, three or more successes do, instruments and practice.
+Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
+Traits: value in points or dots; category physical, mental, social, supernatural or other.
+description: what it looks like, where it came from and how it works in play, in two or three short paragraphs of original prose. image_prompt: one sentence describing a picture of the item alone on a dark background (for a trait or rote, a symbol of it), no text or lettering.`;
+
+const sphereObj = { type: "object", additionalProperties: false, required: MTA.spheres, properties: Object.fromEntries(MTA.spheres.map(k => [k, { type: "integer" }])) };
+const S = { type: "string" }, I = { type: "integer" }, B = { type: "boolean" };
+const obj = p => ({ type: "object", additionalProperties: false, required: Object.keys(p), properties: p });
+const enm = l => ({ type: "string", enum: l });
+export const ITEM_SCHEMA = obj({
+  type: enm(Object.keys(ITEM_KINDS).filter(k => k !== "auto")), name: S, description: S, image_prompt: S,
+  weapon: obj({ kind: enm(Object.keys(MTA.weaponKinds)), attribute: enm(["dexterity", "strength"]), ability: enm(["brawl", "melee", "firearms", "athletics"]),
+    difficulty: I, damage: I, adds_strength: B, damage_type: enm(["bashing", "lethal", "aggravated"]), range: I, rate: I, clip: I, conceal: S }),
+  armor: obj({ rating: I, penalty: I }),
+  wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B }),
+  gear: obj({ quantity: I }),
+  rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar"]), successes: S, instruments: S, practice: S }),
+  power: obj({ kind: enm(Object.keys(MTA.powerKinds)), value: I, cost: S, pool: S, difficulty: I }),
+  trait: obj({ value: I, category: enm(Object.keys(MTA.meritCategories)) })
+});
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+const paras = t => String(t ?? "").split(/\n{2,}/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("");
+const spheres = (o, cap = 5) => Object.fromEntries(MTA.spheres.map(k => [k, clamp(o?.[k], 0, cap)]));
+
+/** The AI's answer as Item creation data. */
+export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
+  const type = Object.keys(ITEM_KINDS).includes(d.type) && d.type !== "auto" ? d.type : "gear";
+  const description = paras(d.description);
+  const base = { name: d.name || ITEM_KINDS[type], type: type === "trait" ? "merit" : type, img: `systems/mta20/assets/icons/${type}.svg`, system: { description, source } };
+  const w = d.weapon ?? {}, a = d.armor ?? {}, x = d.wonder ?? {}, r = d.rote ?? {}, p = d.power ?? {}, t = d.trait ?? {};
+  switch (type) {
+    case "weapon": Object.assign(base.system, { kind: w.kind || "melee", attribute: w.attribute || "dexterity", ability: w.ability || "melee", difficulty: clamp(w.difficulty || 6, 2, 10),
+      damage: { base: clamp(w.damage, 0, 30), strength: !!w.adds_strength, type: w.damage_type || "lethal" }, range: clamp(w.range, 0, 2000), rate: clamp(w.rate, 0, 30), clip: clamp(w.clip, 0, 500), ammo: clamp(w.clip, 0, 500), conceal: w.conceal ?? "" }); break;
+    case "armor": Object.assign(base.system, { rating: clamp(a.rating || 1, 0, 10), penalty: clamp(a.penalty, 0, 10) }); break;
+    case "wonder": {
+      const rating = clamp(x.rating || 1, 1, 5);
+      Object.assign(base.system, { kind: x.kind || "talisman", rating, arete: clamp(x.arete, 0, 10), spheres: spheres(x.spheres, rating), technocratic: !!x.technocratic, vulgar: !!x.vulgar,
+        quintessence: { value: clamp(x.quintessence, 0, 200), max: clamp(x.quintessence, 0, 200) }, backgroundCost: rating });
+      break;
+    }
+    case "gear": base.system.quantity = clamp(d.gear?.quantity || 1, 1, 9999); break;
+    case "rote": Object.assign(base.system, { spheres: spheres(r.spheres), style: r.style || "coincidental", successes: r.successes ?? "", instruments: r.instruments ?? "", practice: r.practice ?? "" }); break;
+    case "power": Object.assign(base.system, { kind: p.kind || "power", value: clamp(p.value, 0, 10), cost: p.cost ?? "", pool: p.pool ?? "", difficulty: clamp(p.difficulty || 6, 0, 10) }); break;
+    case "merit": case "flaw": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), category: t.category || "other" }); break;
+    case "background": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), max: 5 }); break;
+  }
+  return base;
+}
+
+/** The Items folder for a name (made if missing). */
+export async function itemFolder(name = ITEM_FOLDER) {
+  return game.folders.find(f => f.type === "Item" && f.name === name) ?? Folder.implementation.create({ name, type: "Item", color: "#3a1d5e" });
+}
+
+/**
+ * Make one item with the AI. type "auto" lets the AI choose. Returns { data, res, imagePrompt } (creation data, not yet
+ * created), so callers can put it in a folder or on an actor.
+ */
+export async function aiItem({ description, type = "auto", context: extra = "", picture = false, signal = null, onStep = () => {} }) {
+  onStep("Searching your PDF library…");
+  const lib = await libraryContext(description.slice(0, 600)).catch(() => "");
+  onStep(`Waiting for ${aiConfig().model}…`);
+  const res = await generateStructured({ system: [SHARED_RULES, TASK], context: [extra, lib].filter(Boolean).join("\n\n"),
+    prompt: `${type !== "auto" ? `Type: ${type}.\n` : ""}Description from the Storyteller:\n${description}`, schema: ITEM_SCHEMA, name: "item", maxTokens: 4000, signal });
+  if (type !== "auto") res.data.type = type;
+  const data = itemFromAnswer(res.data);
+  if (picture && imagesReady() && canUpload() && res.data.image_prompt) {
+    onStep("Painting a picture…");
+    try {
+      const { images } = await generateImages({ prompt: `Painted item illustration for a modern urban gothic tabletop RPG (World of Darkness), the object alone, centred on a plain dark background, no text, no letters. ${res.data.image_prompt}`, n: 1, aspect: "1:1", signal });
+      if (images[0]) data.img = await storeImage(await shrinkImage(images[0].src, { square: 400 }), IMAGE_DIR, imageFileName(data.name));
+    } catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | item picture", err); }
+  }
+  return { data, res };
+}
+
+export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-item-gen"],
+    window: { title: "Item Creator", icon: "fa-solid fa-gem", resizable: true },
+    position: { width: 600, height: "auto" },
+    actions: { generate: ItemGenerator.#onGenerate, cancel: ItemGenerator.#onCancel, open: ItemGenerator.#onOpen, settings: () => new AiSettingsApp().render(true) }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/item-generator.hbs" } };
+
+  inputs = { type: "auto", description: "", picture: true };
+  busy = false; error = ""; created = null;
+  progress = new AiProgress(this);
+
+  async _prepareContext() {
+    return { form: this.inputs, kinds: ITEM_KINDS, aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created };
+  }
+
+  _onRender() {
+    this.element.querySelectorAll("[data-field]").forEach(el => el.addEventListener("change", () => {
+      this.inputs[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value;
+    }));
+  }
+
+  static #onCancel() { this.progress.cancel(); }
+  static async #onOpen() { (await fromUuid(this.created?.uuid))?.sheet?.render(true); }
+
+  static async #onGenerate() {
+    const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
+    this.inputs.description = desc;
+    if (!desc) { this.error = "Describe the item first."; return this.render(); }
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    this.busy = true; this.error = ""; this.created = null;
+    const P = this.progress;
+    P.start("Starting…");
+    await this.render();
+    try {
+      const { data, res } = await aiItem({ description: desc, type: this.inputs.type, picture: this.inputs.picture, signal: P.signal, onStep: t => P.set(t) });
+      data.folder = (await itemFolder(data.type === "rote" ? "Rotes" : ITEM_FOLDER))?.id ?? null;
+      const item = await Item.implementation.create(data);
+      this.created = { uuid: item.uuid, name: item.name, kind: game.i18n.localize(CONFIG.Item.typeLabels?.[item.type] ?? item.type), usage: usageText(res) };
+      item.sheet?.render(true);
+    } catch (err) {
+      console.error("mta20 | item creator", err);
+      this.error = err instanceof AiError ? err.message : `Making it failed: ${err.message}`;
+    }
+    P.stop(); this.busy = false;
+    this.render();
+  }
+}
+
+/** Item Creator button in the Items sidebar, for anyone who may create items. */
+export function registerItemGenerator() {
+  Hooks.on("renderItemDirectory", (app, html) => {
+    if (!game.user.can("ITEM_CREATE")) return;
+    const root = html instanceof HTMLElement ? html : html[0];
+    if (root.querySelector(".mta-itemgen-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "mta-itemgen-btn";
+    btn.innerHTML = `<i class="fa-solid fa-gem"></i> Generate with AI`;
+    btn.addEventListener("click", () => new ItemGenerator().render(true));
+    (root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);
+  });
+}

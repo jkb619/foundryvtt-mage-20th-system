@@ -53,7 +53,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     window: { title: "Effect Translator", icon: "fa-solid fa-language", resizable: true },
     position: { width: 760, height: 760 },
     actions: {
-      translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave,
+      translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave, addRote: EffectTranslator.#onAddRote,
       chat: EffectTranslator.#onChat, style: EffectTranslator.#onStyle, settings: () => new AiSettingsApp().render(true),
       openRote: EffectTranslator.#onOpenRote
     }
@@ -178,7 +178,16 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const data = this.#roteData();
     const a = this.actor;
     if (a) { await a.createEmbeddedDocuments("Item", [data]); ui.notifications.info(`Saved "${data.name}" as a rote on ${a.name}.`); }
-    else { const it = await Item.implementation.create(data); it?.sheet.render(true); }
+    else return EffectTranslator.#onAddRote.call(this);
+  }
+
+  /** Add the rote to the world's Items, in the Rotes folder, for anyone to drag onto a character later. */
+  static async #onAddRote() {
+    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn("You don't have permission to create items. Ask the Storyteller, or save it on your character.");
+    const data = this.#roteData();
+    data.folder = (await rotesFolder())?.id ?? null;
+    const it = await Item.implementation.create(data);
+    if (it) ui.notifications.info(`Added "${it.name}" to the Rotes folder in the Items sidebar.`);
   }
 
   static async #onChat() {
@@ -190,4 +199,10 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   }
 
   static async #onOpenRote(event, target) { (await fromUuid(target.dataset.uuid))?.sheet.render(true); }
+}
+
+/** The Items folder rotes are added to (made if missing). */
+export async function rotesFolder() {
+  return game.folders.find(f => f.type === "Item" && f.name === "Rotes")
+    ?? (game.user.can("FOLDER_CREATE") || game.user.isGM ? Folder.implementation.create({ name: "Rotes", type: "Item", color: "#3a1d5e" }) : null);
 }

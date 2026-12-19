@@ -39,17 +39,19 @@ const TASK = `# Task: a journal entry for the Storyteller
 Write the document asked for from the Storyteller's description: a short evocative title, a one-paragraph summary, three to six sections with headings, the NPCs involved with one-line roles (name and what they want), and three to five hooks to bring it into play.
 Make it concrete and playable in the World of Darkness: names, places, motives, Spheres and Backgrounds where they fit. Original prose only; never copy the library passages, use them only for facts and tone.
 For each NPC also give: type (mage, technocrat, sleeper, sorcerer, spirit or creature, whichever they are), brief (two or three sentences on their look, manner, what they want and what they can do: enough to build their character sheet from), place (the name of the place below where they are usually found, exactly as written there, or "") and where (the part of that place, or "").
+items: the notable objects in the story the players might find, take, use or fight over (a relic, a Wonder or Device, an unusual weapon, a key document), up to five, each with its name as it appears in the text, a brief of one or two sentences on what it is and what it does, and owner (the NPC who holds it, exactly as named in npcs, or ""). Empty if there are none.
 places: every distinct location the players could visit in this entry (each scene's setting, the lair, the safehouse...), up to six, each with a short name as it appears in the text and a description for a top-down battle map in two or three sentences (its kind, size, layout, main areas, era and mood). Empty if the entry has no such place.
 image_prompt: one or two sentences describing a fitting picture for the entry (a scene, place or object, no people's faces in close-up, no text or lettering).`;
 
 const SCHEMA = {
-  type: "object", additionalProperties: false, required: ["title", "summary", "sections", "npcs", "hooks", "places", "image_prompt"],
+  type: "object", additionalProperties: false, required: ["title", "summary", "sections", "npcs", "hooks", "items", "places", "image_prompt"],
   properties: {
     title: { type: "string" }, summary: { type: "string" },
     sections: { type: "array", items: { type: "object", additionalProperties: false, required: ["heading", "text"], properties: { heading: { type: "string" }, text: { type: "string" } } } },
     npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "role", "type", "brief", "place", "where"], properties: {
       name: { type: "string" }, role: { type: "string" }, type: { type: "string", enum: ["mage", "technocrat", "sleeper", "sorcerer", "spirit", "creature"] }, brief: { type: "string" }, place: { type: "string" }, where: { type: "string" } } } },
     hooks: { type: "array", items: { type: "string" } },
+    items: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "brief", "owner"], properties: { name: { type: "string" }, brief: { type: "string" }, owner: { type: "string" } } } },
     places: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "description"], properties: { name: { type: "string" }, description: { type: "string" } } } },
     image_prompt: { type: "string" }
   }
@@ -84,6 +86,7 @@ export function aiJournalFlag(d, kind, description) {
   return {
     kind, description, title: d.title ?? "", summary: d.summary ?? "",
     places: (d.places ?? []).filter(p => p.name).map(p => ({ name: p.name, description: p.description ?? "", sceneUuid: null })),
+    items: (d.items ?? []).filter(i => i.name).map(i => ({ name: i.name, brief: i.brief ?? "", owner: i.owner ?? "", type: "auto", uuid: null })),
     npcs: (d.npcs ?? []).filter(n => n.name).map(n => ({ name: n.name, role: n.role ?? "", type: kinds.includes(n.type) ? n.type : "sleeper", brief: n.brief ?? "", place: n.place ?? "", where: n.where ?? "", uuid: null }))
   };
 }

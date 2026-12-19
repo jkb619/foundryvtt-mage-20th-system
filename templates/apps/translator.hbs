@@ -46,7 +46,8 @@
     </div>
     <div class="mta-form-row">
       <button type="button" class="mta-btn active" data-action="cast" {{#unless actor}}disabled{{/unless}}><i class="fa-solid fa-wand-sparkles"></i> Cast with {{#if actor}}{{actor.name}}{{else}}a caster{{/if}}</button>
-      <button type="button" class="mta-btn" data-action="saveRote"><i class="fa-solid fa-scroll"></i> Save as Rote{{#if actor}} on {{actor.name}}{{/if}}</button>
+      {{#if actor}}<button type="button" class="mta-btn" data-action="saveRote"><i class="fa-solid fa-scroll"></i> Save as Rote on {{actor.name}}</button>{{/if}}
+      <button type="button" class="mta-btn" data-action="addRote" data-tooltip="Add it to the Items sidebar, in the Rotes folder, to drag onto any character later."><i class="fa-solid fa-book"></i> Add to Rotes</button>
       <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> Post to Chat</button>
     </div>
     {{/if}}

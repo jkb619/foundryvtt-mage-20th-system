@@ -19,6 +19,25 @@
     {{else}}<p class="mta-hint">This entry names no NPCs.</p>{{/if}}
   </section>
   <section class="mta-panel">
+    <h3 class="mta-panel-title">Items</h3>
+    {{#if items.length}}
+    <table class="mta-jbuild-npcs">
+      {{#each items}}
+      <tr data-item="{{i}}">
+        <td>{{#if done}}<i class="fa-solid fa-circle-check mta-good"></i>{{else}}<input type="checkbox" data-pick {{checked pick}} {{#if ../busy}}disabled{{/if}}/>{{/if}}</td>
+        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{brief}}{{#if owner}} · held by {{owner}}{{/if}}</span></td>
+        <td>{{#if done}}<span class="mta-hint">Made</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../itemKinds selected=type}}</select>{{/if}}</td>
+      </tr>
+      {{/each}}
+    </table>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> Make ticked items</button>
+      {{#if canPaintItems}}<label class="mta-check"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> With pictures</label>{{/if}}
+    </div>
+    <p class="mta-hint">The AI chooses what each is (weapon, Wonder, gear, rote…) and builds its rules, in an Items folder named after this entry. An item whose owner has been made is also given to them.</p>
+    {{else}}<p class="mta-hint">No items recorded for this entry{{#if aiReady}}: <i>Find places and items with AI</i> can look for them{{/if}}.</p>{{/if}}
+  </section>
+  <section class="mta-panel">
     <h3 class="mta-panel-title">Places and maps</h3>
     {{#each places}}
     <div class="mta-jbuild-place" data-place="{{i}}">
@@ -35,12 +54,12 @@
     {{else}}<p class="mta-hint">No places recorded for this entry yet.</p>{{/each}}
     <div class="mta-form-row">
       <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add a place</button>
-      <button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} {{#unless aiReady}}disabled{{/unless}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, and where each NPC is found."><i class="fa-solid fa-magnifying-glass-location"></i> Find places with AI</button>
+      <button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} {{#unless aiReady}}disabled{{/unless}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, where each NPC is found, and the notable items."><i class="fa-solid fa-magnifying-glass-location"></i> Find places and items with AI</button>
       <label class="mta-check" data-tooltip="When a place's scene is built (or NPCs are made later), the NPCs found there get tokens in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the maps</label>
     </div>
   </section>
   <div class="mta-form-row">
-    <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="Turn the names of the NPCs and places made so far into links in the entry's text, and update its Cast page. Done automatically after each NPC or map."><i class="fa-solid fa-link"></i> Link names in the entry</button>
+    <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="Turn the names of the NPCs, items and places made so far into links in the entry's text, and update its Cast page. Done automatically after each NPC or map."><i class="fa-solid fa-link"></i> Link names in the entry</button>
   </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
