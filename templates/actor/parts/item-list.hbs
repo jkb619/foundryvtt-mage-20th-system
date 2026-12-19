@@ -7,7 +7,7 @@
       <img src="{{img}}" alt="" class="mta-item-img"/>
       <span class="mta-item-main"><a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{../use}}{{else}}Use{{/if}}">{{name}}</a>{{#if system.detail}}<span class="mta-item-detail">{{system.detail}}</span>{{/if}}</span>
       <span class="mta-item-meta">
-        {{#if (mtaEq ../cols "rote")}}{{system.sphereText}} · {{system.style}}{{/if}}
+        {{#if (mtaEq ../cols "rote")}}<span data-tooltip="{{#each roteParadox.lines}}{{this}} {{/each}}">{{system.sphereText}} · <span class="mta-rote-style {{system.style}}">{{roteParadox.short}}</span></span>{{/if}}
         {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · Q {{system.quintessence.value}}/{{system.quintessence.max}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "weapon")}}Diff {{system.difficulty}} · {{system.damageText}}{{#if system.range}} · Rng {{system.range}}{{/if}}{{#if system.clip}} · {{system.ammo}}/{{system.clip}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "armor")}}Rating {{system.rating}}{{#if system.penalty}} · Dex −{{system.penalty}}{{/if}}{{/if}}

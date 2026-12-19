@@ -36,6 +36,7 @@ Turn the player's description of what their character wants to do into an M20 ma
 - Decide whether it is coincidental or vulgar as the player described it, and say how they could make it coincidental if it is vulgar (or "" if it already is).
 - Give concrete guidance on successes needed for the described scale, and duration/range notes.
 - If the caster's traits are supplied, judge feasibility against their Sphere ratings and Arete, suggest instruments that fit their practice, and mention a lower-rank alternative when they fall short.
+- Alternatives are other ways to get a similar result (a cheaper, subtler or stronger version). Each needs a short rote-style name, its Spheres as text and as exact levels, whether it is coincidental or vulgar, and a one-sentence note on how it differs.
 - Mark Storyteller-option rulings as such. Cite M20 page numbers only when you are confident of them.
 - Keep every text field brief (one to three sentences).`;
 
@@ -86,7 +87,7 @@ export const TRANSLATE_SCHEMA = obj({
   style: { type: "string", enum: ["coincidental", "vulgar"] }, style_reason: str, coincidental_version: str,
   suggested_successes: int, successes: str, duration_and_range: str,
   quintessence_needed: bool, quintessence_note: str, focus_suggestions: str,
-  alternatives: arr(obj({ spheres: str, note: str })),
+  alternatives: arr(obj({ name: str, spheres: str, levels: arr(obj({ sphere: sphereEnum, rank: int })), style: { type: "string", enum: ["coincidental", "vulgar"] }, note: str })),
   feasible: bool, feasibility_note: str, rules_notes: str
 });
 

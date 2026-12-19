@@ -35,7 +35,7 @@ Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
 Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3.
 Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
-Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental or vulgar, what one, two, three or more successes do, instruments and practice.
+Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
 Traits: value in points or dots; category physical, mental, social, supernatural or other.
 description: what it looks like, where it came from and how it works in play, in two or three short paragraphs of original prose. image_prompt: one sentence describing a picture of the item alone on a dark background (for a trait or rote, a symbol of it), no text or lettering.`;
@@ -51,7 +51,7 @@ export const ITEM_SCHEMA = obj({
   armor: obj({ rating: I, penalty: I }),
   wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B }),
   gear: obj({ quantity: I }),
-  rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar"]), successes: S, instruments: S, practice: S }),
+  rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar", "either"]), successes: S, instruments: S, practice: S }),
   power: obj({ kind: enm(Object.keys(MTA.powerKinds)), value: I, cost: S, pool: S, difficulty: I }),
   trait: obj({ value: I, category: enm(Object.keys(MTA.meritCategories)) })
 });

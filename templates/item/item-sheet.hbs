@@ -29,6 +29,7 @@
       {{/if}}
       {{#if is_rote}}
         <label><span>Style</span><select name="system.style">{{selectOptions styleOptions selected=system.style}}</select></label>
+        {{#if roteParadox}}<div class="wide mta-rote-paradox" data-tooltip="From the highest Sphere ({{system.highest}}) and the world's Paradox rule">{{#each roteParadox.lines}}<p>{{this}}</p>{{/each}}</div>{{/if}}
         <label><span>Faction</span><input type="text" name="system.faction" value="{{system.faction}}"/></label>
         <label><span>Practice</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
         <label class="wide"><span>Instruments</span><input type="text" name="system.instruments" value="{{system.instruments}}"/></label>

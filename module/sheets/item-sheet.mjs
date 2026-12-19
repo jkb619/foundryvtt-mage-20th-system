@@ -34,7 +34,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       attributeOptions: Object.fromEntries(Object.entries(MTA.attributeLabels)),
       abilityOptions: Object.fromEntries(Object.entries(MTA.abilityLabels)),
       groupOptions: { talent: "Talent", skill: "Skill", knowledge: "Knowledge" },
-      styleOptions: { coincidental: "Coincidental", vulgar: "Vulgar" },
+      styleOptions: game.mta20?.rolls?.ROTE_STYLES ?? { coincidental: "Coincidental", vulgar: "Vulgar", either: "Coincidental or vulgar" },
+      roteParadox: item.roteParadox,
       damageOptions: MTA.damageTypes, weaponKinds: MTA.weaponKinds, wonderKinds: MTA.wonderKinds,
       powerKinds: MTA.powerKinds, meritCategories: MTA.meritCategories
     });

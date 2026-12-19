@@ -145,11 +145,18 @@ export class MtaItem extends Item {
     }
   }
 
+  /** For a rote: its style and what it costs in Paradox ({ label, short, lines }); null for other items. */
+  get roteParadox() {
+    return this.type === "rote" ? game.mta20?.rolls?.roteParadox?.(this.system.style, this.system.highest) ?? null : null;
+  }
+
   async toChat() {
     const desc = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.system.description ?? "", { relativeTo: this });
+    const px = this.roteParadox;
+    const head = px ? `<div class="mta-rote-paradox"><p><b>${foundry.utils.escapeHTML(this.system.sphereText || "")}</b> · ${px.label}</p>${px.lines.map(l => `<p>${l}</p>`).join("")}</div>` : "";
     return ChatMessage.implementation.create({
       speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }),
-      content: `<div class="mta-card mta-item-card"><header><img src="${this.img}" alt=""/><h3>${this.name}</h3></header><div class="mta-item-desc">${desc}</div></div>`
+      content: `<div class="mta-card mta-item-card"><header><img src="${this.img}" alt=""/><h3>${this.name}</h3></header>${head}<div class="mta-item-desc">${desc}</div></div>`
     });
   }
 }

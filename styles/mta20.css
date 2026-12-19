@@ -738,3 +738,13 @@
 
 /* Roll cards: how the dice pool was made */
 .mta-card .mta-card-pool { margin: -2px 0 6px; font-size: 12px; font-style: italic; opacity: 0.85; text-align: center; }
+
+/* Effect Translator: alternatives as rotes */
+.mta-tr-alts li { margin-bottom: 6px; }
+.mta-tr-alt-btns { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle; }
+
+/* Rotes: style and Paradox */
+.mta-rote-paradox { font-size: 12.5px; line-height: 1.35; margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--mta-violet, #7a52ad); background: rgba(122, 82, 173, 0.08); }
+.mta-rote-paradox p { margin: 2px 0; }
+.mta-rote-style.vulgar { color: #e07a86; }
+.mta-rote-style.either { color: #d6b36a; }

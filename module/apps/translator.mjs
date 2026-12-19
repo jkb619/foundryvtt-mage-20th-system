@@ -53,7 +53,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     window: { title: "Effect Translator", icon: "fa-solid fa-language", resizable: true },
     position: { width: 760, height: 760 },
     actions: {
-      translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave, addRote: EffectTranslator.#onAddRote,
+      translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave, addRote: EffectTranslator.#onAddRote, altRote: EffectTranslator.#onAltRote,
       chat: EffectTranslator.#onChat, style: EffectTranslator.#onStyle, settings: () => new AiSettingsApp().render(true),
       openRote: EffectTranslator.#onOpenRote
     }
@@ -159,6 +159,45 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     return castMagick(a, { preset: { spheres: this.#levels(), style }, effect: this.result.title });
   }
 
+  /**
+   * An alternative as a rote: its own name, Sphere levels (from the AI's levels, or read from text such as
+   * "Forces 3 / Prime 2" in older results) and style; the description says what it is an alternative to.
+   */
+  #altRoteData(alt) {
+    const r = this.result;
+    const esc = foundry.utils.escapeHTML;
+    const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
+    for (const x of alt.levels ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
+    if (!Object.values(levels).some(Boolean)) {
+      const names = MTA.spheres.flatMap(k => [[k, MTA.sphereLabels[k]], ...(MTA.sphereTechLabels[k] ? [[k, MTA.sphereTechLabels[k]]] : [])]);
+      for (const [k, label] of names) {
+        const m = String(alt.spheres ?? "").match(new RegExp(`${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(\\d)`, "i"));
+        if (m) levels[k] = Math.max(levels[k], Math.min(5, Number(m[1])));
+      }
+    }
+    const style = alt.style === "vulgar" || alt.style === "coincidental" ? alt.style : r.style;
+    const name = alt.name || `${r.title} (${alt.spheres})`;
+    const desc = `<p>${esc(alt.note)}</p><p><b>Spheres:</b> ${esc(alt.spheres)} · ${style === "vulgar" ? "vulgar" : "coincidental"}</p>`
+      + `<p class="mta-ref"><em>An alternative to “${esc(r.title)}” from the Effect Translator, for: “${esc(this.description)}”</em></p>`;
+    return { name, type: "rote", img: "systems/mta20/assets/icons/rote.svg", system: { spheres: levels, style, instruments: r.focus_suggestions ?? "", description: desc } };
+  }
+
+  /** Add an alternative as a rote: on the chosen caster, else in the Rotes folder. */
+  static async #onAltRote(event, target) {
+    const alt = this.result?.alternatives?.[Number(target.dataset.alt)];
+    if (!alt) return;
+    const data = this.#altRoteData(alt);
+    if (!Object.values(data.system.spheres).some(Boolean)) return ui.notifications.warn(`Couldn't tell the Spheres of "${alt.spheres}". Add it as a rote by hand.`);
+    if (target.dataset.to === "actor" && this.actor) {
+      await this.actor.createEmbeddedDocuments("Item", [data]);
+      return ui.notifications.info(`Saved "${data.name}" as a rote on ${this.actor.name}.`);
+    }
+    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn("You don't have permission to create items. Ask the Storyteller, or save it on your character.");
+    data.folder = (await rotesFolder())?.id ?? null;
+    const it = await Item.implementation.create(data);
+    if (it) ui.notifications.info(`Added "${it.name}" to the Rotes folder in the Items sidebar.`);
+  }
+
   #roteData() {
     const r = this.result;
     const esc = foundry.utils.escapeHTML;
@@ -171,7 +210,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       (r.rules_notes ? `<p><em>${esc(r.rules_notes)}</em></p>` : "") +
       `<p class="mta-ref"><em>Drafted with the Effect Translator from: “${esc(this.description)}”</em></p>`;
     return { name: r.title, type: "rote", img: "systems/mta20/assets/icons/rote.svg",
-      system: { spheres: this.#levels(), style: r.style, successes: r.successes, instruments: r.focus_suggestions, description: desc } };
+      system: { spheres: this.#levels(), style: r.style === "vulgar" && r.coincidental_version ? "either" : r.style, successes: r.successes, instruments: r.focus_suggestions, description: desc } };
   }
 
   static async #onSave() {

@@ -200,6 +200,32 @@ export function paradoxGained({ style, highest, outcome }) {
   return 1;
 }
 
+/** Rote styles: a rote can be cast only one way, or either way (coincidentally with the right cover, or openly). */
+export const ROTE_STYLES = { coincidental: "Coincidental", vulgar: "Vulgar", either: "Coincidental or vulgar" };
+
+/**
+ * What a rote costs in Paradox for its style and highest Sphere, from the world's Paradox rule:
+ * { label, short (for lists), lines (one per way of casting it) }.
+ */
+export function roteParadox(style, highest) {
+  const h = Math.max(0, Number(highest) || 0);
+  const pv = paradoxGained({ style: "vulgar", highest: h, outcome: "success" });
+  const pw = paradoxGained({ style: "witnessed", highest: h, outcome: "success" });
+  const bc = paradoxGained({ style: "coincidental", highest: h, outcome: "botch" });
+  const bv = paradoxGained({ style: "vulgar", highest: h, outcome: "botch" });
+  const bw = paradoxGained({ style: "witnessed", highest: h, outcome: "botch" });
+  const n = x => `${x} Paradox`;
+  const coin = `Coincidental: no Paradox on a success; a botch gives ${n(bc)}.`;
+  const vulg = `Vulgar: ${n(pv)} on a success${pw !== pv ? ` (${pw} with Sleeper witnesses)` : ""}; a botch gives ${n(bv)} (${bw} with Sleeper witnesses).`;
+  const s = ROTE_STYLES[style] ? style : "coincidental";
+  return {
+    label: ROTE_STYLES[s],
+    lines: s === "either" ? [coin, vulg] : [s === "vulgar" ? vulg : coin],
+    short: s === "either" ? `coincidental 0 / vulgar ${pv} Paradox`
+      : s === "vulgar" ? `vulgar · ${n(pv)}${pw !== pv ? ` (${pw} witnessed)` : ""}` : `coincidental · botch ${n(bc)}`
+  };
+}
+
 /**
  * Cast a magickal Effect.
  * @param {Actor} actor  a mage
@@ -228,7 +254,9 @@ export async function castMagick(actor, opts = {}) {
       r.system.successes && `<p><b>Successes:</b> ${foundry.utils.escapeHTML(r.system.successes)}</p>`,
       r.system.instruments && `<p><b>Instruments:</b> ${foundry.utils.escapeHTML(r.system.instruments)}</p>`
     ].filter(Boolean).join("");
-    return `<div class="mta-rote-preview-head"><b>${foundry.utils.escapeHTML(r.name)}</b> · ${foundry.utils.escapeHTML(r.system.sphereText || "")} · ${r.system.style === "vulgar" ? "vulgar" : "coincidental"}</div>${desc}${extra}`;
+    const px = roteParadox(r.system.style, r.system.highest);
+    return `<div class="mta-rote-preview-head"><b>${foundry.utils.escapeHTML(r.name)}</b> · ${foundry.utils.escapeHTML(r.system.sphereText || "")} · ${px.label.toLowerCase()}</div>`
+      + `<div class="mta-rote-paradox">${px.lines.map(l => `<p>${l}</p>`).join("")}</div>${desc}${extra}`;
   };
   const data = {
     spheres, rotes, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
