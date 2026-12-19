@@ -293,8 +293,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   /** Shift-click any roll button to add it to the turn's tray (M20 p. 388: multiple actions). */
   static #onRoll(event, target) {
-    const { first, second, difficulty, defence } = target.dataset;
-    return game.mta20.rolls.rollTrait(this.actor, { first, second, difficulty: difficulty ? Number(difficulty) : undefined, defence, queue: event.shiftKey });
+    const { first, second, difficulty, defence, title } = target.dataset;
+    return game.mta20.rolls.rollTrait(this.actor, { first, second, difficulty: difficulty ? Number(difficulty) : undefined, defence, title, queue: event.shiftKey });
   }
 
   static #onCast(event) { return game.mta20.rolls.castMagick(this.actor, { queue: event.shiftKey }); }
