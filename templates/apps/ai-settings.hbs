@@ -71,7 +71,7 @@
     <div class="mta-form-row" data-custom-image-model {{#unless imageModelIsCustom}}hidden{{/unless}}>
       <label class="grow">Model ID <input type="text" name="aiImageModelCustom" value="{{imageCustomModel}}" placeholder="exact picture model ID"/></label>
     </div>
-    <p class="mta-hint" data-image-models-result>{{#if imageModelsLoaded}}Picture models loaded from your account {{imageModelLoadedAt}}.{{else}}Showing the default picture model. Press Load models to list the ones your key can use.{{/if}}</p>
+    <p class="mta-hint" data-image-models-result>{{#if imageModelsMsg}}{{imageModelsMsg}}{{else if imageModelsLoaded}}Picture models loaded from your account {{imageModelLoadedAt}}.{{else}}Showing the default picture model. Press Load models to list the ones your key can use.{{/if}}</p>
     <div class="mta-form-row">
       <label class="grow">API URL <input type="text" name="aiImageBaseUrl" value="{{imageBaseUrl}}" placeholder="{{imageUrlPlaceholder}}"/></label>
     </div>

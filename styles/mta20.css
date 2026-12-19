@@ -791,3 +791,15 @@
 #mta-ai-usage .mta-ai-usage-text b { color: #e9c75f; }
 #mta-ai-usage .mta-ai-usage-reset { cursor: pointer; color: var(--mta-dim, #b9a9cf); font-size: 11px; }
 #mta-ai-usage .mta-ai-usage-reset:hover { color: #fff; }
+
+/* AI Assistant settings: more air between sections, rows, labels and the explanatory text */
+.mta-ai-settings .mta-ai-body { display: flex; flex-direction: column; gap: 16px; padding: 8px 6px 12px; }
+.mta-ai-settings .mta-ai-body > .mta-hint { margin: 0 2px; }
+.mta-ai-settings .mta-fieldset { display: flex; flex-direction: column; gap: 12px; padding: 10px 18px 16px; }
+.mta-ai-settings .mta-fieldset legend { font-size: 12px; padding: 0 8px; }
+.mta-ai-settings .mta-form-row { gap: 16px; row-gap: 12px; }
+.mta-ai-settings .mta-form-row > label { gap: 6px; }
+.mta-ai-settings .mta-form-row input, .mta-ai-settings .mta-form-row select { min-height: 32px; }
+.mta-ai-settings .mta-hint { margin: 0; font-size: 13px; line-height: 1.5; }
+.mta-ai-settings .mta-usage-totals { margin: 0; padding: 8px 12px; line-height: 1.6; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--mta-line); border-radius: 3px; }
+.mta-ai-settings .mta-library-status p { margin: 6px 0; line-height: 1.5; }

@@ -83,7 +83,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           imageModel: ic.model, imageModelList: list, imageModelsLoaded: !!cache?.models?.length,
           imageModelLoadedAt: String(cache?.loaded ?? "").slice(0, 16).replace("T", " "),
           imageModelIsCustom: !known && !!ic.model, imageCustomModel: known ? "" : ic.model,
-          imageBaseUrl: g("aiImageBaseUrl"), imageUrlPlaceholder: ic.def?.url ?? ""
+          imageBaseUrl: g("aiImageBaseUrl"), imageUrlPlaceholder: ic.def?.url ?? "", imageModelsMsg: this._imageMsg ?? ""
         };
       })(),
       effort: g("aiEffort"),
@@ -188,12 +188,17 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return models;
   }
   static async #onImageModels() {
-    await AiSettingsApp.#save(this.element);
     const out = this.element.querySelector("[data-image-models-result]");
     if (out) { out.textContent = "Asking the provider…"; out.className = "mta-test-result"; }
     try {
+      await AiSettingsApp.#save(this.element);
       const list = await AiSettingsApp.#loadImageModels();
-      ui.notifications.info(`Loaded ${list.length} picture model(s).`);
+      // Say what came back, so a reload that finds the same list still visibly did something.
+      const when = new Date().toLocaleTimeString();
+      this._imageMsg = list.length
+        ? `Found ${list.length} picture model${list.length === 1 ? "" : "s"} at ${when}: ${list.map(m => m.id).join(", ")}.`
+        : `The provider listed no picture models for this key (${when}).`;
+      ui.notifications.info(this._imageMsg);
       this.render();
     } catch (err) {
       if (out) { out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad"); }
