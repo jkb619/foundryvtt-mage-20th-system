@@ -85,15 +85,29 @@ function queued(actor, opts) { return !opts.direct && (opts.queue || Turn.isActi
  *   queue: add to the tray even if the actor's tray is off; direct: roll now even if it is on.
  *   cap: use at most this many dice (the action's share of a split pool).
  */
-/** Natural weapons a creature power may be named for; their roll defaults to adding Strength. */
-const NATURAL_WEAPON = /\b(bite|bites|biting|claws?|talons?|fangs?|gore|horns?|tusks?|tail|sting|stinger|slam|crush|trample|kick|hooves|pincers?|maw|jaws?|rend|tentacles?)\b/i;
+/**
+ * Natural weapons a creature power may be named for, and the M20 hand-to-hand maneuver each uses
+ * (M20 p. 447 chart; gore from Gods and Monsters p. 203): the attack is Dexterity + Brawl (Strength + Brawl to
+ * grapple or crush) at the maneuver's difficulty. The damage is in the power's description.
+ */
+const NATURAL_ATTACKS = [
+  { re: /\b(crush|crushes|constrict\w*|coils?|squeeze\w*|grab\w*|grapple\w*)\b/i, first: "attribute.strength", difficulty: 6, maneuver: "Grapple" },
+  { re: /\b(gore|gores|horns?|tusks?|antlers?)\b/i, difficulty: 7, maneuver: "Gore", ref: "Gods and Monsters p. 203" },
+  { re: /\b(kick|kicks|trample|hooves|hoof)\b/i, difficulty: 7, maneuver: "Kick" },
+  { re: /\b(slam|ram|charge|tackle)\b/i, difficulty: 7, maneuver: "Tackle" },
+  { re: /\b(bite|bites|biting|fangs?|jaws?|maw|beak|peck|gnaw)\b/i, difficulty: 5, maneuver: "Bite" },
+  { re: /\b(claws?|talons?|rake|rend|pincers?|sting|stinger|swipe|tentacles?)\b/i, difficulty: 6, maneuver: "Claw" },
+  { re: /\b(tail|buffet|punch|butt|wings?)\b/i, difficulty: 6, maneuver: "Punch" }
+];
+export function naturalAttack(name) { return NATURAL_ATTACKS.find(m => m.re.test(String(name ?? ""))) ?? null; }
 
 /**
  * Fill an empty trait slot with the usual partner so most rolls need no picking (the dialog still lets the player change it):
- * an Ability gets its usual Attribute; a power whose dice pool names traits uses them; a natural-weapon power adds Strength.
+ * an Ability gets its usual Attribute; a power whose dice pool names traits uses them; a natural-weapon power rolls its
+ * attack (Dexterity + Brawl at the maneuver's difficulty).
  */
 function defaultTraits(actor, preset) {
-  let { first, second } = preset;
+  let { first, second, difficulty, hint } = preset;
   const itemOf = key => key?.startsWith("item.") ? actor.items.get(key.slice(5)) : null;
   if (!first && second?.startsWith("ability.")) {
     const attr = MTA.abilityAttribute[second.slice(8)];
@@ -105,13 +119,18 @@ function defaultTraits(actor, preset) {
   if (power?.type === "power" && !second) {
     const text = String(power.system.pool ?? "").toLowerCase();
     const named = [];
-    for (const [group, keys] of Object.entries(MTA.attributes)) for (const k of keys) if (text.includes(k)) named.push(`attribute.${k}`);
+    for (const keys of Object.values(MTA.attributes)) for (const k of keys) if (text.includes(k)) named.push(`attribute.${k}`);
     for (const k of Object.values(MTA.abilities).flat()) if (text.includes(MTA.abilityLabels[k].toLowerCase())) named.push(`ability.${k}`);
+    const nat = named.length ? null : naturalAttack(power.name);
     if (named.length >= 2) [first, second] = named;
     else if (named.length === 1) second = named[0];
-    else if (NATURAL_WEAPON.test(power.name)) second = "attribute.strength";
+    else if (nat) {
+      first = nat.first ?? "attribute.dexterity"; second = "ability.brawl";
+      if (!difficulty || difficulty === 6) difficulty = nat.difficulty;
+      hint = hint || `${nat.maneuver} attack (${nat.ref ?? "M20 p. 447"}). Damage is in ${power.name}'s description; a natural weapon item rolls damage for you.`;
+    }
   }
-  return { ...preset, first, second };
+  return { ...preset, first, second, difficulty, hint };
 }
 
 export async function rollTrait(actor, preset = {}) {
