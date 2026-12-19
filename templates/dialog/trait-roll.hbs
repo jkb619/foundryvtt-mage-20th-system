@@ -24,10 +24,11 @@
     {{#if cap}}<span class="mta-cap" data-tooltip="This action's share of the turn's split pool (M20 p. 388)">Share of split pool: <b>{{cap}}</b> dice</span>{{/if}}
   </div>
   <div class="mta-form-row checks">
-    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies <em data-preview="spec">{{#if specNames}}({{specNames}}){{/if}}</em></span></label>
+    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies</span></label>
     <label class="mta-check"><input type="checkbox" name="willpower" {{#if forceWillpower}}checked{{/if}} {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{#if noWillpower}}already spent this turn{{else}}{{willpowerLeft}} left{{/if}})</span></label>
     <label class="mta-check"><input type="checkbox" name="wounds" {{#if penalty}}checked{{/if}}/><span>Wound penalty ({{penalty}})</span></label>
   </div>
+  <p class="mta-hint mta-spec-line" data-preview="spec"></p>
   <div class="mta-preview">Dice pool: <b data-preview="pool">0</b></div>
   {{#if hint}}<p class="mta-hint">{{hint}}</p>{{/if}}
   {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the action to the turn's tray, where the shared pool is split. Nothing is rolled yet.</p>{{/if}}

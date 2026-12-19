@@ -204,8 +204,12 @@ export async function rollTrait(actor, preset = {}) {
         // Multiple actions: this action's share of the split pool (M20 p. 388).
         if (cap > 0) pool = Math.min(pool, cap);
         el.querySelector("[data-preview=pool]").textContent = Math.max(0, pool);
-        const spec = [a.value >= 4 && a.spec, b.value >= 4 && b.spec].filter(Boolean).join(", ");
-        el.querySelector("[data-preview=spec]").textContent = spec ? `(${spec})` : "";
+        // Every speciality on the chosen traits, with whether it counts yet (4+ dots) or is flavour.
+        const specs = [a, b].filter(t => String(t.spec ?? "").trim()).map(t => t.value >= 4
+          ? `<span class="mta-spec-flag on">★</span> <b>${foundry.utils.escapeHTML(t.spec)}</b> (${foundry.utils.escapeHTML(t.label)} ${t.value}): applies when it fits; each 10 counts twice`
+          : `<span class="mta-spec-flag">◇</span> <i>${foundry.utils.escapeHTML(t.spec)}</i> (${foundry.utils.escapeHTML(t.label)} ${t.value}): flavour until 4 dots`);
+        const line = el.querySelector("[data-preview=spec]");
+        line.innerHTML = specs.length ? `Specialities: ${specs.join(" · ")}` : "No specialities on these traits.";
       };
       el.addEventListener("change", update);
       el.addEventListener("input", update);

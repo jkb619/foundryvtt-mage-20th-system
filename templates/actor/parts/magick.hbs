@@ -43,7 +43,7 @@
       {{mtaSphereGlyph key}}
       <a class="mta-trait-name rollable" data-action="roll" data-first="sphere.{{key}}">{{label}}</a>
       {{mtaDots value 5 (concat path ".value")}}
-      <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>
+      <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>{{mtaSpecFlag spec value}}</span>
     </div>
     {{/each}}
   </div>

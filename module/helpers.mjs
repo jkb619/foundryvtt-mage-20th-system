@@ -38,6 +38,14 @@ export function registerHelpers() {
   Handlebars.registerHelper("mtaBaseName", p => decodeURIComponent(String(p ?? "").split("/").pop()));
   Handlebars.registerHelper("mtaOr", (...args) => args.slice(0, -1).some(Boolean));
   Handlebars.registerHelper("mtaGt", (a, b) => a > b);
+  // A speciality's marker: ★ when it counts (4+ dots: a 10 is two successes when it fits), ◇ while it is only flavour.
+  Handlebars.registerHelper("mtaSpecFlag", (spec, value) => {
+    if (!String(spec ?? "").trim()) return "";
+    const on = Number(value) >= 4;
+    const tip = on ? "Speciality applies: when it fits the roll, each 10 counts as two successes (tick Specialty applies)"
+      : "Flavour for now: a speciality counts once the trait reaches 4 dots";
+    return new Handlebars.SafeString(`<span class="mta-spec-flag${on ? " on" : ""}" data-tooltip="${tip}">${on ? "★" : "◇"}</span>`);
+  });
   Handlebars.registerHelper("mtaSigned", (n) => (n > 0 ? `+${n}` : `${n}`));
   Handlebars.registerHelper("mtaLabel", (group, key) => MTA.label(group, key));
   Handlebars.registerHelper("mtaRange", (n) => Array.from({ length: n }, (_, i) => i));

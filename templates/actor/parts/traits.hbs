@@ -7,7 +7,7 @@
       {{#each traits}}
       <div class="mta-trait">
         <a class="mta-trait-name rollable" data-action="roll" data-first="attribute.{{key}}">{{label}}</a>
-        <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty" {{#unless (mtaGt value 3)}}data-dim{{/unless}}/>
+        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty" {{#unless (mtaGt value 3)}}data-dim{{/unless}}/>{{mtaSpecFlag spec value}}</span>
         {{mtaDots value 5 (concat path ".value") min=1}}
       </div>
       {{/each}}
@@ -22,14 +22,14 @@
       {{#each traits}}
       <div class="mta-trait">
         <a class="mta-trait-name rollable" data-action="roll" data-second="ability.{{key}}">{{label}}</a>
-        <input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>
+        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>{{mtaSpecFlag spec value}}</span>
         {{mtaDots value 5 (concat path ".value")}}
       </div>
       {{/each}}
       {{#each secondary}}
       <div class="mta-trait mta-secondary" data-item-id="{{id}}">
         <a class="mta-trait-name rollable" data-action="roll" data-second="item.{{id}}">{{name}}</a>
-        <span class="mta-spec-static">{{system.spec}}</span>
+        <span class="mta-spec-wrap"><span class="mta-spec-static">{{system.spec}}</span>{{mtaSpecFlag system.spec system.value}}</span>
         {{mtaDots system.value 5 (concat "items." id ".system.value")}}
         <span class="mta-row-ctls">
           <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>

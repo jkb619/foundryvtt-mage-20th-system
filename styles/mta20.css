@@ -285,7 +285,12 @@
   background: rgba(10, 5, 18, 0.45); border: 1px solid rgba(155, 106, 214, 0.25); padding: 4px 8px; border-radius: 3px; }
 .mta-sphere .mta-glyph { grid-row: span 2; width: 28px; height: 28px; border: none; filter: drop-shadow(0 0 4px rgba(155, 106, 214, 0.9)); }
 .mta-sphere .mta-trait-name { font-family: var(--mta-font-head); font-size: 12.5px; letter-spacing: 0.01em; }
-.mta-sphere .mta-spec { grid-column: 2 / span 2; }
+.mta-sphere .mta-spec-wrap { grid-column: 2 / span 2; }
+/* Speciality and its marker: ★ applies (4+ dots), ◇ flavour until then */
+.mta-spec-wrap { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.mta-spec-wrap .mta-spec, .mta-spec-wrap .mta-spec-static { flex: 1 1 auto; min-width: 0; }
+.mta-spec-flag { flex: 0 0 auto; font-size: 11px; line-height: 1; color: var(--mta-dim); opacity: 0.75; cursor: help; }
+.mta-spec-flag.on { color: #e9c75f; opacity: 1; text-shadow: 0 0 4px rgba(233, 199, 95, 0.6); }
 .mta-resonance { display: grid; grid-template-columns: 1fr 90px auto 14px; gap: 6px; align-items: center; margin-bottom: 3px; }
 .mta-xp { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .mta-xp .mta-panel-title { width: 100%; }

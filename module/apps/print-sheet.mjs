@@ -18,7 +18,9 @@ function dots(value, max = 5) {
 function boxes(filled, n, cls = "") {
   return `<span class="boxes ${cls}">${Array.from({ length: n }, (_, i) => `<b class="${i < filled ? "on" : ""}"></b>`).join("")}</span>`;
 }
-const row = (label, value, max, spec) => `<div class="trait"><span class="tl">${esc(label)}${spec ? ` <em>(${esc(spec)})</em>` : ""}</span>${dots(value, max)}</div>`;
+// A speciality shows ★ when it counts (4+ dots) and ◇ while it is only flavour; the key is printed under Abilities.
+const row = (label, value, max, spec) => `<div class="trait"><span class="tl">${esc(label)}${String(spec ?? "").trim()
+  ? ` <em>(${esc(spec)})</em><span class="sf${value >= 4 ? " on" : ""}">${value >= 4 ? "★" : "◇"}</span>` : ""}</span>${dots(value, max)}</div>`;
 const field = (label, value) => `<div class="field"><span class="fl">${esc(label)}:</span><span class="fv">${esc(value)}</span></div>`;
 const section = (title, body, cls = "") => `<section class="${cls}"><h2><span>${esc(title)}</span></h2>${body}</section>`;
 const ITEM_TYPES = { ability: "Ability", background: "Background", merit: "Merit", flaw: "Flaw", rote: "Rote", weapon: "Weapon", armor: "Armour",
@@ -97,7 +99,7 @@ async function characterHtml(actor) {
     <header class="banner"><div class="title">${tech ? "Mage: The Ascension · Technocracy" : "Mage: The Ascension"}</div><div class="sub">20th Anniversary Edition · Character Record</div></header>
     ${identity}
     ${section("Attributes", `<div class="cols3">${attrCols}</div>`)}
-    ${section("Abilities", `<div class="cols3">${abilityColumns(actor)}</div>`)}
+    ${section("Abilities", `<div class="cols3">${abilityColumns(actor)}</div><div class="key">Specialities: ★ applies (4+ dots: each 10 counts twice when it fits) · ◇ flavour until 4 dots</div>`)}
     ${spheres}
     ${section("Advantages", `<div class="cols3"><div class="col"><h3>Backgrounds</h3>${bgs}</div><div class="col">${middle}</div><div class="col">${right}</div></div>`)}
   </div>`;
@@ -231,6 +233,9 @@ h3 { text-align: center; font-family: "Cinzel", serif; font-size: 9.5pt; letter-
 .trait { display: flex; justify-content: space-between; align-items: center; gap: 4pt; border-bottom: 0.4pt dotted #888; line-height: 13pt; }
 .tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl em { font-size: 8.5pt; }
+.sf { font-size: 7.5pt; margin-left: 2pt; color: #777; }
+.sf.on { color: #000; }
+.key { text-align: center; font-size: 8pt; font-style: italic; margin-top: 2pt; }
 .dots { display: inline-flex; gap: 1.6pt; flex: 0 0 auto; }
 .dots i { width: 7pt; height: 7pt; border: 0.8pt solid #000; border-radius: 50%; display: inline-block; }
 .dots i.on { background: #000; }
