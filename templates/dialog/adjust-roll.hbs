@@ -1,0 +1,13 @@
+<form class="mta-roll-form">
+  <p class="mta-dialog-lead"><b>{{label}}</b>{{#if breakdown}}: {{breakdown}}{{/if}}</p>
+  <div class="mta-form-row">
+    <label>Dice pool <input type="number" name="pool" value="{{pool}}" min="0" max="50"/></label>
+    <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
+  </div>
+  <div class="mta-form-row">
+    {{#if showNeeded}}<label data-tooltip="Successes the roll must reach to count as a success">Successes needed <input type="number" name="needed" value="{{needed}}" min="1" max="20"/></label>{{/if}}
+    <label data-tooltip="Successes added without rolling (an Effect, a Wonder, a ruling)">Automatic successes <input type="number" name="auto" value="{{auto}}" min="0" max="20"/></label>
+  </div>
+  {{#if hint}}<p class="mta-hint">{{hint}}</p>{{/if}}
+  <p class="mta-hint">Change anything an ad hoc effect alters; the defaults are what the rules give.</p>
+</form>

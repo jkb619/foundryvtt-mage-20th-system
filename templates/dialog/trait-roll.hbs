@@ -20,6 +20,7 @@
   <div class="mta-form-row">
     <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
     <label>Bonus / penalty dice <input type="number" name="dice" value="{{dice}}"/></label>
+    <label data-tooltip="Successes the roll must reach (M20 p. 387); raise it for an ad hoc effect">Successes needed <input type="number" name="needed" value="{{needed}}" min="1" max="20"/></label>
     {{#if cap}}<span class="mta-cap" data-tooltip="This action's share of the turn's split pool (M20 p. 388)">Share of split pool: <b>{{cap}}</b> dice</span>{{/if}}
   </div>
   <div class="mta-form-row checks">
