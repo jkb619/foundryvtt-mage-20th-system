@@ -127,6 +127,11 @@
 .mta-dot.high { width: 11px; height: 11px; }
 .mta-dot:hover { transform: scale(1.25); }
 .mta-dot-gap { width: 5px; }
+/* A trait above 5 (creatures, horrors) shows ten dots in the same space: slightly smaller dots. */
+.mta-trait .mta-dots.wide { gap: 2px; }
+.mta-trait .mta-dots.wide .mta-dot { width: 10px; height: 10px; }
+.mta-trait .mta-dots.wide .mta-dot.high { width: 9px; height: 9px; }
+.mta-trait .mta-dots.wide .mta-dot-gap { width: 3px; }
 .mta-boxes { display: inline-flex; gap: 3px; flex-wrap: nowrap; }
 .mta-box { width: 13px; height: 13px; border: 1.5px solid #b9a3dd; background: rgba(0, 0, 0, 0.45); cursor: var(--cursor-pointer, pointer); }
 .mta-box.on { background: linear-gradient(135deg, #d8c2ff, #7b4cc0); box-shadow: 0 0 5px rgba(184, 140, 255, 0.7); }

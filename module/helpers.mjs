@@ -3,11 +3,17 @@ import { MTA } from "./config.mjs";
 const SafeString = (s) => new Handlebars.SafeString(s);
 
 export function registerHelpers() {
-  /** Clickable dot row: {{mtaDots value 5 "system.attributes.strength.value"}} */
+  /**
+   * Clickable dot row: {{mtaDots value 5 "system.attributes.strength.value"}}
+   * A five-dot row grows to ten when the trait is above 5 (creatures and horrors go to 10), so Strength 10
+   * no longer looks the same as Strength 5.
+   */
   Handlebars.registerHelper("mtaDots", (value, max, path, options) => {
     const cls = options?.hash?.cls ?? "";
     const min = options?.hash?.min ?? 0;
-    let out = `<span class="mta-dots ${cls}" data-path="${path}" data-min="${min}">`;
+    const grown = max === 5 && value > 5;
+    if (grown) max = 10;
+    let out = `<span class="mta-dots ${cls}${grown ? " wide" : ""}" data-path="${path}" data-min="${min}">`;
     for (let i = 1; i <= max; i++) {
       out += `<span class="mta-dot${i <= value ? " on" : ""}${i > 5 ? " high" : ""}" data-action="setDots" data-value="${i}" data-tooltip="${i}"></span>`;
       if (max > 5 && i === 5) out += `<span class="mta-dot-gap"></span>`;
