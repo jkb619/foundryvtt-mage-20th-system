@@ -556,7 +556,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
       { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid, successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
     await appendToMessage(r.message, extra, [...defend, {
       action: "damage", label: `Roll Damage${defend.length ? " if undefended" : ""} (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
-      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown }
+      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id }
     }]);
   }
   if (w.kind === "ranged" && w.clip > 0) {
@@ -606,18 +606,18 @@ export function damagePool(actor, weapon, attackSuccesses, called = 0) {
 }
 
 /** Roll damage dice (difficulty 6, 1s ignored) and offer to apply it. */
-export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "" }) {
+export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "", exchange = "" }) {
   const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
   const source = `${actor?.name && !label.startsWith(actor.name) ? actor.name + "'s " : ""}${label}`;
   const r = await rollPool({
     actor, title: `${label}: Damage`, subtitle: `${source}${who ? ` → ${who}` : ""} · ${pool} dice · ${MTA.damageTypes[type] ?? type}`, kind: "damage",
-    pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, breakdown, flags: { damage: true, type }
+    pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, breakdown, flags: { damage: true, type, ...(exchange ? { exchange } : {}) }
   });
   if (r.successes > 0) {
     await appendToMessage(r.message, "", [
       { action: "apply", label: who ? `Soak & Apply to ${who}` : "Soak & Apply", icon: "fa-solid fa-shield-halved", tooltip: "The target rolls its own soak for this damage type (Stamina if it can, and the armour that stops it)",
-        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source } },
-      { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source } }
+        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source, exchange } },
+      { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source, exchange } }
     ]);
   }
   return r;
@@ -652,25 +652,26 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true, source = "" } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "" } = {}) {
   let soaked = 0;
   const from = source ? ` from ${source}` : "";
   if (soak) {
     const pool = soakPool(actor, type);
     if (pool > 0) {
-      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}${from}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true, parts: soakParts(actor, type) });
+      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}${from}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true, parts: soakParts(actor, type), flags: exchange ? { exchange } : {} });
       soaked = r.successes;
     } else {
       await ChatMessage.implementation.create({
         speaker: ChatMessage.implementation.getSpeaker({ actor }),
-        content: `<div class="mta-card mta-soak"><p><b>${actor.name}</b> cannot soak ${type} damage${foundry.utils.escapeHTML(from)}.</p></div>`
+        content: `<div class="mta-card mta-soak"><p><b>${actor.name}</b> cannot soak ${type} damage${foundry.utils.escapeHTML(from)}.</p></div>`,
+        flags: { mta20: { kind: "soak", ...(exchange ? { exchange } : {}) } }
       }, messageOptions());
     }
   }
   const taken = Math.max(0, amount - soaked);
   const detail = `${from}${soak ? ` (${amount} damage, ${soaked} soaked)` : ""}`;
-  if (taken > 0) await actor.applyDamage(taken, type, { detail });
-  else if (soak) actor._postHealthNote(`soaks all ${amount} ${type} damage${foundry.utils.escapeHTML(from)}`);
+  if (taken > 0) await actor.applyDamage(taken, type, { detail, exchange });
+  else if (soak) await actor._postHealthNote(`soaks all ${amount} ${type} damage${foundry.utils.escapeHTML(from)}`, { exchange });
   return taken;
 }
 
@@ -712,7 +713,7 @@ async function onChatButton(event, message) {
   switch (b.mtaAction) {
     case "damage":
       if (actor && !actor.isOwner) return ui.notifications.warn("Only the attacker's owner can roll this damage.");
-      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto), breakdown: b.breakdown ?? "" });
+      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto), breakdown: b.breakdown ?? "", exchange: b.exchange ?? "" });
     case "apply": {
       let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(t => t.actor ?? t) : [];
       if (!targets.length) targets = [...game.user.targets].map(t => t.actor).filter(Boolean);
@@ -720,7 +721,7 @@ async function onChatButton(event, message) {
       if (!targets.length) return ui.notifications.warn("Target or select the tokens that take the damage.");
       for (const t of targets) {
         if (!t.isOwner) { ui.notifications.warn(`You don't own ${t.name}; ask the Storyteller to apply the damage.`); continue; }
-        await soakAndApply(t, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "" });
+        await soakAndApply(t, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "", exchange: b.exchange ?? "" });
       }
       return;
     }
@@ -758,6 +759,7 @@ async function onDefend(b, attacker) {
   const r = await Turn.useDefence(defender, b.type, { against: `${attacker?.name ? attacker.name + "'s " : ""}${b.label}` });
   if (!r) return;
   await defender.update({ "flags.mta20.defended": [...done, b.attack].slice(-30) }, { render: false });
+  if (r.message?.isOwner) await r.message.update({ "flags.mta20.exchange": b.attack });
   const label = Turn.defencesFor(defender)[b.type]?.label ?? b.type;
   const attackHits = num(b.successes);
   const blocked = r.botch ? 0 : r.successes;
@@ -775,7 +777,7 @@ async function onDefend(b, attacker) {
     if (weapon && attacker) {
       const dmg = damagePool(attacker, weapon, left, num(b.called));
       buttons.push({ action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
-        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown } });
+        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack } });
     }
   }
   const title = `${foundry.utils.escapeHTML(attacker?.name ? `${attacker.name}'s ${b.label}` : b.label)} against ${foundry.utils.escapeHTML(name)}'s ${label.toLowerCase()}`;
@@ -783,7 +785,7 @@ async function onDefend(b, attacker) {
     speaker: ChatMessage.implementation.getSpeaker({ actor: attacker ?? defender }),
     content: `<div class="mta-card mta-roll mta-defence-result ${left ? "success" : "failure"}"><header class="mta-card-head">${attacker?.img ? `<img src="${attacker.img}" alt=""/>` : ""}<div><h3>${title}</h3><div class="mta-card-sub">After the defence</div></div></header>`
       + `<ul class="mta-card-lines">${lines.join("")}</ul>${buttons.length ? `<div class="mta-card-buttons">${buttonsHtml(buttons)}</div>` : ""}<div class="mta-extra"></div></div>`,
-    flags: { mta20: { kind: "defence", successes: left, attack: b.attack } }
+    flags: { mta20: { kind: "defence", successes: left, attack: b.attack, exchange: b.attack } }
   }, messageOptions());
 }
 

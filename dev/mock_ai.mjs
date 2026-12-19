@@ -43,6 +43,7 @@ const tarotReading = { title: "A Week of Storms", reading: "The cards turn on cr
 
 function answerFor(schema) {
   const p = schema?.properties ?? {};
+  if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };
   if ("sections" in p) return tarotJournal;
   if ("cover" in p) return tarotRote;
   if ("quintessence" in p && "kind" in p) return tarotWonder;

@@ -74,12 +74,12 @@ export class MtaActor extends Actor {
     return { "system.health.bashing": bashing, "system.health.lethal": lethal, "system.health.aggravated": aggravated };
   }
 
-  async applyDamage(amount, type = "lethal", { detail = "" } = {}) {
+  async applyDamage(amount, type = "lethal", { detail = "", exchange = "" } = {}) {
     if (this.type === "spirit") {
       const e = this.system.essence;
       await this.update({ "system.essence.value": Math.max(0, e.value - amount) });
     } else await this.update(this._damageChanges(amount, type), { mtaHealth: true });
-    this._postHealthNote(`takes ${amount} ${type} damage${foundry.utils.escapeHTML(detail)}`);
+    return this._postHealthNote(`takes ${amount} ${type} damage${foundry.utils.escapeHTML(detail)}`, { exchange });
   }
 
   async healDamage(amount, type = null) {
@@ -90,11 +90,12 @@ export class MtaActor extends Actor {
     this._postHealthNote(`heals ${amount}${type ? " " + type : ""}`);
   }
 
-  _postHealthNote(text) {
+  _postHealthNote(text, { exchange = "" } = {}) {
     const s = this.system;
     const status = this.type === "spirit" ? `${s.essence.value} / ${s.essence.max} Essence` : s.health.status;
-    ChatMessage.implementation.create({
+    return ChatMessage.implementation.create({
       speaker: ChatMessage.implementation.getSpeaker({ actor: this }),
+      flags: { mta20: { kind: "health", ...(exchange ? { exchange } : {}) } },
       content: `<div class="mta-card mta-health-note"><img src="${this.img}" alt=""/><p><b>${this.name}</b> ${text}.<br><span>Now: ${status}${s.health?.penalty && this.type !== "spirit" ? ` (${s.health.penalty <= -99 ? "out of action" : s.health.penalty + " dice"})` : ""}</span></p></div>`,
       whisper: game.settings.get("mta20", "whisperHealth") ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id).concat([game.user.id]) : []
     });

@@ -760,3 +760,15 @@
 .mta-rote-paradox p { margin: 2px 0; }
 .mta-rote-style.vulgar { color: #e07a86; }
 .mta-rote-style.either { color: #d6b36a; }
+
+/* AI prose: Storyteller switches above the chat box, the Narrate button and the prose card */
+.mta-prose-bar { display: flex; gap: 4px; padding: 3px 6px; }
+.mta-prose-bar button { flex: 1; font-size: 12px; line-height: 22px; padding: 0 6px; background: rgba(40, 20, 64, 0.7); border: 1px solid var(--mta-line); color: var(--mta-dim); }
+.mta-prose-bar button.on { color: #ffe08a; border-color: #b08a2e; box-shadow: 0 0 6px rgba(233, 199, 95, 0.35); }
+.mta-prose-bar button:disabled { opacity: 0.45; }
+.mta-card .mta-narrate { display: block; margin: 6px auto 0; font-size: 11.5px; line-height: 20px; padding: 0 10px; width: auto;
+  background: transparent; border: 1px solid #8a6d2a; color: #e9c75f; border-radius: 3px; }
+.mta-card .mta-narrate:hover { background: rgba(233, 199, 95, 0.12); color: #fff2c2; }
+.mta-card.mta-prose { border-left: 3px solid #b08a2e; padding: 4px 8px; }
+.mta-card.mta-prose p { margin: 0 0 6px; font-family: var(--mta-font-body, inherit); font-size: 14px; line-height: 1.45; color: #e8dcc0; }
+.mta-card.mta-prose.pending p { color: var(--mta-dim); }
