@@ -5,6 +5,7 @@
  *  - Grok (xAI): the Responses API with text.format json_schema (OpenAI-style REST; no SDK needed).
  * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
  */
+import { addTextUsage } from "./session-usage.mjs";
 const S = k => game.settings.get("mta20", k);
 
 export const PROVIDERS = {
@@ -203,6 +204,7 @@ function record(r) {
     for (const k of ["input", "cached", "cacheWrite", "output", "reasoning"]) t[k] = (t[k] ?? 0) + (r.usage?.[k] ?? 0);
     if (r.cost != null) t.cost = (t.cost ?? 0) + r.cost; else t.unpriced = (t.unpriced ?? 0) + 1;
     game.settings.set("mta20", "aiUsageTotals", t);
+    addTextUsage(r);
   } catch (err) { console.warn("mta20 | usage totals", err); }
   return r;
 }

@@ -3,6 +3,7 @@
  * Uses the address and key from the AI Assistant settings; the provider must be xAI.
  */
 import { aiConfig, AiError } from "./providers.mjs";
+import { addImageUsage } from "./session-usage.mjs";
 
 export const DEFAULT_IMAGE_MODEL = "grok-imagine-image";
 
@@ -70,7 +71,9 @@ export async function generateImages({ model = imageModel(), prompt, n = 1, aspe
     revised: d.revised_prompt ?? ""
   })).filter(i => i.src);
   const ticks = Number(data?.usage?.cost_in_usd_ticks ?? data?.usage?.costInUsdTicks);
-  return { images, cost: Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : null };
+  const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : null;
+  addImageUsage(images.length, cost);
+  return { images, cost };
 }
 
 /**
