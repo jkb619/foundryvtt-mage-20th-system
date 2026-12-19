@@ -384,6 +384,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       case "plus": return T.step(a, id, 1);
       case "minus": return T.step(a, id, -1);
       case "defence": return T.addDefence(a, target.dataset.type);
+      case "pool+": return T.adjustPool(a, 1);
+      case "pool-": return T.adjustPool(a, -1);
       case "desperate": return T.toggleDesperate(a);
       case "dodge": return T.desperateDodge(a);
     }

@@ -370,6 +370,10 @@ export async function castMagick(actor, opts = {}) {
     }
   }
   if (roteItem?.system.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${roteItem.system.successes}</li>`);
+  // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
+  const targets = [...game.user.targets].map(t => t.document.uuid);
+  if (!ext && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, ["countermagick"],
+    { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick" }));
   await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
   return r;
   };
@@ -378,10 +382,14 @@ export async function castMagick(actor, opts = {}) {
 }
 
 /** Add extra HTML and buttons to a posted roll card. */
+function buttonsHtml(buttons = []) {
+  return buttons.map(b => `<button type="button" class="mta-chat-btn${b.cls ? " " + b.cls : ""}" data-mta-action="${b.action}" ${Object.entries(b.data ?? {})
+    .map(([k, v]) => `data-${k}="${foundry.utils.escapeHTML(String(v))}"`).join(" ")}${b.tooltip ? ` data-tooltip="${foundry.utils.escapeHTML(b.tooltip)}"` : ""}><i class="${b.icon}"></i> ${foundry.utils.escapeHTML(b.label)}</button>`).join("");
+}
+
 async function appendToMessage(message, html, buttons = []) {
   if (!html && !buttons.length) return;
-  const btn = buttons.map(b => `<button type="button" class="mta-chat-btn" data-mta-action="${b.action}" ${Object.entries(b.data ?? {})
-    .map(([k, v]) => `data-${k}="${foundry.utils.escapeHTML(String(v))}"`).join(" ")}><i class="${b.icon}"></i> ${b.label}</button>`).join("");
+  const btn = buttonsHtml(buttons);
   const tpl = document.createElement("template");
   tpl.innerHTML = message.content;
   const slot = tpl.content.querySelector(".mta-extra") ?? tpl.content.firstElementChild;
@@ -495,8 +503,10 @@ export async function rollAttack(actor, weapon, opts = {}) {
   if (r.successes > 0) {
     const dmg = damagePool(actor, weapon, r.successes, called);
     const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${[...game.user.targets].map(t => t.name).join(", ")}</p>` : "";
-    await appendToMessage(r.message, extra, [{
-      action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
+    const defend = defenceButtons(targets, DEFENCE_BY_KIND[w.kind] ?? ["dodge"],
+      { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid, successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
+    await appendToMessage(r.message, extra, [...defend, {
+      action: "damage", label: `Roll Damage${defend.length ? " if undefended" : ""} (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
       data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown }
     }]);
   }
@@ -508,6 +518,30 @@ export async function rollAttack(actor, weapon, opts = {}) {
   };
   if (toTray) return Turn.add(actor, { label: weapon.name, detail: `${full} dice · difficulty ${diff}${notes.length ? " · " + notes.join(", ") : ""}`, full, kind: "attack", willpower: !!form.willpower, exec });
   return exec();
+}
+
+/**
+ * Which defences work against a weapon (M20 p. 411): anything can be dodged; a bare-handed attack can be blocked
+ * or parried; a melee weapon can be parried, or blocked by someone armoured or otherwise able to take the blow;
+ * thrown and ranged attacks can only be dodged.
+ */
+const DEFENCE_BY_KIND = { brawl: ["dodge", "block", "parry"], melee: ["dodge", "parry", "block"], thrown: ["dodge"], ranged: ["dodge"] };
+
+/** Buttons for the targets' reserved defences against this attack or Effect. */
+function defenceButtons(targets, allowed, data, weaponKind = "") {
+  const out = [];
+  for (const uuid of targets) {
+    const doc = fromUuidSync(uuid);
+    const actor = doc?.actor ?? doc;
+    if (!actor) continue;
+    for (const d of Turn.offeredDefences(actor, allowed)) out.push({
+      action: "defend", label: `${doc.name ?? actor.name}: ${d.label} (${d.dice})`, icon: d.icon, cls: "mta-defend",
+      tooltip: d.type === "block" && weaponKind === "melee"
+        ? "Blocking a weapon bare-handed needs armour or something like it (Storyteller's call)" : `Roll ${doc.name ?? actor.name}'s reserved ${d.label.toLowerCase()} against this`,
+      data: { ...data, target: uuid, type: d.type }
+    });
+  }
+  return out;
 }
 
 /** Damage dice: weapon damage (+ Strength) + extra attack successes beyond the first (M20 p. 410). */
@@ -524,14 +558,17 @@ export function damagePool(actor, weapon, attackSuccesses, called = 0) {
 
 /** Roll damage dice (difficulty 6, 1s ignored) and offer to apply it. */
 export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "" }) {
+  const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
+  const source = `${actor?.name && !label.startsWith(actor.name) ? actor.name + "'s " : ""}${label}`;
   const r = await rollPool({
-    actor, title: `${label}: Damage`, subtitle: `${pool} dice · ${MTA.damageTypes[type] ?? type}`, kind: "damage",
+    actor, title: `${label}: Damage`, subtitle: `${source}${who ? ` → ${who}` : ""} · ${pool} dice · ${MTA.damageTypes[type] ?? type}`, kind: "damage",
     pool, difficulty: 6, ignoreOnes: true, autoSuccesses: auto, breakdown, flags: { damage: true, type }
   });
   if (r.successes > 0) {
     await appendToMessage(r.message, "", [
-      { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type, targets: targets.join(","), soak: 1 } },
-      { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0 } }
+      { action: "apply", label: who ? `Soak & Apply to ${who}` : "Soak & Apply", icon: "fa-solid fa-shield-halved", tooltip: "The target rolls its own soak for this damage type (Stamina if it can, and the armour that stops it)",
+        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source } },
+      { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source } }
     ]);
   }
   return r;
@@ -566,22 +603,25 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "" } = {}) {
   let soaked = 0;
+  const from = source ? ` from ${source}` : "";
   if (soak) {
     const pool = soakPool(actor, type);
     if (pool > 0) {
-      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true, parts: soakParts(actor, type) });
+      const r = await rollPool({ actor, title: "Soak", subtitle: `${pool} dice vs ${amount} ${type}${from}`, kind: "soak", pool, difficulty: 6, ignoreOnes: true, parts: soakParts(actor, type) });
       soaked = r.successes;
     } else {
       await ChatMessage.implementation.create({
         speaker: ChatMessage.implementation.getSpeaker({ actor }),
-        content: `<div class="mta-card mta-soak"><p><b>${actor.name}</b> cannot soak ${type} damage.</p></div>`
+        content: `<div class="mta-card mta-soak"><p><b>${actor.name}</b> cannot soak ${type} damage${foundry.utils.escapeHTML(from)}.</p></div>`
       }, messageOptions());
     }
   }
   const taken = Math.max(0, amount - soaked);
-  if (taken > 0) await actor.applyDamage(taken, type);
+  const detail = `${from}${soak ? ` (${amount} damage, ${soaked} soaked)` : ""}`;
+  if (taken > 0) await actor.applyDamage(taken, type, { detail });
+  else if (soak) actor._postHealthNote(`soaks all ${amount} ${type} damage${foundry.utils.escapeHTML(from)}`);
   return taken;
 }
 
@@ -590,8 +630,8 @@ export async function rollRage(actor) {
   const targets = [...game.user.targets].map(t => t.document.uuid);
   const r = await rollPool({ actor, title: "Rage Damage", subtitle: `${actor.system.rage.value} dice`, kind: "damage", pool: actor.system.rage.value, difficulty: 6, ignoreOnes: true, parts: [{ label: "Rage", value: actor.system.rage.value }] });
   if (r.successes > 0) await appendToMessage(r.message, "", [
-    { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 1 } },
-    { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 0 } }
+    { action: "apply", label: "Soak & Apply", icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 1, source: `${actor.name}'s Rage` } },
+    { action: "apply", label: "Apply (no soak)", icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type: "lethal", targets: targets.join(","), soak: 0, source: `${actor.name}'s Rage` } }
   ]);
   return r;
 }
@@ -631,10 +671,12 @@ async function onChatButton(event, message) {
       if (!targets.length) return ui.notifications.warn("Target or select the tokens that take the damage.");
       for (const t of targets) {
         if (!t.isOwner) { ui.notifications.warn(`You don't own ${t.name}; ask the Storyteller to apply the damage.`); continue; }
-        await soakAndApply(t, num(b.amount), b.type, { soak: b.soak === "1" });
+        await soakAndApply(t, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "" });
       }
       return;
     }
+    case "defend":
+      return onDefend(b, actor);
     case "backlash":
       if (!game.user.isGM && !actor?.isOwner) return;
       return rollBacklash(actor);
@@ -650,6 +692,50 @@ async function onChatButton(event, message) {
       return castMagick(actor, { rote, extended: JSON.parse(b.ext), effect: b.effect });
     }
   }
+}
+
+/**
+ * A target rolls a reserved defence against an attack card, and a new card shows what is left of the attack:
+ * each defence success removes one attack success (M20 p. 411). A hit that survives gets a damage button
+ * whose pool counts only the successes left.
+ */
+async function onDefend(b, attacker) {
+  const doc = await fromUuid(b.target);
+  const defender = doc?.actor ?? doc;
+  if (!defender) return ui.notifications.warn("That target is no longer in the scene.");
+  if (!defender.isOwner) return ui.notifications.warn(`Only ${defender.name}'s owner can roll this defence.`);
+  const done = defender.flags?.mta20?.defended ?? [];
+  if (done.includes(b.attack)) return ui.notifications.warn(`${defender.name} has already defended against this.`);
+  const r = await Turn.useDefence(defender, b.type, { against: `${attacker?.name ? attacker.name + "'s " : ""}${b.label}` });
+  if (!r) return;
+  await defender.update({ "flags.mta20.defended": [...done, b.attack].slice(-30) }, { render: false });
+  const label = Turn.defencesFor(defender)[b.type]?.label ?? b.type;
+  const attackHits = num(b.successes);
+  const blocked = r.botch ? 0 : r.successes;
+  const left = Math.max(0, attackHits - blocked);
+  const plural = n => `${n} success${n === 1 ? "" : "es"}`;
+  const magick = b.kind === "magick";
+  const name = doc.name ?? defender.name;
+  const lines = [`<li><b>${foundry.utils.escapeHTML(b.label)}</b>: ${plural(attackHits)} − ${label} ${blocked}${r.botch ? " (botched)" : ""} = <b>${plural(left)}</b></li>`];
+  const buttons = [];
+  if (left <= 0) lines.push(`<li class="mta-good">${magick ? `${name}'s countermagick unravels the Effect.` : `${name} avoids the attack.`}</li>`);
+  else if (magick) lines.push(`<li class="mta-paradox">The Effect still takes hold on ${name} with ${plural(left)}.</li>`);
+  else {
+    lines.push(`<li class="mta-paradox">Still a hit on ${name}.</li>`);
+    const weapon = b.weapon ? await fromUuid(b.weapon) : null;
+    if (weapon && attacker) {
+      const dmg = damagePool(attacker, weapon, left, num(b.called));
+      buttons.push({ action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
+        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown } });
+    }
+  }
+  const title = `${foundry.utils.escapeHTML(attacker?.name ? `${attacker.name}'s ${b.label}` : b.label)} against ${foundry.utils.escapeHTML(name)}'s ${label.toLowerCase()}`;
+  await ChatMessage.implementation.create({
+    speaker: ChatMessage.implementation.getSpeaker({ actor: attacker ?? defender }),
+    content: `<div class="mta-card mta-roll mta-defence-result ${left ? "success" : "failure"}"><header class="mta-card-head">${attacker?.img ? `<img src="${attacker.img}" alt=""/>` : ""}<div><h3>${title}</h3><div class="mta-card-sub">After the defence</div></div></header>`
+      + `<ul class="mta-card-lines">${lines.join("")}</ul>${buttons.length ? `<div class="mta-card-buttons">${buttonsHtml(buttons)}</div>` : ""}<div class="mta-extra"></div></div>`,
+    flags: { mta20: { kind: "defence", successes: left, attack: b.attack } }
+  }, messageOptions());
 }
 
 /** Re-export helpers used by sheets and macros. */

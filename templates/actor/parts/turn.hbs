@@ -5,7 +5,8 @@
     {{#if turn.desperate}}
     <span class="mta-turn-pool">Desperate defence: dodging only, nothing else this turn. Next dodge: <b>{{turn.nextDodge}}</b> dice{{#if turn.dodges}} ({{turn.dodges}} made){{/if}}</span>
     {{else if turn.actions.length}}
-    <span class="mta-turn-pool"><b>{{turn.used}} / {{turn.pool}}</b> shared dice (lowest pool, M20 p. 388)</span>
+    <span class="mta-turn-pool"><b>{{turn.used}} / {{turn.pool}}</b> shared dice (lowest pool {{turn.lowest}}{{#if turn.poolMod}} <b class="mta-turn-mod">{{turn.poolModText}}</b>{{/if}}, M20 p. 388)
+      <a class="mta-turn-adj" data-action="turn" data-op="pool-" data-tooltip="Shrink the shared pool by one die"><i class="fa-solid fa-minus"></i></a><a class="mta-turn-adj" data-action="turn" data-op="pool+" data-tooltip="Grow the shared pool by one die, for Time magick or a Storyteller ruling. For a whole extra action at full pool, tick Extra action (Time) on it instead"><i class="fa-solid fa-plus"></i></a></span>
     {{else}}
     <span class="mta-turn-pool">Use the roll buttons as usual: each one adds an action here instead of rolling.</span>
     {{/if}}

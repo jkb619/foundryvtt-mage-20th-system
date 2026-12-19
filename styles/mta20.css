@@ -637,6 +637,9 @@
 .mta-turn-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .mta-turn-head h4 { margin: 0; font-family: var(--mta-font-head); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--mta-silver); border: none; }
 .mta-turn-pool { color: var(--mta-dim); font-size: 13px; }
+.mta-turn-pool .mta-turn-mod { color: var(--mta-good); }
+.mta-turn-adj { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px solid var(--mta-line); border-radius: 3px; font-size: 11px; cursor: pointer; }
+.mta-turn-adj:hover { color: #fff; border-color: #9b6ad6; }
 .mta-turn-list { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .mta-turn-row { display: flex; align-items: center; gap: 10px; padding: 2px 4px; border-bottom: 1px dotted var(--mta-line); }
 .mta-turn-row.defence .mta-turn-name b::before { content: "⛨ "; color: var(--mta-quint); }

@@ -74,12 +74,12 @@ export class MtaActor extends Actor {
     return { "system.health.bashing": bashing, "system.health.lethal": lethal, "system.health.aggravated": aggravated };
   }
 
-  async applyDamage(amount, type = "lethal") {
+  async applyDamage(amount, type = "lethal", { detail = "" } = {}) {
     if (this.type === "spirit") {
       const e = this.system.essence;
       await this.update({ "system.essence.value": Math.max(0, e.value - amount) });
     } else await this.update(this._damageChanges(amount, type), { mtaHealth: true });
-    this._postHealthNote(`takes ${amount} ${type} damage`);
+    this._postHealthNote(`takes ${amount} ${type} damage${foundry.utils.escapeHTML(detail)}`);
   }
 
   async healDamage(amount, type = null) {

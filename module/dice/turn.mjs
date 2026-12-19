@@ -9,7 +9,8 @@
  * that turn, the first dodge at full pool and each later dodge one die fewer than the one before.
  *
  * Plans live in memory on this client only, keyed by actor UUID, and reset at the start of the actor's
- * next turn in a running combat, or when the player clears them.
+ * next turn in a running combat, or when the player clears them. The defences a plan holds in reserve are
+ * also written to the actor (flags.mta20.defence) so that an attacker's chat card, on any client, can offer them.
  */
 
 const plans = new Map();
@@ -31,7 +32,7 @@ export function defencesFor(actor) {
 }
 
 function blank() {
-  return { active: false, desperate: false, dodges: 0, wpUsed: false, actions: [], willpower: null };
+  return { active: false, desperate: false, dodges: 0, wpUsed: false, actions: [], willpower: null, poolMod: 0 };
 }
 
 function key(actor) { return actor?.uuid ?? ""; }
@@ -48,14 +49,94 @@ export function isActive(actor) { return !!plans.get(key(actor))?.active; }
 export function isDesperate(actor) { return !!plans.get(key(actor))?.desperate; }
 
 function refresh(actor) {
+  syncDefences(actor);
   const sheets = new Set([actor.sheet, ...Object.values(actor.apps ?? {})].filter(Boolean));
   for (const s of sheets) if (s.rendered) s.render({ parts: ["header", "turn"] });
 }
 
-/** The dice shared by the split actions: the lowest full pool among them (Time extra actions excluded). */
-function sharedPool(p) {
+/** What the actor holds in reserve: [{type, dice}] for defences not yet rolled, and the next desperate dodge's dice. */
+function reservedOf(actor) {
+  const p = plans.get(key(actor));
+  if (!p?.active) return { reserved: [], desperate: 0 };
+  return {
+    reserved: p.actions.filter(a => a.defence && !a.rolled).map(a => ({ type: a.defence, dice: a.dice })),
+    desperate: p.desperate ? desperatePool(actor) : 0
+  };
+}
+
+/** Publish the reserved defences on the actor when they change (no sheet re-render). */
+function syncDefences(actor) {
+  if (!actor?.isOwner) return;
+  const now = reservedOf(actor);
+  const old = actor.flags?.mta20?.defence ?? { reserved: [], desperate: 0 };
+  if (JSON.stringify({ reserved: old.reserved ?? [], desperate: old.desperate ?? 0 }) === JSON.stringify(now)) return;
+  actor.update({ "flags.mta20.defence": now }, { render: false }).catch(() => {});
+}
+
+/** The defences an attack card can offer for this actor: [{type, label, icon, dice}]. */
+export function offeredDefences(actor, allowed) {
+  const f = actor?.flags?.mta20?.defence ?? {};
+  const all = defencesFor(actor);
+  const out = [];
+  for (const type of allowed) {
+    const d = all[type];
+    if (!d) continue;
+    const r = (f.reserved ?? []).find(x => x.type === type);
+    if (r) out.push({ type, label: d.label, icon: d.icon, dice: r.dice });
+    else if (type === "dodge" && f.desperate > 0) out.push({ type, label: "Desperate dodge", icon: d.icon, dice: f.desperate });
+  }
+  return out;
+}
+
+/**
+ * Roll a reserved defence against an incoming attack. Uses this client's plan when it has one; otherwise
+ * (the plan was made on another client) rolls the published number of dice and removes it from the actor.
+ * @returns {Promise<object|null>} the roll result, or null when nothing is reserved or the dialog was cancelled
+ */
+export async function useDefence(actor, type, { against = "" } = {}) {
+  const p = plans.get(key(actor));
+  const d = defencesFor(actor)[type];
+  if (!d) { ui.notifications.warn(`${actor.name} can't ${type}.`); return null; }
+  if (p?.desperate && type === "dodge") return desperateDodge(actor, { against });
+  const a = p?.actions.find(x => x.defence === type && !x.rolled);
+  if (a) return rollOne(actor, a.id, { against });
+  const f = foundry.utils.deepClone(actor.flags?.mta20?.defence ?? { reserved: [], desperate: 0 });
+  const i = (f.reserved ?? []).findIndex(x => x.type === type);
+  const dice = i >= 0 ? f.reserved[i].dice : type === "dodge" ? f.desperate : 0;
+  if (!dice) { ui.notifications.warn(`${actor.name} has no ${d.label} reserved this turn.`); return null; }
+  const r = await game.mta20.rolls.rollTrait(actor, {
+    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true,
+    note: `${against ? `against ${against} · ` : ""}reserved ${dice} dice`, hint: "Each success removes one of the attacker's successes (M20 p. 411)."
+  });
+  if (!r) return null;
+  if (i >= 0) f.reserved.splice(i, 1); else f.desperate = Math.max(0, f.desperate - 1);
+  await actor.update({ "flags.mta20.defence": f }, { render: false });
+  return r;
+}
+
+/** The lowest full pool among the split actions (Time extra actions excluded): the M20 shared pool before any adjustment. */
+function lowestPool(p) {
   const split = p.actions.filter(a => !a.extra);
   return split.length ? Math.max(0, Math.min(...split.map(a => a.full))) : 0;
+}
+
+/** The dice shared by the split actions: the lowest pool plus the player's adjustment (Time magick, a Storyteller ruling). */
+function sharedPool(p) {
+  const split = p.actions.filter(a => !a.extra);
+  return split.length ? Math.max(0, lowestPool(p) + (p.poolMod ?? 0)) : 0;
+}
+
+/** Raise or lower the shared pool by one die; it never drops below one die for each unrolled action. */
+export function adjustPool(actor, delta) {
+  const p = plan(actor);
+  const before = p.poolMod ?? 0;
+  p.poolMod = before + delta;
+  if (sharedPool(p) < 0 || !fits(p) || lowestPool(p) + p.poolMod < 1) {
+    p.poolMod = before;
+    return ui.notifications.warn("The shared pool can't go lower: each action needs at least one die.");
+  }
+  rebalance(p);
+  refresh(actor);
 }
 
 /** Spread the shared pool evenly over the split actions that have not been rolled; leftovers go to the first ones. */
@@ -64,10 +145,12 @@ function rebalance(p) {
   const split = p.actions.filter(a => !a.extra);
   const locked = split.filter(a => a.rolled).reduce((t, a) => t + a.dice, 0);
   const open = split.filter(a => !a.rolled);
-  const left = Math.max(0, pool - locked);
-  const base = open.length ? Math.floor(left / open.length) : 0;
-  let extra = open.length ? left % open.length : 0;
-  for (const a of open) { a.dice = base + (extra > 0 ? 1 : 0); if (extra > 0) extra--; }
+  let left = Math.max(0, pool - locked);
+  // One die at a time, round-robin, so the split stays even; no action gets more than its own full pool.
+  for (const a of open) a.dice = 0;
+  while (left > 0 && open.some(a => a.dice < a.full)) {
+    for (const a of open) { if (left > 0 && a.dice < a.full) { a.dice++; left--; } }
+  }
   for (const a of p.actions.filter(x => x.extra)) a.dice = a.full;
 }
 
@@ -109,7 +192,7 @@ export function add(actor, a) {
   p.actions.push(action);
   if (!fits(p)) {
     p.actions.pop();
-    ui.notifications.warn(`Not enough dice for another action: the shared pool is ${sharedPool({ actions: [...p.actions, action] })} and each action needs at least one die. Tick "Extra action (Time)" on an action gained from Time magick, or remove one.`);
+    ui.notifications.warn(`Not enough dice for another action: the shared pool is ${sharedPool({ ...p, actions: [...p.actions, action] })} and each action needs at least one die. Tick "Extra action (Time)" on an action gained from Time magick, or remove one.`);
     return false;
   }
   if (a.willpower && !p.willpower && !p.wpUsed) p.willpower = action.id;
@@ -153,13 +236,14 @@ export function step(actor, id, delta) {
   if (!a || a.rolled || a.extra) return;
   const split = p.actions.filter(x => !x.extra);
   const used = split.reduce((t, x) => t + x.dice, 0);
+  if (delta < 0 && a.dice <= 1) return;
+  if (delta > 0 && a.dice >= a.full) return ui.notifications.info(`${a.label} already has its full ${a.full} dice.`);
   if (delta > 0 && used >= sharedPool(p)) {
     // Take a die from another unrolled action that can spare one.
     const donor = [...split].reverse().find(x => x !== a && !x.rolled && x.dice > 1);
     if (!donor) return;
     donor.dice--;
   }
-  if (delta < 0 && a.dice <= 1) return;
   a.dice += delta;
   refresh(actor);
 }
@@ -183,16 +267,17 @@ export function setWillpower(actor, id) {
 }
 
 /** Roll one declared action with its allotted dice. */
-export async function rollOne(actor, id) {
+export async function rollOne(actor, id, { against = "" } = {}) {
   const p = plan(actor);
   const a = p.actions.find(x => x.id === id);
   if (!a || a.rolled) return null;
   const n = p.actions.length, k = p.actions.indexOf(a) + 1;
   const pool = sharedPool(p);
   const note = a.extra ? `Multiple actions: ${k} of ${n} · extra action (Time), full ${a.dice} dice`
-    : `Multiple actions: ${k} of ${n} · ${a.dice} of ${pool} shared dice`;
+    : `Multiple actions: ${k} of ${n} · ${a.dice} of ${pool} shared dice${p.poolMod ? ` (lowest pool ${lowestPool(p)} ${p.poolMod > 0 ? "+" : "−"}${Math.abs(p.poolMod)} adjusted)` : ""}`;
+  const noteFull = against ? `against ${against} · ${note}` : note;
   const willpower = p.willpower === a.id && !p.wpUsed;
-  const r = await a.exec({ pool: a.dice, willpower, note });
+  const r = await a.exec({ pool: a.dice, willpower, note: noteFull });
   if (!r) return null; // dialog cancelled
   a.rolled = true;
   a.result = r.botch ? "botch" : `${r.successes} success${r.successes === 1 ? "" : "es"}`;
@@ -239,14 +324,14 @@ export function desperatePool(actor) {
   return Math.max(0, a.value + b.value + (actor.type === "spirit" ? 0 : (actor.system.woundPenalty ?? 0)) - plan(actor).dodges);
 }
 
-export async function desperateDodge(actor) {
+export async function desperateDodge(actor, { against = "" } = {}) {
   const p = plan(actor);
   const k = p.dodges;
   const d = defencesFor(actor).dodge;
   const r = await game.mta20.rolls.rollTrait(actor, {
     first: d.first, second: d.second, difficulty: d.difficulty, direct: true,
     title: `Desperate defence: dodge ${k + 1}`, dice: -k, diceLabel: "earlier dodges", noWillpower: p.wpUsed,
-    note: k ? `desperate defence: −${k} for earlier dodges this turn` : "desperate defence: full pool",
+    note: `${against ? `against ${against} · ` : ""}${k ? `desperate defence: −${k} for earlier dodges this turn` : "desperate defence: full pool"}`,
     hint: "Each success removes one of the attacker's successes (M20 p. 411)."
   });
   if (!r) return null;
@@ -267,7 +352,8 @@ export function view(actor) {
   const pool = sharedPool(p);
   const used = p.actions.filter(a => !a.extra).reduce((t, a) => t + a.dice, 0);
   return {
-    active: true, desperate: p.desperate, pool, used, wpUsed: p.wpUsed, willpower: p.willpower,
+    active: true, desperate: p.desperate, pool, used, lowest: lowestPool(p), poolMod: p.poolMod ?? 0,
+    poolModText: p.poolMod ? `${p.poolMod > 0 ? "+" : "−"}${Math.abs(p.poolMod)}` : "", wpUsed: p.wpUsed, willpower: p.willpower,
     nextDodge: p.desperate ? desperatePool(actor) : 0, dodges: p.dodges,
     canDesperate: !p.actions.some(a => a.rolled && !a.defence),
     defences: Object.entries(defencesFor(actor)).map(([k, d]) => ({ key: k, ...d })),
@@ -275,7 +361,7 @@ export function view(actor) {
     actions: p.actions.map((a, i) => ({
       id: a.id, n: i + 1, label: a.label, detail: a.detail, full: a.full, dice: a.dice, extra: a.extra, defence: !!a.defence,
       rolled: a.rolled, result: a.result, willpower: p.willpower === a.id,
-      canMinus: !a.rolled && !a.extra && a.dice > 1, canPlus: !a.rolled && !a.extra && (used < pool || p.actions.some(x => x !== a && !x.rolled && !x.extra && x.dice > 1))
+      canMinus: !a.rolled && !a.extra && a.dice > 1, canPlus: !a.rolled && !a.extra && a.dice < a.full && (used < pool || p.actions.some(x => x !== a && !x.rolled && !x.extra && x.dice > 1))
     }))
   };
 }
@@ -286,6 +372,8 @@ export function registerTurnHooks() {
     if (!("turn" in changes) && !("round" in changes)) return;
     const actor = combat.combatant?.actor;
     if (actor && plans.has(key(actor))) clear(actor);
+    // A plan made on a client that has since closed would leave its defences published: the GM clears them.
+    else if (actor && game.user === game.users.activeGM && actor.flags?.mta20?.defence) actor.update({ "flags.mta20.defence": { reserved: [], desperate: 0 } }, { render: false });
   });
   Hooks.on("deleteCombat", combat => {
     for (const c of combat.combatants) if (c.actor && plans.has(key(c.actor))) clear(c.actor);
