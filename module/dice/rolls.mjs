@@ -419,7 +419,7 @@ export async function castMagick(actor, opts = {}) {
     subtitle: `${sphereText} · ${styleLabel}${note ? " · " + note : ""}`,
     pool: Math.min(full, pool), difficulty: c.diff, specialty, willpower,
     parts: [{ label: `${s.technocratic ? "Enlightenment" : "Arete"}${s.effectiveArete < s.arete ? ` (${s.arete}, limited by Willpower)` : ""}`, value: full }],
-    flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead }
+    flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead, targets: [...game.user.targets].map(t => t.document.uuid) }
   });
 
   // Paradox

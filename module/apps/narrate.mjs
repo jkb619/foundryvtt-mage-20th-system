@@ -19,6 +19,7 @@ You turn the mechanical record of one dice roll, or one exchange of blows or spe
 - Write original prose in the World of Darkness tone: concrete, sensory, a little dark. Third person, past tense. Use the characters' names.
 - Tell what happened, faithfully: a failure fails, a botch goes wrong in a vivid but plausible way, a marginal success barely works, many successes look impressive. Who hit whom, how badly, whether a defence or armour turned a blow aside, and how hurt someone is afterwards must match the record.
 - Never mention dice, successes, difficulty, pools, health levels or other game terms. Paradox and magick may show as their effects: coincidental magick looks like luck or skill; vulgar magick is plainly impossible and reality pushes back.
+- When the record names a target, say by name who was attacked, hit or missed (never "something", "whatever it caught" or "its prey" for a known target). If no target is given, keep the target vague rather than inventing one.
 - Use the scene and the characters' concepts for colour, but invent nothing that changes the outcome or the situation.
 - One roll: two or three sentences. A combat exchange: one paragraph of four to seven sentences, like a passage from a novel.
 Return JSON: { "prose": "..." } with plain text only (no markdown).`;
@@ -97,14 +98,25 @@ export function cardText(message) {
   const lines = [...pick("h3"), ...pick(".mta-card-sub"), ...pick(".mta-card-pool").map(t => `Pool: ${t}`), ...pick(".mta-card-params"),
     ...pick(".mta-outcome").map(t => `Result: ${t}`), ...pick(".mta-card-lines li"), ...pick(".mta-note"), ...pick(".mta-card > p")];
   const who = message.speaker?.alias || game.actors.get(message.speaker?.actor)?.name || "";
-  return `${who ? `[${who}] ` : ""}${[...new Set(lines)].join(" | ")}`;
+  // The card's own "Target:" note is replaced by the names recorded with the roll, when there are any.
+  const targets = targetsOf(message).map(a => a.name);
+  const kept = targets.length ? lines.filter(l => !/^Targets?:/.test(l)) : lines;
+  if (targets.length) kept.push(`Target: ${targets.join(", ")}`);
+  return `${who ? `[${who}] ` : ""}${[...new Set(kept)].join(" | ")}`;
+}
+
+/** The actors an attack or spell card was aimed at (the tokens targeted when it was rolled). */
+function targetsOf(message) {
+  const list = message.flags?.mta20?.targets ?? [];
+  return (Array.isArray(list) ? list : String(list).split(",")).map(u => {
+    try { const d = fromUuidSync(u); return d?.actor ?? d; } catch { return null; }
+  }).filter(Boolean);
 }
 
 function actorsIn(messages) {
   const seen = new Map();
   for (const m of messages) {
-    const a = ChatMessage.implementation.getSpeakerActor(m.speaker);
-    if (a && !seen.has(a.id)) seen.set(a.id, a);
+    for (const a of [ChatMessage.implementation.getSpeakerActor(m.speaker), ...targetsOf(m)]) if (a && !seen.has(a.id)) seen.set(a.id, a);
   }
   return [...seen.values()];
 }
