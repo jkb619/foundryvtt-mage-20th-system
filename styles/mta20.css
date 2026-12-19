@@ -416,13 +416,19 @@
 .mta-card-lines .mta-paradox, .mta-card .mta-paradox { color: #ff8fa3; }
 .mta-card-lines .mta-good { color: var(--mta-good); }
 .mta-card .mta-note { color: var(--mta-dim); font-style: italic; font-size: 13px; margin: 4px 0 0; }
-.mta-card-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.mta-card-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* Long labels ("Soak & Apply to Adrian Pell") wrap inside the button, which grows to fit, instead of spilling out */
 .mta-card .mta-chat-btn {
-  flex: 1 1 45%; font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; border-radius: 3px; line-height: 24px; cursor: var(--cursor-pointer, pointer);
+  flex: 1 1 45%; display: flex; align-items: center; justify-content: center; gap: 6px; height: auto; min-height: 28px; padding: 4px 8px;
+  white-space: normal; text-align: center; line-height: 1.25; font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
 }
+.mta-card .mta-chat-btn i { flex: 0 0 auto; }
 .mta-card .mta-chat-btn:hover { background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
-.mta-health-note { display: flex; gap: 8px; align-items: center; }
+.mta-health-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mta-health-note p { flex: 1 1 0; min-width: 0; }
+.mta-health-note::after { content: ""; flex-basis: 100%; order: 1; }
+.mta-health-note .mta-narrate { order: 2; margin-top: 0; }
 .mta-health-note img { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #c39bff; }
 .mta-health-note p { margin: 0; }
 .mta-health-note span { color: var(--mta-dim); font-style: italic; font-size: 13px; }
@@ -765,7 +771,8 @@
 /* pointer-events: Foundry switches the mouse off around the chat box when the sidebar is collapsed */
 .mta-prose-bar { display: flex; gap: 4px; padding: 3px 6px; pointer-events: auto; }
 .mta-prose-bar button { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; font-size: 12px; line-height: 22px; padding: 0 6px; background: rgba(40, 20, 64, 0.7); border: 1px solid var(--mta-line); color: var(--mta-dim); }
-.mta-card .mta-narrate { display: block; margin: 6px auto 0; font-size: 11.5px; line-height: 20px; padding: 0 10px; width: auto;
+/* Its own line under the card, centred, even on side-by-side cards (damage taken) */
+.mta-card .mta-narrate { display: block; flex: 0 0 auto; margin: 8px auto 0; white-space: nowrap; font-size: 11.5px; line-height: 20px; padding: 0 10px; width: auto;
   background: transparent; border: 1px solid #8a6d2a; color: #e9c75f; border-radius: 3px; }
 .mta-card .mta-narrate:hover { background: rgba(233, 199, 95, 0.12); color: #fff2c2; }
 .mta-card.mta-prose { border-left: 3px solid #b08a2e; padding: 4px 8px; }
