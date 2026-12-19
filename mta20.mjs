@@ -28,6 +28,7 @@ import * as zones from "./module/zones/zones.mjs";
 import { registerCardZoom, registerCardZoomSetting } from "./module/apps/card-zoom.mjs";
 import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
+import { registerDiceSoNice } from "./module/dice/dice-so-nice.mjs";
 
 Hooks.once("init", () => {
   console.log("mta20 | Initialising Mage: The Ascension (M20)");
@@ -66,6 +67,7 @@ Hooks.once("init", () => {
   preloadTemplates();
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
+  registerDiceSoNice();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();

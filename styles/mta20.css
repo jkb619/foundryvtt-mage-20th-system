@@ -382,16 +382,25 @@
 .mta-card-params .tag.wp { color: #fff; border-color: #c39bff; }
 .mta-dice { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 6px; justify-content: center; }
 .mta-die {
+  --mta-gold: #e9c75f;
+  position: relative; isolation: isolate;
   width: 28px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding-top: 2px;
-  font-family: var(--mta-font-head); font-weight: 700; font-size: 13px; color: #cbbfdc;
+  font-family: var(--mta-font-head); font-weight: 700; font-size: 13px; color: #b89a4e;
   clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
   background: linear-gradient(160deg, #3b2a50, #1c1228);
 }
-.mta-die.hit { color: #fff; background: linear-gradient(160deg, #a77ae6, #5b2f8f); }
-.mta-die.ten { color: #fff; background: linear-gradient(160deg, #f0e2ff, #b07ef0 45%, #6b3fa0); text-shadow: 0 0 4px #fff; }
-.mta-die.ten.double { background: linear-gradient(160deg, #fff, #d1b3ff 40%, #8a54d4); }
-.mta-die.one { color: #fff; background: linear-gradient(160deg, #ff6b84, #7a0f24); }
-.mta-die.auto { color: #fff; background: linear-gradient(160deg, #8ec5ff, #2d5d9a); }
+/* Purple dice with gold numerals; successes and 10s get a gold rim (the die face is an inset layer over a gold back). */
+.mta-die.hit, .mta-die.ten { color: var(--mta-gold); text-shadow: 0 1px 2px #1a0b2b; background: linear-gradient(160deg, #f4dc8a, #b08a2e); }
+.mta-die.hit::before, .mta-die.ten::before {
+  content: ""; position: absolute; inset: 2px; z-index: -1;
+  clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+  background: linear-gradient(160deg, #8a5cc8, #4a2378);
+}
+.mta-die.ten { color: #ffe08a; text-shadow: 0 0 5px rgba(255, 214, 102, 0.9), 0 1px 2px #1a0b2b; }
+.mta-die.ten::before { background: linear-gradient(160deg, #a776ea, #5b2f8f 55%, #3a1660); }
+.mta-die.ten.double::before { background: linear-gradient(160deg, #c9a2ff, #7a45c4 50%, #4a2378); }
+.mta-die.one { color: var(--mta-gold); text-shadow: 0 1px 2px #2b0610; background: linear-gradient(160deg, #ff6b84, #7a0f24); }
+.mta-die.auto { color: var(--mta-gold); text-shadow: 0 1px 2px #0d1d33; background: linear-gradient(160deg, #8ec5ff, #2d5d9a); }
 .mta-outcome { text-align: center; padding: 4px 0 2px; border-top: 1px solid var(--mta-line); }
 .mta-outcome-label { font-family: var(--mta-font-title); font-weight: 700; font-size: 20px; letter-spacing: 0.06em; }
 .mta-degree { display: block; font-family: var(--mta-font-hand); font-style: italic; font-size: 14px; color: var(--mta-dim); }
