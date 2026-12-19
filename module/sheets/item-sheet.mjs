@@ -13,13 +13,32 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       setDots: MtaItemSheet.#onSetDots,
       use: MtaItemSheet.#onUse,
       toChat: MtaItemSheet.#onChat,
-      deleteItem: MtaItemSheet.#onDelete
+      deleteItem: MtaItemSheet.#onDelete,
+      exportPdf: MtaItemSheet.#onExportPdf
     }
   };
 
   static PARTS = { body: { template: "systems/mta20/templates/item/item-sheet.hbs", scrollable: [".mta-item-body"] } };
 
   get title() { return this.item.name; }
+
+  /** A PDF button in the window's title bar (print-ready item card; "Save as PDF" in the print dialog). */
+  async _renderFrame(options) {
+    const frame = await super._renderFrame(options);
+    const header = frame.querySelector(".window-header");
+    if (header && !header.querySelector("[data-action=exportPdf]")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "header-control icon fa-solid fa-file-pdf";
+      btn.dataset.action = "exportPdf";
+      btn.dataset.tooltip = "Export to PDF (print-ready card; choose Save as PDF)";
+      btn.setAttribute("aria-label", "Export to PDF");
+      header.insertBefore(btn, header.querySelector("[data-action=toggleControls], [data-action=close]"));
+    }
+    return frame;
+  }
+
+  static #onExportPdf() { return import("../apps/print-sheet.mjs").then(m => m.exportItemPdf(this.item)); }
 
   async _prepareContext(options) {
     const ctx = await super._prepareContext(options);

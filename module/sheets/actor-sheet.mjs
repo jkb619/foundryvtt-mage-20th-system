@@ -99,7 +99,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemToggle: MtaActorSheet.#onItemToggle,
       resonance: MtaActorSheet.#onResonance,
       spirit: MtaActorSheet.#onSpirit,
-      turn: MtaActorSheet.#onTurn
+      turn: MtaActorSheet.#onTurn,
+      exportPdf: MtaActorSheet.#onExportPdf
     }
   };
 
@@ -211,6 +212,25 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (partId === "turn") ctx.turn = game.mta20.rolls.Turn.view(this.actor);
     return ctx;
   }
+
+  /** A PDF button in the window's title bar (print-ready sheet; "Save as PDF" in the print dialog). */
+  async _renderFrame(options) {
+    const frame = await super._renderFrame(options);
+    const header = frame.querySelector(".window-header");
+    if (header && !header.querySelector("[data-action=exportPdf]")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "header-control icon fa-solid fa-file-pdf";
+      btn.dataset.action = "exportPdf";
+      btn.dataset.tooltip = "Export to PDF (print-ready sheet; choose Save as PDF)";
+      btn.setAttribute("aria-label", "Export to PDF");
+      const before = header.querySelector("[data-action=toggleControls], [data-action=close]");
+      header.insertBefore(btn, before);
+    }
+    return frame;
+  }
+
+  static #onExportPdf() { return import("../apps/print-sheet.mjs").then(m => m.exportActorPdf(this.actor)); }
 
   _onRender(context, options) {
     super._onRender(context, options);
