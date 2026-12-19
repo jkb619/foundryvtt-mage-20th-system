@@ -18,6 +18,7 @@ import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { registerJournalBuild } from "./module/apps/journal-build.mjs";
+import { registerTokenRingSettings, applyTokenRings } from "./module/documents/token-rings.mjs";
 import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls } from "./module/apps/scene-builder.mjs";
 import { registerPortraitSocket } from "./module/ai/portrait.mjs";
 import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
@@ -56,6 +57,7 @@ Hooks.once("init", () => {
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
 
   registerSettings();
+  registerTokenRingSettings();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
   applyCursors(game.settings.get("mta20", "mageCursor"), { apply: false });
@@ -166,6 +168,7 @@ Hooks.once("ready", () => {
   game.configureCursors?.();
   maybeShowWelcome();
   registerPortraitSocket();
+  applyTokenRings().catch(err => console.warn("mta20 | token rings", err));
   realignBuiltScenes().catch(err => console.warn("mta20 | Scene Builder repair", err));
 });
 

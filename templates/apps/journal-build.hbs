@@ -6,7 +6,7 @@
       {{#each rows}}
       <tr data-row="{{i}}">
         <td>{{#if done}}<i class="fa-solid fa-circle-check mta-good"></i>{{else}}<input type="checkbox" data-pick {{checked pick}} {{#if ../busy}}disabled{{/if}}/>{{/if}}</td>
-        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{role}}{{#if where}} · {{where}}{{/if}}</span></td>
+        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{role}}{{#if at}} · {{at}}{{/if}}</span></td>
         <td>{{#if done}}<span class="mta-hint">Made</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../types selected=type}}</select>{{/if}}</td>
       </tr>
       {{/each}}
@@ -19,15 +19,29 @@
     {{else}}<p class="mta-hint">This entry names no NPCs.</p>{{/if}}
   </section>
   <section class="mta-panel">
-    <h3 class="mta-panel-title">Map</h3>
-    {{#if scene}}<p><i class="fa-solid fa-circle-check mta-good"></i> Scene: <b>{{scene.name}}</b></p>{{/if}}
-    <label class="mta-stack"><span>The place to map</span><textarea data-field="mapPlace" rows="3" {{#if busy}}disabled{{/if}}>{{mapPlace}}</textarea></label>
+    <h3 class="mta-panel-title">Places and maps</h3>
+    {{#each places}}
+    <div class="mta-jbuild-place" data-place="{{i}}">
+      <div class="mta-form-row">
+        <input type="text" data-pname value="{{name}}" placeholder="Name of the place" {{#if ../busy}}disabled{{/if}}/>
+        {{#if scene}}<span class="mta-good"><i class="fa-solid fa-circle-check"></i> <a data-action="open" data-uuid="{{scene.uuid}}">{{scene.name}}</a></span>{{/if}}
+      </div>
+      <textarea data-pdesc rows="2" placeholder="What it looks like from above: kind, size, layout, main areas, mood" {{#if ../busy}}disabled{{/if}}>{{description}}</textarea>
+      <div class="mta-form-row">
+        <button type="button" class="mta-btn small" data-action="map" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Map it again{{else}}Map it{{/if}}</button>
+        {{#if scene}}{{#if npcs}}<button type="button" class="mta-btn small" data-action="tokens" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> Place its NPC tokens</button>{{/if}}{{/if}}
+      </div>
+    </div>
+    {{else}}<p class="mta-hint">No places recorded for this entry yet.</p>{{/each}}
     <div class="mta-form-row">
-      <button type="button" class="mta-btn" data-action="map" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Build another map{{else}}Open in Scene Builder{{/if}}</button>
-      <label class="mta-check" data-tooltip="When the scene is built (or NPCs are made later), their tokens go in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the map</label>
-      {{#if scene}}{{#if anyMade}}<button type="button" class="mta-btn small" data-action="tokens" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> Place tokens now</button>{{/if}}{{/if}}
+      <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add a place</button>
+      <button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} {{#unless aiReady}}disabled{{/unless}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, and where each NPC is found."><i class="fa-solid fa-magnifying-glass-location"></i> Find places with AI</button>
+      <label class="mta-check" data-tooltip="When a place's scene is built (or NPCs are made later), the NPCs found there get tokens in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the maps</label>
     </div>
   </section>
+  <div class="mta-form-row">
+    <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="Turn the names of the NPCs and places made so far into links in the entry's text, and update its Cast page. Done automatically after each NPC or map."><i class="fa-solid fa-link"></i> Link names in the entry</button>
+  </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
   {{#if note}}<p class="mta-good">{{note}}</p>{{/if}}

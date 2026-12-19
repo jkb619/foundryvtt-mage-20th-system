@@ -30,6 +30,8 @@ export function registerZoneOverlay() {
   // Foundry can draw a new Region's fill before working out that it should only show on the Regions layer, leaving a
   // pale veil over the map until a reload. Ask for the visibility refresh as soon as a Region is drawn.
   Hooks.on("drawRegion", region => { region.renderFlags?.set({ refreshState: true }); setTimeout(() => region.renderFlags?.set({ refreshState: true }), 300); });
+  // Regions added to the scene being viewed (Zones from walls, hand-drawn): recheck them all once drawing settles.
+  Hooks.on("createRegion", region => { if (region.parent === canvas?.scene) { setTimeout(refreshRegions, 400); setTimeout(refreshRegions, 1500); } });
   Hooks.on("canvasTearDown", () => { root?.destroy({ children: true }); root = null; });
   for (const h of ["createRegion", "updateRegion", "deleteRegion", "createToken", "deleteToken", "updateToken", "controlToken", "targetToken", "refreshToken", "sightRefresh"]) Hooks.on(h, () => schedule());
   Hooks.on("highlightObjects", active => { altHeld = !!active; schedule(); });

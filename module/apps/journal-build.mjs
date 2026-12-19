@@ -1,55 +1,63 @@
 /**
- * "Build from this entry": turns an AI-written journal entry (flags.mta20.aiJournal) into play material.
+ * "Build NPCs and map": turns an AI-written journal entry (flags.mta20.aiJournal) into play material.
  *  - NPCs: each ticked person becomes a full actor (Character Generator rules, or a Creature), with an AI portrait
  *    and token when xAI is set up, in an Actors folder named after the entry.
- *  - Map: the entry's place goes to the Scene Builder; when the scene is built, it is linked here and the NPCs'
- *    tokens are placed (hidden) in the zones they belong in.
- * A "Cast" page on the entry links every NPC and the scene. Storyteller only.
+ *  - Places: each place in the entry can go to the Scene Builder; the built scene is linked to that place and the
+ *    NPCs found there get tokens (hidden) in the zones they belong in. Older entries can have their places found by the AI.
+ *  - Links: NPC and place names in the entry's text become links to the actors and scenes, and a "Cast" page lists them.
+ * Storyteller only.
  */
-import { aiReady, AiError } from "../ai/providers.mjs";
+import { aiReady, AiError, generateStructured, aiConfig } from "../ai/providers.mjs";
 import { aiCharacter } from "./generator.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
 import { SceneBuilder } from "./scene-builder.mjs";
-import { zonesOf, zoneSpot, tokenZone } from "../zones/zones.mjs";
+import { zonesOf, zoneSpot } from "../zones/zones.mjs";
 import { AiProgress } from "./progress.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 export const NPC_TYPES = { sleeper: "Sleeper", mage: "Mage", technocrat: "Technocrat", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster" };
 
-/** Words of three letters or more, for matching an NPC's "where" to a zone name. */
+/** Words of three letters or more, for loose name matching. */
 const words = t => String(t ?? "").toLowerCase().match(/[a-z]{3,}/g) ?? [];
+const overlap = (a, b) => { const w = new Set(words(a)); return words(b).filter(x => w.has(x)).length; };
+
+/** The entry's places, upgrading older entries (one mapPlace and sceneUuid) to the list form. */
+export function placesOf(flag) {
+  if (Array.isArray(flag?.places)) return flag.places;
+  return flag?.mapPlace || flag?.sceneUuid ? [{ name: flag.title || "The place", description: flag.mapPlace ?? "", sceneUuid: flag.sceneUuid ?? null }] : [];
+}
 
 /** The zone an NPC belongs in: the zone whose name shares the most words with their "where", else null. */
 function zoneFor(zones, where) {
-  const w = new Set(words(where));
-  if (!w.size) return null;
   let best = null, score = 0;
-  for (const z of zones) {
-    const s = words(z.name).filter(x => w.has(x)).length;
-    if (s > score) { best = z; score = s; }
-  }
+  for (const z of zones) { const s = overlap(where, z.name); if (s > score) { best = z; score = s; } }
   return best;
 }
 
+/** Whether an NPC belongs at a place: their place names it; NPCs with no place go to the first place. */
+function belongs(n, place, places) {
+  if (n.place) return n.place.toLowerCase() === place.name.toLowerCase() || (overlap(n.place, place.name) > 0 && !places.some(p => p !== place && p.name.toLowerCase() === n.place.toLowerCase()));
+  return places[0] === place;
+}
+
 /**
- * Place the entry's NPC tokens on a scene, hidden, each in their zone (round the other zones when no name matches).
- * Actors that already have a token there are skipped. Returns the number placed.
+ * Place the NPC tokens for one place on its scene, hidden, each in their zone (round the other zones when no name
+ * matches; in a cluster at the middle when the scene has no zones). Actors already on the scene are skipped.
  */
-export async function placeNpcTokens(journal, scene) {
+export async function placeNpcTokens(journal, scene, place = null) {
   const flag = journal.getFlag("mta20", "aiJournal");
+  const places = placesOf(flag);
   const zones = zonesOf(scene);
   let placed = 0, next = 0;
   for (const n of flag?.npcs ?? []) {
+    if (place && !belongs(n, place, places)) continue;
     const actor = n.uuid ? await fromUuid(n.uuid) : null;
     if (!actor || scene.tokens.some(t => t.actorId === actor.id)) continue;
     const td = await actor.getTokenDocument({ hidden: true, x: 0, y: 0 }, { parent: scene });
     let spot = null;
-    if (zones.length) {
-      const zone = zoneFor(zones, n.where) ?? zones[next++ % zones.length];
-      spot = zoneSpot(zone, td);
-    }
+    if (zones.length) spot = zoneSpot(zoneFor(zones, n.where) ?? zones[next++ % zones.length], td);
     if (!spot) {
       const d = scene.getDimensions(), s = scene.grid.size;
       spot = { x: Math.round(d.sceneX + d.sceneWidth / 2 + (placed % 5 - 2) * s), y: Math.round(d.sceneY + d.sceneHeight / 2 + Math.floor(placed / 5) * s) };
@@ -61,50 +69,164 @@ export async function placeNpcTokens(journal, scene) {
   return placed;
 }
 
-/** Write (or rewrite) the entry's "Cast" page: links to every NPC made and to the scene. */
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const LINK = /@UUID\[[^\]]*\]\{[^}]*\}/g;
+
+/**
+ * Turn names in HTML into Foundry content links (@UUID[...]{name}): the first mention in each paragraph or list item,
+ * never inside headings, links or existing content links. Longer names first, so "Brother Ashe" wins over "Ashe".
+ */
+export function linkNames(html, links) {
+  const sorted = [...links].filter(l => l.name && l.uuid).sort((a, b) => b.name.length - a.name.length);
+  if (!sorted.length) return html;
+  const root = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.firstElementChild;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    if (node.parentElement.closest("a, h1, h2, h3, h4, h5, h6, code")) continue;
+    let text = node.nodeValue;
+    for (const l of sorted) {
+      if (text.includes(`@UUID[${l.uuid}]`)) continue;   // already linked in this paragraph
+      const re = new RegExp(`(?<![\\w{])${reEsc(l.name)}(?![\\w}])`);
+      // Only outside existing content links.
+      const parts = [];
+      let last = 0, done = false;
+      for (const m of text.matchAll(LINK)) { parts.push([text.slice(last, m.index), false], [m[0], true]); last = m.index + m[0].length; }
+      parts.push([text.slice(last), false]);
+      text = parts.map(([t, isLink]) => {
+        if (isLink || done || !re.test(t)) return t;
+        done = true;
+        return t.replace(re, `@UUID[${l.uuid}]{${l.name}}`);
+      }).join("");
+    }
+    node.nodeValue = text;
+  }
+  return root.innerHTML;
+}
+
+/**
+ * Check the entry's saved NPC and scene links still lead somewhere: an NPC whose actor was deleted and remade is found
+ * again by name; a deleted scene is forgotten. Saves the fixes on the entry.
+ */
+export async function resolveLinks(journal) {
+  const flag = journal.getFlag("mta20", "aiJournal");
+  if (!flag) return;
+  let changed = false;
+  const npcs = [];
+  for (const n of flag.npcs ?? []) {
+    let uuid = n.uuid;
+    if (uuid && !(await fromUuid(uuid).catch(() => null))) {
+      uuid = game.actors.find(a => a.name === n.name)?.uuid ?? null;
+      changed = true;
+    }
+    npcs.push({ ...n, uuid });
+  }
+  const places = [];
+  for (const p of placesOf(flag)) {
+    let sceneUuid = p.sceneUuid;
+    if (sceneUuid && !(await fromUuid(sceneUuid).catch(() => null))) { sceneUuid = null; changed = true; }
+    places.push({ ...p, sceneUuid });
+  }
+  if (changed || !Array.isArray(flag.places)) await journal.setFlag("mta20", "aiJournal", { ...flag, npcs, places });
+}
+
+/** Link every made NPC and built place in the entry's text pages (not the Cast page). Returns the pages changed. */
+export async function linkJournal(journal) {
+  await resolveLinks(journal);
+  const flag = journal.getFlag("mta20", "aiJournal");
+  const links = [
+    ...(flag?.npcs ?? []).filter(n => n.uuid).map(n => ({ name: n.name, uuid: n.uuid })),
+    ...placesOf(flag).filter(p => p.sceneUuid).map(p => ({ name: p.name, uuid: p.sceneUuid }))
+  ];
+  if (!links.length) return 0;
+  const updates = [];
+  const byName = new Map(links.map(l => [l.name, l.uuid]));
+  for (const page of journal.pages) {
+    if (page.type !== "text" || page.getFlag("mta20", "cast")) continue;
+    const before = page.text.content ?? "";
+    const fixed = before.replace(/@UUID\[([^\]]+)\]\{([^}]+)\}/g, (m, uuid, name) => byName.has(name) && byName.get(name) !== uuid ? `@UUID[${byName.get(name)}]{${name}}` : m);
+    const after = linkNames(fixed, links);
+    if (after !== before) updates.push({ _id: page.id, "text.content": after });
+  }
+  if (updates.length) await journal.updateEmbeddedDocuments("JournalEntryPage", updates);
+  return updates.length;
+}
+
+/** Write (or rewrite) the entry's "Cast" page: links to every place's scene and every NPC made. */
 export async function writeCastPage(journal) {
+  await resolveLinks(journal);
   const flag = journal.getFlag("mta20", "aiJournal");
   const made = (flag?.npcs ?? []).filter(n => n.uuid);
-  const scene = flag?.sceneUuid ? await fromUuid(flag.sceneUuid) : null;
-  if (!made.length && !scene) return;
-  const content = (scene ? `<h2>Map</h2><p>@UUID[${scene.uuid}]{${esc(scene.name)}}</p>` : "")
-    + (made.length ? `<h2>NPCs</h2><ul>${made.map(n => `<li>@UUID[${n.uuid}]{${esc(n.name)}}: ${esc(n.role)}${n.where ? ` <em>(${esc(n.where)})</em>` : ""}</li>`).join("")}</ul>` : "");
+  const maps = placesOf(flag).filter(p => p.sceneUuid);
+  if (!made.length && !maps.length) return;
+  const content = (maps.length ? `<h2>Maps</h2><ul>${maps.map(p => `<li>@UUID[${p.sceneUuid}]{${esc(p.name)}}</li>`).join("")}</ul>` : "")
+    + (made.length ? `<h2>NPCs</h2><ul>${made.map(n => `<li>@UUID[${n.uuid}]{${esc(n.name)}}: ${esc(n.role)}${n.place || n.where ? ` <em>(${esc([n.place, n.where].filter(Boolean).join(", "))})</em>` : ""}</li>`).join("")}</ul>` : "");
   const page = journal.pages.find(p => p.getFlag("mta20", "cast"));
   if (page) await page.update({ "text.content": content });
   else await journal.createEmbeddedDocuments("JournalEntryPage", [{ name: "Cast", type: "text", text: { content }, flags: { mta20: { cast: true } } }]);
 }
 
+/** Links and the Cast page, after anything was made. */
+async function refreshLinks(journal) {
+  await writeCastPage(journal);
+  await linkJournal(journal);
+}
+
+const PLACES_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["places", "npcs"],
+  properties: {
+    places: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "description"], properties: { name: { type: "string" }, description: { type: "string" } } } },
+    npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "place", "where"], properties: { name: { type: "string" }, place: { type: "string" }, where: { type: "string" } } } }
+  }
+};
+const PLACES_TASK = `# Task: find the places in a Storyteller document
+List every distinct location the players could visit in the document below (each scene's setting, a lair, a safehouse...), up to six. For each give a short name exactly as the document calls it, and a description for a top-down battle map in two or three sentences (its kind, size, layout, main areas, era and mood), in original words. Then, for each NPC named in the list given, say which of those places they are usually found in (its name, or "") and which part of it (or "").`;
+
 export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-journal-build"],
-    window: { title: "Build from this entry", icon: "fa-solid fa-hammer", resizable: true },
-    position: { width: 640, height: "auto" },
-    actions: { npcs: JournalBuilder.#onNpcs, map: JournalBuilder.#onMap, tokens: JournalBuilder.#onTokens, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen }
+    window: { title: "Build NPCs and map", icon: "fa-solid fa-hammer", resizable: true },
+    position: { width: 680, height: 720 },
+    actions: { npcs: JournalBuilder.#onNpcs, map: JournalBuilder.#onMap, tokens: JournalBuilder.#onTokens, addPlace: JournalBuilder.#onAddPlace,
+      findPlaces: JournalBuilder.#onFindPlaces, link: JournalBuilder.#onLink, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen }
   };
-  static PARTS = { body: { template: "systems/mta20/templates/apps/journal-build.hbs" } };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/journal-build.hbs", scrollable: [""] } };
 
   /** @param {{journal: JournalEntry}} options */
   constructor(options = {}) {
     super(options);
     this.journal = options.journal;
     const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
-    this.rows = (flag.npcs ?? []).map(n => ({ ...n, pick: !n.uuid }));
-    this.mapPlace = flag.mapPlace || flag.summary || "";
+    this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
+    this.places = placesOf(flag).map(p => ({ ...p }));
     this.portrait = true; this.tokens = true;
   }
 
   get title() { return `Build from: ${this.journal.name}`; }
 
   busy = false; error = ""; note = "";
+  #resolved = false;
   progress = new AiProgress(this);
 
   async _prepareContext() {
-    const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
-    const scene = flag.sceneUuid ? await fromUuid(flag.sceneUuid) : null;
+    if (!this.#resolved) {
+      this.#resolved = true;
+      await resolveLinks(this.journal);
+      const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
+      this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
+      this.places = placesOf(flag).map(p => ({ ...p }));
+    }
+    const places = [];
+    for (const [i, p] of this.places.entries()) {
+      const scene = p.sceneUuid ? await fromUuid(p.sceneUuid) : null;
+      places.push({ ...p, i, scene: scene ? { uuid: scene.uuid, name: scene.name } : null, npcs: this.rows.filter(n => n.uuid && belongs(n, p, this.places)).length });
+    }
     return {
-      rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid })), types: NPC_TYPES, mapPlace: this.mapPlace, portrait: this.portrait, tokens: this.tokens,
-      canPaint: portraitsReady(), aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, note: this.note,
-      scene: scene ? { uuid: scene.uuid, name: scene.name } : null, anyMade: this.rows.some(r => r.uuid), anyLeft: this.rows.some(r => !r.uuid)
+      rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid, at: [r.place, r.where].filter(Boolean).join(", ") })), types: NPC_TYPES,
+      places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(),
+      busy: this.busy, step: this.progress.step, error: this.error, note: this.note,
+      anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid), anyLeft: this.rows.some(r => !r.uuid)
     };
   }
 
@@ -115,19 +237,26 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       row.querySelector("[data-pick]")?.addEventListener("change", ev => { r.pick = ev.target.checked; });
       row.querySelector("[data-type]")?.addEventListener("change", ev => { r.type = ev.target.value; });
     });
+    el.querySelectorAll("[data-place]").forEach(box => {
+      const p = this.places[Number(box.dataset.place)];
+      box.querySelector("[data-pname]")?.addEventListener("change", ev => { p.name = ev.target.value.trim(); this.#save(); });
+      box.querySelector("[data-pdesc]")?.addEventListener("change", ev => { p.description = ev.target.value; this.#save(); });
+    });
     el.querySelector("[data-field=portrait]")?.addEventListener("change", ev => { this.portrait = ev.target.checked; });
     el.querySelector("[data-field=tokens]")?.addEventListener("change", ev => { this.tokens = ev.target.checked; });
-    el.querySelector("[data-field=mapPlace]")?.addEventListener("change", ev => { this.mapPlace = ev.target.value; });
   }
 
-  /** Save the rows (types chosen, actors made) back onto the entry. */
-  async #save(patch = {}) {
+  /** Save the rows and places back onto the entry. */
+  async #save() {
     const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
-    await this.journal.setFlag("mta20", "aiJournal", { ...flag, ...patch, npcs: this.rows.map(({ pick, ...n }) => n) });
+    await this.journal.setFlag("mta20", "aiJournal", { ...flag, places: this.places, npcs: this.rows.map(({ pick, ...n }) => n) });
   }
 
   static #onCancel() { this.progress.cancel(); }
-  static async #onOpen(event, target) { (await fromUuid(target.dataset.uuid))?.sheet?.render(true); }
+  static async #onOpen(event, target) {
+    const doc = await fromUuid(target.dataset.uuid);
+    if (doc instanceof Scene) doc.view(); else doc?.sheet?.render(true);
+  }
 
   static async #onNpcs() {
     const todo = this.rows.filter(r => r.pick && !r.uuid);
@@ -146,7 +275,8 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       for (const [i, r] of todo.entries()) {
         const tag = `${r.name} (${i + 1} of ${todo.length})`;
         try {
-          const description = `Their name is ${r.name}. ${r.brief}\nRole: ${r.role}.${r.where ? ` Usually found: ${r.where}.` : ""}\nThey appear in "${flag.title || this.journal.name}": ${flag.summary ?? ""}`;
+          const at = [r.place, r.where].filter(Boolean).join(", ");
+          const description = `Their name is ${r.name}. ${r.brief}\nRole: ${r.role}.${at ? ` Usually found: ${at}.` : ""}\nThey appear in "${flag.title || this.journal.name}": ${flag.summary ?? ""}`;
           const { spec } = await aiCharacter({ type: r.type, description, signal: P.signal, onStep: t => P.set(`${tag}: ${t}`) });
           spec.name = r.name;
           const actor = await createActorFromSpec(spec, { render: false });
@@ -171,38 +301,87 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     P.stop(); this.busy = false;
     if (made) {
-      await writeCastPage(this.journal);
-      const scene = flag.sceneUuid ? await fromUuid(flag.sceneUuid) : null;
-      if (scene && this.tokens) { const n = await placeNpcTokens(this.journal, scene); if (n) this.note = `Placed ${n} hidden token${n > 1 ? "s" : ""} on ${scene.name}.`; }
+      await refreshLinks(this.journal);
+      if (this.tokens) {
+        let n = 0;
+        for (const p of this.places) { const scene = p.sceneUuid ? await fromUuid(p.sceneUuid) : null; if (scene) n += await placeNpcTokens(this.journal, scene, p); }
+        if (n) this.note = `Placed ${n} hidden token${n > 1 ? "s" : ""} on the maps.`;
+      }
     }
     if (failed.length) this.error = `${this.error ? this.error + " " : ""}Not made: ${failed.join("; ")}.`;
-    if (made) ui.notifications.info(`${made} NPC${made > 1 ? "s" : ""} made for ${this.journal.name}.`);
+    if (made) ui.notifications.info(`${made} NPC${made > 1 ? "s" : ""} made for ${this.journal.name}, and linked in the entry.`);
     this.render();
   }
 
-  static #onMap() {
-    const place = this.element.querySelector("[data-field=mapPlace]")?.value?.trim() || this.mapPlace;
-    if (!place) { this.error = "Describe the place to map first."; return this.render(); }
-    this.mapPlace = place;
-    const sb = new SceneBuilder({ onBuilt: async scene => {
-      await this.#save({ sceneUuid: scene.uuid, mapPlace: this.mapPlace });
-      await writeCastPage(this.journal);
+  static #onMap(event, target) {
+    const p = this.places[Number(target.closest("[data-place]")?.dataset.place)];
+    if (!p) return;
+    const box = target.closest("[data-place]");
+    p.name = box.querySelector("[data-pname]")?.value?.trim() || p.name;
+    p.description = box.querySelector("[data-pdesc]")?.value?.trim() || p.description;
+    if (!p.description) { this.error = `Describe ${p.name || "the place"} first.`; return this.render(); }
+    const sb = new SceneBuilder({ sceneName: p.name, onBuilt: async scene => {
+      p.sceneUuid = scene.uuid;
+      await this.#save();
+      await refreshLinks(this.journal);
       if (this.tokens) {
-        const n = await placeNpcTokens(this.journal, scene);
+        const n = await placeNpcTokens(this.journal, scene, p);
         if (n) ui.notifications.info(`Placed ${n} hidden NPC token${n > 1 ? "s" : ""} on ${scene.name}. Reveal them when the players meet them.`);
       }
       if (this.rendered) this.render();
     } });
-    sb.description = place;
+    sb.description = p.description;
     sb.render(true);
   }
 
-  static async #onTokens() {
-    const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
-    const scene = flag.sceneUuid ? await fromUuid(flag.sceneUuid) : null;
+  static async #onTokens(event, target) {
+    const p = this.places[Number(target.closest("[data-place]")?.dataset.place)];
+    const scene = p?.sceneUuid ? await fromUuid(p.sceneUuid) : null;
     if (!scene) return;
-    const n = await placeNpcTokens(this.journal, scene);
-    this.note = n ? `Placed ${n} hidden token${n > 1 ? "s" : ""} on ${scene.name}.` : "Every NPC made so far already has a token there.";
+    const n = await placeNpcTokens(this.journal, scene, p);
+    this.note = n ? `Placed ${n} hidden token${n > 1 ? "s" : ""} on ${scene.name}.` : `Every NPC made for ${p.name} already has a token there.`;
+    this.render();
+  }
+
+  static async #onAddPlace() {
+    this.places.push({ name: "New place", description: "", sceneUuid: null });
+    await this.#save();
+    this.render();
+  }
+
+  static async #onLink() {
+    await writeCastPage(this.journal);
+    const n = await linkJournal(this.journal);
+    this.note = n ? `Linked names on ${n} page${n > 1 ? "s" : ""}.` : "Nothing new to link: make NPCs or maps first.";
+    this.render();
+  }
+
+  /** Ask the AI for the places in the entry's text (for entries written before places were recorded). */
+  static async #onFindPlaces() {
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    const text = this.journal.pages.filter(p => p.type === "text" && !p.getFlag("mta20", "cast"))
+      .map(p => `## ${p.name}\n${String(p.text.content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()}`).join("\n\n").slice(0, 14000);
+    this.busy = true; this.error = ""; this.note = "";
+    const P = this.progress;
+    P.start(`Reading the entry with ${aiConfig().model}…`);
+    await this.render();
+    try {
+      const res = await generateStructured({ system: [PLACES_TASK], prompt: `NPCs: ${this.rows.map(r => r.name).join("; ") || "(none)"}\n\nDocument "${this.journal.name}":\n${text}`,
+        schema: PLACES_SCHEMA, name: "journal_places", maxTokens: 3000, signal: P.signal });
+      const known = new Set(this.places.map(p => p.name.toLowerCase()));
+      let added = 0;
+      for (const p of res.data.places ?? []) if (p.name && !known.has(p.name.toLowerCase())) { this.places.push({ name: p.name, description: p.description ?? "", sceneUuid: null }); added++; }
+      for (const n of res.data.npcs ?? []) {
+        const r = this.rows.find(x => x.name.toLowerCase() === String(n.name).toLowerCase());
+        if (r && !r.place) { r.place = n.place ?? ""; r.where ||= n.where ?? ""; }
+      }
+      await this.#save();
+      this.note = added ? `Found ${added} place${added > 1 ? "s" : ""}.` : "No new places found.";
+    } catch (err) {
+      console.error("mta20 | find places", err);
+      this.error = err instanceof AiError ? err.message : `Finding places failed: ${err.message}`;
+    }
+    P.stop(); this.busy = false;
     this.render();
   }
 }

@@ -1,9 +1,10 @@
 /**
  * AI character portraits (xAI / Grok): painted from a character spec, saved to Data/mta20-portraits, and used as the
- * actor's sheet picture and token (with Foundry's round token ring, so the square portrait sits in a circle).
+ * actor's sheet picture and, framed in a round border, its token.
  * Players without upload permission hand the picture to the Storyteller's client over the system socket.
  */
 import { generateImages, imagesReady, shrinkImage, imageFileName, canUpload, storeImage } from "./images.mjs";
+import { frameActor } from "../documents/token-rings.mjs";
 
 const SOCKET = "system.mta20";
 export const PORTRAIT_DIR = "mta20-portraits";
@@ -34,8 +35,17 @@ export async function paintPortrait(spec, { signal = null } = {}) {
   return { src: images[0].src, cost };
 }
 
-/** The update that makes a picture the actor's portrait and token. */
-const portraitUpdate = path => ({ img: path, "prototypeToken.texture.src": path, "prototypeToken.ring.enabled": true });
+/**
+ * Make a saved picture the actor's portrait and token: with "Round framed tokens" on, the token is a framed round
+ * copy of it; otherwise the picture itself.
+ */
+async function setPortrait(actor, path) {
+  await actor.update({ img: path, "prototypeToken.texture.src": path });
+  if (game.settings.get("mta20", "tokenRings")) {
+    try { if (await frameActor(actor, path)) return; } catch (err) { console.warn("mta20 | token frame", err); }
+  }
+  for (const t of actor.getActiveTokens(false, true)) await t.update({ "texture.src": path }).catch(() => {});
+}
 
 /**
  * Save a painted picture and set it as the actor's portrait and token. A player who may not upload files sends it to
@@ -46,8 +56,7 @@ export async function applyPortrait(actor, src) {
   const name = imageFileName(actor.name);
   if (canUpload()) {
     const path = await storeImage(blob, PORTRAIT_DIR, name);
-    await actor.update(portraitUpdate(path));
-    for (const t of actor.getActiveTokens(false, true)) await t.update({ "texture.src": path, "ring.enabled": true }).catch(() => {});
+    await setPortrait(actor, path);
     return path;
   }
   if (!game.users.activeGM) throw new Error("Saving the portrait needs the Storyteller online (or permission to upload files).");
@@ -65,7 +74,7 @@ export function registerPortraitSocket() {
       const sender = game.users.get(senderId);
       if (!actor || (sender && !actor.testUserPermission(sender, "OWNER")) || !String(msg.data).startsWith("data:image/")) return;
       const blob = await (await fetch(msg.data)).blob();
-      await actor.update(portraitUpdate(await storeImage(blob, PORTRAIT_DIR, msg.name)));
+      await setPortrait(actor, await storeImage(blob, PORTRAIT_DIR, msg.name));
     } catch (err) { console.error("mta20 | portrait save", err); }
   });
 }

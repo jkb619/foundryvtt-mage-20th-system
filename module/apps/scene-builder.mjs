@@ -439,7 +439,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/scene-builder.hbs", scrollable: [".mta-mt-results"] } };
 
-  description = ""; style = "painterly"; count = 3; useAi = true; mood = true; walls = false; wallKey = true; wallColor = DEFAULT_WALL_COLOR;
+  description = ""; style = "painterly"; count = 3; useAi = true; mood = true; zones = false; walls = false; wallKey = true; wallColor = DEFAULT_WALL_COLOR;
   model = ""; models = [];
   prompt = ""; results = []; busy = false; error = ""; costLine = ""; built = null;
   progress = new AiProgress(this);
@@ -454,7 +454,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       isGrok: cfg.provider === "grok" && !!cfg.apiKey, aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
-      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
+      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
       model: this.model, models: this.models, prompt: this.prompt, results: this.results, built: this.built,
       busy: this.busy, step: this.progress.step, error: this.error, costLine: this.costLine
     };
@@ -467,6 +467,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector("[data-field=count]")?.addEventListener("change", ev => { this.count = Number(ev.target.value) || 3; });
     el.querySelector("[data-field=useAi]")?.addEventListener("change", ev => { this.useAi = ev.target.checked; });
     el.querySelector("[data-field=mood]")?.addEventListener("change", ev => { this.mood = ev.target.checked; });
+    el.querySelector("[data-field=zones]")?.addEventListener("change", ev => { this.zones = ev.target.checked; });
     el.querySelector("[data-field=walls]")?.addEventListener("change", ev => { this.walls = ev.target.checked; this.render(); });
     el.querySelector("[data-field=wallKey]")?.addEventListener("change", ev => { this.wallKey = ev.target.checked; });
     el.querySelector("[data-field=wallColor]")?.addEventListener("change", ev => { this.wallColor = ev.target.value || DEFAULT_WALL_COLOR; this.render(); });
@@ -576,19 +577,22 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       const path = await this.#store(r);
       const label = r.label || this.description || "New scene";
+      const sceneName = String(this.options.sceneName || label).slice(0, 60);
       let mood = null, walls = null, rooms = null;
       if (this.walls) {
         P.set("Finding walls and doors…");
         try {
           walls = await mapWalls(path, r.wallColor ?? (this.wallKey ? this.wallColor : null));
           const img = await loadImage(path);
-          rooms = roomsFromWalls(walls, img.naturalWidth, img.naturalHeight, { neckPx: walls.neckPx, wallPx: walls.thickness, natural: walls.mode === "natural" });
-          if (rooms.rooms.length < 2) rooms = null;   // the walls don't divide the map: read zones from the picture instead
+          if (this.zones) {
+            rooms = roomsFromWalls(walls, img.naturalWidth, img.naturalHeight, { neckPx: walls.neckPx, wallPx: walls.thickness, natural: walls.mode === "natural" });
+            if (rooms.rooms.length < 2) rooms = null;   // the walls don't divide the map: read zones from the picture instead
+          }
         } catch (err) { console.warn("mta20 | walls", err); ui.notifications.warn(`No walls: ${err.message}`); }
       }
       P.set("Laying a grid over the map…");
       const g = await gridOverlay(path, GRID_COLS, { marks: rooms ? rooms.rooms.map(r => r.center) : [] });
-      P.set(`Reading ${rooms ? "rooms" : "zones"} with ${cfg.model}…`);
+      P.set(`Reading ${rooms ? "rooms" : this.zones ? "zones" : "lights and darkness"} with ${cfg.model}…`);
       const res = rooms
         ? await generateStructured({ system: [ROOM_RULES], images: [g.url], prompt: `Areas: 1–${rooms.rooms.length}. Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
             schema: ROOM_SCHEMA, name: "scene_rooms", maxTokens: 4000, signal: P.signal })
@@ -596,7 +600,8 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
             prompt: `Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
             schema: ZONE_SCHEMA, name: "scene_zones", maxTokens: 4000, signal: P.signal });
       const plan = rooms ? roomPlan(res.data, rooms, g) : zonePlan(res.data, g);
-      if (!plan.regions.length) throw new AiError("The AI found no zones on this map. Try again, or try another map.");
+      if (this.zones && !plan.regions.length) throw new AiError("The AI found no zones on this map. Try again, or try another map, or build it without zones.");
+      if (!this.zones) plan.regions = [];
       let costs = [res.cost];
       if (this.mood && cfg.provider === "grok" && plan.moodPrompt) {
         P.set("Painting the mood picture…");
@@ -606,21 +611,25 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         } catch (err) { if (err.kind === "cancelled") throw err; console.warn("mta20 | mood picture", err); ui.notifications.warn(`No mood picture: ${err.message}`); }
       }
       P.set("Creating the scene…");
-      const scene = await Scene.implementation.create({
-        name: label.slice(0, 60), background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
+      const data = {
+        name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
         grid: { type: CONST.GRID_TYPES.GRIDLESS }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
-        flags: { mta20: { zones: true, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true,
+        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true,
           wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
-      });
+      };
+      // Zones, lights and walls go in with the scene itself, so Foundry draws the scene once, whole. Adding Regions one
+      // by one to a new scene can fail part-way through drawing and leave a grey veil over the map.
+      // The map sits inside the scene's padding: place zones and lights relative to the map, not the canvas edge.
+      const draft = new Scene.implementation(data);
+      const { sceneX, sceneY } = draft.getDimensions();
+      data.regions = plan.regions.map(r => placeRegion(r, sceneX, sceneY));
+      data.lights = plan.lights.length ? lightData(plan.lights.map(l => ({ ...l, x: l.x + sceneX, y: l.y + sceneY })), draft) : [];
+      data.walls = walls ? wallDocs(walls, draft) : [];
+      const scene = await Scene.implementation.create(data);
       // Foundry 14 keeps the picture on the scene's level; older versions on the scene itself (set above).
       const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
       if (level) await level.update({ "background.src": path });
-      // The map sits inside the scene's padding: place zones and lights relative to the map, not the canvas edge.
-      const { sceneX, sceneY } = scene.getDimensions();
-      await scene.createEmbeddedDocuments("Region", plan.regions.map(r => placeRegion(r, sceneX, sceneY)));
-      if (plan.lights.length) await scene.createEmbeddedDocuments("AmbientLight", lightData(plan.lights.map(l => ({ ...l, x: l.x + sceneX, y: l.y + sceneY })), scene));
-      if (walls) await scene.createEmbeddedDocuments("Wall", wallDocs(walls, scene));
       const known = costs.every(c => c != null);
       this.built = { sceneId: scene.id, name: scene.name, zones: plan.zones, lights: plan.lights.length, darkness: plan.darkness, mood,
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
