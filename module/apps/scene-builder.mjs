@@ -68,9 +68,10 @@ The picture has a lettered grid drawn over it: columns A, B, C… from left to r
 3. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the cell they sit in, with a hex colour that matches the picture.
 4. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
 5. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
-6. Write notes for each zone: one short phrase on what is there (cover, exits, hazards).`;
+6. Write notes for each zone: one short phrase on what is there (cover, exits, hazards).
+7. Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet.`;
 const ZONE_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["zones", "adjacent", "lights", "darkness", "mood_prompt"],
+  type: "object", additionalProperties: false, required: ["zones", "adjacent", "lights", "darkness", "mood_prompt", "width_feet"],
   properties: {
     zones: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "cells", "notes"],
       properties: { name: { type: "string" }, cells: { type: "array", items: { type: "string" } }, notes: { type: "string" } } } },
@@ -78,7 +79,8 @@ const ZONE_SCHEMA = {
     lights: { type: "array", items: { type: "object", additionalProperties: false, required: ["cell", "kind", "color"],
       properties: { cell: { type: "string" }, kind: { type: "string", enum: LIGHT_KINDS }, color: { type: "string" } } } },
     darkness: { type: "number" },
-    mood_prompt: { type: "string" }
+    mood_prompt: { type: "string" },
+    width_feet: { type: "number" }
   }
 };
 
@@ -88,15 +90,17 @@ Open ground outside the buildings (streets, yards, parking) is cut into several 
 1. For every numbered area: a short evocative name (for example "Reading room", "Front steps", "Back alley"); one short phrase of notes (cover, exits, hazards); and playable false only for areas that are not part of play (empty void outside a building, solid roofs, unreachable pockets).
 2. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the grid cell they sit in, with a hex colour that matches the picture.
 3. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
-4. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.`;
+4. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
+5. Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet.`;
 const ROOM_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["rooms", "lights", "darkness", "mood_prompt"],
+  type: "object", additionalProperties: false, required: ["rooms", "lights", "darkness", "mood_prompt", "width_feet"],
   properties: {
     rooms: { type: "array", items: { type: "object", additionalProperties: false, required: ["number", "name", "notes", "playable"],
       properties: { number: { type: "integer" }, name: { type: "string" }, notes: { type: "string" }, playable: { type: "boolean" } } } },
     lights: ZONE_SCHEMA.properties.lights,
     darkness: { type: "number" },
-    mood_prompt: { type: "string" }
+    mood_prompt: { type: "string" },
+    width_feet: { type: "number" }
   }
 };
 
@@ -357,6 +361,64 @@ function lightData(lights, scene) {
 
 const money = c => (c == null ? "not reported" : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(3)}`);
 
+/* ------------------------------------------------------------------ */
+/*  Scale: token size to match the map                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Grid settings that make one grid square (one person-sized token) 5 feet on a map `widthPx` pixels wide that shows
+ * `widthFeet` feet. Foundry's smallest grid is 20 pixels, so very large areas bottom out there.
+ */
+export function gridForWidth(widthPx, widthFeet) {
+  const ft = Number(widthFeet);
+  if (!(ft > 5) || !(widthPx > 0)) return {};
+  return { size: Math.max(CONST.GRID_MIN_SIZE ?? 20, Math.min(400, Math.round(widthPx * 5 / ft))), distance: 5, units: "ft" };
+}
+
+const SCALE_SCHEMA = { type: "object", additionalProperties: false, required: ["width_feet", "reason"], properties: { width_feet: { type: "number" }, reason: { type: "string" } } };
+
+/**
+ * Size the tokens of an existing scene to its map: the AI estimates how many feet the map shows (the Storyteller can
+ * correct it), the grid is set so a person-sized token is 5 feet, and light radii are kept the same on the map.
+ * @returns {Promise<{widthFeet: number, size: number}|null>}
+ */
+export async function rescaleScene(scene = canvas?.scene, { signal = null, ask = true } = {}) {
+  if (!scene) throw new Error("No scene is being viewed.");
+  const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
+  const src = level?.background?.src || scene.background?.src;
+  const d = scene.getDimensions();
+  let feet = Number(scene.getFlag("mta20", "builder")?.widthFeet) || null;
+  if (!feet && src && aiConfig().def && aiConfig().apiKey) {
+    const g = await gridOverlay(src, GRID_COLS);
+    const res = await generateStructured({ system: [`You look at a top-down tabletop RPG map. ${"Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet."} In reason, name the things you judged by.`],
+      images: [g.url], prompt: `The map of "${scene.name}".`, schema: SCALE_SCHEMA, name: "map_scale", maxTokens: 600, signal });
+    feet = Math.round(Number(res.data.width_feet) || 0) || null;
+  }
+  if (ask) {
+    const answer = await foundry.applications.api.DialogV2.prompt({
+      window: { title: `Token size: ${scene.name}` },
+      content: `<p>How wide is the whole map, left edge to right edge, in feet? A person-sized token will be 5 feet across.${feet ? " The AI's estimate is filled in." : ""}</p><input type="number" name="feet" min="10" max="5000" step="5" value="${feet ?? ""}" autofocus/>`,
+      ok: { label: "Set token size", callback: (event, button) => button.form.elements.feet.valueAsNumber },
+      rejectClose: false
+    });
+    if (!answer) return null;
+    feet = answer;
+  }
+  if (!feet) return null;
+  const grid = gridForWidth(d.sceneWidth, feet);
+  if (!grid.size) return null;
+  // Keep each light the same size on the map: its radius is stored in grid units.
+  const oldPx = scene.grid.size / scene.grid.distance, newPx = grid.size / grid.distance;
+  const lights = scene.lights.map(l => ({ _id: l.id, "config.dim": Math.round(l.config.dim * oldPx / newPx * 10) / 10, "config.bright": Math.round(l.config.bright * oldPx / newPx * 10) / 10 }));
+  // Tokens shrink or grow around their centres, so each stays where it was on the map.
+  const shift = (cells, oldSize) => cells * (oldSize - grid.size) / 2;
+  const tokens = scene.tokens.map(t => ({ _id: t.id, x: Math.round(t.x + shift(t.width, scene.grid.size)), y: Math.round(t.y + shift(t.height, scene.grid.size)) }));
+  await scene.update({ grid, "flags.mta20.builder.widthFeet": feet });
+  if (lights.length) await scene.updateEmbeddedDocuments("AmbientLight", lights);
+  if (tokens.length) await scene.updateEmbeddedDocuments("Token", tokens, { animate: false });
+  return { widthFeet: feet, size: grid.size };
+}
+
 /** Wall and door creation data for segments in map pixels, placed on the scene's map. */
 function wallDocs(found, scene) {
   const { sceneX, sceneY } = scene.getDimensions();
@@ -434,7 +496,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       generate: SceneBuilder.#onGenerate, cancel: SceneBuilder.#onCancel, models: SceneBuilder.#onModels,
       pick: SceneBuilder.#onPick, save: SceneBuilder.#onSave, build: SceneBuilder.#onBuild, open: SceneBuilder.#onOpen,
-      view: SceneBuilder.#onView, unwall: SceneBuilder.#onUnwall, rewall: SceneBuilder.#onRewall, rezone: SceneBuilder.#onRezone, settings: () => new AiSettingsApp().render(true)
+      view: SceneBuilder.#onView, unwall: SceneBuilder.#onUnwall, rewall: SceneBuilder.#onRewall, rezone: SceneBuilder.#onRezone, rescale: SceneBuilder.#onRescale, settings: () => new AiSettingsApp().render(true)
     }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/scene-builder.hbs", scrollable: [".mta-mt-results"] } };
@@ -614,8 +676,8 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const data = {
         name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
-        grid: { type: CONST.GRID_TYPES.GRIDLESS }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
-        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true,
+        grid: { type: CONST.GRID_TYPES.GRIDLESS, ...gridForWidth(g.width, res.data?.width_feet) }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
+        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null,
           wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
       };
       // Zones, lights and walls go in with the scene itself, so Foundry draws the scene once, whole. Adding Regions one
@@ -673,6 +735,21 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const r = await zonesFromWalls(scene, { signal: P.signal });
       ui.notifications.info(`${scene.name}: ${r.zones.length} zones from the walls (${r.zones.map(z => z.name).join(", ")}).${r.named ? "" : " Set up the AI Assistant to have them named."}`);
     } catch (err) { console.error("mta20 | zones from walls", err); this.error = err.message; }
+    P.stop(); this.busy = false; this.render();
+  }
+
+  /** Size the tokens of the scene being viewed to its map. */
+  static async #onRescale() {
+    const scene = canvas?.scene;
+    if (!scene) return ui.notifications.warn("Open the scene first.");
+    this.busy = true; this.error = "";
+    const P = this.progress;
+    P.start("Estimating how big the map is…");
+    await this.render();
+    try {
+      const r = await rescaleScene(scene, { signal: P.signal });
+      if (r) ui.notifications.info(`${scene.name}: the map is ${r.widthFeet} feet wide, so a person-sized token is now ${r.size} pixels.`);
+    } catch (err) { console.error("mta20 | token size", err); this.error = err instanceof AiError ? err.message : `Sizing failed: ${err.message}`; }
     P.stop(); this.busy = false; this.render();
   }
 

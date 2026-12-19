@@ -19,7 +19,7 @@ import { TarotReader } from "./module/apps/tarot.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { registerJournalBuild } from "./module/apps/journal-build.mjs";
 import { registerTokenRingSettings, applyTokenRings } from "./module/documents/token-rings.mjs";
-import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls } from "./module/apps/scene-builder.mjs";
+import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls, rescaleScene } from "./module/apps/scene-builder.mjs";
 import { registerPortraitSocket } from "./module/ai/portrait.mjs";
 import { registerMoodPanel, spotlight as moodSpotlight, setMood } from "./module/apps/mood-panel.mjs";
 import { registerZoneOverlay } from "./module/zones/overlay.mjs";
@@ -84,6 +84,7 @@ Hooks.once("init", () => {
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),
+    tokenSize: (scene = canvas.scene) => rescaleScene(scene),
     fitScene: () => fitSceneToWindow(),
     zones,
     aiSettings: () => new AiSettingsApp().render(true),
