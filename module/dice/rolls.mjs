@@ -101,6 +101,40 @@ const NATURAL_ATTACKS = [
 ];
 export function naturalAttack(name) { return NATURAL_ATTACKS.find(m => m.re.test(String(name ?? ""))) ?? null; }
 
+const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+
+/**
+ * The damage a natural-weapon power describes: "Strength + 2 lethal", "Seven dice lethal", "Bite for five dice".
+ * A total of dice becomes Strength + the rest when it is at least the creature's Strength (as M20's animals are
+ * statted), otherwise that many dice. Returns {base, strength, type} or null when the text gives no damage.
+ */
+export function naturalDamage(text, strength = 0, name = "") {
+  const t = String(text ?? "").replace(/<[^>]+>/g, " ").toLowerCase();
+  const type = /aggravated/.test(t) ? "aggravated" : /lethal/.test(t) ? "lethal" : /bashing/.test(t) ? "bashing"
+    : /\b(bite|claw|talon|fang|gore|horn|tusk|beak|rake|sting)/i.test(name) ? "lethal" : "bashing";
+  const plus = /strength\s*(?:\+\s*(\d+))?/.exec(t);
+  if (plus) return { base: Number(plus[1] ?? 0), strength: true, type };
+  const n = /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:dice|die)\b/.exec(t);
+  if (!n) return null;
+  const total = Number(n[1]) || WORD_NUM[n[1]] || 0;
+  if (!total) return null;
+  return total >= strength && strength > 0 ? { base: total - strength, strength: true, type } : { base: total, strength: false, type };
+}
+
+/**
+ * A natural-weapon power (Bite, Claw...) as a weapon for rollAttack, so it gets the target's defences, the damage
+ * button and soak like any weapon. Null when the power isn't a natural attack or its description gives no damage.
+ */
+export function powerAsWeapon(actor, power) {
+  const nat = naturalAttack(power?.name);
+  if (!nat || power.system?.pool) return null;
+  const damage = naturalDamage(power.system?.description, actor.system?.attributes?.strength?.value ?? 0, power.name);
+  if (!damage) return null;
+  return { name: power.name, uuid: "", system: { kind: "brawl", attribute: nat.first === "attribute.strength" ? "strength" : "dexterity", ability: "brawl",
+    difficulty: nat.difficulty, damage, damageText: `${damage.strength ? `Str${damage.base ? ` + ${damage.base}` : ""}` : `${damage.base} ${damage.base === 1 ? "die" : "dice"}`} ${damage.type}`,
+    range: 0, rate: 1, clip: 0, ammo: 0, conceal: "" } };
+}
+
 /**
  * Fill an empty trait slot with the usual partner so most rolls need no picking (the dialog still lets the player change it):
  * an Ability gets its usual Attribute; a power whose dice pool names traits uses them; a natural-weapon power rolls its
@@ -553,7 +587,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
     const dmg = damagePool(actor, weapon, r.successes, called);
     const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${[...game.user.targets].map(t => t.name).join(", ")}</p>` : "";
     const defend = defenceButtons(targets, DEFENCE_BY_KIND[w.kind] ?? ["dodge"],
-      { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid, successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
+      { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid ?? "", wdmg: JSON.stringify(w.damage), successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
     await appendToMessage(r.message, extra, [...defend, {
       action: "damage", label: `Roll Damage${defend.length ? " if undefended" : ""} (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",
       data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id }
@@ -773,7 +807,8 @@ async function onDefend(b, attacker) {
   else if (magick) lines.push(`<li class="mta-paradox">The Effect still takes hold on ${name} with ${plural(left)}.</li>`);
   else {
     lines.push(`<li class="mta-paradox">Still a hit on ${name}.</li>`);
-    const weapon = b.weapon ? await fromUuid(b.weapon) : null;
+    let weapon = b.weapon ? await fromUuid(b.weapon).catch(() => null) : null;
+    if (!weapon && b.wdmg) weapon = { name: b.label, system: { damage: JSON.parse(b.wdmg) } };
     if (weapon && attacker) {
       const dmg = damagePool(attacker, weapon, left, num(b.called));
       buttons.push({ action: "damage", label: `Roll Damage (${dmg.pool} ${dmg.type})`, icon: "fa-solid fa-droplet",

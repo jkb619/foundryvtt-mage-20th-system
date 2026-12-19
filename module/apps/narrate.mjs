@@ -1,19 +1,17 @@
 /**
- * AI prose for the chat: a "Narrate" button on roll cards turns the roll (or a whole combat exchange) into a short
- * passage of story, in italics, third person and past tense.
+ * AI prose for the chat: a "Narrate" button, for the Storyteller only, turns a roll (or a whole combat exchange)
+ * into a short passage of story, in italics, third person and past tense.
  *
- * - Two switches at the foot of the chat sidebar, shown to the Storyteller only: AI prose on or off, and who sees
- *   the prose (GM only, or the table). Rolls that were whispered or blind, and rolls by hidden tokens, are always
- *   narrated to the GM only.
- * - Narrate is offered on any roll card (skills, magick, attacks, Willpower...). Combat cards belong to an exchange
- *   (flags.mta20.exchange = the attack or casting card's id): attack, defence, damage, soak and damage taken. Narrating
- *   any of them narrates the whole exchange as one passage, so it is best clicked once the damage is resolved.
- * - The AI is called on the Storyteller's computer (where the API key lives); a player's click is sent there.
+ * - The button shows on roll cards (skills, magick, attacks, Willpower...) whenever this browser has an AI set up.
+ * - One switch at the foot of the chat sidebar, for the Storyteller only: who sees the prose (GM only, or the table).
+ *   Rolls that were whispered or blind, and rolls by hidden tokens, are always narrated to the GM only.
+ * - Combat cards belong to an exchange (flags.mta20.exchange = the attack or casting card's id): attack, defence,
+ *   damage, soak and damage taken. Narrating any of them narrates the whole exchange as one passage, so it is best
+ *   clicked once the damage is resolved.
  */
 import { generateStructured, aiReady } from "../ai/providers.mjs";
 import { tokenZone } from "../zones/zones.mjs";
 
-const SOCKET = "system.mta20";
 const S = k => game.settings.get("mta20", k);
 
 const INSTRUCTIONS = `# Task: narrate a roll for a Mage: The Ascension game
@@ -28,20 +26,9 @@ Return JSON: { "prose": "..." } with plain text only (no markdown).`;
 const SCHEMA = { type: "object", additionalProperties: false, required: ["prose"], properties: { prose: { type: "string" } } };
 
 export function registerNarrate() {
-  game.settings.register("mta20", "proseEnabled", { scope: "world", config: false, type: Boolean, default: false });
   game.settings.register("mta20", "proseAudience", { scope: "world", config: false, type: String, default: "gm" });
-
   Hooks.on("renderChatLog", (app, html) => addSwitches(html instanceof HTMLElement ? html : html[0]));
   Hooks.on("renderChatMessageHTML", (message, html) => addButton(message, html));
-  Hooks.once("ready", () => {
-    game.socket.on(SOCKET, async (msg, senderId) => {
-      if (msg?.action !== "narrate" || !game.users.activeGM?.isSelf) return;
-      const message = game.messages.get(msg.messageId);
-      const sender = game.users.get(senderId);
-      if (!message || !sender || !(sender.isGM || message.author?.id === senderId)) return;
-      narrate(message).catch(err => console.error("mta20 | narrate", err));
-    });
-  });
 }
 
 /* -------------------------------------------- */
@@ -49,20 +36,15 @@ export function registerNarrate() {
 /* -------------------------------------------- */
 
 function addSwitches(root) {
-  if (!game.user.isGM || !root) return;
+  if (!game.user.isGM || !root || !aiReady()) return;
   root.querySelector(".mta-prose-bar")?.remove();
   const anchor = root.querySelector(".chat-form, #chat-form, form.chat-form") ?? root.querySelector("textarea")?.closest("form, div");
   if (!anchor) return;
   const bar = document.createElement("div");
   bar.className = "mta-prose-bar";
   const render = () => {
-    const on = S("proseEnabled"), table = S("proseAudience") === "table";
-    bar.innerHTML = `<button type="button" class="mta-prose-toggle ${on ? "on" : ""}" data-tooltip="AI prose: adds a Narrate button to roll cards"><i class="fa-solid fa-feather-pointed"></i> AI prose ${on ? "on" : "off"}</button>`
-      + `<button type="button" class="mta-prose-audience" ${on ? "" : "disabled"} data-tooltip="Who sees the prose. Whispered and blind rolls, and hidden tokens, are always GM only"><i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> ${table ? "Table" : "GM only"}</button>`;
-    bar.querySelector(".mta-prose-toggle").onclick = async () => {
-      if (!S("proseEnabled") && !aiReady()) ui.notifications.warn("No AI is set up in this browser yet: Game Settings → Mage: The Ascension → AI Assistant.");
-      await game.settings.set("mta20", "proseEnabled", !S("proseEnabled")); render(); ui.chat?.render?.();
-    };
+    const table = S("proseAudience") === "table";
+    bar.innerHTML = `<button type="button" class="mta-prose-audience" data-tooltip="Who sees the prose from Narrate. Whispered and blind rolls, and hidden tokens, are always GM only"><i class="fa-solid fa-feather-pointed"></i> Narration: <i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> ${table ? "Table" : "GM only"}</button>`;
     bar.querySelector(".mta-prose-audience").onclick = async () => {
       await game.settings.set("mta20", "proseAudience", S("proseAudience") === "table" ? "gm" : "table"); render();
     };
@@ -78,9 +60,7 @@ function addSwitches(root) {
 const NARRATABLE = new Set(["standard", "magick", "attack", "defence", "damage", "soak", "health", "backlash"]);
 
 function addButton(message, html) {
-  const kind = message.getFlag("mta20", "kind");
-  if (!S("proseEnabled") || !NARRATABLE.has(kind)) return;
-  if (!(game.user.isGM || message.author?.id === game.user.id)) return;
+  if (!game.user.isGM || !NARRATABLE.has(message.getFlag("mta20", "kind")) || !aiReady()) return;
   const card = html.querySelector(".mta-card");
   if (!card) return;
   const combat = !!exchangeOf(message);
@@ -91,10 +71,7 @@ function addButton(message, html) {
   btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Narrate${combat ? " exchange" : ""}`;
   btn.addEventListener("click", ev => {
     ev.preventDefault(); ev.stopPropagation();
-    if (game.user.isGM) return narrate(message).catch(err => ui.notifications.error(`Narration failed: ${err.message}`));
-    if (!game.users.activeGM) return ui.notifications.warn("Narration needs the Storyteller online.");
-    game.socket.emit(SOCKET, { action: "narrate", messageId: message.id });
-    ui.notifications.info("Asked the Storyteller's AI to narrate this.");
+    narrate(message).catch(err => ui.notifications.error(`Narration failed: ${err.message}`));
   });
   card.append(btn);
 }
@@ -162,7 +139,7 @@ function secret(messages, actors) {
   return actors.some(a => a.getActiveTokens?.().some(t => t.document.hidden));
 }
 
-/** Narrate a roll card, or the whole exchange it belongs to. Runs on the Storyteller's computer. */
+/** Narrate a roll card, or the whole exchange it belongs to (Storyteller only). */
 export async function narrate(message) {
   if (!aiReady()) throw new Error("No AI is set up in this browser: Game Settings → Mage: The Ascension → AI Assistant.");
   const ex = exchangeOf(message);

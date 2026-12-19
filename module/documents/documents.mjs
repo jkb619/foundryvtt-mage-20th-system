@@ -140,7 +140,13 @@ export class MtaItem extends Item {
       case "weapon": return R.rollAttack(actor, this, { queue });
       case "rote": return R.castMagick(actor, { rote: this, queue });
       case "ability": return R.rollTrait(actor, { second: `item.${this.id}`, queue });
-      case "background": case "power":
+      case "power": {
+        // A natural-weapon power (Bite, Claw...) that states its damage attacks like a weapon.
+        const nat = R.powerAsWeapon(actor, this);
+        if (nat) return R.rollAttack(actor, nat, { queue });
+        return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name, queue });
+      }
+      case "background":
         return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name, queue });
       default: return this.toChat();
     }
