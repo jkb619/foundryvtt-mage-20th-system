@@ -65,8 +65,10 @@ Content (NPCs, rotes, Wonders, journals, maps) is not part of this repository; t
 
 Open **Game Settings → System Settings → Configure AI Assistant**:
 
-- Choose **Anthropic** or **xAI (Grok)**, paste your own API key and press **Load models** to pick a model.
-- The key is stored only in your browser (a client setting), never in the world.
+- **Text & rules**: choose **Anthropic (Claude)**, **OpenAI (ChatGPT)**, **Google (Gemini)** or **xAI (Grok)**, paste your own API key and pick a model (the list loads by itself the first time; Anthropic and Grok show each model's price per million tokens). This model writes characters, creatures, items, journals, Effects and narration.
+- **Light tasks model** (optional): a cheaper model for small jobs (narration, a map's width, finding places in a journal, an Effect's first look). Characters, creatures, items, journals and Effects stay on the main model; a light task that sends a picture uses the light model only if it can read pictures.
+- **Pictures**: choose **xAI (Grok)**, **OpenAI (ChatGPT)** or **Google (Gemini, including Imagen)** for maps, portraits, item pictures, journal illustrations and mood pictures, with its own key and model (leave the key empty to reuse the text key when both are the same company). Midjourney has no official API, so it isn't offered.
+- Keys are stored only in your browser (client settings), never in the world.
 - Each result shows the tokens used and the estimated cost; the settings keep a running total.
 - **PDF library**: drop your own PDFs on the drop zone (or use *Choose a folder…*). They are stored in `systems/mta20/storage/mta20-library` (persistent storage, kept through Foundry updates), indexed locally with BM25, and only a few relevant passages are sent with each request: the Effect Translator first asks which Spheres apply and sends the core book's pages on those Spheres; the Character Generator sends the pages on any faction the description names; the Tarot reader searches on the dealt cards. Duplicate books, character sheets and Storyteller screens are skipped, and no single book fills every slot. Your PDFs are excluded from this repository by `.gitignore`.
 

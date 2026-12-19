@@ -1,18 +1,18 @@
 /**
  * Scene Builder: from a description (or any image) to a ready, zone-based scene.
- *  1. Describe a place and pick a style; Grok writes a strict top-down prompt and xAI's image model paints candidate maps.
+ *  1. Describe a place and pick a style; the text model writes a strict top-down prompt and the picture model paints candidate maps.
  *     Or pick an image already in Foundry's Data folder.
  *  2. "Build scene" lays a lettered grid over a copy of the map and asks the AI (any vision-capable model) to name the
  *     zones as grid cells, say which touch, where the light sources are and how dark it is (witnesses come from tokens, not the AI).
  *  3. The system creates a gridless scene: the map as background, each zone as a Region (flags.mta20.zone), lights,
  *     darkness, and optionally a painted mood picture (flags.mta20.mood) shown by the mood panel above the canvas.
- * Image generation uses the xAI key from the AI Assistant settings; zone reading uses whichever provider is set there.
+ * Pictures use the Pictures provider in the AI Assistant settings; zone reading uses the text provider set there.
  */
 import { aiConfig, generateStructured, AiError, usageText } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { detectWalls, roomsFromWalls } from "./walls.mjs";
-import { DEFAULT_IMAGE_MODEL, imageModels, generateImages } from "../ai/images.mjs";
+import { DEFAULT_IMAGE_MODEL, imageModels, generateImages, imagesReady, imageModel, imageConfig } from "../ai/images.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const SAVE_DIR = "mta20-maps";
@@ -390,7 +390,7 @@ export async function rescaleScene(scene = canvas?.scene, { signal = null, ask =
   let feet = Number(scene.getFlag("mta20", "builder")?.widthFeet) || null;
   if (!feet && src && aiConfig().def && aiConfig().apiKey) {
     const g = await gridOverlay(src, GRID_COLS);
-    const res = await generateStructured({ system: [`You look at a top-down tabletop RPG map. ${"Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet."} In reason, name the things you judged by.`],
+    const res = await generateStructured({ light: true, system: [`You look at a top-down tabletop RPG map. ${"Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet."} In reason, name the things you judged by.`],
       images: [g.url], prompt: `The map of "${scene.name}".`, schema: SCALE_SCHEMA, name: "map_scale", maxTokens: 600, signal });
     feet = Math.round(Number(res.data.width_feet) || 0) || null;
   }
@@ -508,13 +508,13 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 
   constructor(options = {}) {
     super(options);
-    this.model = game.settings.get("mta20", "aiImageModel") || DEFAULT_IMAGE_MODEL;
+    this.model = imageModel();
   }
 
   async _prepareContext() {
     const cfg = aiConfig();
     return {
-      isGrok: cfg.provider === "grok" && !!cfg.apiKey, aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
+      isGrok: imagesReady(), canPaint: imagesReady(), pictureProvider: imageConfig().def?.label ?? "", aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
       count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
       model: this.model, models: this.models, prompt: this.prompt, results: this.results, built: this.built,
@@ -558,7 +558,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     this.model = el.querySelector("[data-field=model]").value.trim() || DEFAULT_IMAGE_MODEL;
     if (!this.description) { this.error = "Describe the place to map."; return this.render(); }
     const cfg = aiConfig();
-    if (cfg.provider !== "grok" || !cfg.apiKey) { this.error = "Painting maps uses xAI (Grok). Choose xAI and enter its key in the AI Assistant settings, or use an image you already have."; return this.render(); }
+    if (!imagesReady()) { this.error = "Painting maps needs a picture provider: choose one and enter its key under Pictures in the AI Assistant settings, or use an image you already have."; return this.render(); }
     await game.settings.set("mta20", "aiImageModel", this.model);
     this.busy = true; this.error = ""; this.costLine = ""; this.built = null;
     const P = this.progress;
@@ -575,7 +575,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       } else this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null);
       P.set(`Painting ${this.count} map${this.count > 1 ? "s" : ""} with ${this.model}… this can take a minute.`);
       const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, signal: P.signal });
-      if (!images.length) throw new AiError("xAI returned no images.");
+      if (!images.length) throw new AiError("No pictures came back.");
       const start = this.results.length;
       this.results.push(...images.map((im, i) => ({ ...im, index: start + i, label: this.description, wallColor: this.walls && this.wallKey ? this.wallColor : null })));
       const total = cost != null && (promptCost != null || !this.useAi) ? cost + (promptCost ?? 0) : null;
@@ -665,7 +665,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       if (this.zones && !plan.regions.length) throw new AiError("The AI found no zones on this map. Try again, or try another map, or build it without zones.");
       if (!this.zones) plan.regions = [];
       let costs = [res.cost];
-      if (this.mood && cfg.provider === "grok" && plan.moodPrompt) {
+      if (this.mood && imagesReady() && plan.moodPrompt) {
         P.set("Painting the mood picture…");
         try {
           const m = await generateImages({ model: this.model, prompt: `Cinematic eye-level view, no text. ${plan.moodPrompt}`, n: 1, signal: P.signal });

@@ -11,7 +11,7 @@ const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 /** Step 1 of a translation: likely Spheres and search terms. Returns null if it fails (the translation still runs). */
 async function planEffect(description, signal) {
   try {
-    const res = await generateStructured({ system: [SHARED_RULES, PLAN_INSTRUCTIONS], prompt: `The player describes this magickal Effect:\n${description}`,
+    const res = await generateStructured({ light: true, system: [SHARED_RULES, PLAN_INSTRUCTIONS], prompt: `The player describes this magickal Effect:\n${description}`,
       schema: PLAN_SCHEMA, name: "effect_plan", maxTokens: 1500, signal });
     return { spheres: res.data.spheres ?? [], terms: res.data.search_terms ?? [], res };
   } catch (err) {

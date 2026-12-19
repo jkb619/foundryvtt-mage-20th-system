@@ -1,14 +1,15 @@
 <div class="mta-ai-body">
   <p class="mta-hint">These settings are saved in <b>this browser only</b>. Your API key never goes into the world database, so players can't see it. <a data-action="guide">Read the guide</a>.</p>
   <fieldset class="mta-fieldset">
-    <legend>Provider</legend>
+    <legend>Text &amp; rules</legend>
+    <p class="mta-hint">The model that writes characters, creatures, items, journals, Effects and narration.</p>
     <div class="mta-form-row">
-      <label class="grow">AI provider <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
+      <label class="grow">Text provider <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
     </div>
     {{#if provider}}
     <div class="mta-form-row">
       <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{#if isAnthropic}}sk-ant-…{{else}}xai-…{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
@@ -21,6 +22,14 @@
       <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask the provider which models this key can use"><i class="fa-solid fa-rotate"></i> Load models</button>
       <label data-tooltip="How hard the model thinks before answering. Low is fastest and cheapest.">Effort <select name="aiEffort">{{selectOptions efforts selected=effort}}</select></label>
     </div>
+    <div class="mta-form-row">
+      <label class="grow" data-tooltip="A cheaper model for small jobs: narration, a map's width, finding places in a journal, an Effect's first look. Characters, creatures, items, journals and Effects stay on the main model.">Light tasks model
+        <select name="aiLightModel">
+          <option value="" {{#unless lightModel}}selected{{/unless}}>Same as the main model</option>
+          {{#each modelList}}<option value="{{id}}" {{#if (mtaEq id ../lightModel)}}selected{{/if}}>{{label}}</option>{{/each}}
+        </select>
+      </label>
+    </div>
     <div class="mta-form-row" data-custom-model {{#unless modelIsCustom}}hidden{{/unless}}>
       <label class="grow">Model ID <input type="text" name="aiModelCustom" value="{{customModel}}" placeholder="exact model ID from your provider"/></label>
     </div>
@@ -28,7 +37,7 @@
     <div class="mta-form-row">
       <label class="grow">API URL <input type="text" name="aiBaseUrl" value="{{baseUrl}}" placeholder="{{urlPlaceholder}}"/></label>
     </div>
-    <p class="mta-hint">{{#if isAnthropic}}Claude Opus 5.5 gives the best rules judgement; Claude Haiku 5.5 is much cheaper. Requests use structured output and prompt caching.{{else}}Uses the Grok Responses API with structured output. If your browser blocks direct calls, set the API URL to a proxy you trust.{{/if}} Leave the URL blank for the provider's default.</p>
+    <p class="mta-hint">{{providerHint}} Leave the URL blank for the provider's default.</p>
     <div class="mta-usage-totals">
       <b>Usage in this browser{{#if totals}} since {{totals.since}}{{/if}}:</b>
       {{#if totals}}{{totals.requests}} request(s) · {{totals.input}} input tokens ({{totals.cached}} from cache) · {{totals.output}} output tokens ({{totals.reasoning}} reasoning) · estimated <b>{{totals.cost}}</b>{{#if totals.unpriced}} plus {{totals.unpriced}} request(s) without a price{{/if}}
@@ -37,6 +46,37 @@
     </div>
     <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> Test connection</button><span data-test-result class="mta-test-result"></span></div>
     {{/if}}
+  </fieldset>
+  <fieldset class="mta-fieldset">
+    <legend>Pictures</legend>
+    <p class="mta-hint">The model that paints maps, portraits, item pictures, journal illustrations and mood pictures. It can be a different company from the text model.</p>
+    <div class="mta-form-row">
+      <label class="grow">Picture provider <select name="aiImageProvider">{{selectOptions imageProviders selected=imageProvider}}</select></label>
+    </div>
+    {{#if imageProvider}}
+    <div class="mta-form-row">
+      <label class="grow">API key
+        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}Leave empty to use the text key{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      </label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Picture model
+        <select name="aiImageModelSelect">
+          {{#each imageModelList}}<option value="{{id}}" {{#if (mtaEq id ../imageModel)}}selected{{/if}}>{{label}}</option>{{/each}}
+          <option value="__other" {{#if imageModelIsCustom}}selected{{/if}}>Other (type the model ID)…</option>
+        </select>
+      </label>
+      <button type="button" class="mta-btn" data-action="imageModels" data-tooltip="Ask the provider which picture models this key can use"><i class="fa-solid fa-rotate"></i> Load models</button>
+    </div>
+    <div class="mta-form-row" data-custom-image-model {{#unless imageModelIsCustom}}hidden{{/unless}}>
+      <label class="grow">Model ID <input type="text" name="aiImageModelCustom" value="{{imageCustomModel}}" placeholder="exact picture model ID"/></label>
+    </div>
+    <p class="mta-hint" data-image-models-result>{{#if imageModelsLoaded}}Picture models loaded from your account {{imageModelLoadedAt}}.{{else}}Showing the default picture model. Press Load models to list the ones your key can use.{{/if}}</p>
+    <div class="mta-form-row">
+      <label class="grow">API URL <input type="text" name="aiImageBaseUrl" value="{{imageBaseUrl}}" placeholder="{{imageUrlPlaceholder}}"/></label>
+    </div>
+    {{/if}}
+    <p class="mta-hint">Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.</p>
   </fieldset>
   <fieldset class="mta-fieldset">
     <legend>PDF library (optional)</legend>

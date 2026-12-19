@@ -169,7 +169,7 @@ export async function narrate(message) {
   });
   try {
     const res = await generateStructured({
-      system: [INSTRUCTIONS], name: "narration", schema: SCHEMA, maxTokens: 1500,
+      system: [INSTRUCTIONS], name: "narration", schema: SCHEMA, maxTokens: 1500, light: true,
       context: `Characters:\n${characterText(actors) || "- unknown"}\n\n${sceneText(actors)}`,
       prompt: `${ex ? "Narrate this combat exchange as one passage." : "Narrate this roll."}\n\nRecord, in order:\n${record}`
     });

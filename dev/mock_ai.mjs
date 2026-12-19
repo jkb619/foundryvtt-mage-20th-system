@@ -58,6 +58,15 @@ const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
   if (req.method === "GET") {
     res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+    // OpenAI (mounted at /openai/v1) and Gemini (mounted at /gemini/v1beta) model lists, and xAI picture models.
+    if (req.url.startsWith("/openai/v1/models")) return res.end(JSON.stringify({ data: ["gpt-5", "gpt-5-mini", "gpt-image-1", "dall-e-3", "whisper-1", "text-embedding-3-small"].map(id => ({ id, object: "model" })) }));
+    if (req.url.startsWith("/gemini/v1beta/models")) return res.end(JSON.stringify({ models: [
+      { name: "models/gemini-2.5-pro", displayName: "Gemini 2.5 Pro", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash", displayName: "Gemini 2.5 Flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash-image", displayName: "Gemini 2.5 Flash Image", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/imagen-4.0-generate-001", displayName: "Imagen 4", supportedGenerationMethods: ["predict"] },
+      { name: "models/text-embedding-004", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] }] }));
+    if (req.url.startsWith("/v1/image-generation-models")) return res.end(JSON.stringify({ models: [{ id: "grok-imagine-image", aliases: [] }] }));
     if (req.url.startsWith("/v1/models")) return res.end(JSON.stringify({ data: [
       { type: "model", id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-10-01T00:00:00Z" },
       { type: "model", id: "claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", created_at: "2026-10-01T00:00:00Z" },
@@ -73,6 +82,24 @@ const server = http.createServer((req, res) => {
   req.on("end", () => {
     const body = JSON.parse(raw || "{}");
     fs.appendFileSync(LOG, JSON.stringify({ url: req.url, headers: { "anthropic-version": req.headers["anthropic-version"], "x-api-key": req.headers["x-api-key"] ? "(set)" : undefined, authorization: req.headers.authorization ? "(set)" : undefined, "anthropic-dangerous-direct-browser-access": req.headers["anthropic-dangerous-direct-browser-access"], "anthropic-beta": req.headers["anthropic-beta"] }, body }) + "\n");
+    // Pictures: OpenAI-style /images/generations (xAI and OpenAI), Imagen :predict, Gemini image :generateContent.
+    const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    if (req.url.endsWith("/images/generations")) {
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ data: Array.from({ length: body.n ?? 1 }, () => ({ b64_json: PNG })), ...(req.url.startsWith("/v1/") ? { usage: { cost_in_usd_ticks: 700000000 } } : {}) }));
+    }
+    if (req.url.includes(":predict")) {
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ predictions: Array.from({ length: body.parameters?.sampleCount ?? 1 }, () => ({ bytesBase64Encoded: PNG, mimeType: "image/png" })) }));
+    }
+    if (req.url.includes(":generateContent")) {
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      if (body.generationConfig?.responseModalities?.includes("IMAGE"))
+        return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG } }] }, finishReason: "STOP" }] }));
+      const data = answerFor(body.generationConfig?.responseJsonSchema);
+      return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(data) }] }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 5000, cachedContentTokenCount: 3000, candidatesTokenCount: 600, thoughtsTokenCount: 200 }, modelVersion: req.url.split("/models/")[1].split(":")[0] }));
+    }
     if (req.url.endsWith("/v1/messages")) {
       const data = answerFor(body.output_config?.format?.schema);
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });

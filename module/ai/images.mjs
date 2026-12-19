@@ -1,77 +1,139 @@
 /**
- * xAI (Grok) image generation, shared by the Scene Builder and character portraits.
- * Uses the address and key from the AI Assistant settings; the provider must be xAI.
+ * Picture generation, shared by the Scene Builder, portraits, items and journals. The provider is chosen in the
+ * Pictures part of the AI Assistant settings, separately from the text model:
+ *  - xAI (Grok): POST /images/generations (OpenAI-style), with an aspect ratio.
+ *  - OpenAI (ChatGPT): POST /images/generations with a size; answers in base64.
+ *  - Google (Gemini): Imagen models through :predict, or Gemini image models through :generateContent.
+ * The key is the Pictures key, or the text key when both use the same company.
  */
-import { aiConfig, AiError } from "./providers.mjs";
+import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
 import { addImageUsage } from "./session-usage.mjs";
 
-export const DEFAULT_IMAGE_MODEL = "grok-imagine-image";
+export const IMAGE_PROVIDERS = {
+  grok: { label: "xAI (Grok)", url: PROVIDERS.grok.url, model: "grok-imagine-image" },
+  openai: { label: "OpenAI (ChatGPT)", url: "https://api.openai.com/v1", model: "gpt-image-1" },
+  gemini: { label: "Google (Gemini)", url: "https://generativelanguage.googleapis.com/v1beta", model: "imagen-4.0-generate-001" }
+};
+export const DEFAULT_IMAGE_MODEL = IMAGE_PROVIDERS.grok.model;
+const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
 
-/** True when images can be painted: xAI chosen and a key entered. */
+/** The Pictures settings: provider, key (falls back to the text key for the same company), address and model. */
+export function imageConfig() {
+  const text = aiConfig();
+  // Before the Pictures section existed, pictures always used the xAI text key.
+  const provider = S("aiImageProvider") || (text.provider === "grok" ? "grok" : "");
+  const def = IMAGE_PROVIDERS[provider] ?? null;
+  const apiKey = S("aiImageKey") || (provider && provider === text.provider ? text.apiKey : "");
+  const url = (S("aiImageBaseUrl") || (provider === text.provider && text.url ? text.url : "") || def?.url || "").replace(/\/+$/, "");
+  return { provider, def, apiKey, url, model: S("aiImageModel") || def?.model || "" };
+}
+
+/** True when pictures can be painted: a picture provider chosen and a key for it. */
 export function imagesReady() {
-  const cfg = aiConfig();
-  return cfg.provider === "grok" && !!cfg.apiKey;
+  const c = imageConfig();
+  return !!(c.def && c.apiKey);
 }
 
-/** The image model to use: the one last picked in the Scene Builder, else the default. */
-export function imageModel() {
-  return game.settings.get("mta20", "aiImageModel") || DEFAULT_IMAGE_MODEL;
-}
+/** The picture model to use. */
+export function imageModel() { return imageConfig().model || DEFAULT_IMAGE_MODEL; }
 
-/** xAI REST helper: the address and key from the AI Assistant settings. */
-export async function xai(path, { method = "GET", body = null, signal = null } = {}) {
-  const cfg = aiConfig();
+/** REST helper for the picture provider. */
+async function call(cfg, path, { method = "GET", body = null, signal = null } = {}) {
+  const gemini = cfg.provider === "gemini";
+  const url = `${cfg.url}${path}${gemini ? `${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(cfg.apiKey)}` : ""}`;
+  const name = cfg.def?.label ?? "The picture service";
   let res;
   try {
-    res = await fetch(`${cfg.url}${path}`, {
-      method, signal, headers: { Authorization: `Bearer ${cfg.apiKey}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined
-    });
+    res = await fetch(url, { method, signal,
+      headers: { ...(gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` }), ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined });
   } catch (err) {
     if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError("Could not reach the xAI API (network, or the browser blocked it).", { kind: "network" });
+    throw new AiError(`Could not reach ${name} (network, or the browser blocked it).`, { kind: "network" });
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? res.statusText;
-    if (res.status === 401 || res.status === 403) throw new AiError(`xAI rejected the API key (${res.status}).`, { kind: "auth" });
-    if (res.status === 429) throw new AiError("Rate limited by xAI (429). Wait a moment and try again.", { kind: "rate" });
-    const e = new AiError(`xAI error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
+    if (res.status === 401 || res.status === 403) throw new AiError(`${name} rejected the picture key (${res.status}).`, { kind: "auth" });
+    if (res.status === 429) throw new AiError(`Rate limited by ${name} (429). Wait a moment and try again.`, { kind: "rate" });
+    const e = new AiError(`${name} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
     e.status = res.status;
     throw e;
   }
   return data;
 }
 
-/** The image models this key can use (GET /image-generation-models, else image-like ids from /models). */
-export async function imageModels() {
-  try {
-    const d = await xai("/image-generation-models");
-    if (d?.models?.length) return d.models.map(m => ({ id: m.id, label: m.id + (m.aliases?.length ? ` (also ${m.aliases.join(", ")})` : ""), price: m.image_price ?? null }));
-  } catch (err) { if (err.kind === "auth" || err.kind === "network") throw err; }
-  const all = await xai("/models");
-  return (all?.data ?? []).filter(m => /image|imagine/i.test(m.id) && !/video/i.test(m.id)).map(m => ({ id: m.id, label: m.id, price: null }));
+/** xAI REST helper kept for older callers: the xAI picture settings. */
+export function xai(path, opts) { return call(imageConfig(), path, opts); }
+
+/** The picture models this key can use, for the chosen provider. */
+export async function imageModels(cfg = imageConfig()) {
+  if (!cfg.def) throw new AiError("Choose a picture provider in the AI Assistant settings.", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError("Enter a key for pictures in the AI Assistant settings.", { kind: "config" });
+  if (cfg.provider === "grok") {
+    try {
+      const d = await call(cfg, "/image-generation-models");
+      if (d?.models?.length) return d.models.map(m => ({ id: m.id, label: m.id + (m.aliases?.length ? ` (also ${m.aliases.join(", ")})` : ""), price: m.image_price ?? null }));
+    } catch (err) { if (err.kind === "auth" || err.kind === "network") throw err; }
+    const all = await call(cfg, "/models");
+    return (all?.data ?? []).filter(m => /image|imagine/i.test(m.id) && !/video/i.test(m.id)).map(m => ({ id: m.id, label: m.id, price: null }));
+  }
+  if (cfg.provider === "openai") {
+    const all = await call(cfg, "/models");
+    return (all?.data ?? []).filter(m => /image|dall-e/i.test(m.id)).map(m => ({ id: m.id, label: m.id, price: null }))
+      .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+  }
+  // Gemini: Imagen models (:predict) and Gemini models that output images (:generateContent).
+  const all = await call(cfg, "/models?pageSize=200");
+  return (all?.models ?? []).map(m => ({ id: String(m.name).replace(/^models\//, ""), label: m.displayName ? `${m.displayName} (${String(m.name).replace(/^models\//, "")})` : String(m.name), methods: m.supportedGenerationMethods ?? [] }))
+    .filter(m => /imagen/i.test(m.id) || (/image/i.test(m.id) && m.methods.includes("generateContent")))
+    .map(({ id, label }) => ({ id, label, price: null }));
 }
 
+const SIZES = { "16:9": "1536x1024", "1:1": "1024x1024", "9:16": "1024x1536" };
+const b64 = (data, mime = "image/png") => `data:${mime};base64,${data}`;
+
 /**
- * Generate n images in the given frame ("16:9" for maps, "1:1" for portraits). If the API refuses that option,
- * asks again without it.
+ * Generate n images in the given frame ("16:9" for maps, "1:1" for portraits).
  * @returns {Promise<{images: {src, revised}[], cost: number|null}>}
  */
 export async function generateImages({ model = imageModel(), prompt, n = 1, aspect = "16:9", signal = null }) {
-  const base = { model, prompt, n, response_format: "b64_json" };
-  let data;
-  try { data = await xai("/images/generations", { method: "POST", body: aspect ? { ...base, aspect_ratio: aspect } : base, signal }); }
-  catch (err) {
-    if (!aspect || err.kind !== "request" || err.status !== 400 || !/aspect|ratio|unknown|unrecognized|invalid/i.test(err.message)) throw err;
-    data = await xai("/images/generations", { method: "POST", body: base, signal });
+  const cfg = imageConfig();
+  if (!cfg.def || !cfg.apiKey) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
+  let images = [], cost = null;
+  if (cfg.provider === "grok") {
+    // If the API refuses the aspect option, ask again without it.
+    const base = { model, prompt, n, response_format: "b64_json" };
+    let data;
+    try { data = await call(cfg, "/images/generations", { method: "POST", body: aspect ? { ...base, aspect_ratio: aspect } : base, signal }); }
+    catch (err) {
+      if (!aspect || err.kind !== "request" || err.status !== 400 || !/aspect|ratio|unknown|unrecognized|invalid/i.test(err.message)) throw err;
+      data = await call(cfg, "/images/generations", { method: "POST", body: base, signal });
+    }
+    images = (data?.data ?? []).map(d => ({ src: d.b64_json ? b64(d.b64_json, d.mime_type ?? "image/jpeg") : d.url, revised: d.revised_prompt ?? "" })).filter(i => i.src);
+    const ticks = Number(data?.usage?.cost_in_usd_ticks ?? data?.usage?.costInUsdTicks);
+    cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : null;
+  } else if (cfg.provider === "openai") {
+    const body = { model, prompt, n, size: SIZES[aspect] ?? "1024x1024" };
+    if (/dall-e/i.test(model)) body.response_format = "b64_json";
+    const data = await call(cfg, "/images/generations", { method: "POST", body, signal });
+    images = (data?.data ?? []).map(d => ({ src: d.b64_json ? b64(d.b64_json) : d.url, revised: d.revised_prompt ?? "" })).filter(i => i.src);
+  } else if (/imagen/i.test(model)) {
+    const data = await call(cfg, `/models/${model}:predict`, { method: "POST", signal,
+      body: { instances: [{ prompt }], parameters: { sampleCount: n, ...(aspect ? { aspectRatio: aspect } : {}) } } });
+    images = (data?.predictions ?? []).filter(p => p.bytesBase64Encoded).map(p => ({ src: b64(p.bytesBase64Encoded, p.mimeType ?? "image/png"), revised: "" }));
+  } else {
+    // Gemini image models answer one picture per request.
+    for (let i = 0; i < n; i++) {
+      const data = await call(cfg, `/models/${model}:generateContent`, { method: "POST", signal,
+        body: { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"], ...(aspect ? { imageConfig: { aspectRatio: aspect } } : {}) } } });
+      for (const part of data?.candidates?.[0]?.content?.parts ?? []) {
+        const d = part.inlineData ?? part.inline_data;
+        if (d?.data) images.push({ src: b64(d.data, d.mimeType ?? d.mime_type ?? "image/png"), revised: "" });
+      }
+    }
   }
-  const images = (data?.data ?? []).map(d => ({
-    src: d.b64_json ? `data:${d.mime_type ?? "image/jpeg"};base64,${d.b64_json}` : d.url,
-    revised: d.revised_prompt ?? ""
-  })).filter(i => i.src);
-  const ticks = Number(data?.usage?.cost_in_usd_ticks ?? data?.usage?.costInUsdTicks);
-  const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : null;
+  if (!images.length) throw new AiError(`${cfg.def.label} returned no pictures.`, { kind: "request" });
   addImageUsage(images.length, cost);
   return { images, cost };
 }

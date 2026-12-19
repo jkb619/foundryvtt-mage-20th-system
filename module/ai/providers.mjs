@@ -2,7 +2,8 @@
  * LLM providers with structured (JSON-schema) output.
  *  - Anthropic: the official @anthropic-ai/sdk (bundled in vendor/), structured outputs via output_config.format,
  *    prompt caching on the static rules block, server-side refusal fallbacks where the model supports them.
- *  - Grok (xAI): the Responses API with text.format json_schema (OpenAI-style REST; no SDK needed).
+ *  - Grok (xAI) and OpenAI (ChatGPT): the Responses API with text.format json_schema (REST; no SDK needed).
+ *  - Google Gemini: generateContent with responseJsonSchema (REST; the key goes in the query string).
  * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
  */
 import { addTextUsage } from "./session-usage.mjs";
@@ -11,8 +12,13 @@ const S = k => game.settings.get("mta20", k);
 export const PROVIDERS = {
   anthropic: { label: "Anthropic (Claude)", url: "https://api.anthropic.com", model: "claude-opus-5-5",
     models: { "claude-opus-5-5": "Claude Opus 5.5 (default, best quality)", "claude-sonnet-5-5": "Claude Sonnet 5.5 (balanced)", "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)" } },
-  grok: { label: "xAI (Grok)", url: "https://api.grok.com/v1", model: "grok-4.7", models: { "grok-4.7": "Grok 4.7" } }
+  grok: { label: "xAI (Grok)", url: "https://api.grok.com/v1", model: "grok-4.7", models: { "grok-4.7": "Grok 4.7" } },
+  // Defaults only; "Load models" (automatic the first time) lists what the key can actually use.
+  openai: { label: "OpenAI (ChatGPT)", url: "https://api.openai.com/v1", model: "gpt-5", models: { "gpt-5": "GPT-5", "gpt-5-mini": "GPT-5 mini (cheaper)" } },
+  gemini: { label: "Google (Gemini)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash",
+    models: { "gemini-2.5-pro": "Gemini 2.5 Pro", "gemini-2.5-flash": "Gemini 2.5 Flash", "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite (cheapest)" } }
 };
+const PROVIDER_NAME = { anthropic: "Anthropic", grok: "Grok", openai: "OpenAI", gemini: "Gemini" };
 
 /** USD per million tokens (input, output, cache read, cache write 5m). Anthropic first-party list prices. */
 const PRICES = {
@@ -32,6 +38,7 @@ export function aiConfig() {
     apiKey: S("aiApiKey"),
     url: (S("aiBaseUrl") || def?.url || "").replace(/\/+$/, ""),
     model: S("aiModel") || def?.model || "",
+    lightModel: S("aiLightModel") || "",
     effort: S("aiEffort") || "low"
   };
 }
@@ -63,11 +70,19 @@ async function anthropicClient(cfg) {
 /** One AI request may take at most this long before it is abandoned with a clear message. */
 export const TIMEOUT_MS = 240000;
 
-export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [] }) {
-  const cfg = aiConfig();
+export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false }) {
+  let cfg = aiConfig();
+  // Light tasks (narration, map width, finding places, an Effect's first look) may use a cheaper model. A task that sends a
+  // picture keeps the main model unless the light model is known to read pictures.
+  if (light && cfg.lightModel && cfg.lightModel !== cfg.model) {
+    const m = cachedModels(cfg.provider).find(x => x.id === cfg.lightModel || x.aliases?.includes(cfg.lightModel));
+    if (!images.length || m?.vision) cfg = { ...cfg, model: cfg.lightModel };
+  }
   if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
-  return cfg.provider === "anthropic" ? callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images }) : callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal, images });
+  if (cfg.provider === "anthropic") return callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images });
+  if (cfg.provider === "gemini") return callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images });
+  return callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images });
 }
 
 /** A data: URL split into its media type and base64 payload. */
@@ -121,13 +136,15 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
   return record({ data, usage, cost: costOf(cfg.model, usage), model: msg.model ?? cfg.model });
 }
 
-async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens, signal, images = [] }) {
+/** Grok and OpenAI: the Responses API with a JSON schema. */
+async function callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images = [] }) {
+  const who = PROVIDER_NAME[cfg.provider] ?? "The AI";
   let res;
   // Abort on Cancel or after the timeout, whichever comes first.
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
   signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
-  const reasoning = grokReasoning(cfg);
+  const reasoning = cfg.provider === "openai" ? openaiReasoning(cfg) : grokReasoning(cfg);
   try {
     res = await fetch(`${cfg.url}/responses`, {
       method: "POST", signal: ctrl.signal,
@@ -149,17 +166,17 @@ async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens,
     clearTimeout(timer);
     if (ctrl.signal.aborted) {
       if (ctrl.signal.reason === "cancel") throw new AiError("Cancelled.", { kind: "cancelled" });
-      throw new AiError(`No answer from Grok after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
+      throw new AiError(`No answer from ${who} after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
     }
-    throw new AiError("Could not reach the Grok API. If your browser blocks it (CORS), point the API URL setting at a proxy you trust.", { kind: "network" });
+    throw new AiError(`Could not reach the ${who} API. If your browser blocks it (CORS), point the API URL setting at a proxy you trust.`, { kind: "network" });
   }
   const body = await res.json().catch(() => ({}));
   clearTimeout(timer);
   if (!res.ok) {
     const m = body?.error?.message ?? body?.error ?? res.statusText;
-    if (res.status === 401 || res.status === 403) throw new AiError(`Grok rejected the API key (${res.status}).`, { kind: "auth" });
-    if (res.status === 429) throw new AiError("Rate limited by Grok (429). Wait a moment and try again.", { kind: "rate" });
-    throw new AiError(`Grok error ${res.status}: ${m}`, { kind: "request", detail: body });
+    if (res.status === 401 || res.status === 403) throw new AiError(`${who} rejected the API key (${res.status}).`, { kind: "auth" });
+    if (res.status === 429) throw new AiError(`Rate limited by ${who} (429). Wait a moment and try again.`, { kind: "rate" });
+    throw new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: body });
   }
   const text = body.output_text ?? (body.output ?? []).flatMap(o => o.content ?? []).filter(c => c.type === "output_text" || c.text).map(c => c.text).join("");
   const u = body.usage ?? {};
@@ -171,6 +188,71 @@ async function callGrok(cfg, { system, context, prompt, schema, name, maxTokens,
   const ticks = Number(u.cost_in_usd_ticks ?? u.costInUsdTicks);
   const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : costOf(cfg.model, usage);
   return record({ data: parseJson(text), usage, cost, model: body.model ?? cfg.model, exact: Number.isFinite(ticks) && ticks > 0 });
+}
+
+/** OpenAI: reasoning effort for its reasoning models (GPT-5 family, o-series); others take none. */
+function openaiReasoning(cfg) {
+  return /^(gpt-5|o\d)/i.test(cfg.model) ? (cfg.effort || "low") : null;
+}
+
+/** Gemini JSON schema: the same shape, without additionalProperties (not accepted everywhere). */
+function geminiSchema(x) {
+  if (Array.isArray(x)) return x.map(geminiSchema);
+  if (!x || typeof x !== "object") return x;
+  const out = {};
+  for (const [k, v] of Object.entries(x)) if (k !== "additionalProperties") out[k] = geminiSchema(v);
+  return out;
+}
+
+/** Google Gemini: generateContent with a JSON response schema. */
+async function callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images = [] }) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
+  signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
+  const budget = { low: 512, medium: 2048, high: 8192 }[cfg.effort || "low"];
+  // Gemini 3 takes a thinking level; Gemini 2.5 a token budget. Older models take neither.
+  const thinking = /gemini-3/i.test(cfg.model) ? { thinkingLevel: cfg.effort === "high" ? "high" : "low" } : /gemini-2\.5/i.test(cfg.model) ? { thinkingBudget: budget } : null;
+  const parts = [...images.map(u => { const { media, data } = dataUrlParts(u); return { inlineData: { mimeType: media, data } }; }),
+    ...(context ? [{ text: context }] : []), { text: prompt }];
+  let res;
+  try {
+    res = await fetch(`${cfg.url}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+      method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system.join("\n\n") }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: { maxOutputTokens: maxTokens, responseMimeType: "application/json", responseJsonSchema: geminiSchema(schema),
+          ...(thinking ? { thinkingConfig: thinking } : {}) }
+      })
+    });
+  } catch (err) {
+    clearTimeout(timer);
+    if (ctrl.signal.aborted) {
+      if (ctrl.signal.reason === "cancel") throw new AiError("Cancelled.", { kind: "cancelled" });
+      throw new AiError(`No answer from Gemini after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
+    }
+    throw new AiError("Could not reach the Gemini API. If your browser blocks it, point the API URL setting at a proxy you trust.", { kind: "network" });
+  }
+  const body = await res.json().catch(() => ({}));
+  clearTimeout(timer);
+  if (!res.ok) {
+    const m = body?.error?.message ?? res.statusText;
+    if (res.status === 400 && /API key/i.test(m)) throw new AiError("Gemini rejected the API key.", { kind: "auth" });
+    if (res.status === 401 || res.status === 403) throw new AiError(`Gemini rejected the API key (${res.status}).`, { kind: "auth" });
+    if (res.status === 429) throw new AiError("Rate limited by Gemini (429). Wait a moment and try again.", { kind: "rate" });
+    throw new AiError(`Gemini error ${res.status}: ${m}`, { kind: "request", detail: body });
+  }
+  const cand = body.candidates?.[0];
+  if (!cand) throw new AiError(`Gemini returned no answer${body.promptFeedback?.blockReason ? ` (blocked: ${body.promptFeedback.blockReason})` : ""}.`, { kind: "refusal" });
+  if (cand.finishReason === "MAX_TOKENS") throw new AiError("The answer was cut off (max tokens). Try a shorter description.", { kind: "truncated" });
+  if (/SAFETY|PROHIBITED|BLOCKLIST/.test(cand.finishReason ?? "")) throw new AiError("Gemini declined this request.", { kind: "refusal" });
+  const text = (cand.content?.parts ?? []).filter(p => p.text && !p.thought).map(p => p.text).join("");
+  const u = body.usageMetadata ?? {};
+  // Gemini: promptTokenCount includes cached tokens; thoughts are billed as output.
+  const cached = u.cachedContentTokenCount ?? 0;
+  const usage = { input: Math.max(0, (u.promptTokenCount ?? 0) - cached), cached, cacheWrite: 0,
+    output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), reasoning: u.thoughtsTokenCount ?? 0 };
+  return record({ data: parseJson(text), usage, cost: costOf(cfg.model, usage), model: body.modelVersion ?? cfg.model });
 }
 
 /**
@@ -219,7 +301,7 @@ export function usageInfo(r) {
   const rows = [
     ["Input", `${n(u.input + u.cached + u.cacheWrite)} tokens${u.cached ? ` (${n(u.cached)} from cache)` : ""}${u.cacheWrite ? ` (${n(u.cacheWrite)} written to cache)` : ""}`],
     ["Output", `${n(u.output)} tokens${u.reasoning ? ` (${n(u.reasoning)} reasoning)` : ""}`],
-    ["Estimated cost", r.cost != null ? `${money(r.cost)}${r.exact ? " (as billed by xAI)" : ""}` : "unknown (press Load models in the AI settings to get Grok prices)"]
+    ["Estimated cost", r.cost != null ? `${money(r.cost)}${r.exact ? " (as billed by xAI)" : ""}` : "unknown (this provider doesn't publish prices to the system; Anthropic and Grok do)"]
   ];
   return { model: r.model, rows, summary: `${r.model}: ${n(u.input + u.cached + u.cacheWrite)} in · ${n(u.output)} out · ${r.cost != null ? money(r.cost) : "cost unknown"}` };
 }
@@ -274,19 +356,35 @@ export async function listModels() {
       throw new AiError(`Could not list Anthropic models: ${err.message}`);
     }
   } else {
+    const who = PROVIDER_NAME[cfg.provider] ?? "The AI";
+    const gemini = cfg.provider === "gemini";
     const get = async path => {
       let res;
-      try { res = await fetch(`${cfg.url}${path}`, { headers: { Authorization: `Bearer ${cfg.apiKey}` } }); }
-      catch { throw new AiError("Could not reach the Grok API (network or browser CORS block).", { kind: "network" }); }
-      if (res.status === 401 || res.status === 403) throw new AiError(`Grok rejected the API key (${res.status}).`, { kind: "auth" });
+      const url = gemini ? `${cfg.url}${path}${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(cfg.apiKey)}` : `${cfg.url}${path}`;
+      try { res = await fetch(url, { headers: gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` } }); }
+      catch { throw new AiError(`Could not reach the ${who} API (network or browser CORS block).`, { kind: "network" }); }
+      if (res.status === 401 || res.status === 403 || (gemini && res.status === 400)) throw new AiError(`${who} rejected the API key (${res.status}).`, { kind: "auth" });
       if (!res.ok) return null;
       return res.json();
     };
+    if (cfg.provider === "openai") {
+      // OpenAI lists ids only (no prices): keep the chat and reasoning models.
+      const all = await get("/models");
+      if (!all?.data) throw new AiError("OpenAI returned no model list.");
+      models = all.data.map(m => m.id).filter(id => /^(gpt|o\d|chatgpt)/i.test(id) && !/image|audio|realtime|transcribe|tts|search|embedding|dall-e|whisper/i.test(id))
+        .map(id => ({ id, aliases: [], label: id, vision: /^(gpt-4o|gpt-4\.1|gpt-5|o\d|chatgpt)/i.test(id), price: PRICES[id] ?? null }));
+    } else if (gemini) {
+      const all = await get("/models?pageSize=200");
+      if (!all?.models) throw new AiError("Gemini returned no model list.");
+      models = all.models.filter(m => (m.supportedGenerationMethods ?? []).includes("generateContent") && /gemini/i.test(m.name) && !/image|tts|embedding|audio|live/i.test(m.name))
+        .map(m => { const id = String(m.name).replace(/^models\//, ""); return { id, aliases: [], label: m.displayName && m.displayName !== id ? `${m.displayName} (${id})` : id, vision: true, price: PRICES[id] ?? null }; });
+    }
+    if (!models.length && !["openai", "gemini"].includes(cfg.provider)) {
     const perM = v => (typeof v === "number" ? v / 10000 : null); // cents per 100M tokens -> USD per 1M
     const lang = await get("/language-models");
     if (lang?.models) {
       models = lang.models.filter(m => !m.output_modalities || m.output_modalities.includes("text")).map(m => ({
-        id: m.id, aliases: m.aliases ?? [], efforts: m.capabilities?.reasoning_effort ?? null,
+        id: m.id, aliases: m.aliases ?? [], efforts: m.capabilities?.reasoning_effort ?? null, vision: !!m.input_modalities?.includes("image"),
         label: [m.id, m.aliases?.length ? `(also ${m.aliases.join(", ")})` : "", m.input_modalities?.includes("image") ? "· vision" : ""].filter(Boolean).join(" "),
         price: m.prompt_text_token_price != null ? [perM(m.prompt_text_token_price), perM(m.completion_text_token_price), perM(m.cached_prompt_text_token_price) ?? 0, 0] : null
       }));
@@ -299,7 +397,8 @@ export async function listModels() {
       }));
     }
   }
-  // Anthropic already lists newest first; sort Grok IDs newest-looking first.
+    }
+  // Anthropic already lists newest first; sort the others newest-looking first.
   if (cfg.provider !== "anthropic") models.sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
   const cache = foundry.utils.deepClone(game.settings.get("mta20", "aiModelCache") ?? {});
   cache[cfg.provider] = { loaded: new Date().toISOString(), models };

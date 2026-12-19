@@ -10,7 +10,7 @@
     <div class="mta-form-row">
       <button type="button" class="mta-btn active" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Generating…{{else}}Generate with AI{{/if}}</button>
       <button type="button" class="mta-btn" data-action="random" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-dice"></i> Roll Randomly (no AI)</button>
-      {{#if canPaint}}<label class="mta-check" data-tooltip="After the AI writes the character, xAI paints a portrait for the sheet and token."><input type="checkbox" data-field="portrait" {{checked form.portrait}}/> Paint a portrait</label>{{/if}}
+      {{#if canPaint}}<label class="mta-check" data-tooltip="After the AI writes the character, the picture model paints a portrait for the sheet and token."><input type="checkbox" data-field="portrait" {{checked form.portrait}}/> Paint a portrait</label>{{/if}}
       {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
     </div>
     {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}

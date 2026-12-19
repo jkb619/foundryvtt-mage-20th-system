@@ -435,7 +435,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     P.start(`Reading the entry with ${aiConfig().model}…`);
     await this.render();
     try {
-      const res = await generateStructured({ system: [PLACES_TASK], prompt: `NPCs: ${this.rows.map(r => r.name).join("; ") || "(none)"}\n\nDocument "${this.journal.name}":\n${text}`,
+      const res = await generateStructured({ light: true, system: [PLACES_TASK], prompt: `NPCs: ${this.rows.map(r => r.name).join("; ") || "(none)"}\n\nDocument "${this.journal.name}":\n${text}`,
         schema: PLACES_SCHEMA, name: "journal_places", maxTokens: 3000, signal: P.signal });
       const known = new Set(this.places.map(p => p.name.toLowerCase()));
       let added = 0;

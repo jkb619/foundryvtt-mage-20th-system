@@ -1,4 +1,5 @@
 import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
+import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -10,6 +11,7 @@ export function registerAiSettings() {
   reg("aiApiKey", { scope: "client", type: String, default: "" });
   reg("aiBaseUrl", { scope: "client", type: String, default: "" });
   reg("aiModel", { scope: "client", type: String, default: "" });
+  reg("aiLightModel", { scope: "client", type: String, default: "" });
   reg("aiEffort", { scope: "client", type: String, default: "low" });
   reg("aiModelCache", { scope: "client", type: Object, default: {} });
   reg("aiUsageTotals", { scope: "client", type: Object, default: {} });
@@ -19,6 +21,11 @@ export function registerAiSettings() {
   reg("aiLibraryPath", { scope: "world", type: String, default: DEFAULT_LIBRARY });
   reg("aiLibraryChunks", { scope: "client", type: Number, default: 4 });
   reg("aiImageModel", { scope: "client", type: String, default: "" });
+  // Pictures can use a different company from the text model, with its own key (kept in this browser only).
+  reg("aiImageProvider", { scope: "client", type: String, default: "" });
+  reg("aiImageKey", { scope: "client", type: String, default: "" });
+  reg("aiImageBaseUrl", { scope: "client", type: String, default: "" });
+  reg("aiImageModelCache", { scope: "client", type: Object, default: {} });
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
 
   game.settings.registerMenu("mta20", "aiMenu", {
@@ -38,7 +45,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -54,8 +61,30 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const mo = modelOptions(provider);
         const model = g("aiModel") || def?.model || "";
         const known = mo.options.some(o => o.id === model);
-        return { modelList: mo.options, modelsLoaded: mo.loaded, modelLoadedAt: (g("aiModelCache")?.[provider]?.loaded ?? "").slice(0, 16).replace("T", " "),
+        return { modelList: mo.options, lightModel: g("aiLightModel"), modelsLoaded: mo.loaded, modelLoadedAt: (g("aiModelCache")?.[provider]?.loaded ?? "").slice(0, 16).replace("T", " "),
           customModel: known ? "" : model, modelIsCustom: !known && !!model };
+      })(),
+      keyHint: { anthropic: "sk-ant-…", grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[provider] ?? "",
+      providerHint: {
+        anthropic: "Claude Opus gives the best rules judgement; Claude Haiku is much cheaper. Requests use structured output and prompt caching.",
+        grok: "Uses the Grok Responses API with structured output; xAI caches repeated prompts and reports exact costs.",
+        openai: "Uses the OpenAI Responses API with structured output. OpenAI doesn't publish prices to the system, so costs show as unknown.",
+        gemini: "Uses the Gemini API with a JSON response schema. Google doesn't publish prices to the system, so costs show as unknown."
+      }[provider] ?? "",
+      ...(() => {
+        const ic = imageConfig();
+        const cache = g("aiImageModelCache")?.[ic.provider];
+        const list = cache?.models?.length ? cache.models : (ic.def ? [{ id: ic.def.model, label: `${ic.def.model} (default)` }] : []);
+        const known = list.some(m => m.id === ic.model);
+        return {
+          imageProviders: Object.fromEntries([["", "None (no AI pictures)"], ...Object.entries(IMAGE_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          imageProvider: ic.provider, imageKey: g("aiImageKey"), imageSameAsText: !!ic.provider && ic.provider === provider,
+          imageKeyHint: { grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[ic.provider] ?? "",
+          imageModel: ic.model, imageModelList: list, imageModelsLoaded: !!cache?.models?.length,
+          imageModelLoadedAt: String(cache?.loaded ?? "").slice(0, 16).replace("T", " "),
+          imageModelIsCustom: !known && !!ic.model, imageCustomModel: known ? "" : ic.model,
+          imageBaseUrl: g("aiImageBaseUrl"), imageUrlPlaceholder: ic.def?.url ?? ""
+        };
       })(),
       effort: g("aiEffort"),
       efforts: { low: "Low (cheapest, recommended)", medium: "Medium", high: "High (slower, costlier)" },
@@ -92,12 +121,42 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.#addPdfs(await filesFromDrop(ev.dataTransfer));
       });
     }
+    // First time the settings open with a key and no model list yet: fetch the list (with prices) automatically.
+    const g = k => game.settings.get("mta20", k);
+    if (!this._autoLoaded && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
+      this._autoLoaded = true;
+      const out = this.element.querySelector("[data-models-result]");
+      if (out) out.textContent = "Loading the models your key can use…";
+      listModels().then(() => this.render()).catch(err => { if (out) out.textContent = `Could not load models: ${err.message}`; });
+    }
+    // Pictures: the same automatic first load of the model list, and the provider switch.
+    const ic = imageConfig();
+    if (!this._autoImages && ic.def && ic.apiKey && !(g("aiImageModelCache")?.[ic.provider]?.models?.length)) {
+      this._autoImages = true;
+      const out = this.element.querySelector("[data-image-models-result]");
+      if (out) out.textContent = "Loading the picture models your key can use…";
+      AiSettingsApp.#loadImageModels().then(() => this.render()).catch(err => { if (out) out.textContent = `Could not load picture models: ${err.message}`; });
+    }
+    const isel = this.element.querySelector("select[name=aiImageModelSelect]");
+    const icustom = this.element.querySelector("[data-custom-image-model]");
+    isel?.addEventListener("change", () => { if (icustom) icustom.hidden = isel.value !== "__other"; });
+    this.element.querySelector("select[name=aiImageProvider]")?.addEventListener("change", async ev => {
+      await AiSettingsApp.#save(this.element);
+      await game.settings.set("mta20", "aiImageProvider", ev.target.value);
+      await game.settings.set("mta20", "aiImageModel", "");
+      await game.settings.set("mta20", "aiImageKey", "");
+      await game.settings.set("mta20", "aiImageBaseUrl", "");
+      this._autoImages = false;
+      this.render();
+    });
     const sel = this.element.querySelector("select[name=aiModelSelect]");
     const custom = this.element.querySelector("[data-custom-model]");
     sel?.addEventListener("change", () => { if (custom) custom.hidden = sel.value !== "__other"; });
     this.element.querySelector("select[name=aiProvider]")?.addEventListener("change", async ev => {
       await game.settings.set("mta20", "aiProvider", ev.target.value);
       await game.settings.set("mta20", "aiModel", "");
+      await game.settings.set("mta20", "aiLightModel", "");
+      this._autoLoaded = false;
       this.render();
     });
   }
@@ -106,7 +165,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const fd = new foundry.applications.ux.FormDataExtended(form).object;
     // The pull-down chooses a model; "other" uses the typed name instead.
     if (fd.aiModelSelect !== undefined) fd.aiModel = fd.aiModelSelect === "__other" ? (fd.aiModelCustom ?? "") : fd.aiModelSelect;
-    for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiEffort", "aiLibraryChunks"]) {
+    if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
+    for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel"]) {
       if (k in fd) await game.settings.set("mta20", k, k === "aiLibraryChunks" ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
     }
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
@@ -116,6 +176,28 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     await AiSettingsApp.#save(form);
     ui.notifications.info("AI Assistant settings saved in this browser.");
     this.render();
+  }
+  /** Fetch the picture models for the chosen picture provider and remember them (with when). */
+  static async #loadImageModels() {
+    const ic = imageConfig();
+    const models = await imageModels(ic);
+    const cache = foundry.utils.deepClone(game.settings.get("mta20", "aiImageModelCache") ?? {});
+    cache[ic.provider] = { loaded: new Date().toISOString(), models };
+    await game.settings.set("mta20", "aiImageModelCache", cache);
+    if (models.length && !models.some(m => m.id === ic.model)) await game.settings.set("mta20", "aiImageModel", models[0].id);
+    return models;
+  }
+  static async #onImageModels() {
+    await AiSettingsApp.#save(this.element);
+    const out = this.element.querySelector("[data-image-models-result]");
+    if (out) { out.textContent = "Asking the provider…"; out.className = "mta-test-result"; }
+    try {
+      const list = await AiSettingsApp.#loadImageModels();
+      ui.notifications.info(`Loaded ${list.length} picture model(s).`);
+      this.render();
+    } catch (err) {
+      if (out) { out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad"); }
+    }
   }
   static async #onModels() {
     await AiSettingsApp.#save(this.element);
