@@ -33,7 +33,7 @@ Make the item described. First choose its type:
 - merit, flaw, background: a trait rather than an object. Fill trait.
 Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
-Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3.
+Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3; soaks "lethal" for ordinary armour, "bashing" for padding that only stops blows, "aggravated" only for magickal or supernatural protection.
 Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
@@ -48,7 +48,7 @@ export const ITEM_SCHEMA = obj({
   type: enm(Object.keys(ITEM_KINDS).filter(k => k !== "auto")), name: S, description: S, image_prompt: S,
   weapon: obj({ kind: enm(Object.keys(MTA.weaponKinds)), attribute: enm(["dexterity", "strength"]), ability: enm(["brawl", "melee", "firearms", "athletics"]),
     difficulty: I, damage: I, adds_strength: B, damage_type: enm(["bashing", "lethal", "aggravated"]), range: I, rate: I, clip: I, conceal: S }),
-  armor: obj({ rating: I, penalty: I }),
+  armor: obj({ rating: I, penalty: I, soaks: { type: "string", enum: ["bashing", "lethal", "aggravated"] } }),
   wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B }),
   gear: obj({ quantity: I }),
   rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar", "either"]), successes: S, instruments: S, practice: S }),
@@ -69,7 +69,7 @@ export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
   switch (type) {
     case "weapon": Object.assign(base.system, { kind: w.kind || "melee", attribute: w.attribute || "dexterity", ability: w.ability || "melee", difficulty: clamp(w.difficulty || 6, 2, 10),
       damage: { base: clamp(w.damage, 0, 30), strength: !!w.adds_strength, type: w.damage_type || "lethal" }, range: clamp(w.range, 0, 2000), rate: clamp(w.rate, 0, 30), clip: clamp(w.clip, 0, 500), ammo: clamp(w.clip, 0, 500), conceal: w.conceal ?? "" }); break;
-    case "armor": Object.assign(base.system, { rating: clamp(a.rating || 1, 0, 10), penalty: clamp(a.penalty, 0, 10) }); break;
+    case "armor": Object.assign(base.system, { rating: clamp(a.rating || 1, 0, 10), penalty: clamp(a.penalty, 0, 10), soaks: ["bashing", "lethal", "aggravated"].includes(a.soaks) ? a.soaks : "lethal" }); break;
     case "wonder": {
       const rating = clamp(x.rating || 1, 1, 5);
       Object.assign(base.system, { kind: x.kind || "talisman", rating, arete: clamp(x.arete, 0, 10), spheres: spheres(x.spheres, rating), technocratic: !!x.technocratic, vulgar: !!x.vulgar,

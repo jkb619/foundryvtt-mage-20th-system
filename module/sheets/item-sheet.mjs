@@ -36,7 +36,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       groupOptions: { talent: "Talent", skill: "Skill", knowledge: "Knowledge" },
       styleOptions: game.mta20?.rolls?.ROTE_STYLES ?? { coincidental: "Coincidental", vulgar: "Vulgar", either: "Coincidental or vulgar" },
       roteParadox: item.roteParadox,
-      damageOptions: MTA.damageTypes, weaponKinds: MTA.weaponKinds, wonderKinds: MTA.wonderKinds,
+      damageOptions: MTA.damageTypes, weaponKinds: MTA.weaponKinds, armorSoaks: MTA.armorSoaks, wonderKinds: MTA.wonderKinds,
       powerKinds: MTA.powerKinds, meritCategories: MTA.meritCategories
     });
     if (item.type === "sphere") {

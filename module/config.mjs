@@ -76,6 +76,7 @@ MTA.wonderKinds = {
 /** Creature threat scale: how much of a fight it is for a starting cabal. */
 MTA.creatureScales = { minion: "Minion (one of many)", threat: "Threat (a fair fight)", horror: "Horror (run, or plan)" };
 MTA.powerKinds = { charm: "Spirit Charm", path: "Sorcerous Path", ritual: "Ritual", numina: "Numina / Psychic Phenomenon", power: "Other Power" };
+MTA.armorSoaks = { bashing: "Bashing only", lethal: "Bashing and lethal", aggravated: "All damage (incl. aggravated)" };
 MTA.weaponKinds = { brawl: "Brawl", melee: "Melee", thrown: "Thrown", ranged: "Ranged" };
 MTA.meritCategories = { physical: "Physical", mental: "Mental", social: "Social", supernatural: "Supernatural", other: "Other" };
 MTA.resonanceKinds = { dynamic: "Dynamic", entropic: "Entropic", static: "Static" };

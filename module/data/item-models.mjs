@@ -69,7 +69,8 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
 }
 
 export class ArmorData extends foundry.abstract.TypeDataModel {
-  static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true) }; }
+  static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
+      soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }) }; }
 }
 
 export class WonderData extends foundry.abstract.TypeDataModel {

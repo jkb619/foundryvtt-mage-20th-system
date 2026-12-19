@@ -53,6 +53,7 @@
       {{#if is_armor}}
         <label><span>Rating</span><input type="number" name="system.rating" value="{{system.rating}}"/></label>
         <label><span>Dex penalty</span><input type="number" name="system.penalty" value="{{system.penalty}}"/></label>
+        <label><span>Soaks</span><select name="system.soaks" data-tooltip="Which damage this armour stops. Ordinary armour stops bashing and lethal">{{selectOptions armorSoaks selected=system.soaks}}</select></label>
         <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>Worn</span></label>
       {{/if}}
       {{#if is_wonder}}

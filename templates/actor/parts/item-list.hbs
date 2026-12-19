@@ -10,7 +10,7 @@
         {{#if (mtaEq ../cols "rote")}}<span data-tooltip="{{#each roteParadox.lines}}{{this}} {{/each}}">{{system.sphereText}} · <span class="mta-rote-style {{system.style}}">{{roteParadox.short}}</span></span>{{/if}}
         {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · Q {{system.quintessence.value}}/{{system.quintessence.max}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "weapon")}}Diff {{system.difficulty}} · {{system.damageText}}{{#if system.range}} · Rng {{system.range}}{{/if}}{{#if system.clip}} · {{system.ammo}}/{{system.clip}}{{/if}}{{/if}}
-        {{#if (mtaEq ../cols "armor")}}Rating {{system.rating}}{{#if system.penalty}} · Dex −{{system.penalty}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "armor")}}Rating {{system.rating}}{{#if (mtaEq system.soaks "bashing")}} · bashing only{{/if}}{{#if (mtaEq system.soaks "aggravated")}} · vs aggravated{{/if}}{{#if system.penalty}} · Dex −{{system.penalty}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "dots")}}{{mtaDots system.value system.max (concat "items." id ".system.value")}}{{/if}}
         {{#if (mtaEq ../cols "merit")}}{{system.value}} pt{{#if system.category}} · {{system.category}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "power")}}{{system.kind}}{{#if system.value}} {{system.value}}{{/if}}{{#if system.cost}} · {{system.cost}}{{/if}}{{/if}}

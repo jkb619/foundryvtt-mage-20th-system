@@ -545,10 +545,18 @@ export function soakParts(actor, type) {
   const s = actor.system;
   const bonus = s.soak?.bonus ?? 0;
   if (actor.type === "spirit") return [{ label: "Willpower", value: s.willpower.value }, bonus ? { label: "bonus soak", value: bonus } : null].filter(Boolean);
-  const armour = actor.items.filter(i => i.type === "armor" && i.system.equipped && i.system.rating).map(i => ({ label: `Armour (${i.name})`, value: i.system.rating }));
+  // Armour stops the damage types its Soaks setting covers; ordinary armour stops bashing and lethal.
+  // Against aggravated damage, ordinary armour still counts if the character can soak aggravated; padding never does.
+  const ARMOUR_RANK = { bashing: 1, lethal: 2, aggravated: 3 };
+  const armour = actor.items.filter(i => i.type === "armor" && i.system.equipped && i.system.rating).map(i => {
+    const rank = ARMOUR_RANK[i.system.soaks] ?? 2;
+    const stops = rank >= ARMOUR_RANK[type] || (type === "aggravated" && s.soak.aggravated && rank >= 2);
+    return stops ? { label: `Armour (${i.name})`, value: i.system.rating }
+      : { label: `Armour (${i.name}) (doesn't stop ${type})`, value: 0, keep: true, note: true };
+  });
   const stamina = type === "bashing" || (type === "lethal" && s.soak.lethal) || s.soak.aggravated ? [{ label: "Stamina", value: s.attributes.stamina.value }]
     : [{ label: `Stamina (doesn't soak ${type})`, value: 0, keep: true, note: true }];
-  if (type === "aggravated" && !s.soak.aggravated) return bonus ? [{ label: "bonus soak", value: bonus }] : [];
+  if (type === "aggravated" && !s.soak.aggravated) return [...armour, bonus ? { label: "bonus soak", value: bonus } : null].filter(Boolean);
   return [...stamina, ...armour, bonus ? { label: "bonus soak", value: bonus } : null].filter(Boolean);
 }
 
