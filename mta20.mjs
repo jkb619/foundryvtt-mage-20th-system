@@ -152,7 +152,7 @@ function registerSettings() {
   registerCardZoomSetting();
   game.settings.register("mta20", "sceneColor", {
     name: "Default scene background colour",
-    hint: "The colour around and behind the map in newly created scenes (Foundry's default is grey). Scenes that already have a colour, such as duplicates or imports, keep theirs.",
+    hint: "The colour around and behind the map, set when a scene gets its map image (Foundry's default is grey). Blank scenes stay grey so their grid shows. A colour you chose yourself is never changed.",
     scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: "#000000" }), default: "#000000"
   });
   game.settings.register("mta20", "mageCursor", {
@@ -182,13 +182,43 @@ Hooks.once("ready", () => {
 /** Scene Builder scenes open zoomed so the map fills the window. */
 Hooks.on("canvasReady", () => fitSceneToWindow());
 
-/** New scenes get the world's default background colour (black) instead of Foundry's grey, unless the data sets one. */
+/**
+ * Scenes with a map get the world's background colour (black) around the map instead of Foundry's grey.
+ * A blank scene keeps the grey until a map image is added, so its grid stays visible (the grid lines are black).
+ * Colours someone has chosen are left alone: only Foundry's untouched default grey is replaced.
+ */
+const FOUNDRY_GREY = "#999999";
+const sceneColor = () => String(game.settings.get("mta20", "sceneColor") || "#000000");
+const isGrey = c => !c || String(c).toLowerCase() === FOUNDRY_GREY;
+
 Hooks.on("preCreateScene", (scene, data) => {
   if (data.backgroundColor || data.levels?.some(l => l?.background?.color)) return;
-  const color = String(game.settings.get("mta20", "sceneColor") || "#000000");
-  const levels = (scene._source.levels ?? []).map(l => ({ ...l, background: { ...(l.background ?? {}), color } }));
-  if (levels.length) scene.updateSource({ levels });
-  else scene.updateSource({ backgroundColor: color });
+  const color = sceneColor();
+  const src = scene._source;
+  const levels = src.levels ?? [];
+  if (levels.length) {
+    if (!levels.some(l => l.background?.src)) return;
+    scene.updateSource({ levels: levels.map(l => l.background?.src && isGrey(l.background.color) ? { ...l, background: { ...l.background, color } } : l) });
+  } else if (src.background?.src) scene.updateSource({ backgroundColor: color });
+});
+
+/** Adding a map image to a level (Level config, or a new level) turns its grey background to the world colour. */
+function blackenOnImage(level, changes) {
+  const newSrc = foundry.utils.getProperty(changes, "background.src");
+  if (!newSrc || foundry.utils.hasProperty(changes, "background.color")) return;
+  if (isGrey(level.background?.color ?? level._source?.background?.color)) foundry.utils.setProperty(changes, "background.color", sceneColor());
+}
+Hooks.on("preUpdateLevel", (level, changes) => blackenOnImage(level, changes));
+Hooks.on("preCreateLevel", (level, data) => {
+  if (data.background?.src && isGrey(data.background?.color)) level.updateSource({ "background.color": sceneColor() });
+});
+/** The Scene config sheet may send its levels inside the scene update instead. */
+Hooks.on("preUpdateScene", (scene, changes) => {
+  if (!Array.isArray(changes.levels)) return;
+  for (const l of changes.levels) {
+    const current = scene.levels?.get(l._id);
+    if (current) blackenOnImage(current, l);
+  }
 });
 
 /** Storyteller: Scene Builder button at the top of the Scenes sidebar. */
