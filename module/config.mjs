@@ -28,6 +28,20 @@ MTA.abilityLabels = {
   academics: "Academics", computer: "Computer", cosmology: "Cosmology", enigmas: "Enigmas", esoterica: "Esoterica",
   investigation: "Investigation", law: "Law", medicine: "Medicine", occult: "Occult", politics: "Politics", science: "Science"
 };
+/** The Attribute an Ability is usually rolled with, offered first in the roll dialog (the player can change it). */
+MTA.abilityAttribute = {
+  alertness: "perception", art: "dexterity", athletics: "dexterity", awareness: "perception", brawl: "dexterity",
+  empathy: "perception", expression: "charisma", intimidation: "manipulation", leadership: "charisma",
+  streetwise: "manipulation", subterfuge: "manipulation",
+  craft: "dexterity", drive: "dexterity", etiquette: "charisma", firearms: "dexterity", martialarts: "dexterity",
+  meditation: "wits", melee: "dexterity", research: "intelligence", stealth: "dexterity", survival: "perception",
+  technology: "intelligence",
+  academics: "intelligence", computer: "intelligence", cosmology: "intelligence", enigmas: "intelligence",
+  esoterica: "intelligence", investigation: "perception", law: "intelligence", medicine: "intelligence",
+  occult: "intelligence", politics: "intelligence", science: "intelligence"
+};
+/** For an Ability item that isn't one of the standard ones: the usual Attribute for its group. */
+MTA.abilityGroupAttribute = { talent: "wits", skill: "dexterity", knowledge: "intelligence" };
 MTA.abilityGroupLabels = { talent: "Talents", skill: "Skills", knowledge: "Knowledges" };
 
 MTA.spheres = ["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"];

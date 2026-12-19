@@ -85,7 +85,37 @@ function queued(actor, opts) { return !opts.direct && (opts.queue || Turn.isActi
  *   queue: add to the tray even if the actor's tray is off; direct: roll now even if it is on.
  *   cap: use at most this many dice (the action's share of a split pool).
  */
+/** Natural weapons a creature power may be named for; their roll defaults to adding Strength. */
+const NATURAL_WEAPON = /\b(bite|bites|biting|claws?|talons?|fangs?|gore|horns?|tusks?|tail|sting|stinger|slam|crush|trample|kick|hooves|pincers?|maw|jaws?|rend|tentacles?)\b/i;
+
+/**
+ * Fill an empty trait slot with the usual partner so most rolls need no picking (the dialog still lets the player change it):
+ * an Ability gets its usual Attribute; a power whose dice pool names traits uses them; a natural-weapon power adds Strength.
+ */
+function defaultTraits(actor, preset) {
+  let { first, second } = preset;
+  const itemOf = key => key?.startsWith("item.") ? actor.items.get(key.slice(5)) : null;
+  if (!first && second?.startsWith("ability.")) {
+    const attr = MTA.abilityAttribute[second.slice(8)];
+    if (attr) first = `attribute.${attr}`;
+  } else if (!first && itemOf(second)?.type === "ability") {
+    first = `attribute.${MTA.abilityGroupAttribute[itemOf(second).system.group] ?? "dexterity"}`;
+  }
+  const power = itemOf(first);
+  if (power?.type === "power" && !second) {
+    const text = String(power.system.pool ?? "").toLowerCase();
+    const named = [];
+    for (const [group, keys] of Object.entries(MTA.attributes)) for (const k of keys) if (text.includes(k)) named.push(`attribute.${k}`);
+    for (const k of Object.values(MTA.abilities).flat()) if (text.includes(MTA.abilityLabels[k].toLowerCase())) named.push(`ability.${k}`);
+    if (named.length >= 2) [first, second] = named;
+    else if (named.length === 1) second = named[0];
+    else if (NATURAL_WEAPON.test(power.name)) second = "attribute.strength";
+  }
+  return { ...preset, first, second };
+}
+
 export async function rollTrait(actor, preset = {}) {
+  preset = defaultTraits(actor, preset);
   if (!preset.direct && preset.defence) {
     if (Turn.isDesperate(actor)) {
       if (preset.defence === "dodge") return Turn.desperateDodge(actor);
