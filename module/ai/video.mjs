@@ -1,23 +1,37 @@
 /**
- * Video generation for narration cards. Only Google's Gemini Omni models are supported (Veo was retired from the
- * Gemini API in 2026). Omni is called through the Interactions endpoint:
+ * Video generation for narration cards, with two providers:
+ *
+ * xAI (Grok Imagine): POST {url}/videos/generations { model, prompt, reference_images: [{url: data URL}], duration,
+ * aspect_ratio, resolution } answers { request_id }; GET {url}/videos/{request_id} until status "done" (video.url, a
+ * temporary link, plus usage.cost_in_usd_ticks) or "failed". Reference images are named <IMAGE_0>, <IMAGE_1>... in the prompt.
+ *
+ * Google (Gemini Omni; Veo was retired from the Gemini API in 2026), through the Interactions endpoint:
  *   POST {url}/interactions  { model, input: [image items..., text item], response_format: { type: "video", ... } }
  * Reference images (portraits, the place) go in as inline base64 items; the prompt says in words how each is used.
  * The request is tried in background mode first (status polled with GET /interactions/{id}); if the model refuses
  * background mode, it is sent again and waited for.
- * The key is the Video key, or a Gemini key from the Text or Pictures settings.
+ * The key is the Video key, or a key for the same company from the Text or Pictures settings.
  */
-import { aiConfig, AiError } from "./providers.mjs";
+import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addVideoUsage } from "./session-usage.mjs";
 
 export const VIDEO_PROVIDERS = {
-  gemini: { label: "Google (Gemini Omni)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash" }
+  grok: { label: "xAI (Grok Imagine)", url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine" },
+  gemini: { label: "Google (Gemini Omni)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash", short: "Gemini Omni" }
 };
-/** Published Omni prices in dollars per second of output (Dec 2026); used for the estimate and the cost panel. */
-export const VIDEO_RATES = { "360p": 0.023, "720p": 0.07, "1080p": 0.104 };
-export const VIDEO_RESOLUTIONS = { "360p": "360p (cheapest, ~$0.02/s)", "720p": "720p (~$0.07/s)", "1080p": "1080p (~$0.10/s)" };
-export const VIDEO_LENGTHS = { 4: "4 seconds", 6: "6 seconds", 8: "8 seconds", 10: "10 seconds" };
+/** Published prices in dollars per second of output (Dec 2026), for the estimate; xAI also reports the exact cost. */
+const OMNI_RATES = { "360p": 0.023, "720p": 0.07, "1080p": 0.104 };
+const GROK_RATES = { "grok-imagine-video-1.5-lite": 0.02, "grok-imagine-video-1.5": 0.08, "grok-imagine-video": 0.05 };
+export const VIDEO_RESOLUTION_OPTIONS = {
+  grok: { "480p": "480p", "720p": "720p", "1080p": "1080p (720p when using reference pictures)" },
+  gemini: { "360p": "360p (cheapest, ~$0.02/s)", "720p": "720p (~$0.07/s)", "1080p": "1080p (~$0.10/s)" }
+};
+export const VIDEO_MODEL_HINTS = {
+  grok: "grok-imagine-video-1.5 (~$0.08/s, best, uses the portraits), grok-imagine-video-1.5-lite (~$0.02/s, words only, no portraits), grok-imagine-video (~$0.05/s).",
+  gemini: "gemini-omni-1.2-flash."
+};
+export const VIDEO_LENGTHS = { 4: "4 seconds", 6: "6 seconds", 8: "8 seconds", 10: "10 seconds", 12: "12 seconds", 15: "15 seconds" };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
 
 export function registerVideoSettings() {
@@ -34,17 +48,23 @@ export function videoConfig() {
   const provider = S("aiVideoProvider");
   const def = VIDEO_PROVIDERS[provider] ?? null;
   const text = aiConfig(), pics = imageConfig();
-  const apiKey = S("aiVideoKey") || (provider === "gemini" ? (text.provider === "gemini" && text.apiKey) || (pics.provider === "gemini" && pics.apiKey) || "" : "");
-  const resolution = VIDEO_RATES[S("aiVideoResolution")] ? S("aiVideoResolution") : "720p";
+  const apiKey = S("aiVideoKey") || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || "" : "");
+  const opts = VIDEO_RESOLUTION_OPTIONS[provider] ?? {};
+  const resolution = opts[S("aiVideoResolution")] ? S("aiVideoResolution") : "720p";
   const seconds = Math.max(3, Math.min(15, Number(S("aiVideoSeconds")) || 8));
-  return { provider, def, apiKey, url: (def?.url ?? "").replace(/\/+$/, ""), model: S("aiVideoModel") || def?.model || "", resolution, seconds };
+  // The xAI address follows the text settings' address when those use xAI too.
+  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
+  return { provider, def, apiKey, url: base.replace(/\/+$/, ""), model: S("aiVideoModel") || def?.model || "", resolution, seconds };
 }
 
 /** True when videos can be made: a video provider chosen and a key for it. */
 export function videoReady() { const c = videoConfig(); return !!(c.def && c.apiKey); }
 
 /** Estimated price of one video, in dollars. */
-export function videoCost(cfg = videoConfig()) { return (VIDEO_RATES[cfg.resolution] ?? VIDEO_RATES["720p"]) * cfg.seconds; }
+export function videoCost(cfg = videoConfig()) {
+  const rate = cfg.provider === "grok" ? (GROK_RATES[cfg.model] ?? GROK_RATES["grok-imagine-video-1.5"]) : (OMNI_RATES[cfg.resolution] ?? OMNI_RATES["720p"]);
+  return rate * cfg.seconds;
+}
 
 async function call(cfg, path, { method = "GET", body = null, signal = null, raw = false } = {}) {
   const url = /^https?:/.test(path) ? path : `${cfg.url}${path}`;
@@ -73,6 +93,78 @@ async function call(cfg, path, { method = "GET", body = null, signal = null, raw
     throw e;
   }
   return data;
+}
+
+/** REST helper for xAI (Bearer key). */
+async function xcall(cfg, path, { method = "GET", body = null, signal = null } = {}) {
+  let res;
+  try {
+    res = await fetch(`${cfg.url}${path}`, { method, signal, headers: { Authorization: `Bearer ${cfg.apiKey}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch (err) {
+    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
+    throw new AiError("Could not reach xAI (network, or the browser blocked it).", { kind: "network" });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const m = data?.error?.message ?? data?.error ?? data?.code ?? res.statusText;
+    if (res.status === 401 || res.status === 403) throw new AiError(`xAI rejected the video key (${res.status}).`, { kind: "auth" });
+    if (res.status === 429) throw new AiError(`Rate limited by xAI (429): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "rate", detail: data });
+    const e = new AiError(`xAI video error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+
+/** xAI: start the job, poll it, download the clip. */
+async function grokVideo(cfg, { prompt, images, onStatus, signal }) {
+  const refs = images.slice(0, 7);
+  // The prompt names each reference picture by its token, so the model knows who is who.
+  const legend = refs.length ? `Reference images: ${refs.map((r, i) => `<IMAGE_${i}> is ${r.label ?? `reference ${i + 1}`}`).join("; ")}.\n` : "";
+  const body = { model: cfg.model, prompt: legend + prompt, duration: cfg.seconds, aspect_ratio: "16:9",
+    resolution: refs.length && cfg.resolution === "1080p" ? "720p" : cfg.resolution };
+  if (refs.length) body.reference_images = refs.map(r => ({ url: `data:${r.mime};base64,${r.data}` }));
+  // Keep the clip as an xAI file for a day: its temporary link can't be downloaded by a web page, the Files API can.
+  body.storage_options = { filename: `mta20-${Date.now().toString(36)}.mp4`, expires_after: 86400 };
+  const started = Date.now();
+  let job;
+  try { job = await xcall(cfg, "/videos/generations", { method: "POST", body, signal }); }
+  catch (err) {
+    // Some models (the lite one) take no reference pictures: make it from the words alone.
+    if (!refs.length || err.status !== 400 || !/reference_images/i.test(err.message)) throw err;
+    onStatus("This model takes no reference pictures; using the words only…");
+    ui.notifications?.warn(`${cfg.model} can't use reference pictures, so the characters are described in words only. Choose grok-imagine-video-1.5 for likenesses.`);
+    const { reference_images, ...plain } = body;
+    job = await xcall(cfg, "/videos/generations", { method: "POST", body: { ...plain, prompt, resolution: cfg.resolution }, signal });
+  }
+  const id = job?.request_id ?? job?.id;
+  if (!id) throw new AiError("xAI did not start the video.", { kind: "request", detail: job });
+  let r;
+  for (;;) {
+    await sleep(4000);
+    r = await xcall(cfg, `/videos/${encodeURIComponent(id)}`, { signal });
+    if (r?.status === "done" || r?.video?.url) break;
+    if (r?.status === "failed" || r?.status === "expired") {
+      throw new AiError(`xAI could not make the video${r?.error?.message ? `: ${r.error.message}` : ""}.`, { kind: "request", detail: r });
+    }
+    if (Date.now() - started > 15 * 60000) throw new AiError("The video took longer than 15 minutes; giving up.", { kind: "request" });
+    onStatus(`Making the video… ${Math.round((Date.now() - started) / 1000)}s${r?.progress ? ` (${r.progress}%)` : ""}`);
+  }
+  if (!r.video?.url) throw new AiError("xAI returned no video (its moderation may have blocked the prompt or a picture).", { kind: "request", detail: r });
+  onStatus("Downloading the video…");
+  const ticks = Number(r?.usage?.cost_in_usd_ticks);
+  const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : videoCost(cfg);
+  const fileId = r.video.file_output?.file_id;
+  const get = async url => { try { const res = await fetch(url, { signal, headers: url.startsWith(cfg.url) ? { Authorization: `Bearer ${cfg.apiKey}` } : {} }); return res.ok ? res.blob() : null; } catch { return null; } };
+  let blob = fileId ? await get(`${cfg.url}/files/${encodeURIComponent(fileId)}/content`) : null;
+  blob ??= await get(r.video.url);
+  if (blob?.size) {
+    if (fileId) fetch(`${cfg.url}/files/${encodeURIComponent(fileId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${cfg.apiKey}` } }).catch(() => {});
+    return { blob: new Blob([blob], { type: "video/mp4" }), cost };
+  }
+  // The browser may not download it; xAI's own link still plays in a video player, for a while.
+  console.warn("mta20 | could not download the xAI video; using its temporary link", r);
+  return { url: r.video.url, cost };
 }
 
 /** The first video part anywhere in an interaction (steps[].content[], outputs[], output_video...). */
@@ -116,13 +208,18 @@ async function videoBlob(cfg, part, signal) {
  * Make one video.
  * @param {object} o
  * @param {string} o.prompt                  What happens, how each reference image is used, camera and sound.
- * @param {{data:string, mime:string}[]} o.images  Reference images as base64 (JPEG or PNG), at most 6.
+ * @param {{data:string, mime:string, label?:string}[]} o.images  Reference images as base64 (JPEG or PNG), at most 6.
  * @param {(s:string)=>void} [o.onStatus]    Progress messages.
  * @returns {Promise<{blob: Blob, cost: number}>}
  */
 export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null }) {
   const cfg = videoConfig();
   if (!cfg.def || !cfg.apiKey) throw new AiError("Videos need a provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
+  if (cfg.provider === "grok") {
+    const out = await grokVideo(cfg, { prompt, images, onStatus, signal });
+    addVideoUsage(1, out.cost);
+    return out;
+  }
   const input = [...images.slice(0, 6).map(i => ({ type: "image", data: i.data, mime_type: i.mime })), { type: "text", text: prompt }];
   const body = { model: cfg.model, input, response_format: { type: "video", aspect_ratio: "16:9", resolution: cfg.resolution, duration: `${cfg.seconds}s` } };
   const started = Date.now();

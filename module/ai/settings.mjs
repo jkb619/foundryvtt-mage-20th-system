@@ -1,6 +1,6 @@
 import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
 import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
-import { VIDEO_PROVIDERS, VIDEO_RESOLUTIONS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
+import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -90,12 +90,13 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })(),
       ...(() => {
         const vc = videoConfig();
-        const geminiKey = (provider === "gemini" && g("aiApiKey")) || (imageConfig().provider === "gemini" && imageConfig().apiKey);
+        const sharedKey = !!vc.provider && ((provider === vc.provider && g("aiApiKey")) || (imageConfig().provider === vc.provider && imageConfig().apiKey));
         return {
           videoProviders: Object.fromEntries([["", "None (no AI videos)"], ...Object.entries(VIDEO_PROVIDERS).map(([k, v]) => [k, v.label])]),
-          videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoKeyShared: !!geminiKey,
+          videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoKeyShared: !!sharedKey,
+          videoKeyHint: { grok: "xai-…", gemini: "AIza…" }[vc.provider] ?? "", videoModelHint: VIDEO_MODEL_HINTS[vc.provider] ?? "",
           videoModel: g("aiVideoModel"), videoModelPlaceholder: vc.def?.model ?? "",
-          videoResolutions: VIDEO_RESOLUTIONS, videoResolution: vc.resolution,
+          videoResolutions: VIDEO_RESOLUTION_OPTIONS[vc.provider] ?? {}, videoResolution: vc.resolution,
           videoLengths: VIDEO_LENGTHS, videoSeconds: String(vc.seconds),
           videoEstimate: vc.def ? `about $${videoCost(vc).toFixed(2)} per video` : ""
         };
@@ -166,6 +167,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.element.querySelector("select[name=aiVideoProvider]")?.addEventListener("change", async ev => {
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", "aiVideoProvider", ev.target.value);
+      await game.settings.set("mta20", "aiVideoModel", "");
+      await game.settings.set("mta20", "aiVideoKey", "");
       this.render();
     });
     const sel = this.element.querySelector("select[name=aiModelSelect]");

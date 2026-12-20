@@ -80,24 +80,25 @@
   </fieldset>
   <fieldset class="mta-fieldset">
     <legend>Video</legend>
-    <p class="mta-hint">Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Only Google's Gemini Omni is offered for now.</p>
+    <p class="mta-hint">Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni).</p>
     <div class="mta-form-row">
       <label class="grow">Video provider <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
     </div>
     {{#if videoProvider}}
     <div class="mta-form-row">
       <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}Leave empty to use your Gemini key above{{else}}AIza…{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}Leave empty to use the same company's key above{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
       <label class="grow">Video model <input type="text" name="aiVideoModel" value="{{videoModel}}" placeholder="{{videoModelPlaceholder}}"/></label>
     </div>
+    <p class="mta-hint">Models: {{videoModelHint}} Leave empty for the default.</p>
     <div class="mta-form-row">
       <label class="grow">Quality <select name="aiVideoResolution">{{selectOptions videoResolutions selected=videoResolution}}</select></label>
       <label class="grow">Length <select name="aiVideoSeconds">{{selectOptions videoLengths selected=videoSeconds}}</select></label>
     </div>
-    <p class="mta-hint">With these choices: {{videoEstimate}}, at Google's published prices. Each video is confirmed before it is made.</p>
+    <p class="mta-hint">With these choices: {{videoEstimate}}, at the provider's published prices. Each video is confirmed before it is made.</p>
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">

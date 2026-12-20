@@ -187,17 +187,18 @@ async function makeVideo(message) {
   if (!ok) return;
   const images = [];
   for (const r of p.refs) {
-    try { images.push(await referenceImage(r.src)); }
+    try { images.push({ ...(await referenceImage(r.src)), label: r.place ? (r.map ? "the place, a map seen from above (do not show it)" : "the place") : `${r.who}` }); }
     catch (err) { console.warn("mta20 | video reference", err); }
   }
   const status = s => { busy.set(message.id, s); rerender(message); };
   status("Sending…");
   ui.notifications.info("Making the video. This can take a few minutes; the card shows its progress.");
   try {
-    const { blob } = await generateVideo({ prompt: ok.prompt, images, onStatus: status });
+    const { blob, url } = await generateVideo({ prompt: ok.prompt, images, onStatus: status });
     status("Saving…");
     const name = `${(message.speaker?.alias || "narration").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.mp4`;
-    const src = await storeImage(blob, DIR, name);
+    const src = blob ? await storeImage(blob, DIR, name) : url;
+    if (!blob) ui.notifications.warn("The video could not be saved into Foundry, so the card plays it from the provider's temporary link. It will stop working after a while.", { permanent: true });
     busy.delete(message.id);
     await message.setFlag("mta20", "video", { src, prompt: ok.prompt, made: Date.now() });
     ui.notifications.info("The video is ready on the narration card. Press Play on table to show it to everyone.");
@@ -213,7 +214,7 @@ async function confirm({ prompt, refs, cfg }) {
   return DialogV2.wait({
     window: { title: "Generate video", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog", "mta-video-confirm"],
     position: { width: 640 },
-    content: `<p class="mta-hint">Gemini Omni will make a ${cfg.seconds}-second ${esc(cfg.resolution)} clip from this prompt and these pictures. Estimated cost <b>$${videoCost(cfg).toFixed(2)}</b>. It can take a few minutes.</p>
+    content: `<p class="mta-hint">${esc(cfg.def?.short ?? "The video model")} (${esc(cfg.model)}) will make a ${cfg.seconds}-second ${esc(cfg.resolution)} clip from this prompt and these pictures. Estimated cost <b>$${videoCost(cfg).toFixed(2)}</b>. It can take a few minutes.</p>
       ${thumbs ? `<div class="mta-video-refs">${thumbs}</div>` : `<p class="mta-hint">No portraits or scene picture were found, so the clip is made from the words alone.</p>`}
       <label class="mta-video-prompt">Prompt (edit freely)<textarea name="prompt" rows="9">${esc(prompt)}</textarea></label>`,
     buttons: [
