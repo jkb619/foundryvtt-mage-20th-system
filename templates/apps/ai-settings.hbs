@@ -132,7 +132,17 @@
       <label class="grow">Sound effects provider <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
     </div>
     {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> Uses {{sfxKeyNote}}.{{else}}<span class="mta-warn">Needs {{sfxKeyNote}}.</span>{{/if}}</p>{{/if}}
-    <p class="mta-hint"><b>Syrinscape:</b> {{#if syrinscape}}<i class="fa-solid fa-check mta-good"></i> the Syrinscape Controller module is active; soundscapes can use your Syrinscape library instead of generating.{{else}}install and sign in to the <i>Syrinscape Controller</i> module to use your Syrinscape library (music and effects) for soundscapes.{{/if}}</p>
+    <h4 class="mta-subhead">Syrinscape</h4>
+    {{#if syrinscape}}<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> The Syrinscape Controller module is active, so soundscapes use it.</p>
+    {{else}}{{#if isGM}}
+    <div class="mta-form-row">
+      <label class="grow">Syrinscape token
+        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="from syrinscape.com/account/auth-token/"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      </label>
+      <button type="button" class="mta-btn" data-action="syrinscapeTest"><i class="fa-solid fa-plug"></i> Test</button>
+    </div>
+    <p class="mta-hint">Plays your Syrinscape library (moods, music and effects) in every player's browser; no extra module needed. Unlike the AI keys, this token is shared with the players' Foundry clients, because each browser streams the sound. Foundry reloads after it changes. <span data-syr-result></span></p>
+    {{else}}<p class="mta-hint">The Storyteller can connect Syrinscape here.</p>{{/if}}{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
     <legend>Video</legend>

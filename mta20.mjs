@@ -44,6 +44,8 @@ import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
 import { registerDiaries, writeDiaries } from "./module/apps/diaries.mjs";
 import { registerSeekings, startSeeking } from "./module/apps/seeking.mjs";
 import { registerSoundscapes, buildSoundscape, soundscapeDialog, soundboard } from "./module/apps/soundscape.mjs";
+import { registerSyrinscape } from "./module/apps/syrinscape.mjs";
+import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -114,6 +116,7 @@ Hooks.once("init", () => {
   registerDiaries();
   registerSeekings();
   registerSoundscapes();
+  registerSyrinscape();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -141,6 +144,7 @@ Hooks.once("init", () => {
     diaries: writeDiaries,
     seeking: startSeeking,
     soundscape: { build: buildSoundscape, open: soundscapeDialog, board: soundboard },
+    syrinscape: syrinscapeApi,
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

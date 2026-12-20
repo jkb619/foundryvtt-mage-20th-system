@@ -51,7 +51,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -127,7 +127,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
           sfxProviders: Object.fromEntries([["", "None"], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
           sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey,
-          syrinscape: !!game.modules.get("syrinscape-control")?.active
+          syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeToken")
         };
       })(),
       effort: g("aiEffort"),
@@ -242,6 +242,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const vm = Object.fromEntries(Object.keys(VOICE_PROVIDERS).filter(p => `aiVoiceModel_${p}` in fd).map(p => [p, String(fd[`aiVoiceModel_${p}`] ?? "").trim()]));
     if (Object.keys(vm).length) await game.settings.set("mta20", "aiVoiceModels", { ...(game.settings.get("mta20", "aiVoiceModels") ?? {}), ...vm });
+    if (game.user.isGM && "syrinscapeToken" in fd && String(fd.syrinscapeToken ?? "").trim() !== game.settings.get("mta20", "syrinscapeToken"))
+      await game.settings.set("mta20", "syrinscapeToken", String(fd.syrinscapeToken ?? "").trim());
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
     if (game.user.isGM) await ensureLibraryFolder();
@@ -309,6 +311,18 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ok: { label: "Done", icon: "fa-solid fa-check" },
       rejectClose: false
     });
+  }
+
+  /** Check the Syrinscape token by downloading the library list. */
+  static async #onSyrinscapeTest() {
+    const out = this.element.querySelector("[data-syr-result]");
+    try {
+      await AiSettingsApp.#save(this.element);
+      if (out) out.textContent = "Asking Syrinscape…";
+      const { testSyrinscape } = await import("../apps/syrinscape.mjs");
+      const r = await testSyrinscape();
+      if (out) out.textContent = `Connected: ${r.moods} moods and ${r.elements} elements in your library.`;
+    } catch (err) { if (out) out.textContent = err.message; }
   }
 
   /** Ask the provider which voices this key can use. */

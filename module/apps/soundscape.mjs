@@ -8,15 +8,16 @@
  *    the scene is activated), "… (combat)" and "… (effects)" (the soundboard).
  *  - When combat starts on the scene the music gives way to the combat track (the ambience stays); when it ends the
  *    music comes back.
- * Syrinscape (with the "Syrinscape Controller" module installed and signed in): nothing is generated; the AI picks a
- * mood, a combat mood and effect elements from your Syrinscape library, which the module plays. Untested until a
- * Syrinscape account is connected.
+ * Syrinscape (built in: syrinscape.mjs, with the Storyteller's token; or the Syrinscape Controller module if active):
+ * nothing is generated; the AI picks a mood, a combat mood and effect elements from your Syrinscape library, and they
+ * play in every browser. Untested until a Syrinscape account is connected.
  * A scene with a soundscape turns the synthesized ambience off. Scene controls → Ambient Sound tools, and the mood
  * panel bar: Soundscape and Soundboard.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { musicReady, sfxReady, musicConfig, generateMusic, generateSfx, musicCost, sfxCost } from "../ai/audio-gen.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
+import * as Syr from "./syrinscape.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
@@ -26,12 +27,12 @@ const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^
 /*  Syrinscape (through its Foundry module)     */
 /* -------------------------------------------- */
 
-const syrin = () => game.modules.get("syrinscape-control")?.active ? globalThis.syrinscapeControl?.utils ?? null : null;
-export const syrinscapeReady = () => !!syrin();
+export const syrinscapeReady = () => Syr.syrinscapeAvailable();
 
 /** The Syrinscape library as [{id, name, kind: "mood"|"element"}] (via the module; shape guarded). */
 async function syrinCatalogue() {
-  const u = syrin(); if (!u) return [];
+  try { const lib = await Syr.library(); if (lib.length) return lib; } catch (err) { console.warn("mta20 | Syrinscape library", err); }
+  const u = Syr.moduleActive() ? globalThis.syrinscapeControl?.utils : null; if (!u) return [];
   let raw = null;
   for (const fn of ["retrieveElements", "retrieveMoods"]) { try { raw = await u[fn]?.(); if (raw) break; } catch (err) { console.warn(`mta20 | Syrinscape ${fn}`, err); } }
   const list = raw?.contents ?? (Array.isArray(raw) ? raw : raw ? [...(raw.values?.() ?? Object.values(raw))] : []);
@@ -170,7 +171,7 @@ async function replaceSoundscape(scene, record, extra = {}) {
 async function buildSyrinscape(scene, { confirm, onStep }) {
   const old0 = scene.getFlag("mta20", "soundscape");
   const lib = await syrinCatalogue();
-  if (!lib.length) throw new AiError("Couldn't read your Syrinscape library through the Syrinscape Controller module. Is it signed in?", { kind: "config" });
+  if (!lib.length) throw new AiError("Couldn't read your Syrinscape library. Check the Syrinscape token in Configure AI Assistant → Sound effects.", { kind: "config" });
   const moods = lib.filter(e => e.kind === "mood"), els = lib.filter(e => e.kind === "element");
   const list = [...moods.slice(0, 250), ...els.slice(0, 250)];
   const res = await generateStructured({ system: [PICK], name: "syrinscape_pick", schema: PICK_SCHEMA, maxTokens: 400, light: true,
@@ -192,10 +193,10 @@ async function buildSyrinscape(scene, { confirm, onStep }) {
 
 const stripId = id => String(id).replace(/^[me]:/, "");
 function playSyrinscape(scene, combat = false) {
-  const s = scene?.getFlag("mta20", "soundscape"), u = syrin();
-  if (s?.kind !== "syrinscape" || !u) return;
+  const s = scene?.getFlag("mta20", "soundscape");
+  if (s?.kind !== "syrinscape" || !Syr.syrinscapeAvailable()) return;
   const m = combat && s.combat ? s.combat : s.mood;
-  if (m) u.playMood?.(stripId(m.id));
+  if (m) Syr.playMood(m.id).catch(err => ui.notifications.warn(`Syrinscape: ${err.message}`));
 }
 
 /* -------------------------------------------- */
@@ -241,7 +242,7 @@ export async function soundscapeDialog(scene = canvas?.scene) {
   const choice = await DialogV2.wait({
     window: { title: `Soundscape: ${scene.navName || scene.name}`, icon: "fa-solid fa-music" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
     content: `${s ? `<p>This scene has a ${s.kind === "syrinscape" ? "Syrinscape" : "generated"} soundscape.</p>` : `<p>No soundscape yet. The AI plans music, combat music, an ambience loop and a set of effects from this scene and its story.</p>`}
-      ${!gen && !sy ? `<p class="mta-warn">Choose a Music or Sound effects provider in Configure AI Assistant, or install the Syrinscape Controller module.</p>` : ""}`,
+      ${!gen && !sy ? `<p class="mta-warn">Choose a Music or Sound effects provider, or add your Syrinscape token, in Configure AI Assistant.</p>` : ""}`,
     buttons: [
       ...(gen ? [{ action: "gen", label: s ? "Make a new one" : "Make it", icon: "fa-solid fa-wand-magic-sparkles", default: true }] : []),
       ...(sy ? [{ action: "syr", label: "Use Syrinscape", icon: "fa-solid fa-headphones" }] : []),
@@ -277,6 +278,6 @@ export async function soundboard(scene = canvas?.scene) {
   dlg.element.querySelectorAll("[data-fx]").forEach(b => b.addEventListener("click", ev => {
     ev.preventDefault();
     if (s.kind === "generated") { const snd = pl.sounds.get(b.dataset.fx); if (snd) pl.playSound(snd); }
-    else syrin()?.playElement?.(stripId(b.dataset.fx));
+    else Syr.playElement(b.dataset.fx).catch(err => ui.notifications.warn(`Syrinscape: ${err.message}`));
   }));
 }

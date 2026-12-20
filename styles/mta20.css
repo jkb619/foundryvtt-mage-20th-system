@@ -1003,3 +1003,4 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-scape .mta-scape-row i { color: var(--mta-dim); font-size: 12px; }
 .mta-soundboard .mta-board { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .mta-soundboard .mta-board button { text-align: left; }
+.mta-ai-settings .mta-subhead { margin: 8px 0 2px; font-family: var(--mta-font-head); color: var(--mta-silver); font-size: 13px; letter-spacing: 1px; }
