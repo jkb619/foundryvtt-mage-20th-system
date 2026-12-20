@@ -79,6 +79,28 @@
     <p class="mta-hint">Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.</p>
   </fieldset>
   <fieldset class="mta-fieldset">
+    <legend>Video</legend>
+    <p class="mta-hint">Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Only Google's Gemini Omni is offered for now.</p>
+    <div class="mta-form-row">
+      <label class="grow">Video provider <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
+    </div>
+    {{#if videoProvider}}
+    <div class="mta-form-row">
+      <label class="grow">API key
+        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}Leave empty to use your Gemini key above{{else}}AIza…{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      </label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Video model <input type="text" name="aiVideoModel" value="{{videoModel}}" placeholder="{{videoModelPlaceholder}}"/></label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Quality <select name="aiVideoResolution">{{selectOptions videoResolutions selected=videoResolution}}</select></label>
+      <label class="grow">Length <select name="aiVideoSeconds">{{selectOptions videoLengths selected=videoSeconds}}</select></label>
+    </div>
+    <p class="mta-hint">With these choices: {{videoEstimate}}, at Google's published prices. Each video is confirmed before it is made.</p>
+    {{/if}}
+  </fieldset>
+  <fieldset class="mta-fieldset">
     <legend>PDF library (optional)</legend>
     <p class="mta-hint">A folder inside Foundry's Data folder holding your own Mage PDFs. The default, <code>systems/mta20/storage/mta20-library</code>, is created automatically and is kept when Foundry updates the system. The system indexes the PDFs once and sends only a few relevant passages with each AI request. <b>Uninstalling the system deletes it</b>, so keep copies of your PDFs elsewhere.</p>
     <div class="mta-form-row">

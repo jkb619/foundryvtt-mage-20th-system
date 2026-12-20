@@ -78,7 +78,7 @@ function addButton(message, html) {
 }
 
 /** The exchange a card belongs to: an attack or casting card starts one; the others carry its id. */
-function exchangeOf(message) {
+export function exchangeOf(message) {
   const f = message.flags?.mta20 ?? {};
   if (f.exchange) return f.exchange;
   if (f.kind === "attack" || (f.kind === "magick" && game.messages.some(m => m.flags?.mta20?.exchange === message.id))) return message.id;
@@ -106,14 +106,14 @@ export function cardText(message) {
 }
 
 /** The actors an attack or spell card was aimed at (the tokens targeted when it was rolled). */
-function targetsOf(message) {
+export function targetsOf(message) {
   const list = message.flags?.mta20?.targets ?? [];
   return (Array.isArray(list) ? list : String(list).split(",")).map(u => {
     try { const d = fromUuidSync(u); return d?.actor ?? d; } catch { return null; }
   }).filter(Boolean);
 }
 
-function actorsIn(messages) {
+export function actorsIn(messages) {
   const seen = new Map();
   for (const m of messages) {
     for (const a of [ChatMessage.implementation.getSpeakerActor(m.speaker), ...targetsOf(m)]) if (a && !seen.has(a.id)) seen.set(a.id, a);

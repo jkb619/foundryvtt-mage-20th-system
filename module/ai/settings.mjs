@@ -1,5 +1,6 @@
 import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
 import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
+import { VIDEO_PROVIDERS, VIDEO_RESOLUTIONS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -27,6 +28,7 @@ export function registerAiSettings() {
   reg("aiImageBaseUrl", { scope: "client", type: String, default: "" });
   reg("aiImageModelCache", { scope: "client", type: Object, default: {} });
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
+  registerVideoSettings();
 
   game.settings.registerMenu("mta20", "aiMenu", {
     name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
@@ -84,6 +86,18 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           imageModelLoadedAt: String(cache?.loaded ?? "").slice(0, 16).replace("T", " "),
           imageModelIsCustom: !known && !!ic.model, imageCustomModel: known ? "" : ic.model,
           imageBaseUrl: g("aiImageBaseUrl"), imageUrlPlaceholder: ic.def?.url ?? "", imageModelsMsg: this._imageMsg ?? ""
+        };
+      })(),
+      ...(() => {
+        const vc = videoConfig();
+        const geminiKey = (provider === "gemini" && g("aiApiKey")) || (imageConfig().provider === "gemini" && imageConfig().apiKey);
+        return {
+          videoProviders: Object.fromEntries([["", "None (no AI videos)"], ...Object.entries(VIDEO_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoKeyShared: !!geminiKey,
+          videoModel: g("aiVideoModel"), videoModelPlaceholder: vc.def?.model ?? "",
+          videoResolutions: VIDEO_RESOLUTIONS, videoResolution: vc.resolution,
+          videoLengths: VIDEO_LENGTHS, videoSeconds: String(vc.seconds),
+          videoEstimate: vc.def ? `about $${videoCost(vc).toFixed(2)} per video` : ""
         };
       })(),
       effort: g("aiEffort"),
@@ -149,6 +163,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._autoImages = false;
       this.render();
     });
+    this.element.querySelector("select[name=aiVideoProvider]")?.addEventListener("change", async ev => {
+      await AiSettingsApp.#save(this.element);
+      await game.settings.set("mta20", "aiVideoProvider", ev.target.value);
+      this.render();
+    });
     const sel = this.element.querySelector("select[name=aiModelSelect]");
     const custom = this.element.querySelector("[data-custom-model]");
     sel?.addEventListener("change", () => { if (custom) custom.hidden = sel.value !== "__other"; });
@@ -166,8 +185,10 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     // The pull-down chooses a model; "other" uses the typed name instead.
     if (fd.aiModelSelect !== undefined) fd.aiModel = fd.aiModelSelect === "__other" ? (fd.aiModelCustom ?? "") : fd.aiModelSelect;
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
-    for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel"]) {
-      if (k in fd) await game.settings.set("mta20", k, k === "aiLibraryChunks" ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
+    for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
+      "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds"]) {
+      const n = k === "aiLibraryChunks" || k === "aiVideoSeconds";
+      if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
     }
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
     if (game.user.isGM) await ensureLibraryFolder();
@@ -260,7 +281,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     new FP({ type: "any", current: input.value, callback: path => { input.value = /\.[a-z0-9]+$/i.test(path) ? path.split("/").slice(0, -1).join("/") : path; } }).render(true);
   }
   static #onReveal(event, target) {
-    const input = this.element.querySelector("input[name=aiApiKey]");
+    const input = target.closest(".mta-key-row")?.querySelector("input") ?? this.element.querySelector("input[name=aiApiKey]");
     input.type = input.type === "password" ? "text" : "password";
   }
   /** Upload dropped PDFs with progress, then rebuild the index automatically. */

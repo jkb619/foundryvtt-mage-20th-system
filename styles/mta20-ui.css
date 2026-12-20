@@ -56,7 +56,6 @@ body.mta20-ui .theme-light {
   --content-link-border-color: #7a52ad;
   --content-link-icon-color: #c39bff;
   --content-link-text-color: var(--color-light-2);
-  --sidebar-background: #120a1c url("../assets/tex/page.webp") repeat;
   --sidebar-separator: 1px solid rgba(155, 106, 214, 0.35);
   --sidebar-entry-hover-bg: rgba(155, 106, 214, 0.18);
   --sidebar-folder-color: #2b1645;
@@ -67,7 +66,6 @@ body.mta20-ui .theme-light {
   --table-row-color-even: rgba(155, 106, 214, 0.07);
   --table-row-color-odd: transparent;
   --table-row-color-highlight: rgba(91, 47, 143, 0.45);
-  --background: #120a1c url("../assets/tex/page.webp") repeat;
 
   --font-sans: "EB Garamond", "Georgia", serif;
   --font-body: "EB Garamond", "Georgia", serif;

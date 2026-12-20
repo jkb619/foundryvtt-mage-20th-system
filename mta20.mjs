@@ -30,7 +30,22 @@ import * as creation from "./module/rules/creation.mjs";
 import { quickRoll } from "./module/dice/quick-roll.mjs";
 import { registerDiceSoNice } from "./module/dice/dice-so-nice.mjs";
 import { registerNarrate } from "./module/apps/narrate.mjs";
+import { registerNarrateVideo, playOnTable } from "./module/apps/narrate-video.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
+
+/**
+ * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
+ * variable is resolved where Foundry's stylesheet uses it (its /css folder), so the path is set here, made absolute.
+ */
+function themeTextureVars() {
+  const tex = `url("${foundry.utils.getRoute("systems/mta20/assets/tex/page.webp")}")`;
+  const style = document.getElementById("mta20-theme-vars") ?? Object.assign(document.createElement("style"), { id: "mta20-theme-vars" });
+  style.textContent = `body.mta20-ui, body.mta20-ui .themed, body.mta20-ui .theme-dark, body.mta20-ui .theme-light {
+  --sidebar-background: #120a1c ${tex} repeat;
+  --background: #120a1c ${tex} repeat;
+}`;
+  document.head.append(style);
+}
 
 Hooks.once("init", () => {
   console.log("mta20 | Initialising Mage: The Ascension (M20)");
@@ -64,6 +79,7 @@ Hooks.once("init", () => {
   registerTokenRingSettings();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
+  themeTextureVars();
   applyCursors(game.settings.get("mta20", "mageCursor"), { apply: false });
   registerHelpers();
   preloadTemplates();
@@ -71,6 +87,7 @@ Hooks.once("init", () => {
   rolls.Turn.registerTurnHooks();
   registerDiceSoNice();
   registerNarrate();
+  registerNarrateVideo();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -90,6 +107,7 @@ Hooks.once("init", () => {
     sceneBuilder: () => new SceneBuilder().render(true),
     mapTest: () => new SceneBuilder().render(true),
     mood: { show: moodSpotlight, set: setMood },
+    video: { play: playOnTable },
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

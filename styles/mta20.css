@@ -811,3 +811,18 @@
 .mta20 .mta-res-reminder { font-style: normal; margin: 6px 0 2px; color: var(--mta-silver); }
 .mta20 .mta-res-reminder b { color: var(--mta-gold); }
 .mta20 .mta-res-reminder small { color: var(--mta-faint); }
+/* Narration videos: the clip on the card, its buttons, the confirm dialog and the overlay on the map. */
+.mta-card.mta-prose .mta-prose-video video { width: 100%; border-radius: 4px; border: 1px solid var(--mta-line); margin-top: 4px; background: #000; }
+.mta-card.mta-prose .mta-prose-video-buttons { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.mta-card.mta-prose .mta-prose-video-buttons .mta-narrate { margin: 6px 0 0; }
+.mta-card .mta-video-btn.busy { opacity: 0.75; cursor: progress; }
+.mta-card .mta-video-btn.busy i { animation: fa-spin 2s linear infinite; }
+.mta-video-confirm .mta-video-refs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.mta-video-confirm .mta-video-refs figure { margin: 0; width: 140px; }
+.mta-video-confirm .mta-video-refs img { width: 140px; height: 100px; object-fit: cover; border: 1px solid var(--mta-line); border-radius: 4px; }
+.mta-video-confirm .mta-video-refs figcaption { font-size: 11px; color: var(--mta-dim); line-height: 1.2; margin-top: 2px; }
+.mta-video-confirm .mta-video-prompt { display: flex; flex-direction: column; gap: 4px; }
+.mta-video-confirm .mta-video-prompt textarea { width: 100%; font-size: 13px; line-height: 1.4; }
+#mta-video-overlay { position: fixed; inset: 0; z-index: 9000; background: rgba(5, 2, 10, 0.7); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: var(--cursor-pointer, pointer); }
+#mta-video-overlay video { max-width: 80vw; max-height: 78vh; border: 1px solid var(--mta-violet, #9b6ad6); border-radius: 8px; box-shadow: 0 0 40px rgba(155, 106, 214, 0.4); background: #000; }
+#mta-video-overlay .mta-mood-hint { margin-top: 8px; font-size: 12px; color: var(--mta-dim, #b9a9d0); }
