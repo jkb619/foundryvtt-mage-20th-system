@@ -108,9 +108,10 @@ export async function libraryIndex() {
   if (!folder) return null;
   if (_library?.folder === folder) return _library.bm25;
   try {
-    // Look before fetching, so a missing index doesn't fill the console with 404s.
+    // Look before fetching, so a missing index doesn't fill the console with 404s. Players may not be allowed to
+    // browse files: then just try the file.
     const listing = await browse(folder).catch(() => null);
-    if (!listing?.files.some(f => f.endsWith(`/${INDEX_FILE}`) || f === INDEX_FILE)) return null;
+    if (listing && !listing.files.some(f => f.endsWith(`/${INDEX_FILE}`) || f === INDEX_FILE)) return null;
     const res = await fetch(`${folder}/${INDEX_FILE}?v=${Date.now()}`);
     if (!res.ok) return null;
     const data = await res.json();

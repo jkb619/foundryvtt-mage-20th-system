@@ -40,6 +40,7 @@ import { registerLivingPortraits, bringToLife } from "./module/apps/living-portr
 import { registerTarotReveal } from "./module/apps/tarot-reveal.mjs";
 import { registerAmbience, editAmbience, pickAmbience } from "./module/apps/ambience.mjs";
 import { registerTurnPanel } from "./module/apps/turn-panel.mjs";
+import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -106,6 +107,7 @@ Hooks.once("init", () => {
   registerTarotReveal();
   registerAmbience();
   registerTurnPanel();
+  registerRuleLookup();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -129,6 +131,7 @@ Hooks.once("init", () => {
     voice: { readAloud, speakAs },
     npcTalk, voiceCast, paradoxGlitch, sessionRecap, previouslyOn, sphereFx, bringToLife,
     ambience: { edit: editAmbience, pick: pickAmbience },
+    rule: ruleLookup,
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),
