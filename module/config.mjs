@@ -93,7 +93,11 @@ MTA.powerKinds = { charm: "Spirit Charm", path: "Sorcerous Path", ritual: "Ritua
 MTA.armorSoaks = { bashing: "Bashing only", lethal: "Bashing and lethal", aggravated: "All damage (incl. aggravated)" };
 MTA.weaponKinds = { brawl: "Brawl", melee: "Melee", thrown: "Thrown", ranged: "Ranged" };
 MTA.meritCategories = { physical: "Physical", mental: "Mental", social: "Social", supernatural: "Supernatural", other: "Other" };
-MTA.resonanceKinds = { dynamic: "Dynamic", entropic: "Entropic", static: "Static" };
+/** M20 p. 560: Resonance flavours (outward echoes of deeds) and, for groups that use it, Synergy flavours (cosmic energy flowing in). */
+MTA.resonanceKinds = {
+  devotional: "Devotional", elemental: "Elemental", stabilizing: "Stabilizing", temperamental: "Temperamental",
+  dynamic: "Dynamic (Synergy)", entropic: "Entropic (Synergy)", static: "Static (Synergy)"
+};
 
 /** Paradox Backlash Roll chart (M20 p. 549): returns a short summary for the number of successes. */
 MTA.backlashSummary = (successes, botch) => {

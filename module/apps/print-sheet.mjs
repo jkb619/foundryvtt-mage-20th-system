@@ -108,7 +108,7 @@ async function characterHtml(actor) {
   const merits = [...items("merit").map(m => ({ m, f: false })), ...items("flaw").map(m => ({ m, f: true }))];
   const meritsHtml = list(merits, ({ m, f }) => `<div class="line"><span>${esc(m.name)}${m.system.detail ? ` <em>— ${esc(m.system.detail)}</em>` : ""}</span><span>${f ? "Flaw" : "Merit"} ${m.system.value}</span></div>`, `<div class="blank"></div><div class="blank"></div>`);
   const focus = mage ? `${field("Paradigm", s.focus?.paradigm)}${field("Practice", s.focus?.practice)}${field("Instruments", s.focus?.instruments)}
-    ${(s.resonance ?? []).length ? field("Resonance", s.resonance.map(r => `${r.name} (${r.kind} ${r.value})`).join(", ")) : ""}` : "";
+    ${(s.resonance ?? []).length ? field("Resonance", s.resonance.map(r => `${r.name} (${MTA.resonanceKinds[r.kind] ?? r.kind} ${r.value})`).join(", ")) : ""}` : "";
   const rotes = list(items("rote"), r => {
     const style = { coincidental: "coincidental", vulgar: "vulgar", either: "either" }[r.system.style] ?? r.system.style;
     return `<div class="line"><span><b>${esc(r.name)}</b>${r.system.successes ? ` <em>— ${esc(String(r.system.successes).slice(0, 90))}</em>` : ""}</span><span>${esc(r.system.sphereText ?? "")} · ${esc(style)}</span></div>`;

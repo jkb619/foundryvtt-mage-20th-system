@@ -77,7 +77,7 @@ export class MageData extends CharacterData {
       spheres: new F.SchemaField(spheres),
       wheel: new F.SchemaField({ quintessence: int(0, 0, 20), paradox: int(0, 0, 20), permanent: int(0, 0, 20) }),
       focus: new F.SchemaField({ paradigm: str(), practice: str(), instruments: str() }),
-      resonance: new F.ArrayField(new F.SchemaField({ name: str(), kind: str("dynamic"), value: int(1, 0, 5) })),
+      resonance: new F.ArrayField(new F.SchemaField({ name: str(), kind: str("temperamental"), value: int(1, 0, 5) })),
       technocratic: new F.BooleanField({ initial: false })
     };
   }

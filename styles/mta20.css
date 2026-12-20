@@ -808,3 +808,6 @@
 .mta-ai-settings .mta-hint { margin: 0; font-size: 13px; line-height: 1.5; }
 .mta-ai-settings .mta-usage-totals { margin: 0; padding: 8px 12px; line-height: 1.6; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--mta-line); border-radius: 3px; }
 .mta-ai-settings .mta-library-status p { margin: 6px 0; line-height: 1.5; }
+.mta20 .mta-res-reminder { font-style: normal; margin: 6px 0 2px; color: var(--mta-silver); }
+.mta20 .mta-res-reminder b { color: var(--mta-gold); }
+.mta20 .mta-res-reminder small { color: var(--mta-faint); }

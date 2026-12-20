@@ -27,6 +27,9 @@
     <div class="mta-mod-grid">
       {{#each modifiers}}<label class="mta-check"><input type="checkbox" name="mod.{{id}}"/><span>{{label}} ({{mtaSigned value}})</span></label>{{/each}}
     </div>
+    {{#if resonance.length}}
+    <p class="mta-hint mta-res-reminder"><b>Your Resonance:</b> {{#each resonance}}{{name}} <small>({{kind}}{{#if dots}} {{dots}}{{/if}})</small>{{#unless @last}}, {{/unless}}{{/each}}. If one fits or fights this Effect, tick a Resonance box above.</p>
+    {{/if}}
     <label>Other modifier <input type="number" name="modifier" value="0" min="-6" max="6"/></label>
   </fieldset>
   <div class="mta-form-row">

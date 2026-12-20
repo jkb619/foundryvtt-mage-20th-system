@@ -386,7 +386,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onResonance(event, target) {
     const list = foundry.utils.deepClone(this.actor.system.resonance);
-    if (target.dataset.op === "add") list.push({ name: "", kind: "dynamic", value: 1 });
+    if (target.dataset.op === "add") list.push({ name: "", kind: "temperamental", value: 1 });
     else list.splice(Number(target.dataset.index), 1);
     return this.actor.update({ "system.resonance": list });
   }

@@ -350,6 +350,10 @@ export async function castMagick(actor, opts = {}) {
     style: castStyle(opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"), zone),
     zoneNotes: castZoneNotes(zone),
     styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
+    /** A reminder of the caster's Resonance traits; the suits/opposes toggles stay a manual call. */
+    resonance: (s.resonance ?? []).filter(r => r.name?.trim()).map(r => ({
+      name: r.name.trim(), kind: MTA.resonanceKinds[r.kind] ?? r.kind, dots: "\u25CF".repeat(Math.max(0, r.value ?? 0))
+    })),
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
     extended: opts.extended ?? null, effect: opts.effect ?? "", toTray
