@@ -4,7 +4,8 @@
  *     Or pick an image already in Foundry's Data folder.
  *  2. "Build scene" lays a lettered grid over a copy of the map and asks the AI (any vision-capable model) to name the
  *     zones as grid cells, say which touch, where the light sources are and how dark it is (witnesses come from tokens, not the AI).
- *  3. The system creates a gridless scene: the map as background, each zone as a Region (flags.mta20.zone), lights,
+ *  3. The system creates the scene (a square grid scaled to the map, 5 feet a square, or gridless if the Grid box is off):
+ *     the map as background, each zone as a Region (flags.mta20.zone), lights,
  *     darkness, and optionally a painted mood picture (flags.mta20.mood) shown by the mood panel above the canvas.
  * Pictures use the Pictures provider in the AI Assistant settings; zone reading uses the text provider set there.
  */
@@ -369,6 +370,14 @@ const money = c => (c == null ? "not reported" : `$${c < 0.01 ? c.toFixed(4) : c
  * Grid settings that make one grid square (one person-sized token) 5 feet on a map `widthPx` pixels wide that shows
  * `widthFeet` feet. Foundry's smallest grid is 20 pixels, so very large areas bottom out there.
  */
+/**
+ * Grid type and look for a built scene: a faint square grid (each square 5 feet, sized by gridForWidth) when `on`,
+ * otherwise gridless. Thin and light so it reads on dark maps without hiding them.
+ */
+export function mapGrid(on) {
+  return on ? { type: CONST.GRID_TYPES.SQUARE, color: "#d8c2ff", alpha: 0.28, thickness: 1 } : { type: CONST.GRID_TYPES.GRIDLESS };
+}
+
 export function gridForWidth(widthPx, widthFeet) {
   const ft = Number(widthFeet);
   if (!(ft > 5) || !(widthPx > 0)) return {};
@@ -501,7 +510,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/scene-builder.hbs", scrollable: [".mta-mt-results"] } };
 
-  description = ""; style = "painterly"; count = 3; useAi = true; mood = true; zones = false; walls = false; wallKey = true; wallColor = DEFAULT_WALL_COLOR;
+  description = ""; style = "painterly"; count = 3; useAi = true; mood = true; grid = true; zones = false; walls = false; wallKey = true; wallColor = DEFAULT_WALL_COLOR;
   model = ""; models = [];
   prompt = ""; results = []; busy = false; error = ""; costLine = ""; built = null;
   progress = new AiProgress(this);
@@ -516,7 +525,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       isGrok: imagesReady(), canPaint: imagesReady(), pictureProvider: imageConfig().def?.label ?? "", aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
-      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
+      count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, grid: this.grid, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
       model: this.model, models: this.models, prompt: this.prompt, results: this.results, built: this.built,
       busy: this.busy, step: this.progress.step, error: this.error, costLine: this.costLine
     };
@@ -529,6 +538,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector("[data-field=count]")?.addEventListener("change", ev => { this.count = Number(ev.target.value) || 3; });
     el.querySelector("[data-field=useAi]")?.addEventListener("change", ev => { this.useAi = ev.target.checked; });
     el.querySelector("[data-field=mood]")?.addEventListener("change", ev => { this.mood = ev.target.checked; });
+    el.querySelector("[data-field=grid]")?.addEventListener("change", ev => { this.grid = ev.target.checked; });
     el.querySelector("[data-field=zones]")?.addEventListener("change", ev => { this.zones = ev.target.checked; });
     el.querySelector("[data-field=walls]")?.addEventListener("change", ev => { this.walls = ev.target.checked; this.render(); });
     el.querySelector("[data-field=wallKey]")?.addEventListener("change", ev => { this.wallKey = ev.target.checked; });
@@ -676,7 +686,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const data = {
         name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
-        grid: { type: CONST.GRID_TYPES.GRIDLESS, ...gridForWidth(g.width, res.data?.width_feet) }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
+        grid: { ...mapGrid(this.grid), ...gridForWidth(g.width, res.data?.width_feet) }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
         flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null,
           wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
       };
