@@ -99,6 +99,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemToggle: MtaActorSheet.#onItemToggle,
       resonance: MtaActorSheet.#onResonance,
       npcTalk: MtaActorSheet.#onNpcTalk,
+      seeking: MtaActorSheet.#onSeeking,
       spirit: MtaActorSheet.#onSpirit,
       turn: MtaActorSheet.#onTurn,
       exportPdf: MtaActorSheet.#onExportPdf
@@ -228,6 +229,13 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const before = header.querySelector("[data-action=toggleControls], [data-action=close]");
       header.insertBefore(btn, before);
     }
+    // Storyteller: begin a Seeking (mages).
+    if (header && game.user.isGM && this.actor.type === "mage" && !header.querySelector("[data-action=seeking]")) {
+      const s = document.createElement("button");
+      s.type = "button"; s.className = "header-control icon fa-solid fa-eye"; s.dataset.action = "seeking";
+      s.dataset.tooltip = "Begin a Seeking: a dream-journey led by this mage's Avatar"; s.setAttribute("aria-label", "Begin a Seeking");
+      header.insertBefore(s, header.querySelector("[data-action=exportPdf]"));
+    }
     // Storyteller: talk as this character, in their voice.
     if (header && game.user.isGM && !header.querySelector("[data-action=npcTalk]")) {
       const t = document.createElement("button");
@@ -238,6 +246,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     return frame;
   }
 
+  static #onSeeking() { return import("../apps/seeking.mjs").then(m => m.startSeeking(this.actor)).catch(err => ui.notifications.error(err.message)); }
   static #onNpcTalk() { return import("../apps/npc-voice.mjs").then(m => m.npcTalk(this.actor)); }
   static #onExportPdf() { return import("../apps/print-sheet.mjs").then(m => m.exportActorPdf(this.actor)); }
 

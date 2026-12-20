@@ -42,6 +42,7 @@ import { registerAmbience, editAmbience, pickAmbience } from "./module/apps/ambi
 import { registerTurnPanel } from "./module/apps/turn-panel.mjs";
 import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
 import { registerDiaries, writeDiaries } from "./module/apps/diaries.mjs";
+import { registerSeekings, startSeeking } from "./module/apps/seeking.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -110,6 +111,7 @@ Hooks.once("init", () => {
   registerTurnPanel();
   registerRuleLookup();
   registerDiaries();
+  registerSeekings();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -135,6 +137,7 @@ Hooks.once("init", () => {
     ambience: { edit: editAmbience, pick: pickAmbience },
     rule: ruleLookup,
     diaries: writeDiaries,
+    seeking: startSeeking,
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),
