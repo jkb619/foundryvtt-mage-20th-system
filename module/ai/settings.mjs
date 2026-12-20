@@ -251,7 +251,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);
     ui.notifications.info("AI Assistant settings saved in this browser.");
-    this.render();
+    this.close();
   }
   /** Fetch the picture models for the chosen picture provider and remember them (with when). */
   static async #loadImageModels() {

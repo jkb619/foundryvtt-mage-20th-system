@@ -935,7 +935,7 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 /* Turn assistant panel. */
 #mta-turn-panel { position: fixed; top: 110px; left: 72px; z-index: 60; width: 300px; max-height: calc(100vh - 260px); overflow-y: auto; pointer-events: auto;
   background: rgba(16, 8, 28, 0.88); border: 1px solid var(--mta-line, #4b2a7a); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.5); color: #e9dcff; font-size: 12.5px; }
-#mta-turn-panel header { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--mta-line, #4b2a7a); font-family: var(--mta-font-head, serif); }
+#mta-turn-panel header { cursor: move; user-select: none; touch-action: none; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--mta-line, #4b2a7a); font-family: var(--mta-font-head, serif); }
 #mta-turn-panel header a { cursor: var(--cursor-pointer, pointer); color: var(--mta-dim, #b9a9d0); }
 #mta-turn-panel header .now { margin-left: auto; color: var(--mta-gold, #e3c46d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #mta-turn-panel.collapsed header { border-bottom: 0; }
@@ -1004,3 +1004,4 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-soundboard .mta-board { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .mta-soundboard .mta-board button { text-align: left; }
 .mta-ai-settings .mta-subhead { margin: 8px 0 2px; font-family: var(--mta-font-head); color: var(--mta-silver); font-size: 13px; letter-spacing: 1px; }
+#mta-turn-panel.dragging { opacity: .85; box-shadow: 0 8px 28px rgba(0,0,0,.65); }

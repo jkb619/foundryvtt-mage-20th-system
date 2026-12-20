@@ -7,7 +7,8 @@
  *  - The acting character's owner sees their planned actions this turn (multiple actions: each action's dice out of
  *    the shared pool, what is rolled and what is held for defence) and can open the sheet or end the turn.
  * Hidden combatants and hidden tokens are left out for players. Collapsible; each player can turn it off
- * (System Settings → "Turn assistant").
+ * (System Settings → "Turn assistant"). Drag it by its header; each browser remembers where it was put, and a
+ * double-click on the header puts it back.
  */
 import * as Turn from "../dice/turn.mjs";
 import { tokenZone } from "../zones/zones.mjs";
@@ -22,6 +23,8 @@ export function registerTurnPanel() {
     scope: "client", config: true, type: Boolean, default: true, onChange: () => schedule()
   });
   game.settings.register("mta20", "turnPanelCollapsed", { scope: "client", config: false, type: Boolean, default: false });
+  game.settings.register("mta20", "turnPanelPos", { scope: "client", config: false, type: Object, default: {} });
+  window.addEventListener("resize", () => { if (panel) place(S("turnPanelPos", {})); });
   for (const h of ["createCombat", "updateCombat", "deleteCombat", "combatStart", "createCombatant", "updateCombatant", "deleteCombatant", "canvasReady", "updateToken", "mta20TurnPlan"]) Hooks.on(h, schedule);
   Hooks.on("updateActor", (actor, changes) => { if (activeCombat()?.combatants.some(c => c.actorId === actor.id)) schedule(); });
   Hooks.once("ready", () => { collapsed = !!S("turnPanelCollapsed", false); schedule(); });
@@ -39,6 +42,8 @@ function draw() {
     panel = document.createElement("section");
     panel.id = "mta-turn-panel"; panel.className = "mta20";
     document.body.append(panel);
+    makeDraggable(panel);
+    place(S("turnPanelPos", {}));
   }
   const gm = game.user.isGM;
   const turns = combat.turns.filter(c => gm || (!c.hidden && !c.token?.hidden));
@@ -98,4 +103,37 @@ function wire(combat) {
     const t = combat.combatants.get(li.dataset.cid)?.token?.object;
     if (t?.visible) canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 250 });
   }));
+}
+
+/** Put the panel at a saved spot (kept inside the window), or back in its default corner. */
+function place(pos) {
+  if (!panel) return;
+  if (!Number.isFinite(pos?.left) || !Number.isFinite(pos?.top)) { panel.style.left = panel.style.top = ""; return; }
+  const w = panel.offsetWidth || 300, h = panel.querySelector("header")?.offsetHeight || 30;
+  panel.style.left = `${Math.round(Math.min(Math.max(0, pos.left), innerWidth - w))}px`;
+  panel.style.top = `${Math.round(Math.min(Math.max(0, pos.top), innerHeight - h))}px`;
+}
+
+/** Drag by the header (not its buttons); double-click the header to reset. The panel's content is redrawn often, so
+ * the listeners sit on the panel itself. */
+function makeDraggable(el) {
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0 || !ev.target.closest("header") || ev.target.closest("a, button")) return;
+    ev.preventDefault();
+    const r = el.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    el.classList.add("dragging");
+    el.setPointerCapture(ev.pointerId);
+    const move = e => place({ left: e.clientX - dx, top: e.clientY - dy });
+    const up = () => {
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      el.classList.remove("dragging");
+      const b = el.getBoundingClientRect();
+      game.settings.set("mta20", "turnPanelPos", { left: Math.round(b.left), top: Math.round(b.top) });
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+  el.addEventListener("dblclick", ev => {
+    if (!ev.target.closest("header") || ev.target.closest("a, button")) return;
+    game.settings.set("mta20", "turnPanelPos", {}); place({});
+  });
 }
