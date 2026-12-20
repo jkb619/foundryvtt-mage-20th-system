@@ -38,6 +38,7 @@ import { registerSessionRecap, sessionRecap, previouslyOn } from "./module/apps/
 import { registerSphereFx, play as sphereFx } from "./module/apps/sphere-fx.mjs";
 import { registerLivingPortraits, bringToLife } from "./module/apps/living-portrait.mjs";
 import { registerTarotReveal } from "./module/apps/tarot-reveal.mjs";
+import { registerAmbience, editAmbience, pickAmbience } from "./module/apps/ambience.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -102,6 +103,7 @@ Hooks.once("init", () => {
   registerSphereFx();
   registerLivingPortraits();
   registerTarotReveal();
+  registerAmbience();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -124,6 +126,7 @@ Hooks.once("init", () => {
     video: { play: playOnTable },
     voice: { readAloud, speakAs },
     npcTalk, voiceCast, paradoxGlitch, sessionRecap, previouslyOn, sphereFx, bringToLife,
+    ambience: { edit: editAmbience, pick: pickAmbience },
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

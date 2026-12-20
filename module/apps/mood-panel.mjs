@@ -43,7 +43,8 @@ export function render() {
        <div class="mta-mood-bar">
          ${gm ? `<a data-mood="spotlight" data-tooltip="Show full-screen to everyone"><i class="fa-solid fa-expand"></i></a>
          <a data-mood="change" data-tooltip="Change the mood picture or video"><i class="fa-solid fa-image"></i></a>
-         <a data-mood="remove" data-tooltip="Remove the mood picture from this scene"><i class="fa-solid fa-trash"></i></a>` : ""}
+         <a data-mood="remove" data-tooltip="Remove the mood picture from this scene"><i class="fa-solid fa-trash"></i></a>
+         <a data-mood="ambience" data-tooltip="Scene ambience (background sound)"><i class="fa-solid fa-wind"></i></a>` : ""}
          <a data-mood="toggle" data-tooltip="Hide (a small tab stays)"><i class="fa-solid fa-chevron-up"></i></a>
        </div>`;
   panel.querySelectorAll("[data-mood]").forEach(el => el.addEventListener("click", ev => { ev.stopPropagation(); act(el.dataset.mood); }));
@@ -62,6 +63,7 @@ async function act(what) {
       return new FP({ type: "imagevideo", current: src, callback: path => scene.setFlag("mta20", "mood", { src: path }) }).render(true);
     }
     case "remove": return scene.unsetFlag("mta20", "mood");
+    case "ambience": return import("./ambience.mjs").then(m => m.editAmbience(scene));
   }
 }
 

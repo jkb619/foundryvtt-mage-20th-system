@@ -716,6 +716,9 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       // Foundry 14 keeps the picture on the scene's level; older versions on the scene itself (set above).
       const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
       if (level) await level.update({ "background.src": path });
+      // Background sound to match (one light AI request); the Storyteller can change or switch it off.
+      try { const { pickAmbience } = await import("./ambience.mjs"); P.set("Choosing the ambience…"); await pickAmbience(scene, { on: true }); }
+      catch (err) { console.warn("mta20 | ambience", err); }
       const known = costs.every(c => c != null);
       this.built = { sceneId: scene.id, name: scene.name, zones: plan.zones, lights: plan.lights.length, darkness: plan.darkness, mood,
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
