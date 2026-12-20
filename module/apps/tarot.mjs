@@ -18,6 +18,9 @@ const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const DECK_DIR = "modules/mta-compendium/assets/tarot";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 import { zoomAttrs, hideZoom } from "./card-zoom.mjs";
+import { revealToTable } from "./tarot-reveal.mjs";
+import { voiceReady, speak } from "../ai/voice.mjs";
+import { storeImage, canUpload } from "../ai/images.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Suits                                                              */
@@ -277,7 +280,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     position: { width: 1080, height: 820 },
     actions: {
       shuffle: TarotReader.#onShuffle, deal: TarotReader.#onDeal, flip: TarotReader.#onFlip, revealAll: TarotReader.#onRevealAll,
-      select: TarotReader.#onSelect, chat: TarotReader.#onChat, ai: TarotReader.#onAi, cancel: TarotReader.#onCancel,
+      select: TarotReader.#onSelect, chat: TarotReader.#onChat, ai: TarotReader.#onAi, cancel: TarotReader.#onCancel, table: TarotReader.#onTable,
       create: TarotReader.#onCreate, openCreated: TarotReader.#onOpenCreated,
       settings: () => new AiSettingsApp().render(true)
     }
@@ -554,6 +557,38 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
 
+  /**
+   * Reveal to the table: the spread face down over everyone's screen, turned card by card with a sound, then the
+   * interpretation (the AI's, written first if needed, else the card meanings), read aloud when Voice is set up.
+   */
+  static async #onTable() {
+    if (!this.dealt.length) return;
+    this.dealt.forEach(d => { d.revealed = true; });
+    const lay = LAYS[this.opts.lay];
+    const r = READINGS[this.opts.reading];
+    const lines = this.#lines();
+    let reading = { title: r.label, text: lines.map(l => `${l.aspect}: ${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}. ${l.base ?? ""}`).join("\n\n") };
+    let audio = null;
+    this.busy = true; this.progress.start("Preparing the reveal…"); await this.render();
+    // For the players: a short oracle's interpretation (no game terms or page references), not the Storyteller's notes.
+    if (aiReady()) {
+      try {
+        const res = await generateStructured({ system: [TABLE_READING], prompt: this.readingText(), schema: TABLE_SCHEMA, name: "tarot_table", maxTokens: 900, light: true });
+        if (res.data?.words) reading = { title: res.data.title || r.label, text: res.data.words };
+      } catch (err) { console.warn("mta20 | tarot table reading", err); }
+    }
+    if (voiceReady() && canUpload()) {
+      this.progress.set("Preparing the reading aloud…");
+      try {
+        const { blob, ext } = await speak(reading.text);
+        audio = await storeImage(blob, "mta20-audio", `tarot-${Date.now().toString(36)}.${ext}`);
+      } catch (err) { console.warn("mta20 | tarot voice", err); ui.notifications.warn(`The reading won't be read aloud: ${err.message}`); }
+    }
+    this.progress.stop(); this.busy = false; this.render();
+    revealToTable({ title: `${r.label}: ${lay.label}`, back: this.deck.backSrc, size: lay.size, reading, audio,
+      cards: this.dealt.map((d, i) => ({ src: d.card.src, name: d.card.name, reversed: d.reversed, label: lay.positions[i].label, x: lay.positions[i].x, y: lay.positions[i].y })) });
+  }
+
   /** Optional: a narrative reading from the AI, using the cards, positions and keywords (no rulebook text). */
   static async #onAi() {
     if (!this.dealt.length) return;
@@ -635,6 +670,13 @@ const TAROT_INSTRUCTIONS = `You are a Storyteller's assistant for Mage: The Asce
 Interpret the spread for the stated reading type. Weave the cards together rather than listing them: each card's position, meaning, keywords, suit (Questing = the Traditions and fire, Primordialism = the Nephandi and water, Dynamism = the Marauders and air, Pattern = the Technocracy and earth) and association all count, and court cards often suggest people.
 Give concrete, playable ideas in the World of Darkness: names, places, motives, Spheres, Backgrounds, Merits and Flaws where they fit. Reversed cards are blocked, twisted or turned inward.
 Write original prose: a title, a reading of three to five short paragraphs, and three to five hooks the Storyteller can use at the table.`;
+/** The reveal's words for the players: short, spoken, no rules. */
+const TABLE_READING = `You are the reader at a Mage: The Ascension table, turning over a Mage Tarot spread in front of the players.
+Speak an interpretation of the spread to them: 60 to 110 words, second person or impersonal, present tense, evocative and a little ominous, naming each card once in its position. Draw on the cards' meanings and keywords, and on any narrative reading given.
+Never use game terms (dots, Spheres by rating, Flaws, Arete, dice), page numbers, book titles or citations, and never reveal Storyteller notes. End on a question or an omen.
+Return JSON: { "title": "a short evocative title", "words": "..." }`;
+const TABLE_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "words"], properties: { title: { type: "string" }, words: { type: "string" } } };
+
 const TAROT_SCHEMA = {
   type: "object", additionalProperties: false, required: ["title", "reading", "hooks"],
   properties: { title: { type: "string" }, reading: { type: "string" }, hooks: { type: "array", items: { type: "string" } } }

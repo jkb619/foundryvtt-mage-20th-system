@@ -46,6 +46,7 @@
       <div class="mta-form-row">
         <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> Post to chat</button>
         <button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Reading…{{else}}Interpret with AI{{/if}}</button>
+        <button type="button" class="mta-btn" data-action="table" {{#if busy}}disabled{{/if}} data-tooltip="Show the spread to everyone: the cards turn one by one with a sound, then the interpretation appears and is read aloud (with Voice set up)"><i class="fa-solid fa-users"></i> Reveal to the table</button>
         {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
       </div>
       <div class="mta-tarot-create">

@@ -907,3 +907,25 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-live-holder:hover .mta-live-btn, .mta-live-btn:has(.fa-spin) { opacity: 1; }
 .mta-live-confirm .mta-live-preview { text-align: center; }
 .mta-live-confirm .mta-live-preview img { width: 120px; height: 120px; object-fit: cover; border-radius: 50%; border: 2px solid var(--mta-violet, #9b6ad6); }
+/* Tarot reveal for the table. */
+#mta-tarot-reveal { position: fixed; inset: 0; z-index: 9000; background: radial-gradient(ellipse at center, rgba(30, 12, 52, 0.94), rgba(5, 2, 10, 0.97)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; cursor: var(--cursor-pointer, pointer); }
+#mta-tarot-reveal h2 { font-family: var(--mta-font-head, serif); color: var(--mta-gold, #e3c46d); border: 0; margin: 0; letter-spacing: 2px; text-shadow: 0 0 14px rgba(227,196,109,.4); }
+#mta-tarot-reveal .spread { position: relative; }
+#mta-tarot-reveal .card { position: absolute; perspective: 900px; }
+#mta-tarot-reveal .card .inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.9s cubic-bezier(.3,.7,.3,1); }
+#mta-tarot-reveal .card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; backface-visibility: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(227,196,109,.35); }
+#mta-tarot-reveal .card .front { transform: rotateY(180deg); }
+#mta-tarot-reveal .card.up .inner { transform: rotateY(180deg); }
+#mta-tarot-reveal .card.rev.up .inner { transform: rotateY(180deg) rotateZ(180deg); }
+#mta-tarot-reveal .card .cap { position: absolute; left: -10%; right: -10%; top: 100%; margin-top: 8px; text-align: center; opacity: 0; transition: opacity .6s .5s; color: #f0e6cf; font-size: 14px; line-height: 1.25; }
+#mta-tarot-reveal .card .cap b { display: block; color: var(--mta-gold, #e3c46d); font-family: var(--mta-font-head, serif); font-size: 12px; letter-spacing: 1px; }
+#mta-tarot-reveal .card.up .cap { opacity: 1; }
+#mta-tarot-reveal.still .card .inner { transition: none; }
+#mta-tarot-reveal.still .card .front { transform: none; opacity: 0; transition: opacity .8s; }
+#mta-tarot-reveal.still .card.up .inner { transform: none; }
+#mta-tarot-reveal.still .card.up .front { opacity: 1; }
+#mta-tarot-reveal.still .card.rev.up .front { transform: rotate(180deg); }
+#mta-tarot-reveal .reading { max-width: min(900px, 86vw); max-height: 30vh; overflow-y: auto; margin-top: 46px; opacity: 0; transition: opacity 1s; color: #e8dcc0; font-size: 17px; line-height: 1.5; font-style: italic; text-align: center; }
+#mta-tarot-reveal .reading.shown { opacity: 1; }
+#mta-tarot-reveal .reading h3 { color: var(--mta-gold, #e3c46d); font-style: normal; border: 0; margin: 0 0 6px; }
+#mta-tarot-reveal .mta-mood-hint { font-size: 12px; color: var(--mta-dim, #b9a9d0); }

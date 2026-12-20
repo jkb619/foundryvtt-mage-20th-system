@@ -37,6 +37,7 @@ import { registerParadox, glitch as paradoxGlitch } from "./module/apps/paradox.
 import { registerSessionRecap, sessionRecap, previouslyOn } from "./module/apps/session-recap.mjs";
 import { registerSphereFx, play as sphereFx } from "./module/apps/sphere-fx.mjs";
 import { registerLivingPortraits, bringToLife } from "./module/apps/living-portrait.mjs";
+import { registerTarotReveal } from "./module/apps/tarot-reveal.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -100,6 +101,7 @@ Hooks.once("init", () => {
   registerSessionRecap();
   registerSphereFx();
   registerLivingPortraits();
+  registerTarotReveal();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
