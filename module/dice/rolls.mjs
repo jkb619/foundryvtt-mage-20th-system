@@ -467,7 +467,9 @@ export async function castMagick(actor, opts = {}) {
     { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick" }));
   await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
   // Paradox package (apps/paradox.mjs): nudges, glitch, Consensus watch.
-  Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "" });
+  Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "",
+    successes: r.successes ?? 0, lead, spheres: Object.fromEntries(MTA.spheres.map((k, i) => [k, c.lv[i]]).filter(([, v]) => v > 0)),
+    targets: [...game.user.targets].map(t => t.document.uuid) });
   return r;
   };
   if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice (${s.technocratic ? "Enlightenment" : "Arete"}) · difficulty ${c.diff} · ${sphereText}`, full, kind: "magick", willpower: !!form.willpower, exec });

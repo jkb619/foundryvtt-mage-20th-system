@@ -35,6 +35,7 @@ import { registerNarrateVoice, readAloud } from "./module/apps/narrate-voice.mjs
 import { registerNpcVoice, npcTalk, speakAs, voiceCast } from "./module/apps/npc-voice.mjs";
 import { registerParadox, glitch as paradoxGlitch } from "./module/apps/paradox.mjs";
 import { registerSessionRecap, sessionRecap, previouslyOn } from "./module/apps/session-recap.mjs";
+import { registerSphereFx, play as sphereFx } from "./module/apps/sphere-fx.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -96,6 +97,7 @@ Hooks.once("init", () => {
   registerNpcVoice();
   registerParadox();
   registerSessionRecap();
+  registerSphereFx();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -117,7 +119,7 @@ Hooks.once("init", () => {
     mood: { show: moodSpotlight, set: setMood },
     video: { play: playOnTable },
     voice: { readAloud, speakAs },
-    npcTalk, voiceCast, paradoxGlitch, sessionRecap, previouslyOn,
+    npcTalk, voiceCast, paradoxGlitch, sessionRecap, previouslyOn, sphereFx,
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),
