@@ -335,6 +335,8 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   _onRender() {
     const el = this.element;
+    const head = el.querySelector(".mta-npc-head img");
+    if (head) import("./living-portrait.mjs").then(m => m.mountLivingPortrait(this.actor, head, { button: false }));
     const box = el.querySelector("[data-voice-editor]");
     if (box) mountVoiceEditor(this.actor, box, { onChange: () => { const s = el.querySelector("[data-voice-label]"); if (s) s.textContent = profileLabel(this.actor); } });
     const keep = () => {

@@ -243,6 +243,9 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   _onRender(context, options) {
     super._onRender(context, options);
+    // Living portrait: the loop over the portrait, and the Bring to life button (owner or Storyteller).
+    const pimg = this.element.querySelector("img.mta-portrait");
+    if (pimg) import("../apps/living-portrait.mjs").then(m => m.mountLivingPortrait(this.actor, pimg));
     // Storyteller: the character's voice, chosen while preparing (Biography tab).
     const vp = this.element.querySelector("[data-voice-panel]");
     if (vp && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.mountVoiceEditor(this.actor, vp));

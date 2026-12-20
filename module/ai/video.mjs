@@ -61,7 +61,8 @@ export function videoConfig() {
 export function videoReady() { const c = videoConfig(); return !!(c.def && c.apiKey); }
 
 /** Estimated price of one video, in dollars. */
-export function videoCost(cfg = videoConfig()) {
+export function videoCost(cfg = videoConfig(), { seconds = null, resolution = null } = {}) {
+  if (seconds || resolution) cfg = { ...cfg, ...(seconds ? { seconds } : {}), ...(resolution ? { resolution } : {}) };
   const rate = cfg.provider === "grok" ? (GROK_RATES[cfg.model] ?? GROK_RATES["grok-imagine-video-1.5"]) : (OMNI_RATES[cfg.resolution] ?? OMNI_RATES["720p"]);
   return rate * cfg.seconds;
 }
@@ -117,13 +118,15 @@ async function xcall(cfg, path, { method = "GET", body = null, signal = null } =
 }
 
 /** xAI: start the job, poll it, download the clip. */
-async function grokVideo(cfg, { prompt, images, onStatus, signal }) {
-  const refs = images.slice(0, 7);
+async function grokVideo(cfg, { prompt, images, onStatus, signal, startImage = null }) {
+  const refs = startImage ? [] : images.slice(0, 7);
   // The prompt names each reference picture by its token, so the model knows who is who.
   const legend = refs.length ? `Reference images: ${refs.map((r, i) => `<IMAGE_${i}> is ${r.label ?? `reference ${i + 1}`}`).join("; ")}.\n` : "";
   const body = { model: cfg.model, prompt: legend + prompt, duration: cfg.seconds, aspect_ratio: "16:9",
     resolution: refs.length && cfg.resolution === "1080p" ? "720p" : cfg.resolution };
   if (refs.length) body.reference_images = refs.map(r => ({ url: `data:${r.mime};base64,${r.data}` }));
+  // Image to video: the clip starts from this picture (its shape sets the frame).
+  if (startImage) { body.image = { url: `data:${startImage.mime};base64,${startImage.data}` }; delete body.aspect_ratio; }
   // Keep the clip as an xAI file for a day: its temporary link can't be downloaded by a web page, the Files API can.
   body.storage_options = { filename: `mta20-${Date.now().toString(36)}.mp4`, expires_after: 86400 };
   const started = Date.now();
@@ -212,16 +215,21 @@ async function videoBlob(cfg, part, signal) {
  * @param {(s:string)=>void} [o.onStatus]    Progress messages.
  * @returns {Promise<{blob: Blob, cost: number}>}
  */
-export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null }) {
-  const cfg = videoConfig();
+export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9" }) {
+  const base = videoConfig();
+  // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers.
+  const okRes = resolution && (base.provider === "grok" ? ["480p", "720p", "1080p"] : ["360p", "720p", "1080p"]).includes(resolution);
+  const cfg = { ...base, ...(seconds ? { seconds } : {}), ...(okRes ? { resolution } : {}) };
   if (!cfg.def || !cfg.apiKey) throw new AiError("Videos need a provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
   if (cfg.provider === "grok") {
-    const out = await grokVideo(cfg, { prompt, images, onStatus, signal });
+    const out = await grokVideo(cfg, { prompt, images, onStatus, signal, startImage });
     addVideoUsage(1, out.cost);
     return out;
   }
-  const input = [...images.slice(0, 6).map(i => ({ type: "image", data: i.data, mime_type: i.mime })), { type: "text", text: prompt }];
-  const body = { model: cfg.model, input, response_format: { type: "video", aspect_ratio: "16:9", resolution: cfg.resolution, duration: `${cfg.seconds}s` } };
+  const pics = startImage ? [startImage] : images.slice(0, 6);
+  const input = [...pics.map(i => ({ type: "image", data: i.data, mime_type: i.mime })), { type: "text", text: prompt }];
+  const body = { model: cfg.model, input, response_format: { type: "video", aspect_ratio: aspect === "9:16" ? "9:16" : "16:9", resolution: cfg.resolution, duration: `${cfg.seconds}s` },
+    ...(startImage ? { generation_config: { video_config: { task: "image_to_video" } } } : {}) };
   const started = Date.now();
   const tick = () => onStatus(`Making the video… ${Math.round((Date.now() - started) / 1000)}s`);
   let result;
