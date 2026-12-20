@@ -98,6 +98,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemChat: MtaActorSheet.#onItemChat,
       itemToggle: MtaActorSheet.#onItemToggle,
       resonance: MtaActorSheet.#onResonance,
+      npcTalk: MtaActorSheet.#onNpcTalk,
       spirit: MtaActorSheet.#onSpirit,
       turn: MtaActorSheet.#onTurn,
       exportPdf: MtaActorSheet.#onExportPdf
@@ -227,13 +228,24 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const before = header.querySelector("[data-action=toggleControls], [data-action=close]");
       header.insertBefore(btn, before);
     }
+    // Storyteller: talk as this character, in their voice.
+    if (header && game.user.isGM && !header.querySelector("[data-action=npcTalk]")) {
+      const t = document.createElement("button");
+      t.type = "button"; t.className = "header-control icon fa-solid fa-comment-dots"; t.dataset.action = "npcTalk";
+      t.dataset.tooltip = "Talk as this character (suggested lines, spoken in their voice)"; t.setAttribute("aria-label", "Talk as this character");
+      header.insertBefore(t, header.querySelector("[data-action=exportPdf]"));
+    }
     return frame;
   }
 
+  static #onNpcTalk() { return import("../apps/npc-voice.mjs").then(m => m.npcTalk(this.actor)); }
   static #onExportPdf() { return import("../apps/print-sheet.mjs").then(m => m.exportActorPdf(this.actor)); }
 
   _onRender(context, options) {
     super._onRender(context, options);
+    // Storyteller: the character's voice, chosen while preparing (Biography tab).
+    const vp = this.element.querySelector("[data-voice-panel]");
+    if (vp && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.mountVoiceEditor(this.actor, vp));
     // Right-click a dot row to clear it; right-click a wheel box to set Paradox.
     this.element.querySelectorAll(".mta-dots, .mta-boxes").forEach(el => el.addEventListener("contextmenu", ev => {
       ev.preventDefault();

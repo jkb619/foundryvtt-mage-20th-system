@@ -1,12 +1,15 @@
 /**
- * Text to speech, shared by "Read aloud" on narration cards (and later by NPC voices). Three providers:
- *  - xAI (Grok TTS): POST {url}/tts { text, voice_id, language, speed, output_format } → MP3 bytes. Voices from
- *    GET {url}/tts/voices. No delivery instructions; the voice and speed set the tone.
- *  - OpenAI: POST /audio/speech { model, voice, input, instructions, speed, response_format: "mp3" } → MP3 bytes.
+ * Text to speech, shared by "Read aloud" on narration cards and NPC voices. Any of four providers can have a key at
+ * the same time; the narrator uses one of them, and each character's voice may come from any provider with a key.
+ *  - xAI (Grok TTS): POST {url}/tts { text, voice_id, language, speed, output_format } → MP3. Voices: GET /tts/voices.
+ *    No delivery instructions; the voice and speed set the tone.
+ *  - OpenAI: POST /audio/speech { model, voice, input, instructions, speed, response_format: "mp3" } → MP3.
  *    `instructions` steers accent, emotion and pace in plain words.
  *  - Google (Gemini TTS): :generateContent with responseModalities ["AUDIO"] and a prebuilt voice; the delivery notes
- *    go in front of the text ("Say in a ... voice: ..."). Answers 24 kHz 16-bit PCM, wrapped here as WAV.
- * The key is the Voice key, or a key for the same company from Text, Pictures or Video.
+ *    go in front of the text. Answers 24 kHz 16-bit PCM, wrapped here as WAV.
+ *  - ElevenLabs: POST /text-to-speech/{voice_id}?output_format=mp3_44100_128 (header xi-api-key) { text, model_id,
+ *    voice_settings } → MP3. Voices (with accent, age and gender labels): GET /voices.
+ * Each provider's key is its Voice key, or a key for the same company from Text, Pictures or Video.
  */
 import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
@@ -14,23 +17,33 @@ import { videoConfig } from "./video.mjs";
 import { addSpeechUsage } from "./session-usage.mjs";
 
 export const VOICE_PROVIDERS = {
-  grok: { label: "xAI (Grok TTS)", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false },
-  openai: { label: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini-tts", voice: "onyx", instructions: true },
-  gemini: { label: "Google (Gemini TTS)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash-preview-tts", voice: "Charon", instructions: true }
+  grok: { label: "xAI (Grok TTS)", short: "xAI", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false, keyHint: "xai-…" },
+  openai: { label: "OpenAI", short: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini-tts", voice: "onyx", instructions: true, keyHint: "sk-…" },
+  gemini: { label: "Google (Gemini TTS)", short: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash-preview-tts", voice: "Charon", instructions: true, keyHint: "AIza…" },
+  elevenlabs: { label: "ElevenLabs", short: "ElevenLabs", url: "https://api.elevenlabs.io/v1", model: "eleven_multilingual_v2", voice: "", instructions: false, keyHint: "sk_…" }
 };
-/** Voices to offer before the provider's list is loaded (OpenAI and Google publish fixed sets). */
+/** Voices offered before a provider's list is loaded (OpenAI and Google publish fixed sets). Labels help the AI choose. */
 export const KNOWN_VOICES = {
   grok: ["altair", "ara", "atlas", "aurora", "carina", "castor", "celeste", "cosmo", "eve", "helios", "helix", "iris", "kepler", "leo", "liora", "lumen", "luna", "lux", "naksh", "orion", "perseus", "rex", "rigel", "sal", "sirius", "ursa", "zagan", "zenith"],
-  openai: ["alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse"],
-  gemini: ["Charon", "Kore", "Puck", "Fenrir", "Aoede", "Orus", "Leda", "Zephyr", "Algenib", "Enceladus", "Gacrux", "Sadachbia", "Schedar", "Umbriel"]
+  openai: [["alloy", "neutral, balanced"], ["ash", "male, warm, clear"], ["ballad", "male, soft, emotive"], ["cedar", "male, deep, natural"], ["coral", "female, warm, friendly"],
+    ["echo", "male, smooth"], ["fable", "male, British, storyteller"], ["marin", "female, natural, expressive"], ["nova", "female, bright, youthful"], ["onyx", "male, deep, authoritative"],
+    ["sage", "female, calm, thoughtful"], ["shimmer", "female, soft, airy"], ["verse", "male, expressive, versatile"]],
+  gemini: [["Zephyr", "bright"], ["Puck", "upbeat"], ["Charon", "informative, deep"], ["Kore", "firm"], ["Fenrir", "excitable"], ["Leda", "youthful"], ["Orus", "firm"],
+    ["Aoede", "breezy"], ["Callirrhoe", "easy-going"], ["Autonoe", "bright"], ["Enceladus", "breathy"], ["Iapetus", "clear"], ["Umbriel", "easy-going"], ["Algieba", "smooth"],
+    ["Despina", "smooth"], ["Erinome", "clear"], ["Algenib", "gravelly"], ["Rasalgethi", "informative"], ["Laomedeia", "upbeat"], ["Achernar", "soft"], ["Alnilam", "firm"],
+    ["Schedar", "even"], ["Gacrux", "mature"], ["Pulcherrima", "forward"], ["Achird", "friendly"], ["Zubenelgenubi", "casual"], ["Vindemiatrix", "gentle"],
+    ["Sadachbia", "lively"], ["Sadaltager", "knowledgeable"], ["Sulafat", "warm"]],
+  elevenlabs: []
 };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
 
 export function registerVoiceSettings() {
   const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
-  reg("aiVoiceProvider", { type: String, default: "" });
-  reg("aiVoiceKey", { type: String, default: "" });
+  reg("aiVoiceProvider", { type: String, default: "" });          // the narrator's provider
+  reg("aiVoiceKey", { type: String, default: "" });               // older single key (for aiVoiceProvider)
+  for (const p of Object.keys(VOICE_PROVIDERS)) reg(`aiVoiceKey_${p}`, { type: String, default: "" });
   reg("aiVoiceModel", { type: String, default: "" });
+  reg("aiVoiceModels", { type: Object, default: {} });            // model per provider
   reg("aiVoiceNarrator", { type: String, default: "" });
   reg("aiVoiceSpeed", { type: Number, default: 1 });
   reg("aiVoiceNotes", { type: String, default: "A calm, low storyteller's voice; measured pace; a little ominous; reads like an audiobook narrator." });
@@ -39,35 +52,52 @@ export function registerVoiceSettings() {
   game.settings.register("mta20", "aiVoiceAuto", { scope: "world", config: false, type: Boolean, default: false });
 }
 
-/** The Voice settings: provider, key (falls back to the same company's key elsewhere), model, narrator voice, speed. */
-export function voiceConfig() {
-  const provider = S("aiVoiceProvider");
-  const def = VOICE_PROVIDERS[provider] ?? null;
-  const others = [aiConfig(), imageConfig(), videoConfig()];
-  const apiKey = S("aiVoiceKey") || (def ? others.find(c => c.provider === provider && c.apiKey)?.apiKey ?? "" : "");
-  const text = others[0];
-  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
-  return { provider, def, apiKey, url: base.replace(/\/+$/, ""), model: S("aiVoiceModel") || def?.model || "",
-    voice: S("aiVoiceNarrator") || def?.voice || "", speed: Math.max(0.5, Math.min(2, Number(S("aiVoiceSpeed")) || 1)), notes: S("aiVoiceNotes") || "" };
+/** The key for a provider: its own Voice key, the older single key, or the same company's key elsewhere. */
+export function voiceKey(provider) {
+  if (!VOICE_PROVIDERS[provider]) return "";
+  const own = S(`aiVoiceKey_${provider}`) || (provider === S("aiVoiceProvider") ? S("aiVoiceKey") : "");
+  if (own) return own;
+  return [aiConfig(), imageConfig(), videoConfig()].find(c => c.provider === provider && c.apiKey)?.apiKey ?? "";
 }
 
-/** True when text can be spoken: a voice provider and a key. */
+/** Settings for one provider (default: the narrator's), with the narrator's voice, speed and notes. */
+export function voiceConfig(provider = S("aiVoiceProvider")) {
+  const def = VOICE_PROVIDERS[provider] ?? null;
+  const text = aiConfig();
+  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
+  const narrator = provider === S("aiVoiceProvider");
+  const model = S("aiVoiceModels")?.[provider] || (narrator ? S("aiVoiceModel") : "") || def?.model || "";
+  return { provider, def, apiKey: voiceKey(provider), url: base.replace(/\/+$/, ""), model,
+    voice: (narrator && S("aiVoiceNarrator")) || def?.voice || voiceOptions(provider)[0]?.id || "",
+    speed: Math.max(0.5, Math.min(2, Number(S("aiVoiceSpeed")) || 1)), notes: S("aiVoiceNotes") || "" };
+}
+
+/** Providers that have a key, narrator's first. */
+export function voiceProviders() {
+  const n = S("aiVoiceProvider");
+  return Object.keys(VOICE_PROVIDERS).filter(p => voiceKey(p)).sort((a, b) => (b === n) - (a === n));
+}
+
+/** True when the narrator can speak. */
 export function voiceReady() { const c = voiceConfig(); return !!(c.def && c.apiKey); }
+/** True when any provider can speak (for character voices). */
+export function anyVoiceReady() { return voiceProviders().length > 0; }
 
 async function post(cfg, path, body, signal) {
-  const gemini = cfg.provider === "gemini";
-  const url = `${cfg.url}${path}${gemini ? `?key=${encodeURIComponent(cfg.apiKey)}` : ""}`;
+  const gemini = cfg.provider === "gemini", eleven = cfg.provider === "elevenlabs";
+  const url = `${cfg.url}${path}${gemini ? `${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(cfg.apiKey)}` : ""}`;
+  const auth = gemini ? {} : eleven ? { "xi-api-key": cfg.apiKey } : { Authorization: `Bearer ${cfg.apiKey}` };
   let res;
   try {
-    res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...(gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` }) }, body: JSON.stringify(body) });
+    res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...auth }, body: JSON.stringify(body) });
   } catch {
     if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
     throw new AiError(`Could not reach ${cfg.def.label} (network, or the browser blocked it).`, { kind: "network" });
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    const m = data?.error?.message ?? data?.error ?? res.statusText;
-    if (res.status === 401 || res.status === 403) throw new AiError(`${cfg.def.label} rejected the voice key (${res.status}).`, { kind: "auth" });
+    const m = data?.error?.message ?? data?.detail?.message ?? data?.detail ?? data?.error ?? res.statusText;
+    if (res.status === 401 || res.status === 403) throw new AiError(`${cfg.def.label} rejected the voice key (${res.status}): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "auth" });
     throw new AiError(`${cfg.def.label} voice error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 429 ? "rate" : "request", detail: data });
   }
   return res;
@@ -86,13 +116,14 @@ function pcmToWav(b64, rate = 24000) {
 }
 
 /**
- * Speak a text. Options override the narrator settings (for NPC voices later).
+ * Speak a text. With no options it uses the narrator; a character passes its provider, voice, notes and speed.
  * @returns {Promise<{blob: Blob, ext: string}>}
  */
-export async function speak(text, { voice = null, notes = null, speed = null, signal = null } = {}) {
-  const cfg = voiceConfig();
-  if (!cfg.def || !cfg.apiKey) throw new AiError("Reading aloud needs a voice provider and key: Game Settings → Configure AI Assistant → Voice.", { kind: "config" });
-  const v = voice || cfg.voice, sp = speed ?? cfg.speed, how = (notes ?? cfg.notes).trim();
+export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null } = {}) {
+  const cfg = voiceConfig(provider || S("aiVoiceProvider"));
+  if (!cfg.def || !cfg.apiKey) throw new AiError(`Speaking needs a ${cfg.def?.label ?? "voice provider"} key: Game Settings → Configure AI Assistant → Voice.`, { kind: "config" });
+  const v = voice || cfg.voice, sp = speed ?? cfg.speed, how = String(notes ?? cfg.notes ?? "").trim();
+  if (!v) throw new AiError(`Choose a ${cfg.def.label} voice first (Load voices in the Voice settings).`, { kind: "config" });
   const input = String(text ?? "").trim().slice(0, 4000);
   if (!input) throw new AiError("Nothing to read.", { kind: "request" });
   let blob, ext = "mp3";
@@ -101,6 +132,10 @@ export async function speak(text, { voice = null, notes = null, speed = null, si
     blob = new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
   } else if (cfg.provider === "openai") {
     const res = await post(cfg, "/audio/speech", { model: cfg.model, voice: v, input, ...(how ? { instructions: how } : {}), speed: sp, response_format: "mp3" }, signal);
+    blob = new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+  } else if (cfg.provider === "elevenlabs") {
+    const res = await post(cfg, `/text-to-speech/${encodeURIComponent(v)}?output_format=mp3_44100_128`, {
+      text: input, model_id: cfg.model, voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true, speed: Math.max(0.7, Math.min(1.2, sp)) } }, signal);
     blob = new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
   } else {
     const prompt = how ? `Read the following aloud. Delivery: ${how}${sp < 0.95 ? " Speak a little slowly." : sp > 1.05 ? " Speak a little quickly." : ""}\n\n${input}` : input;
@@ -112,32 +147,43 @@ export async function speak(text, { voice = null, notes = null, speed = null, si
     const part = (data?.candidates?.[0]?.content?.parts ?? []).find(p => p.inlineData?.data || p.inline_data?.data);
     const d = part?.inlineData ?? part?.inline_data;
     if (!d?.data) throw new AiError("Google returned no audio.", { kind: "request", detail: data });
-    const rate = Number(String(d.mimeType ?? d.mime_type ?? "").match(/rate=(\d+)/)?.[1]) || 24000;
-    blob = /wav|mpeg|mp3/.test(d.mimeType ?? "") ? new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: d.mimeType }) : pcmToWav(d.data, rate);
-    ext = /mpeg|mp3/.test(d.mimeType ?? "") ? "mp3" : "wav";
+    const mime = d.mimeType ?? d.mime_type ?? "";
+    const rate = Number(mime.match(/rate=(\d+)/)?.[1]) || 24000;
+    blob = /wav|mpeg|mp3/.test(mime) ? new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: mime }) : pcmToWav(d.data, rate);
+    ext = /mpeg|mp3/.test(mime) ? "mp3" : "wav";
   }
   addSpeechUsage(input.length);
   return { blob, ext };
 }
 
-/** The voices this key can use (xAI lists them; OpenAI and Google have fixed sets). Cached per provider. */
-export async function loadVoices() {
-  const cfg = voiceConfig();
-  let list = KNOWN_VOICES[cfg.provider] ?? [];
-  if (cfg.provider === "grok" && cfg.apiKey) {
+/** Ask a provider for its voices (xAI and ElevenLabs list them; OpenAI and Google have fixed sets). Cached. */
+export async function loadVoices(provider = S("aiVoiceProvider")) {
+  const cfg = voiceConfig(provider);
+  let list = null;
+  if (provider === "grok" && cfg.apiKey) {
     const res = await fetch(`${cfg.url}/tts/voices`, { headers: { Authorization: `Bearer ${cfg.apiKey}` } }).catch(() => null);
     const data = res?.ok ? await res.json() : null;
     if (data?.voices?.length) list = data.voices.map(v => ({ id: v.voice_id, label: `${v.name ?? v.voice_id}${v.gender ? ` (${v.gender})` : ""}` }));
+  } else if (provider === "elevenlabs" && cfg.apiKey) {
+    const res = await fetch(`${cfg.url}/voices`, { headers: { "xi-api-key": cfg.apiKey } }).catch(() => null);
+    if (res && !res.ok) throw new AiError(`ElevenLabs didn't list voices (${res.status}). Check the key.`, { kind: res.status === 401 ? "auth" : "request" });
+    const data = res?.ok ? await res.json() : null;
+    list = (data?.voices ?? []).map(v => {
+      const l = v.labels ?? {};
+      const bits = [l.gender, l.age, l.accent, l.description ?? l.descriptive, l.use_case ?? l.use_case].filter(Boolean).join(", ");
+      return { id: v.voice_id, label: `${v.name}${bits ? ` (${bits})` : ""}` };
+    });
   }
-  list = list.map(v => typeof v === "string" ? { id: v, label: v } : v);
+  list ??= voiceOptions(provider);
   const cache = foundry.utils.deepClone(S("aiVoiceList") ?? {});
-  cache[cfg.provider] = list;
+  cache[provider] = list;
   await game.settings.set("mta20", "aiVoiceList", cache);
   return list;
 }
 
-/** Voices to show in the settings for a provider. */
+/** Voices to show for a provider ({id, label}). */
 export function voiceOptions(provider) {
   const cached = S("aiVoiceList")?.[provider];
-  return (cached?.length ? cached : (KNOWN_VOICES[provider] ?? []).map(id => ({ id, label: id })));
+  if (cached?.length) return cached;
+  return (KNOWN_VOICES[provider] ?? []).map(v => Array.isArray(v) ? { id: v[0], label: `${v[0]} (${v[1]})` } : { id: v, label: v });
 }

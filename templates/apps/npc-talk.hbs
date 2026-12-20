@@ -1,0 +1,38 @@
+<div class="mta-npc-talk-body">
+  <header class="mta-npc-head">
+    <img src="{{img}}" alt=""/>
+    <div><h2>{{actor.name}}</h2>{{#if concept}}<p class="mta-hint">{{concept}}</p>{{/if}}</div>
+  </header>
+
+  {{#if voiceReady}}
+  <details class="mta-npc-voice" {{#unless hasProfile}}open{{/unless}}>
+    <summary><i class="fa-solid fa-microphone-lines"></i> Voice: <span data-voice-label>{{voiceLabel}}</span> <small>(change)</small></summary>
+    {{#unless hasProfile}}<p class="mta-hint">No voice chosen yet: one is picked from the description the first time {{actor.name}} speaks. Choose voices ahead of time on the sheet or with Cast voices.</p>{{/unless}}
+    <div data-voice-editor></div>
+  </details>
+  {{else}}
+  <p class="mta-hint">No voice provider is set up, so lines are posted in chat without being spoken. Set one in Configure AI Assistant → Voice.</p>
+  {{/if}}
+
+  <fieldset class="mta-fieldset">
+    <legend>What do they say?</legend>
+    {{#if aiReady}}
+    <label>What just happened, or what was said to them<textarea name="heard" rows="2" placeholder="e.g. Maren asks who sold them the brass key">{{heard}}</textarea></label>
+    <div class="mta-form-row">
+      <label class="grow">Your aim (optional) <input type="text" name="aim" value="{{aim}}" placeholder="e.g. stall them, let slip the basement"/></label>
+      <button type="button" class="mta-btn" data-action="suggest"><i class="fa-solid fa-comments"></i> Suggest lines</button>
+    </div>
+    {{#if lines.length}}
+    <ol class="mta-npc-lines">
+      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}"><i class="fa-solid fa-bullhorn"></i> Speak</button></li>{{/each}}
+    </ol>
+    {{/if}}
+    {{/if}}
+    <div class="mta-form-row">
+      <label class="grow">Or type a line <input type="text" name="typed" value="{{typed}}" placeholder="What {{actor.name}} says"/></label>
+      <button type="button" class="mta-btn" data-action="sayTyped"><i class="fa-solid fa-bullhorn"></i> Speak</button>
+    </div>
+    <label class="mta-check"><input type="checkbox" name="table" {{#if table}}checked{{/if}}/><span>For the table (otherwise only you hear it, and the chat line is whispered)</span></label>
+  </fieldset>
+  <p class="mta-hint mta-npc-status">{{status}}</p>
+</div>

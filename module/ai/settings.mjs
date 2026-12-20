@@ -1,6 +1,6 @@
-import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
+import { PROVIDERS, aiConfig, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
 import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
-import { VOICE_PROVIDERS, voiceConfig, voiceOptions, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
+import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
@@ -105,14 +105,14 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })(),
       ...(() => {
         const vc = voiceConfig();
-        const others = [provider === vc.provider && g("aiApiKey"), imageConfig().provider === vc.provider && imageConfig().apiKey];
         const list = voiceOptions(vc.provider);
+        const shared = p => [aiConfig(), imageConfig(), videoConfig()].some(c => c.provider === p && c.apiKey);
         return {
           voiceProviders: Object.fromEntries([["", "None (no reading aloud)"], ...Object.entries(VOICE_PROVIDERS).map(([k, v]) => [k, v.label])]),
-          voiceProvider: vc.provider, voiceKey: g("aiVoiceKey"), voiceKeyShared: !!vc.provider && (others.some(Boolean) || !!(game.settings.get("mta20", "aiVideoProvider") === vc.provider)),
-          voiceKeyHint: { grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[vc.provider] ?? "",
-          voiceList: list.some(v => v.id === vc.voice) ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
-          voiceModel: g("aiVoiceModel"), voiceModelPlaceholder: vc.def?.model ?? "", voiceHasModel: !!vc.def?.model,
+          voiceProvider: vc.provider,
+          voiceKeys: Object.entries(VOICE_PROVIDERS).map(([id, d]) => ({ id, label: d.label, key: g(`aiVoiceKey_${id}`) || (id === vc.provider ? g("aiVoiceKey") : ""),
+            shared: shared(id), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
+          voiceList: list.some(v => v.id === vc.voice) || !vc.voice ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
           voiceSpeed: vc.speed, voiceNotes: g("aiVoiceNotes"), voiceTakesNotes: !!vc.def?.instructions,
           voiceAuto: game.settings.get("mta20", "aiVoiceAuto")
         };
@@ -182,9 +182,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     this.element.querySelector("select[name=aiVoiceProvider]")?.addEventListener("change", async ev => {
       await AiSettingsApp.#save(this.element);
-      await game.settings.set("mta20", "aiVoiceProvider", ev.target.value);
+      // The older single key belonged to the previous narrator provider: keep it as that provider's key.
+      const prev = game.settings.get("mta20", "aiVoiceProvider"), old = game.settings.get("mta20", "aiVoiceKey");
+      if (prev && old && !game.settings.get("mta20", `aiVoiceKey_${prev}`)) await game.settings.set("mta20", `aiVoiceKey_${prev}`, old);
       await game.settings.set("mta20", "aiVoiceKey", "");
-      await game.settings.set("mta20", "aiVoiceModel", "");
+      await game.settings.set("mta20", "aiVoiceProvider", ev.target.value);
       await game.settings.set("mta20", "aiVoiceNarrator", "");
       this.render();
     });
@@ -214,10 +216,12 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
       "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
-      "aiVoiceProvider", "aiVoiceKey", "aiVoiceModel", "aiVoiceNarrator", "aiVoiceSpeed", "aiVoiceNotes"]) {
+      "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
       const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
     }
+    const vm = Object.fromEntries(Object.keys(VOICE_PROVIDERS).filter(p => `aiVoiceModel_${p}` in fd).map(p => [p, String(fd[`aiVoiceModel_${p}`] ?? "").trim()]));
+    if (Object.keys(vm).length) await game.settings.set("mta20", "aiVoiceModels", { ...(game.settings.get("mta20", "aiVoiceModels") ?? {}), ...vm });
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
     if (game.user.isGM) await ensureLibraryFolder();
@@ -288,12 +292,13 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Ask the provider which voices this key can use. */
-  static async #onVoices() {
+  static async #onVoices(event, target) {
     const out = this.element.querySelector("[data-voice-result]");
     try {
       await AiSettingsApp.#save(this.element);
-      const list = await loadVoices();
-      if (out) out.textContent = `${list.length} voices available.`;
+      const p = target.dataset.provider || game.settings.get("mta20", "aiVoiceProvider");
+      const list = await loadVoices(p);
+      if (out) out.textContent = `${VOICE_PROVIDERS[p]?.label}: ${list.length} voices available.`;
       this.render();
     } catch (err) { if (out) out.textContent = err.message; }
   }

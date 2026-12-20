@@ -80,26 +80,32 @@
   </fieldset>
   <fieldset class="mta-fieldset">
     <legend>Voice</legend>
-    <p class="mta-hint">Reads narration aloud for the table. OpenAI and Google follow delivery notes (accent, mood, pace); xAI sets the tone through the voice and speed only.</p>
+    <p class="mta-hint">Reads narration aloud and gives characters their own voices. Enter a key for each company you want to use: the narrator uses one of them, and each character's voice can come from any of them. OpenAI and Google act out delivery notes (accent, mood, pace); ElevenLabs voices come with their own accents; xAI sets the tone through the voice and speed.</p>
+    <table class="mta-voice-keys">
+      <thead><tr><th>Company</th><th>API key</th><th>Model</th><th></th></tr></thead>
+      <tbody>
+      {{#each voiceKeys}}
+      <tr>
+        <td>{{label}}{{#if ready}} <i class="fa-solid fa-check" data-tooltip="Ready"></i>{{/if}}</td>
+        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}Uses your key above{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span></td>
+        <td>{{#if hasModel}}<input type="text" name="aiVoiceModel_{{id}}" value="{{model}}" placeholder="{{modelPlaceholder}}"/>{{/if}}</td>
+        <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="Load this company's voices"><i class="fa-solid fa-rotate"></i></button></td>
+      </tr>
+      {{/each}}
+      </tbody>
+    </table>
     <div class="mta-form-row">
-      <label class="grow">Voice provider <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
+      <label class="grow">Narrator <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
     </div>
     {{#if voiceProvider}}
-    <div class="mta-form-row">
-      <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiVoiceKey" value="{{voiceKey}}" autocomplete="off" placeholder="{{#if voiceKeyShared}}Leave empty to use the same company's key above{{else}}{{voiceKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
-      </label>
-    </div>
     <div class="mta-form-row">
       <label class="grow">Narrator voice
         <select name="aiVoiceNarrator">{{#each voiceList}}<option value="{{id}}" {{#if (mtaEq id ../voiceNarrator)}}selected{{/if}}>{{label}}</option>{{/each}}</select>
       </label>
-      <button type="button" class="mta-btn" data-action="voices" data-tooltip="Ask the provider which voices this key can use"><i class="fa-solid fa-rotate"></i> Load voices</button>
       <button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="Hear a sample line (only you)"><i class="fa-solid fa-volume-high"></i> Preview</button>
     </div>
     <div class="mta-form-row">
       <label>Speed <input type="number" name="aiVoiceSpeed" value="{{voiceSpeed}}" min="0.5" max="2" step="0.05"/></label>
-      {{#if voiceHasModel}}<label class="grow">Voice model <input type="text" name="aiVoiceModel" value="{{voiceModel}}" placeholder="{{voiceModelPlaceholder}}"/></label>{{/if}}
     </div>
     {{#if voiceTakesNotes}}
     <div class="mta-form-row">

@@ -827,3 +827,40 @@
 #mta-video-overlay video { max-width: 80vw; max-height: 78vh; border: 1px solid var(--mta-violet, #9b6ad6); border-radius: 8px; box-shadow: 0 0 40px rgba(155, 106, 214, 0.4); background: #000; }
 #mta-video-overlay .mta-mood-hint { margin-top: 8px; font-size: 12px; color: var(--mta-dim, #b9a9d0); }
 .mta-card .mta-voice-btn i.fa-spin { animation-duration: 1.2s; }
+/* NPC voices: the Talk window and the replay button on spoken lines. */
+.mta-npc-talk .mta-npc-talk-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.mta-npc-talk .mta-npc-head { display: flex; gap: 12px; align-items: center; }
+.mta-npc-talk .mta-npc-head img { width: 64px; height: 64px; object-fit: cover; border-radius: 50%; border: 2px solid var(--mta-violet, #9b6ad6); }
+.mta-npc-talk .mta-npc-head h2 { margin: 0; border: 0; font-family: var(--mta-font-head); color: var(--mta-gold, #e3c46d); }
+.mta-npc-talk label { display: flex; flex-direction: column; gap: 3px; }
+.mta-npc-talk label.mta-check { flex-direction: row; align-items: center; }
+.mta-npc-talk textarea { width: 100%; resize: vertical; }
+.mta-npc-talk .mta-npc-lines { margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.mta-npc-talk .mta-npc-lines li { display: flex; gap: 8px; align-items: flex-start; }
+.mta-npc-talk .mta-npc-lines li span { flex: 1; font-style: italic; color: #f0e6cf; line-height: 1.35; }
+.mta-npc-talk .mta-npc-lines li button { flex: 0 0 auto; }
+.mta-npc-talk .mta-npc-status:empty { display: none; }
+.chat-message .mta-line-play { margin-left: 6px; color: var(--mta-gold, #e3c46d); cursor: var(--cursor-pointer, pointer); font-size: 0.85em; }
+.mta-voice-editor { display: flex; flex-direction: column; gap: 6px; }
+.mta-voice-editor .mta-voice-row { display: flex; gap: 6px; align-items: center; }
+.mta-voice-editor .mta-voice-row select { flex: 1; min-width: 0; }
+.mta-voice-editor .mta-voice-row input[type=number] { width: 64px; flex: 0 0 auto; }
+.mta-voice-editor .mta-voice-act { flex: 0 0 auto; width: 26px; text-align: center; color: var(--mta-gold, #e3c46d); cursor: var(--cursor-pointer, pointer); }
+.mta-voice-editor textarea { width: 100%; resize: vertical; }
+.mta-npc-talk .mta-npc-voice summary { cursor: var(--cursor-pointer, pointer); color: var(--mta-silver, #e9dcff); }
+.mta-npc-talk .mta-npc-voice summary small { color: var(--mta-faint); }
+.mta-npc-talk .mta-npc-voice > div { margin-top: 6px; }
+.mta-voice-cast .mta-voice-cast-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; height: 100%; }
+.mta-voice-cast .mta-voice-cast-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.mta-voice-cast .mta-voice-cast-list li { display: grid; grid-template-columns: 36px 1fr 300px; gap: 8px; align-items: center; padding: 4px; border-bottom: 1px solid var(--mta-line); }
+.mta-voice-cast .mta-voice-cast-list img { width: 36px; height: 36px; object-fit: cover; border-radius: 50%; }
+.mta-voice-cast .mta-voice-cast-list .name { display: flex; flex-direction: column; line-height: 1.2; }
+.mta-voice-cast .mta-voice-cast-list .name small { color: var(--mta-faint); font-size: 11px; }
+.mta-voice-cast .mta-form-row label select { width: 100%; }
+.mta-voice-panel .mta-panel-title small { margin-left: 8px; font-size: 0.7em; letter-spacing: 1px; color: var(--mta-faint); }
+.mta-ai-settings .mta-voice-keys { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+.mta-ai-settings .mta-voice-keys th { text-align: left; font-size: 11px; color: var(--mta-faint); font-weight: normal; }
+.mta-ai-settings .mta-voice-keys td { padding: 2px 4px; vertical-align: middle; }
+.mta-ai-settings .mta-voice-keys td:first-child { white-space: nowrap; }
+.mta-ai-settings .mta-voice-keys td .fa-check { color: var(--mta-good, #7ccf8a); }
+.mta-ai-settings .mta-voice-keys input[type=text] { width: 100%; }

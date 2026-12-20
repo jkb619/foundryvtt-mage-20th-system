@@ -1,0 +1,429 @@
+/**
+ * NPC voices: talk as a character, in their own voice (Storyteller only).
+ *
+ * Voice profile (flags.mta20.voice[provider] on the actor): a voice from the Voice provider's list, delivery notes
+ * (accent, pace, attitude) and a speed. "Pick from description" lets the AI choose them from the character's type,
+ * concept and biography; the Storyteller can change them and Preview. Profiles are kept per provider, because each
+ * provider has its own voices. OpenAI and Google speak the delivery notes; with xAI the notes still shape the lines.
+ *
+ * Talk window: what the players said (and what the NPC wants), "Suggest lines" asks the AI for three short
+ * in-character replies; Speak posts the line in chat as the character (Foundry shows it as a speech bubble over the
+ * token) and plays it for the table, or for the Storyteller only. Lines can be typed too.
+ * Opened from the Token HUD, the actor sheet's title bar, or game.mta20.npcTalk(actor or token).
+ *
+ * Voices are meant to be chosen while preparing, not at the table: the Voice panel on the character sheet (Biography
+ * tab), and Cast voices (Actors sidebar) for a whole scene, folder or cast at once, with "Pick for everyone without a
+ * voice". At the table the Talk window keeps the voice folded away; a character with no voice gets one picked
+ * silently the first time they speak.
+ */
+import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, VOICE_PROVIDERS } from "../ai/voice.mjs";
+import { storeImage } from "../ai/images.mjs";
+
+const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
+const DIR = "mta20-audio";
+const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
+
+/* -------------------------------------------- */
+/*  Voice profiles                              */
+/* -------------------------------------------- */
+
+/** Voices belong to the character: an unlinked token's actor uses its world actor's voice. */
+const base = actor => actor?.isToken ? (game.actors.get(actor.id) ?? actor) : actor;
+/**
+ * A character's voice: { provider, voice, notes, speed, sample }. Older profiles were kept per provider
+ * ({ grok: {...} }); the first one whose provider has a key is used.
+ */
+export function voiceProfile(actor) {
+  const f = base(actor)?.getFlag("mta20", "voice");
+  if (!f) return null;
+  if (f.provider) return f.voice ? f : null;
+  const ready = voiceProviders();
+  const p = ready.find(k => f[k]?.voice) ?? Object.keys(f).find(k => f[k]?.voice);
+  return p ? { provider: p, ...f[p] } : null;
+}
+async function saveProfile(actor, profile) {
+  const a = base(actor);
+  if (a.getFlag("mta20", "voice")) await a.unsetFlag("mta20", "voice");
+  return a.setFlag("mta20", "voice", profile);
+}
+const PL = p => VOICE_PROVIDERS[p]?.short ?? p;
+/** Every voice from every provider with a key: { key: "provider:id", provider, id, label }. */
+function allVoices() {
+  return voiceProviders().flatMap(p => voiceOptions(p).map(v => ({ key: `${p}:${v.id}`, provider: p, id: v.id, label: v.label })));
+}
+
+function describe(actor) {
+  const id = actor.system?.identity ?? {};
+  const bits = [actor.type, id.concept, id.affiliation, id.sect, id.nature && `Nature ${id.nature}`, id.demeanor && `Demeanor ${id.demeanor}`].filter(Boolean).join(", ");
+  return `${actor.name}${bits ? ` (${bits})` : ""}. ${plain(actor.system?.biography).slice(0, 1200)}`;
+}
+
+const PROFILE_TASK = `# Task: choose a speaking voice for a character in a Mage: The Ascension game
+From the character's description, pick the voice from the list that best fits their gender, age and manner, and write short delivery notes a voice actor could follow: accent or region if the description suggests one, pace, pitch, attitude and verbal habits.
+- Respectful: an accent is a light touch, never a caricature.
+- Notes: one or two sentences, under 220 characters.
+- Speed: 0.85 (slow, heavy) to 1.15 (quick, nervous); 1 is normal.
+- Sample: one line the character might say, in their voice, 8 to 20 words, spoken words only.
+Return JSON: { "voice": "<company:voice id from the list>", "notes": "...", "speed": 1.0, "sample": "..." }`;
+const PROFILE_SCHEMA = { type: "object", additionalProperties: false, required: ["voice", "notes", "speed", "sample"],
+  properties: { voice: { type: "string" }, notes: { type: "string" }, speed: { type: "number" }, sample: { type: "string" } } };
+
+/** Let the AI choose a voice, notes and speed from the character's description. */
+export async function pickProfile(actor) {
+  if (!aiReady()) throw new AiError("Picking a voice needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  const providers = voiceProviders();
+  if (!providers.length) throw new AiError("No voice keys yet: Configure AI Assistant → Voice.", { kind: "config" });
+  // xAI and ElevenLabs list their voices (with gender, and for ElevenLabs accents); load them once.
+  for (const p of providers) {
+    if ((p === "grok" && !voiceOptions(p).some(v => /\((male|female)\)/i.test(v.label))) || (p === "elevenlabs" && !voiceOptions(p).length)) await loadVoices(p).catch(() => null);
+  }
+  const list = allVoices();
+  if (!list.length) throw new AiError("No voices are loaded yet: press the reload button next to a key in the Voice settings.", { kind: "config" });
+  const acts = providers.filter(p => VOICE_PROVIDERS[p].instructions).map(PL);
+  const res = await generateStructured({ system: [PROFILE_TASK], name: "voice_profile", schema: PROFILE_SCHEMA, maxTokens: 800, light: true,
+    context: `Voices available, as "company:voice" ids. ${acts.length ? `${acts.join(" and ")} act out the delivery notes (accent, mood); prefer them when an accent matters. ` : ""}ElevenLabs voices carry their own accents in their labels.\n${list.map(v => `- ${v.key}: ${PL(v.provider)} · ${v.label}`).join("\n")}`,
+    prompt: `Character: ${describe(actor)}` });
+  const d = res.data ?? {};
+  const hit = list.find(v => v.key === d.voice) ?? list.find(v => v.id === d.voice) ?? list[0];
+  const profile = { provider: hit.provider, voice: hit.id, notes: String(d.notes ?? "").slice(0, 300), speed: Math.max(0.7, Math.min(1.3, Number(d.speed) || 1)), sample: String(d.sample ?? "") };
+  await saveProfile(actor, profile);
+  return profile;
+}
+
+/** The profile to speak with: the saved one, else a new one picked by the AI, else the narrator voice. */
+async function profileFor(actor) {
+  const saved = voiceProfile(actor);
+  if (saved?.voice) return saved;
+  if (aiReady()) { try { return await pickProfile(actor); } catch (err) { console.warn("mta20 | voice profile", err); } }
+  const cfg = voiceConfig();
+  return { provider: cfg.provider, voice: cfg.voice, notes: "", speed: cfg.speed };
+}
+
+/* -------------------------------------------- */
+/*  The voice editor (sheet, casting, Talk)     */
+/* -------------------------------------------- */
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+/** A short label for a profile: "luna · 0.95". */
+export function profileLabel(actor) {
+  const p = voiceProfile(actor);
+  if (!p?.voice) return "not chosen";
+  const v = voiceOptions(p.provider).find(o => o.id === p.voice);
+  return `${PL(p.provider)} · ${v?.label ?? p.voice}${p.speed && p.speed !== 1 ? ` · ${p.speed}` : ""}`;
+}
+
+/**
+ * Voice controls for one actor, built into `container`: voice, speed, manner of speaking, Pick from description,
+ * Preview. Changes save at once. `compact` gives one row (for the casting list).
+ */
+export function mountVoiceEditor(actor, container, { compact = false, onChange = null } = {}) {
+  const draw = () => {
+    const providers = voiceProviders();
+    if (!providers.length) { container.innerHTML = `<p class="mta-hint">Add a voice key in Configure AI Assistant → Voice to give characters voices.</p>`; return; }
+    const p = voiceProfile(actor) ?? {};
+    const cur = p.voice ? `${p.provider}:${p.voice}` : "";
+    const groups = providers.map(pr => {
+      const list = voiceOptions(pr);
+      const items = (cur.startsWith(`${pr}:`) && !list.some(v => v.id === p.voice) ? [{ id: p.voice, label: p.voice }, ...list] : list)
+        .map(v => `<option value="${esc(`${pr}:${v.id}`)}" ${`${pr}:${v.id}` === cur ? "selected" : ""}>${esc(v.label)}</option>`).join("");
+      return `<optgroup label="${esc(VOICE_PROVIDERS[pr].label)}">${items || `<option disabled>(press the reload button in Voice settings)</option>`}</optgroup>`;
+    }).join("");
+    const cfg = { def: VOICE_PROVIDERS[p.provider] ?? VOICE_PROVIDERS[providers[0]] };
+    const opts = groups;
+    container.innerHTML = `<div class="mta-voice-editor ${compact ? "compact" : ""}">
+      <div class="mta-voice-row">
+        <select data-v="voice" data-tooltip="Voice">${p.voice ? "" : `<option value="">(no voice yet)</option>`}${opts}</select>
+        <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="Speed"/>
+        <a class="mta-voice-act" data-v="preview" data-tooltip="Preview (only you hear it)"><i class="fa-solid fa-volume-high"></i></a>
+        ${aiReady() ? `<a class="mta-voice-act" data-v="pick" data-tooltip="Pick a voice from the description"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+      </div>
+      ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly">${esc(p.notes ?? "")}</textarea>
+      ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes; they shape the suggested lines.</p>`}`}
+    </div>`;
+    const q = s => container.querySelector(`[data-v=${s}]`);
+    const save = async () => {
+      const prev = voiceProfile(actor) ?? {};
+      const [provider, ...rest] = q("voice").value.split(":");
+      if (!provider) return;
+      await saveProfile(actor, { ...prev, provider, voice: rest.join(":"), speed: Math.max(0.5, Math.min(2, Number(q("speed").value) || 1)),
+        ...(q("notes") ? { notes: q("notes").value.trim() } : {}) });
+      onChange?.();
+    };
+    for (const s of ["voice", "speed", "notes"]) q(s)?.addEventListener("change", save);
+    q("preview").addEventListener("click", async ev => {
+      ev.preventDefault();
+      const icon = ev.currentTarget.querySelector("i"); icon.className = "fa-solid fa-spinner fa-spin";
+      try {
+        const pr = voiceProfile(actor)?.voice ? voiceProfile(actor) : await profileFor(actor);
+        const { blob } = await speak(pr.sample || `I'm ${actor.name}. You wanted a word?`, { provider: pr.provider, voice: pr.voice, notes: pr.notes, speed: pr.speed });
+        const url = URL.createObjectURL(blob); const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); await a.play();
+      } catch (err) { ui.notifications.error(err.message); }
+      draw(); onChange?.();
+    });
+    q("pick")?.addEventListener("click", async ev => {
+      ev.preventDefault();
+      ev.currentTarget.querySelector("i").className = "fa-solid fa-spinner fa-spin";
+      try { await pickProfile(actor); } catch (err) { ui.notifications.error(err.message); }
+      draw(); onChange?.();
+    });
+  };
+  draw();
+}
+
+/* -------------------------------------------- */
+/*  Casting voices for many characters          */
+/* -------------------------------------------- */
+
+export class VoiceCastApp extends ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: "mta20-voice-cast", classes: ["mta20", "mta-voice-cast"],
+    window: { title: "Cast voices", icon: "fa-solid fa-microphone-lines", resizable: true },
+    position: { width: 640, height: 620 }
+  };
+  constructor(options = {}) { super(options); this.filter = canvas?.scene?.tokens?.size ? "scene" : "npcs"; this.working = ""; }
+
+  /** The actors for the chosen filter. */
+  #actors() {
+    const all = game.actors.contents;
+    if (this.filter === "scene") return [...new Map((canvas?.scene?.tokens?.contents ?? []).filter(t => t.actor).map(t => [t.actor.id, base(t.actor)])).values()];
+    if (this.filter === "npcs") return all.filter(a => !a.hasPlayerOwner);
+    if (this.filter === "all") return all;
+    return all.filter(a => a.folder?.id === this.filter);
+  }
+
+  async _renderHTML() {
+    const folders = game.folders.filter(f => f.type === "Actor");
+    const actors = this.#actors().sort((a, b) => a.name.localeCompare(b.name));
+    const missing = actors.filter(a => !voiceProfile(a)?.voice).length;
+    const el = document.createElement("div");
+    el.className = "mta-voice-cast-body";
+    el.innerHTML = `<div class="mta-form-row">
+        <label class="grow">Show <select data-filter>
+          <option value="scene" ${this.filter === "scene" ? "selected" : ""}>Characters on this scene</option>
+          <option value="npcs" ${this.filter === "npcs" ? "selected" : ""}>All non-player characters</option>
+          <option value="all" ${this.filter === "all" ? "selected" : ""}>Everyone</option>
+          ${folders.map(f => `<option value="${f.id}" ${this.filter === f.id ? "selected" : ""}>Folder: ${esc(f.name)}</option>`).join("")}
+        </select></label>
+        ${aiReady() ? `<button type="button" class="mta-btn" data-all ${missing && !this.working ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> Pick for everyone without a voice (${missing})</button>` : ""}
+      </div>
+      <p class="mta-hint">${this.working || "Choose voices while you prepare, so they're ready at the table. Preview plays only for you."}</p>
+      <ol class="mta-voice-cast-list">${actors.map(a => `<li data-actor="${a.id}"><img src="${esc(a.img)}" alt=""/><span class="name">${esc(a.name)}<small>${esc(a.system?.identity?.concept ?? a.type)}</small></span><div class="ed"></div></li>`).join("") || `<li class="empty">No characters here.</li>`}</ol>`;
+    return el;
+  }
+  _replaceHTML(result, content) {
+    content.replaceChildren(result);
+    result.querySelector("[data-filter]")?.addEventListener("change", ev => { this.filter = ev.target.value; this.render(); });
+    for (const li of result.querySelectorAll("li[data-actor]")) {
+      const actor = game.actors.get(li.dataset.actor);
+      mountVoiceEditor(actor, li.querySelector(".ed"), { compact: true });
+    }
+    result.querySelector("[data-all]")?.addEventListener("click", () => this.#pickAll());
+  }
+  async #pickAll() {
+    const todo = this.#actors().filter(a => !voiceProfile(a)?.voice);
+    for (const [i, a] of todo.entries()) {
+      this.working = `Choosing voices… ${i + 1} of ${todo.length} (${a.name})`; await this.render();
+      try { await pickProfile(a); } catch (err) { ui.notifications.error(`${a.name}: ${err.message}`); break; }
+    }
+    this.working = ""; this.render();
+  }
+}
+export const voiceCast = () => game.user.isGM ? new VoiceCastApp().render({ force: true }) : ui.notifications.warn("Only the Storyteller can cast voices.");
+
+/* -------------------------------------------- */
+/*  Speaking                                    */
+/* -------------------------------------------- */
+
+/**
+ * Say a line as a character: post it in chat (in character, with the token as speaker so a speech bubble shows),
+ * and play it in the character's voice for the table (or the Storyteller only).
+ */
+export async function speakAs(actor, text, { token = null, table = true, chat = true } = {}) {
+  const line = String(text ?? "").trim();
+  if (!line) return;
+  const p = await profileFor(actor);
+  const { blob, ext } = await speak(line, { provider: p.provider, voice: p.voice, notes: p.notes, speed: p.speed });
+  const name = `${actor.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.${ext}`;
+  const src = await storeImage(blob, DIR, name);
+  if (chat) {
+    const tok = token ?? actor.getActiveTokens?.()[0]?.document ?? null;
+    await ChatMessage.implementation.create({
+      speaker: ChatMessage.implementation.getSpeaker({ actor, token: tok }),
+      content: `<p>${foundry.utils.escapeHTML(line)}</p>`,
+      style: CONST.CHAT_MESSAGE_STYLES.IC,
+      whisper: table ? [] : ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
+      flags: { mta20: { kind: "npc-line", audio: { src } } }
+    });
+  }
+  play(src, table);
+  return src;
+}
+
+function play(src, everyone) {
+  let volume = 0.9;
+  try { volume = Math.max(0.2, game.settings.get("core", "globalInterfaceVolume") ?? 0.9); } catch { /* default */ }
+  return foundry.audio.AudioHelper.play({ src, volume, autoplay: true, loop: false }, everyone);
+}
+
+/* -------------------------------------------- */
+/*  Suggested lines                             */
+/* -------------------------------------------- */
+
+const LINES_TASK = `# Task: suggest what a character says next in a Mage: The Ascension game
+You help the Storyteller voice a character live at the table. Write three different things the character could say next, in their own voice and manner, in reply to what just happened.
+- Each reply is spoken words only: no quotation marks, no stage directions, no narration, no game terms.
+- One or two sentences each (at most 40 words), natural speech. Make the three replies differ in approach (for example open, guarded, hostile), all in character.
+- Follow the Storyteller's aim when one is given. Keep to what the character could know.
+- Never spell an accent phonetically; let the words and rhythm carry the character.
+Return JSON: { "lines": ["...", "...", "..."] }`;
+const LINES_SCHEMA = { type: "object", additionalProperties: false, required: ["lines"], properties: { lines: { type: "array", items: { type: "string" } } } };
+
+/** Recent in-character chat and narration on this scene, oldest first. */
+function recentTalk(limit = 10) {
+  const sceneId = canvas?.scene?.id;
+  return game.messages.contents.filter(m => {
+    const f = m.flags?.mta20 ?? {};
+    if (f.kind === "prose") return true;
+    return (m.style === CONST.CHAT_MESSAGE_STYLES.IC || f.kind === "npc-line") && (!m.speaker?.scene || m.speaker.scene === sceneId);
+  }).slice(-limit).map(m => `${m.flags?.mta20?.kind === "prose" ? "Narration" : (m.speaker?.alias || "Someone")}: ${plain(m.content).slice(0, 400)}`);
+}
+
+export async function suggestLines(actor, { heard = "", aim = "" } = {}) {
+  const p = voiceProfile(actor);
+  const sc = canvas?.scene;
+  const res = await generateStructured({ system: [LINES_TASK], name: "npc_lines", schema: LINES_SCHEMA, maxTokens: 1200, light: true,
+    context: [`Character: ${describe(actor)}`, p?.notes ? `Manner of speaking: ${p.notes}` : "",
+      sc ? `Scene: ${sc.navName || sc.name}${sc.getFlag("mta20", "builder")?.prompt ? `. ${sc.getFlag("mta20", "builder").prompt}` : ""}` : "",
+      `Recent talk and narration (oldest first):\n${recentTalk().join("\n") || "none"}`].filter(Boolean).join("\n\n"),
+    prompt: `${heard ? `What just happened / what was said to ${actor.name}: ${heard}` : `${actor.name} speaks next.`}${aim ? `\nStoryteller's aim for the reply: ${aim}` : ""}` });
+  return (res.data?.lines ?? []).map(l => String(l).trim().replace(/^["“]|["”]$/g, "")).filter(Boolean).slice(0, 3);
+}
+
+/* -------------------------------------------- */
+/*  The Talk window                             */
+/* -------------------------------------------- */
+
+export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-npc-talk"], tag: "form",
+    window: { icon: "fa-solid fa-comment-dots", resizable: true },
+    position: { width: 520, height: "auto" },
+    form: { submitOnChange: false, closeOnSubmit: false },
+    actions: { suggest: NpcTalkApp.#onSuggest, say: NpcTalkApp.#onSay, sayTyped: NpcTalkApp.#onSayTyped }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/npc-talk.hbs" } };
+
+  constructor(actor, token = null, options = {}) {
+    super({ id: `mta20-npc-talk-${actor.id}`, ...options });
+    this.actor = actor; this.token = token; this.lines = []; this.status = ""; this.heard = ""; this.aim = ""; this.typed = "";
+    this.table = !(token?.hidden);
+  }
+  get title() { return `Talk as ${this.actor.name}`; }
+
+  async _prepareContext() {
+    const cfg = voiceConfig();
+    const p = voiceProfile(this.actor) ?? {};
+    const list = voiceOptions(cfg.provider);
+    return {
+      actor: this.actor, img: this.actor.img, concept: this.actor.system?.identity?.concept ?? "",
+      voiceReady: anyVoiceReady(), aiReady: aiReady(), providerLabel: cfg.def?.label ?? "",
+      voiceLabel: profileLabel(this.actor), hasProfile: !!p.voice,
+      lines: this.lines, status: this.status, heard: this.heard, aim: this.aim, typed: this.typed, table: this.table
+    };
+  }
+
+  _onRender() {
+    const el = this.element;
+    const box = el.querySelector("[data-voice-editor]");
+    if (box) mountVoiceEditor(this.actor, box, { onChange: () => { const s = el.querySelector("[data-voice-label]"); if (s) s.textContent = profileLabel(this.actor); } });
+    const keep = () => {
+      this.heard = el.querySelector("[name=heard]")?.value ?? "";
+      this.aim = el.querySelector("[name=aim]")?.value ?? "";
+      this.typed = el.querySelector("[name=typed]")?.value ?? "";
+      this.table = el.querySelector("[name=table]")?.checked ?? this.table;
+    };
+    el.querySelectorAll("input, textarea, select").forEach(i => i.addEventListener("change", keep));
+  }
+  #busy(msg) { this.status = msg; return this.render(); }
+  #fail(err) { this.status = ""; this.render(); ui.notifications.error(err.message); }
+
+  static async #onSuggest() {
+    try {
+      this.heard = this.element.querySelector("[name=heard]").value.trim();
+      this.aim = this.element.querySelector("[name=aim]").value.trim();
+      await this.#busy("Thinking of what to say…");
+      this.lines = await suggestLines(this.actor, { heard: this.heard, aim: this.aim });
+      this.status = ""; this.render();
+    } catch (err) { this.#fail(err); }
+  }
+  async #say(text) {
+    try {
+      this.table = this.element.querySelector("[name=table]").checked;
+      await this.#busy(voiceProfile(this.actor)?.voice ? "Speaking…" : "Choosing a voice and speaking…");
+      await speakAs(this.actor, text, { token: this.token, table: this.table });
+      this.status = ""; this.render();
+    } catch (err) { this.#fail(err); }
+  }
+  static #onSay(event, target) { return this.#say(this.lines[Number(target.dataset.index)]); }
+  static async #onSayTyped() {
+    const t = this.element.querySelector("[name=typed]").value.trim();
+    if (!t) return;
+    this.typed = "";
+    return this.#say(t);
+  }
+}
+
+/** Open the Talk window for an actor or token (Storyteller only). */
+export function npcTalk(target) {
+  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can talk as a character.");
+  const token = target?.documentName === "Token" ? target : target?.document?.documentName === "Token" ? target.document : null;
+  const actor = token?.actor ?? target;
+  if (!actor?.documentName) return ui.notifications.warn("Select a token first.");
+  const id = `mta20-npc-talk-${actor.id}`;
+  const open = foundry.applications.instances.get(id);
+  if (open) return open.render({ force: true });
+  return new NpcTalkApp(actor, token).render({ force: true });
+}
+
+/* -------------------------------------------- */
+/*  Entry points and replay                     */
+/* -------------------------------------------- */
+
+export function registerNpcVoice() {
+  // Cast voices button in the Actors sidebar (Storyteller, with a voice provider set up).
+  Hooks.on("renderActorDirectory", (app, html) => {
+    if (!game.user.isGM || !anyVoiceReady()) return;
+    const root = html instanceof HTMLElement ? html : html[0];
+    if (root.querySelector(".mta-voicecast-btn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mta-voicecast-btn";
+    btn.innerHTML = `<i class="fa-solid fa-microphone-lines"></i> Cast voices`;
+    btn.addEventListener("click", () => voiceCast());
+    (root.querySelector(".mta-ledger-btn") ?? root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);
+  });
+  Hooks.on("renderTokenHUD", (hud, html) => {
+    if (!game.user.isGM || !(aiReady() || anyVoiceReady())) return;
+    const doc = hud.object?.document; if (!doc?.actor) return;
+    const root = html instanceof HTMLElement ? html : html[0];
+    const col = root.querySelector(".col.right") ?? root.querySelector(".right");
+    if (!col || col.querySelector(".mta-talk-btn")) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "control-icon mta-talk-btn"; b.dataset.tooltip = "Talk as this character (suggested lines, spoken in their voice)";
+    b.innerHTML = `<i class="fa-solid fa-comment-dots"></i>`;
+    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); npcTalk(doc); });
+    col.append(b);
+  });
+  // A spoken line keeps a small play button, for replaying it (on this computer).
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    const src = message.getFlag("mta20", "kind") === "npc-line" && message.getFlag("mta20", "audio")?.src;
+    if (!src) return;
+    const content = html.querySelector(".message-content");
+    if (!content || content.querySelector(".mta-line-play")) return;
+    const a = document.createElement("a");
+    a.className = "mta-line-play"; a.dataset.tooltip = "Play this line again";
+    a.innerHTML = `<i class="fa-solid fa-volume-high"></i>`;
+    a.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); play(src, false); });
+    content.querySelector("p")?.append(a);
+  });
+}

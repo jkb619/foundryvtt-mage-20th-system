@@ -11,6 +11,12 @@
     <h3 class="mta-panel-title">Biography</h3>
     <prose-mirror name="system.biography" value="{{system.biography}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.biography}}}</prose-mirror>
   </div>
+  {{#if isGM}}
+  <div class="mta-panel mta-voice-panel">
+    <h3 class="mta-panel-title">Voice <small>(Storyteller)</small></h3>
+    <div data-voice-panel></div>
+  </div>
+  {{/if}}
   <div class="mta-panel mta-prose">
     <h3 class="mta-panel-title">Storyteller Notes</h3>
     <prose-mirror name="system.notes" value="{{system.notes}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.notes}}}</prose-mirror>
