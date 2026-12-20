@@ -889,3 +889,9 @@ body.mta-glitching #board { animation: mta-gl-shake 0.9s ease-out 1; }
 #mta-glitch.still .r, #mta-glitch.still .b, #mta-glitch.still .lines { animation: mta-gl-fade 0.9s ease-out 1 forwards; transform: none; clip-path: none; opacity: .3; }
 body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-ledger .mta-panel-title small { margin-left: 10px; font-size: 0.7em; color: var(--mta-faint); letter-spacing: 1px; }
+/* Session recap card and experience awards. */
+.mta-card.mta-recap-card h3 { color: var(--mta-gold, #e3c46d); }
+.mta-recap-card .mta-xp-pc { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; margin: 3px 0; }
+.mta-recap-card .mta-xp-pc > b { flex-basis: 100%; }
+.mta-recap-card .mta-xp-pc label { font-size: 12px; }
+.mta-card.mta-previously { border-left-color: var(--mta-gold, #e3c46d); }

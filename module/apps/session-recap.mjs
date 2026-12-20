@@ -1,0 +1,246 @@
+/**
+ * Session recap and "Previously on…" (Storyteller only).
+ *
+ * Recap: the chat log for the session (rolls, narration, spoken NPC lines, in-character and out-of-character chat)
+ * and the Consensus watch go to the AI, which writes a journal entry in the "Session Recaps" folder: a summary,
+ * key events, open threads, the characters met (linked), consequences, and suggested experience per player character
+ * following M20 p. 335 (Automatic, Learning Curve, Roleplaying, Focus, Heroism, Wisdom, Drama; at the end of a story:
+ * Success, Danger), each with its reason. The Storyteller ticks the awards to give and applies them.
+ * Previously on…: the latest recap's short intro, posted as a narration for the table and read aloud in the
+ * narrator's voice when Voice is set up (Generate video works on it too).
+ * Buttons on the chat sidebar's Storyteller bar; also game.mta20.sessionRecap() and game.mta20.previouslyOn().
+ */
+import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { voiceReady } from "../ai/voice.mjs";
+import { cardText } from "./narrate.mjs";
+
+const FOLDER = "Session Recaps";
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
+const CATEGORIES = ["Automatic", "Learning Curve", "Roleplaying", "Focus", "Heroism", "Wisdom", "Drama", "Success", "Danger"];
+
+export function registerSessionRecap() {
+  Hooks.on("renderChatLog", (app, html) => addButtons(html instanceof HTMLElement ? html : html[0]));
+  Hooks.on("renderChatMessageHTML", decorateRecapCard);
+}
+
+function addButtons(root) {
+  if (!game.user.isGM || !root || !aiReady()) return;
+  // After the Narration switch (narrate.mjs builds the bar on the same hook).
+  setTimeout(() => {
+    const bar = root.querySelector(".mta-prose-bar");
+    if (!bar || bar.querySelector(".mta-recap-btn")) return;
+    const mk = (cls, icon, label, tip, fn) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = cls; b.dataset.tooltip = tip;
+      b.innerHTML = `<i class="fa-solid ${icon}"></i> ${label}`; b.onclick = () => fn().catch(err => ui.notifications.error(err.message)); bar.append(b);
+    };
+    mk("mta-recap-btn", "fa-scroll", "Recap", "Write this session's recap (journal entry with suggested experience)", sessionRecap);
+    mk("mta-previously-btn", "fa-backward", "Previously…", "Play “Previously on…” from the last recap for the table", previouslyOn);
+  }, 0);
+}
+
+/* -------------------------------------------- */
+/*  Gathering the session                       */
+/* -------------------------------------------- */
+
+const lastRecap = () => game.journal.filter(j => j.getFlag("mta20", "recap")).sort((a, b) => b.getFlag("mta20", "recap").to - a.getFlag("mta20", "recap").to)[0] ?? null;
+
+/** One line per chat message, oldest first. */
+function logLines(from, to) {
+  const out = [];
+  for (const m of game.messages.contents) {
+    if (m.timestamp < from || m.timestamp > to) continue;
+    const f = m.flags?.mta20 ?? {};
+    const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
+    const priv = m.whisper?.length ? " (private)" : "";
+    let line = "";
+    if (f.kind === "prose") line = `Narration${priv}: ${plain(m.content)}`;
+    else if (f.kind === "npc-line") line = `${who} says${priv}: ${plain(m.content)}`;
+    else if (["paradox-nudge", "recap"].includes(f.kind)) continue;
+    else if (f.kind === "paradox-rules") line = `Paradox (rules)${priv}: ${plain(m.content)}`;
+    else if (f.kind) line = `Roll${priv}: ${cardText(m)}`;
+    else if (m.isRoll) line = `Roll${priv}: ${who}: ${m.rolls?.[0]?.formula ?? ""} = ${m.rolls?.[0]?.total ?? ""}`;
+    else line = `${who}${m.style === CONST.CHAT_MESSAGE_STYLES.IC ? " (in character)" : ""}${priv}: ${plain(m.content)}`;
+    if (line.trim()) out.push(line.slice(0, 700));
+  }
+  return out;
+}
+
+/** Keep the log within budget: narration and dialogue first, then the rolls. */
+function fit(lines, budget = 45000) {
+  let text = lines.join("\n");
+  if (text.length <= budget) return text;
+  const keep = lines.map(l => /^Roll/.test(l) ? l.slice(0, 160) : l);
+  text = keep.join("\n");
+  return text.length <= budget ? text : `[earlier part of the session omitted]\n${text.slice(-budget)}`;
+}
+
+const pcs = () => game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal"].includes(a.type));
+
+/* -------------------------------------------- */
+/*  Writing the recap                           */
+/* -------------------------------------------- */
+
+const TASK = `# Task: write the recap of one session of a Mage: The Ascension chronicle
+You read the session's chat log (narration, dialogue, rolls and chat) and write the Storyteller's recap.
+- "title": a short evocative title for the session.
+- "summary": two to four paragraphs of past-tense prose about what happened, naming the characters. Faithful to the log: invent nothing.
+- "events": the key events, in order, one short line each.
+- "threads": unresolved questions, hooks and promises left open.
+- "npcs": the non-player characters who mattered, each with one line on where things stand with them.
+- "consequences": lasting effects: injuries, Paradox and Flaws, witnessed magick, debts, enemies made.
+- "xp": for each player character listed, the experience points they earned under M20's guidelines, one entry per point with the category and a one-line reason drawn from the log. Session categories: Automatic (always, 1), Learning Curve, Roleplaying, Focus (playing up the mage's beliefs, practices and instruments), Heroism, Wisdom, Drama. Only if this session ended a story arc: Success, Danger. Be fair and sparing: most sessions give 2 to 4 points per character.
+- "previously": a "Previously on…" intro for the next session: 45 to 75 words of second-person-plural or third-person narration, present-tense hooks, ending on the open question that matters most. No game terms.
+- Lines marked "(private)" were seen by the Storyteller only. They may inform the summary, threads and consequences (the recap is the Storyteller's), but "previously" is read to the players: use only what the players saw, and never reveal a private line.
+Return JSON only.`;
+const SCHEMA = { type: "object", additionalProperties: false, required: ["title", "summary", "events", "threads", "npcs", "consequences", "xp", "previously"], properties: {
+  title: { type: "string" }, summary: { type: "string" }, events: { type: "array", items: { type: "string" } }, threads: { type: "array", items: { type: "string" } },
+  npcs: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "note"], properties: { name: { type: "string" }, note: { type: "string" } } } },
+  consequences: { type: "array", items: { type: "string" } },
+  xp: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "points"], properties: { name: { type: "string" },
+    points: { type: "array", items: { type: "object", additionalProperties: false, required: ["category", "reason"], properties: { category: { type: "string" }, reason: { type: "string" } } } } } } },
+  previously: { type: "string" } } };
+
+/** Ask which part of the chat log is the session. */
+async function chooseRange() {
+  const last = lastRecap();
+  const since = last?.getFlag("mta20", "recap")?.to ?? 0;
+  const first = game.messages.contents[0]?.timestamp ?? Date.now();
+  const fmt = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const { DialogV2 } = foundry.applications.api;
+  return DialogV2.wait({
+    window: { title: "Session recap", icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p class="mta-hint">The AI reads the chat log for this session and writes a journal entry, with suggested experience for you to approve.</p>
+      <label class="mta-check"><input type="radio" name="range" value="last" ${last ? "checked" : "disabled"}/><span>Since the last recap${last ? ` (${fmt(since)})` : " (none yet)"}</span></label>
+      <label class="mta-check"><input type="radio" name="range" value="hours" ${last ? "" : "checked"}/><span>The last <input type="number" name="hours" value="6" min="1" max="72" style="width:56px"/> hours</span></label>
+      <label class="mta-check"><input type="radio" name="range" value="all"/><span>The whole chat log (since ${fmt(first)})</span></label>
+      <hr/><label class="mta-check"><input type="checkbox" name="arc"/><span>This session ended a story arc (consider Success and Danger points)</span></label>`,
+    buttons: [{ action: "go", label: "Write recap", icon: "fa-solid fa-scroll", default: true, callback: (ev, btn) => {
+      const f = btn.form.elements, r = f.range.value, now = Date.now();
+      const from = r === "last" ? since + 1 : r === "hours" ? now - Math.max(1, Number(f.hours.value) || 6) * 3600000 : 0;
+      return { from, to: now, arc: f.arc.checked };
+    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+  });
+}
+
+export async function sessionRecap() {
+  if (!game.user.isGM) throw new Error("Only the Storyteller can write the session recap.");
+  if (!aiReady()) throw new AiError("The recap needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  const range = await chooseRange();
+  if (!range) return;
+  const lines = logLines(range.from, range.to);
+  if (lines.length < 3) throw new Error("There's almost nothing in the chat log for that time. Choose a longer range.");
+  const notices = (game.settings.get("mta20", "realityNotices") ?? []).filter(n => n.t >= range.from && n.t <= range.to)
+    .map(n => `${n.actor}: ${n.effect} (${n.spheres}), seen by ${n.witnesses}${n.scene ? ` at ${n.scene}` : ""}`);
+  const players = pcs();
+  const note = ui.notifications.info("Writing the session recap…", { permanent: true });
+  let res;
+  try {
+    res = await generateStructured({ system: [TASK], name: "session_recap", schema: SCHEMA, maxTokens: 6000,
+      context: [`Player characters: ${players.map(a => `${a.name}${a.system?.identity?.concept ? ` (${a.system.identity.concept})` : ""}`).join("; ") || "none marked (give experience to the characters who acted)"}`,
+        `This session ${range.arc ? "ended a story arc" : "did not end a story arc"}.`,
+        notices.length ? `Witnessed vulgar magick (Consensus watch):\n${notices.join("\n")}` : ""].filter(Boolean).join("\n\n"),
+      prompt: `Chat log, oldest first:\n${fit(lines)}` });
+  } finally { note?.remove?.(); ui.notifications.remove?.(note); }
+  const d = res.data ?? {};
+  const entry = await writeJournal(d, range);
+  const xp = awards(d.xp, players, range.arc);
+  await ChatMessage.implementation.create({
+    speaker: { alias: "Session recap" }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
+    content: `<div class="mta-card mta-recap-card"><h3><i class="fa-solid fa-scroll"></i> ${esc(d.title || "Session recap")}</h3>
+      <p>@UUID[${entry.uuid}]{Open the recap}</p></div>`,
+    flags: { mta20: { kind: "recap", journal: entry.uuid, xp, applied: false } }
+  });
+  return entry;
+}
+
+/** Suggested awards per player character: [{ actorId, name, points: [{category, reason}] }]. */
+function awards(list = [], players, arc) {
+  const find = n => players.find(a => a.name.toLowerCase() === String(n).toLowerCase()) ?? game.actors.find(a => a.name.toLowerCase() === String(n).toLowerCase());
+  return (list ?? []).map(x => {
+    const a = find(x.name);
+    const points = (x.points ?? []).filter(p => CATEGORIES.includes(p.category) && (arc || !["Success", "Danger"].includes(p.category)));
+    if (!points.some(p => p.category === "Automatic")) points.unshift({ category: "Automatic", reason: "Faced this session's challenges." });
+    return a ? { actorId: a.id, name: a.name, points } : null;
+  }).filter(Boolean);
+}
+
+/** Link names to world actors: "@UUID[...]{Name}". */
+function linkName(name) {
+  const a = game.actors.find(x => x.name.toLowerCase() === String(name).trim().toLowerCase());
+  return a ? `@UUID[${a.uuid}]{${esc(a.name)}}` : esc(name);
+}
+
+async function writeJournal(d, range) {
+  let folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER);
+  folder ??= await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#4b2a7a" });
+  const date = new Date(range.to).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+  const list = (title, items, fn = esc) => items?.length ? `<h2>${title}</h2><ul>${items.map(i => `<li>${fn(i)}</li>`).join("")}</ul>` : "";
+  const html = `<p><em>${esc(date)}</em></p>
+    ${String(d.summary ?? "").split(/\n{2,}/).map(p => `<p>${esc(p.trim())}</p>`).join("")}
+    ${list("Key events", d.events)}
+    ${list("Open threads", d.threads)}
+    ${d.npcs?.length ? `<h2>Characters met</h2><ul>${d.npcs.map(n => `<li>${linkName(n.name)}: ${esc(n.note)}</li>`).join("")}</ul>` : ""}
+    ${list("Consequences", d.consequences)}
+    ${d.xp?.length ? `<h2>Suggested experience</h2>${d.xp.map(x => `<p><b>${linkName(x.name)}</b>: ${(x.points ?? []).length} point(s)</p><ul>${(x.points ?? []).map(p => `<li><b>${esc(p.category)}:</b> ${esc(p.reason)}</li>`).join("")}</ul>`).join("")}
+      <p class="mta-hint">Award it from the recap card in chat (M20 p. 335).</p>` : ""}
+    <h2>Previously on…</h2><blockquote><p>${esc(d.previously)}</p></blockquote>`;
+  return JournalEntry.implementation.create({ name: `${date}: ${d.title || "Session recap"}`, folder: folder.id,
+    pages: [{ name: "Recap", type: "text", text: { content: html } }],
+    flags: { mta20: { recap: { from: range.from, to: range.to, previously: d.previously ?? "", title: d.title ?? "" } } } });
+}
+
+/* -------------------------------------------- */
+/*  Awarding experience                         */
+/* -------------------------------------------- */
+
+function decorateRecapCard(message, html) {
+  if (!game.user.isGM || message.getFlag("mta20", "kind") !== "recap") return;
+  const card = html.querySelector(".mta-recap-card"); if (!card || card.querySelector(".mta-xp-awards")) return;
+  const xp = message.getFlag("mta20", "xp") ?? [];
+  const applied = message.getFlag("mta20", "applied");
+  const box = document.createElement("div"); box.className = "mta-xp-awards";
+  box.innerHTML = xp.length ? `<p><b>Suggested experience</b>${applied ? " (awarded)" : ""}</p>${xp.map((x, i) => `<div class="mta-xp-pc"><b>${esc(x.name)}</b>${x.points.map((p, j) =>
+      `<label class="mta-check" data-tooltip="${esc(p.reason)}"><input type="checkbox" data-pc="${i}" data-pt="${j}" checked ${applied ? "disabled" : ""}/><span>${esc(p.category)}</span></label>`).join("")}</div>`).join("")}
+    ${applied ? "" : `<div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-award><i class="fa-solid fa-star"></i> Award ticked experience</button></div>`}`
+    : `<p class="mta-hint">No player characters found to award. Give players ownership of their characters.</p>`;
+  box.querySelector("[data-award]")?.addEventListener("click", async ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const ticked = [...box.querySelectorAll("input[data-pc]")].filter(i => i.checked);
+    const by = new Map();
+    for (const i of ticked) { const x = xp[i.dataset.pc]; (by.get(x) ?? by.set(x, []).get(x)).push(x.points[i.dataset.pt].category); }
+    const date = new Date().toLocaleDateString();
+    const done = [];
+    for (const [x, cats] of by) {
+      const a = game.actors.get(x.actorId); if (!a) continue;
+      const e = a.system.experience ?? {};
+      await a.update({ "system.experience.total": (e.total ?? 0) + cats.length,
+        "system.experience.log": `${e.log ? `${e.log}\n` : ""}${date}: +${cats.length} (${cats.join(", ")})` });
+      done.push(`${a.name} +${cats.length}`);
+    }
+    await message.setFlag("mta20", "applied", true);
+    ui.notifications.info(`Experience awarded: ${done.join(", ") || "none"}.`);
+  });
+  card.append(box);
+}
+
+/* -------------------------------------------- */
+/*  Previously on…                              */
+/* -------------------------------------------- */
+
+export async function previouslyOn() {
+  if (!game.user.isGM) throw new Error("Only the Storyteller can start “Previously on…”.");
+  const j = lastRecap();
+  const text = j?.getFlag("mta20", "recap")?.previously;
+  if (!text) throw new Error("There's no session recap yet. Write one at the end of a session with Recap.");
+  const msg = await ChatMessage.implementation.create({
+    speaker: { alias: "Previously on…" },
+    content: `<div class="mta-card mta-prose mta-previously"><p><em>${esc(text)}</em></p></div>`,
+    flags: { mta20: { kind: "prose", proseFor: null, previously: j.uuid } }
+  });
+  if (voiceReady()) {
+    const { readAloud } = await import("./narrate-voice.mjs");
+    await readAloud(msg).catch(err => ui.notifications.error(`Reading aloud failed: ${err.message}`));
+  }
+  return msg;
+}
