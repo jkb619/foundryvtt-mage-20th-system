@@ -5,6 +5,11 @@
  *  - Places: each place in the entry can go to the Scene Builder; the built scene is linked to that place and the
  *    NPCs found there get tokens (hidden) in the zones they belong in. Older entries can have their places found by the AI.
  *  - Links: NPC and place names in the entry's text become links to the actors and scenes, and a "Cast" page lists them.
+ * Build everything: one click makes the ticked NPCs (with portraits), the ticked items, a map for every place that has
+ * none (the Scene Builder with no window), stages the NPCs' tokens hidden on their maps, and links it all, after one
+ * confirmation with a rough cost.
+ * Staging: in the zone matching the NPC's "where"; on maps without zones, in the named area the map reading found
+ * (scene flag builder.areas); otherwise in a cluster at the middle.
  * Storyteller only.
  */
 import { aiReady, AiError, generateStructured, aiConfig } from "../ai/providers.mjs";
@@ -52,6 +57,8 @@ export async function placeNpcTokens(journal, scene, place = null) {
   const flag = journal.getFlag("mta20", "aiJournal");
   const places = placesOf(flag);
   const zones = zonesOf(scene);
+  const areas = zones.length ? [] : (scene.getFlag("mta20", "builder")?.areas ?? []).filter(a => a.points?.length);
+  const inArea = new Map();
   let placed = 0, next = 0;
   for (const n of flag?.npcs ?? []) {
     if (place && !belongs(n, place, places)) continue;
@@ -60,6 +67,13 @@ export async function placeNpcTokens(journal, scene, place = null) {
     const td = await actor.getTokenDocument({ hidden: true, x: 0, y: 0 }, { parent: scene });
     let spot = null;
     if (zones.length) spot = zoneSpot(zoneFor(zones, n.where) ?? zones[next++ % zones.length], td);
+    else if (areas.length) {
+      // The named area that matches "where" best (else the next area in turn); spread across its points.
+      const a = zoneFor(areas, n.where) ?? areas[next++ % areas.length];
+      const k = inArea.get(a.name) ?? 0; inArea.set(a.name, k + 1);
+      const pt = a.points[k % a.points.length], s = scene.grid.size;
+      spot = { x: Math.round(pt.x - td.width * s / 2), y: Math.round(pt.y - td.height * s / 2) };
+    }
     if (!spot) {
       const d = scene.getDimensions(), s = scene.grid.size;
       spot = { x: Math.round(d.sceneX + d.sceneWidth / 2 + (placed % 5 - 2) * s), y: Math.round(d.sceneY + d.sceneHeight / 2 + Math.floor(placed / 5) * s) };
@@ -202,7 +216,8 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "Build NPCs, items and maps", icon: "fa-solid fa-hammer", resizable: true },
     position: { width: 680, height: 720 },
     actions: { npcs: JournalBuilder.#onNpcs, map: JournalBuilder.#onMap, tokens: JournalBuilder.#onTokens, addPlace: JournalBuilder.#onAddPlace,
-      findPlaces: JournalBuilder.#onFindPlaces, makeItems: JournalBuilder.#onItems, link: JournalBuilder.#onLink, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen }
+      findPlaces: JournalBuilder.#onFindPlaces, makeItems: JournalBuilder.#onItems, link: JournalBuilder.#onLink, cancel: JournalBuilder.#onCancel, open: JournalBuilder.#onOpen,
+      buildAll: JournalBuilder.#onBuildAll }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-build.hbs", scrollable: [""] } };
 
@@ -275,6 +290,66 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static #onCancel() { this.progress.cancel(); }
+
+  /** What Build everything would make, and a rough price (pictures ~$0.07, AI requests ~$0.01 each). */
+  #plan() {
+    const npcs = this.rows.filter(r => r.pick && !r.uuid), items = this.items.filter(r => r.pick && !r.uuid);
+    const maps = this.places.filter(p => !p.sceneUuid && p.description?.trim());
+    const paint = imagesReady() && canUpload();
+    const pics = (this.portrait && portraitsReady() ? npcs.length : 0) + (this.itemPictures && paint ? items.length : 0) + (paint ? maps.length * 2 : 0);
+    const asks = npcs.length * 3 + items.length + maps.length * 2;
+    return { npcs, items, maps, pics, asks, cost: pics * 0.07 + asks * 0.01, paint };
+  }
+
+  /** Make everything still missing, in order: NPCs, items, maps (which stage the NPCs), links. */
+  static async #onBuildAll() {
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    const pl = this.#plan();
+    if (!pl.npcs.length && !pl.items.length && !pl.maps.length) { this.note = "Everything ticked is already made."; return this.render(); }
+    if (pl.maps.length && !pl.paint) { this.error = "Maps need a picture provider (Configure AI Assistant → Pictures)."; return this.render(); }
+    const { DialogV2 } = foundry.applications.api;
+    const list = (label, a, f) => a.length ? `<li><b>${a.length} ${label}:</b> ${a.map(f).map(esc).join(", ")}</li>` : "";
+    const ok = await DialogV2.confirm({ window: { title: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"],
+      content: `<p>This makes, one after another:</p><ul>${list("NPCs", pl.npcs, r => r.name)}${list("items", pl.items, r => r.name)}${list("maps", pl.maps, p => p.name)}</ul>
+        <p>NPCs go on their maps as hidden tokens, and every name in the entry is linked.</p>
+        <p class="mta-hint">Roughly ${pl.pics} picture${pl.pics === 1 ? "" : "s"} and ${pl.asks} AI requests: about <b>$${pl.cost.toFixed(2)}</b> at typical prices (the cost panel shows the real figure). It takes a few minutes per NPC and per map; you can cancel between steps.</p>`,
+      yes: { label: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, no: { label: "Cancel" } });
+    if (!ok) return;
+    if (pl.npcs.length) await JournalBuilder.#onNpcs.call(this);
+    if (this.progress.signal?.aborted) return;
+    if (pl.items.length) await JournalBuilder.#onItems.call(this);
+    if (this.progress.signal?.aborted) return;
+    const built = [], failed = [];
+    if (pl.maps.length) {
+      this.busy = true; this.error = ""; this.note = "";
+      const P = this.progress;
+      P.start("Starting the maps…");
+      await this.render();
+      for (const [i, p] of pl.maps.entries()) {
+        if (P.signal?.aborted) break;
+        const tag = `${p.name} (map ${i + 1} of ${pl.maps.length})`;
+        try {
+          const scene = await new SceneBuilder({ sceneName: p.name }).autoBuild({ description: p.description, signal: P.signal, onStep: t => P.set(`${tag}: ${t}`) });
+          p.sceneUuid = scene.uuid;
+          await this.#save();
+          if (this.tokens) await placeNpcTokens(this.journal, scene, p);
+          built.push(p.name);
+          this.render();
+        } catch (err) {
+          if (err?.kind === "cancelled" || P.signal?.aborted) break;
+          console.error("mta20 | build everything map", err);
+          failed.push(`${p.name} (${err.message})`);
+        }
+      }
+      P.stop(); this.busy = false;
+      await refreshLinks(this.journal);
+    }
+    const made = { npcs: this.rows.filter(r => r.uuid).length, items: this.items.filter(r => r.uuid).length };
+    this.note = `Built ${built.length} map${built.length === 1 ? "" : "s"}${built.length ? ` (${built.join(", ")})` : ""}; ${made.npcs} NPCs and ${made.items} items are made, staged and linked.`;
+    if (failed.length) this.error = `${this.error ? this.error + " " : ""}Maps not built: ${failed.join("; ")}.`;
+    ui.notifications.info(`Build everything finished for ${this.journal.name}.`);
+    this.render();
+  }
   static async #onOpen(event, target) {
     const doc = await fromUuid(target.dataset.uuid);
     if (doc instanceof Scene) doc.view(); else doc?.sheet?.render(true);

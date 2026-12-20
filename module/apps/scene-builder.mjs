@@ -247,7 +247,13 @@ export function zonePlan(answer, g) {
   const lights = (answer.lights ?? []).map(l => ({ ...l, at: parseCell(l.cell, g.cols, g.rows) })).filter(l => l.at)
     .slice(0, 16).map(l => ({ kind: l.kind, color: /^#[0-9a-f]{6}$/i.test(l.color) ? l.color : null,
       x: Math.round((l.at.col + 0.5) * cw), y: Math.round((l.at.row + 0.5) * ch) }));
-  return { zones: zones.map(z => ({ name: z.name, notes: z.notes, adjacent: [...z.adjacent] })), regions, lights,
+  // The named areas, kept even when zones are off: a few points inside each (cell centres, middle first), for staging.
+  const areas = zones.map(z => {
+    const mc = z.cells.reduce((t, c) => t + c.col, 0) / z.cells.length, mr = z.cells.reduce((t, c) => t + c.row, 0) / z.cells.length;
+    const sorted = [...z.cells].sort((a, b) => Math.hypot(a.col - mc, a.row - mr) - Math.hypot(b.col - mc, b.row - mr));
+    return { name: z.name, points: sorted.slice(0, 8).map(c => ({ x: Math.round((c.col + 0.5) * cw), y: Math.round((c.row + 0.5) * ch) })) };
+  });
+  return { zones: zones.map(z => ({ name: z.name, notes: z.notes, adjacent: [...z.adjacent] })), regions, lights, areas,
     darkness: Math.max(0, Math.min(1, Number(answer.darkness) || 0)), moodPrompt: String(answer.mood_prompt ?? "") };
 }
 
@@ -566,6 +572,11 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     const el = this.element;
     this.description = el.querySelector("[data-field=description]").value.trim();
     this.model = el.querySelector("[data-field=model]").value.trim() || DEFAULT_IMAGE_MODEL;
+    return this.#paint();
+  }
+
+  /** Write the image prompt and paint this.count maps from this.description. Errors land in this.error. */
+  async #paint() {
     if (!this.description) { this.error = "Describe the place to map."; return this.render(); }
     const cfg = aiConfig();
     if (!imagesReady()) { this.error = "Painting maps needs a picture provider: choose one and enter its key under Pictures in the AI Assistant settings, or use an image you already have."; return this.render(); }
@@ -638,8 +649,10 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Read the zones, then create the scene with zones, lights, darkness and (optionally) a mood picture. */
-  static async #onBuild(event, target) {
-    const r = this.#pick(target);
+  static async #onBuild(event, target) { return this.#buildFrom(this.#pick(target)); }
+
+  /** Read lights, darkness and scale (and zones, walls when on), then create the scene from one result. */
+  async #buildFrom(r) {
     const cfg = aiConfig();
     if (!(cfg.def && cfg.apiKey)) { this.error = "Reading zones needs the AI Assistant: set a provider and key first."; return this.render(); }
     this.busy = true; this.error = ""; this.built = null;
@@ -695,6 +708,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       // The map sits inside the scene's padding: place zones and lights relative to the map, not the canvas edge.
       const draft = new Scene.implementation(data);
       const { sceneX, sceneY } = draft.getDimensions();
+      data.flags.mta20.builder.areas = (plan.areas ?? []).map(a => ({ name: a.name, points: a.points.map(p => ({ x: p.x + sceneX, y: p.y + sceneY })) }));
       data.regions = plan.regions.map(r => placeRegion(r, sceneX, sceneY));
       data.lights = plan.lights.length ? lightData(plan.lights.map(l => ({ ...l, x: l.x + sceneX, y: l.y + sceneY })), draft) : [];
       data.walls = walls ? wallDocs(walls, draft) : [];
@@ -719,6 +733,23 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     P.stop();
     this.busy = false;
     this.render();
+  }
+
+  /**
+   * Build a scene with no window (Build everything): paint one map from `description`, then build it, with this
+   * world's usual choices (style, mood picture, grid). Returns the Scene; throws on failure.
+   */
+  async autoBuild({ description, name, onStep = () => {}, signal = null } = {}) {
+    this.description = description; this.count = 1;   // the scene name comes from the constructor: new SceneBuilder({ sceneName })
+    const outer = signal;
+    this.progress = { signal: outer, step: "", started: Date.now(), get elapsed() { return Math.round((Date.now() - this.started) / 1000); },
+      start(t) { this.step = t; onStep(t); }, set(t) { this.step = t; onStep(t); }, stop() {}, cancel() {}, paint() {} };
+    this.render = async () => this;
+    await this.#paint();
+    if (this.error || !this.results.length) throw new AiError(this.error || "No map was painted.");
+    await this.#buildFrom(this.results.at(-1));
+    if (this.error || !this.built) throw new AiError(this.error || "The scene was not built.");
+    return game.scenes.get(this.built.sceneId);
   }
 
   static async #onView() { await game.scenes.get(this.built?.sceneId)?.view(); }

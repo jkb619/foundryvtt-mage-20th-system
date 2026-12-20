@@ -895,3 +895,5 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-recap-card .mta-xp-pc > b { flex-basis: 100%; }
 .mta-recap-card .mta-xp-pc label { font-size: 12px; }
 .mta-card.mta-previously { border-left-color: var(--mta-gold, #e3c46d); }
+.mta-jbuild .mta-jbuild-all .mta-form-row { align-items: center; gap: 10px; }
+.mta-jbuild .mta-jbuild-all .mta-hint { flex: 1; margin: 0; }
