@@ -1,0 +1,282 @@
+/**
+ * Scene soundscapes: music, combat music, an ambience bed and a palette of sound effects for a scene, planned by the
+ * AI from the scene and its journal entry (Storyteller only).
+ *
+ * Generated (Music and Sound effects providers in the AI settings):
+ *  - Each piece is made once and saved in Data/mta20-audio, then assembled as Foundry playlists:
+ *    "Soundscape: <scene>" (music and ambience together, attached to the scene, so Foundry plays it for everyone when
+ *    the scene is activated), "… (combat)" and "… (effects)" (the soundboard).
+ *  - When combat starts on the scene the music gives way to the combat track (the ambience stays); when it ends the
+ *    music comes back.
+ * Syrinscape (with the "Syrinscape Controller" module installed and signed in): nothing is generated; the AI picks a
+ * mood, a combat mood and effect elements from your Syrinscape library, which the module plays. Untested until a
+ * Syrinscape account is connected.
+ * A scene with a soundscape turns the synthesized ambience off. Scene controls → Ambient Sound tools, and the mood
+ * panel bar: Soundscape and Soundboard.
+ */
+import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { musicReady, sfxReady, musicConfig, generateMusic, generateSfx, musicCost, sfxCost } from "../ai/audio-gen.mjs";
+import { storeImage, canUpload } from "../ai/images.mjs";
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
+const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "scene";
+
+/* -------------------------------------------- */
+/*  Syrinscape (through its Foundry module)     */
+/* -------------------------------------------- */
+
+const syrin = () => game.modules.get("syrinscape-control")?.active ? globalThis.syrinscapeControl?.utils ?? null : null;
+export const syrinscapeReady = () => !!syrin();
+
+/** The Syrinscape library as [{id, name, kind: "mood"|"element"}] (via the module; shape guarded). */
+async function syrinCatalogue() {
+  const u = syrin(); if (!u) return [];
+  let raw = null;
+  for (const fn of ["retrieveElements", "retrieveMoods"]) { try { raw = await u[fn]?.(); if (raw) break; } catch (err) { console.warn(`mta20 | Syrinscape ${fn}`, err); } }
+  const list = raw?.contents ?? (Array.isArray(raw) ? raw : raw ? [...(raw.values?.() ?? Object.values(raw))] : []);
+  return list.map(e => {
+    const id = String(e.id ?? e.pk ?? e.uuid ?? "");
+    const kind = e.type ?? e.kind ?? (/^m:/.test(id) ? "mood" : /^e:/.test(id) ? "element" : e.model_name ?? "element");
+    return { id, name: e.name ?? e.title ?? id, kind: /mood/i.test(kind) ? "mood" : "element", set: e.soundset_name ?? e.soundset ?? "" };
+  }).filter(e => e.id && e.name);
+}
+
+/* -------------------------------------------- */
+/*  Planning                                    */
+/* -------------------------------------------- */
+
+/** What the scene is: its name, the Scene Builder's description and mood, and the journal place it was built for. */
+function sceneText(scene) {
+  const b = scene.getFlag("mta20", "builder") ?? {};
+  const bits = [`Scene: ${scene.navName || scene.name}`, b.prompt && `Map description: ${b.prompt}`, b.moodPrompt && `Mood picture: ${b.moodPrompt}`];
+  for (const j of game.journal) {
+    const f = j.getFlag("mta20", "aiJournal"); if (!f) continue;
+    const place = (f.places ?? []).find(p => p.sceneUuid === scene.uuid);
+    if (place) bits.push(`From the story "${f.title || j.name}": ${f.summary ?? ""}`, `This place: ${place.description ?? ""}`);
+  }
+  const amb = scene.getFlag("mta20", "ambience")?.note; if (amb) bits.push(`Ambience so far: ${amb}`);
+  return bits.filter(Boolean).join("\n").slice(0, 4000);
+}
+
+const PLAN = `# Task: plan the soundscape for a scene in a Mage: The Ascension game (World of Darkness: modern, gritty, uncanny)
+Write prompts for an AI music generator and an AI sound-effect generator.
+- "music": an instrumental background track for exploring and talking here (genre, instruments, tempo, mood; 1–2 sentences), and its length in seconds (90–150).
+- "combat": an instrumental track for when a fight breaks out here (more driving, same palette), 60–120 seconds.
+- "ambience": a seamless background loop of this place (what you'd hear standing there: rain on tin, a fridge hum, distant traffic…), one sentence.
+- "effects": 4 to 8 short sound effects a Storyteller would want to trigger here (a door slam, a phone buzzing, glass breaking, a scream down the hall…): each a short name, a generator prompt and its length (1–8 seconds).
+No vocals or lyrics in music. Original descriptions; no artist or song names.
+Return JSON only.`;
+const PLAN_SCHEMA = { type: "object", additionalProperties: false, required: ["music", "combat", "ambience", "effects"], properties: {
+  music: { type: "object", additionalProperties: false, required: ["prompt", "seconds"], properties: { prompt: { type: "string" }, seconds: { type: "number" } } },
+  combat: { type: "object", additionalProperties: false, required: ["prompt", "seconds"], properties: { prompt: { type: "string" }, seconds: { type: "number" } } },
+  ambience: { type: "object", additionalProperties: false, required: ["prompt"], properties: { prompt: { type: "string" } } },
+  effects: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "prompt", "seconds"], properties: { name: { type: "string" }, prompt: { type: "string" }, seconds: { type: "number" } } } } } };
+
+const PICK = `# Task: choose Syrinscape sounds for a scene in a Mage: The Ascension game
+From the numbered library list, choose the mood for exploring and talking here, a mood for combat here, and up to 8 elements the Storyteller would trigger. Return their numbers. Return JSON: { "mood": 1, "combat": 2, "effects": [3, 4] }`;
+const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["mood", "combat", "effects"], properties: { mood: { type: "integer" }, combat: { type: "integer" }, effects: { type: "array", items: { type: "integer" } } } };
+
+/* -------------------------------------------- */
+/*  Building                                    */
+/* -------------------------------------------- */
+
+/**
+ * Plan and make a scene's soundscape. With `confirm` (default) the Storyteller sees the plan and the price first.
+ * `source`: "generated" or "syrinscape" (default: Syrinscape when it is the only one ready).
+ */
+export async function buildSoundscape(scene = canvas?.scene, { confirm = true, source = null, onStep = () => {} } = {}) {
+  if (!game.user.isGM || !scene) throw new Error("The Storyteller builds soundscapes.");
+  if (!aiReady()) throw new AiError("Planning a soundscape needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  const gen = (musicReady() || sfxReady()) && canUpload();
+  source ??= gen ? "generated" : syrinscapeReady() ? "syrinscape" : null;
+  if (!source) throw new AiError("Choose a Music or Sound effects provider (Configure AI Assistant), or install and sign in to the Syrinscape Controller module.", { kind: "config" });
+  onStep("Planning the soundscape…");
+  if (source === "syrinscape") return buildSyrinscape(scene, { confirm, onStep });
+  const res = await generateStructured({ system: [PLAN], name: "soundscape_plan", schema: PLAN_SCHEMA, maxTokens: 1500, light: true, prompt: sceneText(scene) });
+  const plan = res.data;
+  const items = [];
+  if (musicReady()) {
+    items.push({ key: "music", label: "Music", prompt: plan.music.prompt, seconds: Math.max(60, Math.min(180, plan.music.seconds || 120)), cost: 0, kind: "music" });
+    items.push({ key: "combat", label: "Combat music", prompt: plan.combat.prompt, seconds: Math.max(45, Math.min(150, plan.combat.seconds || 90)), cost: 0, kind: "music" });
+  }
+  if (sfxReady()) {
+    items.push({ key: "ambience", label: "Ambience loop", prompt: plan.ambience.prompt, seconds: 30, loop: true, kind: "sfx" });
+    for (const e of (plan.effects ?? []).slice(0, 8)) items.push({ key: `fx:${e.name}`, label: e.name, prompt: e.prompt, seconds: Math.max(1, Math.min(10, e.seconds || 3)), kind: "sfx", effect: true });
+  }
+  for (const it of items) it.cost = it.kind === "music" ? musicCost(it.seconds) : sfxCost(it.seconds);
+  let chosen = items;
+  if (confirm) {
+    chosen = await confirmPlan(scene, items);
+    if (!chosen?.length) return null;
+  }
+  const made = [];
+  for (const [i, it] of chosen.entries()) {
+    onStep(`Making ${it.label} (${i + 1} of ${chosen.length})…`);
+    if (confirm) ui.notifications.info(`Soundscape: making ${it.label} (${i + 1} of ${chosen.length})…`);
+    try {
+      const blob = it.kind === "music" ? await generateMusic({ prompt: it.prompt, seconds: it.seconds }) : await generateSfx({ prompt: it.prompt, seconds: it.seconds, loop: !!it.loop });
+      const path = await storeImage(blob, "mta20-audio", `scape-${slug(scene.name)}-${slug(it.label)}-${Date.now().toString(36)}.mp3`);
+      made.push({ ...it, path });
+    } catch (err) { console.warn("mta20 | soundscape", it.label, err); ui.notifications.warn(`${it.label}: ${err.message}`); }
+  }
+  if (!made.length) throw new AiError("Nothing could be made for this soundscape.");
+  onStep("Making the playlists…");
+  return assemble(scene, made);
+}
+
+async function confirmPlan(scene, items) {
+  const { DialogV2 } = foundry.applications.api;
+  const row = (it, i) => `<label class="mta-check mta-scape-row"><input type="checkbox" name="i${i}" checked/><span><b>${esc(it.label)}</b> <small>${it.kind === "music" ? `${Math.round(it.seconds)} s` : it.loop ? "loop" : `${it.seconds} s`} · ~$${it.cost.toFixed(2)}</small><br><i>${esc(it.prompt)}</i></span></label>`;
+  const total = items.reduce((t, it) => t + it.cost, 0);
+  return DialogV2.wait({
+    window: { title: `Soundscape: ${scene.navName || scene.name}`, icon: "fa-solid fa-music" }, classes: ["mta20", "mta-dialog", "mta-scape"], position: { width: 560 }, rejectClose: false,
+    content: `<p class="mta-hint">Made once and saved; afterwards it plays for free. Untick anything you don't want.</p>${items.map(row).join("")}
+      <p>About <b>$${total.toFixed(2)}</b> at ${esc(musicConfig().def?.label ?? "")}${musicConfig().def && items.some(i => i.kind === "sfx") ? " and ElevenLabs" : ""} prices.</p>`,
+    buttons: [{ action: "make", label: "Make the soundscape", icon: "fa-solid fa-music", default: true, callback: (ev, btn) => items.filter((it, i) => btn.form.elements[`i${i}`]?.checked) },
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+  });
+}
+
+/** Playlists from the made pieces, attached to the scene. */
+async function assemble(scene, made) {
+  const name = scene.navName || scene.name;
+  const old = scene.getFlag("mta20", "soundscape");
+  if (old?.kind === "generated") for (const id of [old.main, old.combat, old.effects]) await game.playlists.get(id)?.delete();   // this scene's previous soundscape
+  let folder = game.folders.find(f => f.type === "Playlist" && f.name === "Soundscapes");
+  folder ??= await Folder.implementation.create({ name: "Soundscapes", type: "Playlist", color: "#3a1d5e" });
+  const M = CONST.PLAYLIST_MODES;
+  const snd = (it, volume, repeat) => ({ name: it.label, path: it.path, repeat, volume, flags: { mta20: { key: it.key } } });
+  const music = made.find(m => m.key === "music"), amb = made.find(m => m.key === "ambience"), combat = made.find(m => m.key === "combat");
+  const main = (music || amb) ? await Playlist.implementation.create({ name: `Soundscape: ${name}`, folder: folder.id, mode: M.SIMULTANEOUS,
+    sounds: [music && snd(music, 0.45, true), amb && snd(amb, 0.35, true)].filter(Boolean) }) : null;
+  const fight = combat ? await Playlist.implementation.create({ name: `Soundscape: ${name} (combat)`, folder: folder.id, mode: M.SEQUENTIAL, sounds: [snd(combat, 0.5, true)] }) : null;
+  const fx = made.filter(m => m.effect);
+  const effects = fx.length ? await Playlist.implementation.create({ name: `Soundscape: ${name} (effects)`, folder: folder.id, mode: M.DISABLED, sounds: fx.map(e => snd(e, 0.75, false)) }) : null;
+  await replaceSoundscape(scene, { kind: "generated", main: main?.id ?? null, combat: fight?.id ?? null, effects: effects?.id ?? null }, { playlist: main?.id ?? null });
+  // The synthesized ambience steps aside for the real thing.
+  const amb0 = scene.getFlag("mta20", "ambience"); if (amb0?.on) await scene.setFlag("mta20", "ambience", { ...amb0, on: false });
+  if (scene.active && main) main.playAll();
+  ui.notifications.info(`Soundscape ready for ${name}: ${made.length} piece${made.length === 1 ? "" : "s"}. It plays when the scene is activated.`);
+  return scene.getFlag("mta20", "soundscape");
+}
+
+/** Swap the scene's soundscape record wholesale (a plain update would merge the old one's fields into the new one). */
+async function replaceSoundscape(scene, record, extra = {}) {
+  await scene.update({ "flags.mta20.-=soundscape": null });
+  await scene.update({ ...extra, "flags.mta20.soundscape": record });
+}
+
+async function buildSyrinscape(scene, { confirm, onStep }) {
+  const old0 = scene.getFlag("mta20", "soundscape");
+  const lib = await syrinCatalogue();
+  if (!lib.length) throw new AiError("Couldn't read your Syrinscape library through the Syrinscape Controller module. Is it signed in?", { kind: "config" });
+  const moods = lib.filter(e => e.kind === "mood"), els = lib.filter(e => e.kind === "element");
+  const list = [...moods.slice(0, 250), ...els.slice(0, 250)];
+  const res = await generateStructured({ system: [PICK], name: "syrinscape_pick", schema: PICK_SCHEMA, maxTokens: 400, light: true,
+    context: `Library:\n${list.map((e, i) => `${i + 1}. [${e.kind}] ${e.name}${e.set ? ` (${e.set})` : ""}`).join("\n")}`, prompt: sceneText(scene) });
+  const at = n => list[Number(n) - 1];
+  const pick = { kind: "syrinscape", mood: at(res.data.mood) ?? moods[0], combat: at(res.data.combat) ?? null, effects: (res.data.effects ?? []).map(at).filter(Boolean).slice(0, 8) };
+  if (confirm) {
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: `Syrinscape: ${scene.navName || scene.name}` }, classes: ["mta20", "mta-dialog"],
+      content: `<p><b>Mood:</b> ${esc(pick.mood?.name)}</p><p><b>Combat:</b> ${esc(pick.combat?.name ?? "—")}</p><p><b>Effects:</b> ${pick.effects.map(e => esc(e.name)).join(", ") || "—"}</p><p class="mta-hint">Nothing is generated; Syrinscape plays these from your library.</p>` });
+    if (!ok) return null;
+  }
+  // A generated soundscape on this scene steps aside: its playlist stops and is detached (it stays in the sidebar).
+  if (old0?.kind === "generated") game.playlists.get(old0.main)?.stopAll();
+  await replaceSoundscape(scene, { kind: "syrinscape", mood: pick.mood && { id: pick.mood.id, name: pick.mood.name }, combat: pick.combat && { id: pick.combat.id, name: pick.combat.name },
+    effects: pick.effects.map(e => ({ id: e.id, name: e.name })) }, { playlist: null });
+  if (scene.active) playSyrinscape(scene);
+  return scene.getFlag("mta20", "soundscape");
+}
+
+const stripId = id => String(id).replace(/^[me]:/, "");
+function playSyrinscape(scene, combat = false) {
+  const s = scene?.getFlag("mta20", "soundscape"), u = syrin();
+  if (s?.kind !== "syrinscape" || !u) return;
+  const m = combat && s.combat ? s.combat : s.mood;
+  if (m) u.playMood?.(stripId(m.id));
+}
+
+/* -------------------------------------------- */
+/*  Playback: scene activation and combat       */
+/* -------------------------------------------- */
+
+function combatSwitch(combat, on) {
+  if (game.user !== game.users.activeGM) return;
+  const scene = combat?.scene ?? canvas?.scene; if (!scene) return;
+  const s = scene.getFlag("mta20", "soundscape"); if (!s) return;
+  if (s.kind === "syrinscape") return playSyrinscape(scene, on);
+  const main = game.playlists.get(s.main), fight = game.playlists.get(s.combat);
+  if (!fight) return;
+  const music = main?.sounds.find(x => x.getFlag("mta20", "key") === "music");
+  if (on) { if (music?.playing) main.stopSound(music); fight.playAll(); }
+  else { fight.stopAll(); if (music && main?.playing !== false && scene.active) main.playSound(music); }
+}
+
+export function registerSoundscapes() {
+  Hooks.on("combatStart", c => combatSwitch(c, true));
+  Hooks.on("deleteCombat", c => { if (c.started) combatSwitch(c, false); });
+  Hooks.on("updateCombat", (c, ch) => { if (ch.active === false) combatSwitch(c, false); });
+  // Syrinscape moods follow the active scene (Foundry plays generated soundscapes itself, from the scene's playlist).
+  Hooks.on("updateScene", (scene, ch) => { if (ch.active && game.user === game.users.activeGM) playSyrinscape(scene); });
+  Hooks.on("getSceneControlButtons", controls => {
+    const sounds = controls.sounds ?? (Array.isArray(controls) ? controls.find(c => c.name === "sounds") : null);
+    if (!sounds?.tools || !game.user.isGM) return;
+    const add = t => { if (Array.isArray(sounds.tools)) sounds.tools.push(t); else sounds.tools[t.name] = t; };
+    add({ name: "mtaSoundscape", order: 91, title: "Soundscape for this scene (Mage)", icon: "fa-solid fa-music", button: true, onChange: () => soundscapeDialog() });
+    add({ name: "mtaSoundboard", order: 92, title: "Soundboard: this scene's sound effects (Mage)", icon: "fa-solid fa-table-cells", button: true, onChange: () => soundboard() });
+  });
+}
+
+/* -------------------------------------------- */
+/*  Storyteller windows                         */
+/* -------------------------------------------- */
+
+export async function soundscapeDialog(scene = canvas?.scene) {
+  if (!scene || !game.user.isGM) return;
+  const s = scene.getFlag("mta20", "soundscape");
+  const gen = (musicReady() || sfxReady()) && canUpload(), sy = syrinscapeReady();
+  const { DialogV2 } = foundry.applications.api;
+  const choice = await DialogV2.wait({
+    window: { title: `Soundscape: ${scene.navName || scene.name}`, icon: "fa-solid fa-music" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `${s ? `<p>This scene has a ${s.kind === "syrinscape" ? "Syrinscape" : "generated"} soundscape.</p>` : `<p>No soundscape yet. The AI plans music, combat music, an ambience loop and a set of effects from this scene and its story.</p>`}
+      ${!gen && !sy ? `<p class="mta-warn">Choose a Music or Sound effects provider in Configure AI Assistant, or install the Syrinscape Controller module.</p>` : ""}`,
+    buttons: [
+      ...(gen ? [{ action: "gen", label: s ? "Make a new one" : "Make it", icon: "fa-solid fa-wand-magic-sparkles", default: true }] : []),
+      ...(sy ? [{ action: "syr", label: "Use Syrinscape", icon: "fa-solid fa-headphones" }] : []),
+      ...(s ? [{ action: "board", label: "Soundboard", icon: "fa-solid fa-table-cells" }, { action: "remove", label: "Remove", icon: "fa-solid fa-trash" }] : []),
+      { action: "cancel", label: "Close", icon: "fa-solid fa-xmark" }]
+  });
+  try {
+    if (choice === "gen") await buildSoundscape(scene, { source: "generated" });
+    else if (choice === "syr") await buildSoundscape(scene, { source: "syrinscape" });
+    else if (choice === "board") soundboard(scene);
+    else if (choice === "remove") {
+      if (s?.kind === "generated") await scene.update({ playlist: null });
+      await scene.unsetFlag("mta20", "soundscape");
+      ui.notifications.info("Soundscape removed from the scene (its playlists stay in the Playlists sidebar).");
+    }
+  } catch (err) { ui.notifications.error(err.message); }
+}
+
+/** The scene's effects as buttons; each plays once for everyone. */
+export async function soundboard(scene = canvas?.scene) {
+  const s = scene?.getFlag("mta20", "soundscape");
+  if (!s) return ui.notifications.info("This scene has no soundscape yet: make one first.");
+  const pl = s.kind === "generated" ? game.playlists.get(s.effects) : null;
+  const fx = s.kind === "generated" ? (pl?.sounds.contents ?? []).map(x => ({ id: x.id, name: x.name })) : (s.effects ?? []);
+  if (!fx.length) return ui.notifications.info("This soundscape has no effects.");
+  const { DialogV2 } = foundry.applications.api;
+  const dlg = new DialogV2({
+    window: { title: `Soundboard: ${scene.navName || scene.name}`, icon: "fa-solid fa-table-cells" }, classes: ["mta20", "mta-dialog", "mta-soundboard"],
+    content: `<div class="mta-board">${fx.map(f => `<button type="button" data-fx="${esc(f.id)}"><i class="fa-solid fa-play"></i> ${esc(f.name)}</button>`).join("")}</div>`,
+    buttons: [{ action: "close", label: "Close", icon: "fa-solid fa-xmark", default: true }]
+  });
+  await dlg.render({ force: true });
+  dlg.element.querySelectorAll("[data-fx]").forEach(b => b.addEventListener("click", ev => {
+    ev.preventDefault();
+    if (s.kind === "generated") { const snd = pl.sounds.get(b.dataset.fx); if (snd) pl.playSound(snd); }
+    else syrin()?.playElement?.(stripId(b.dataset.fx));
+  }));
+}

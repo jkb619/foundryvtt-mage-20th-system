@@ -997,3 +997,9 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-seeking .btns { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
 .mta-seeking .btns a { cursor: var(--cursor-pointer, pointer); color: var(--mta-gold, #e3c46d); font-size: 12.5px; }
 .mta-seeking details.gm summary { cursor: var(--cursor-pointer, pointer); color: #9fd8ff; }
+/* Soundscapes. */
+.mta-scape .mta-scape-row { align-items: flex-start; margin: 4px 0; }
+.mta-scape .mta-scape-row small { color: var(--mta-faint); }
+.mta-scape .mta-scape-row i { color: var(--mta-dim); font-size: 12px; }
+.mta-soundboard .mta-board { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mta-soundboard .mta-board button { text-align: left; }

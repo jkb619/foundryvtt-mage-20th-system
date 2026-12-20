@@ -1,5 +1,6 @@
 import { PROVIDERS, aiConfig, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
 import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
+import { MUSIC_PROVIDERS, SFX_PROVIDERS, musicConfig, sfxConfig, registerAudioGenSettings } from "./audio-gen.mjs";
 import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
@@ -31,6 +32,7 @@ export function registerAiSettings() {
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
   registerVideoSettings();
   registerVoiceSettings();
+  registerAudioGenSettings();
 
   game.settings.registerMenu("mta20", "aiMenu", {
     name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
@@ -117,6 +119,17 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           voiceAuto: game.settings.get("mta20", "aiVoiceAuto")
         };
       })(),
+      ...(() => {
+        const mc = musicConfig(), sc = sfxConfig();
+        const keyNote = p => p === "elevenlabs" ? "the ElevenLabs key in Voice" : p === "gemini" ? "your Gemini key (Text, Pictures, Video or Voice)" : "";
+        return {
+          musicProviders: Object.fromEntries([["", "None"], ...Object.entries(MUSIC_PROVIDERS).map(([k, v]) => [k, v.label])]), musicProvider: mc.provider,
+          musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
+          sfxProviders: Object.fromEntries([["", "None"], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
+          sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey,
+          syrinscape: !!game.modules.get("syrinscape-control")?.active
+        };
+      })(),
       effort: g("aiEffort"),
       efforts: { low: "Low (cheapest, recommended)", medium: "Medium", high: "High (slower, costlier)" },
       isAnthropic: provider === "anthropic",
@@ -180,6 +193,12 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._autoImages = false;
       this.render();
     });
+    for (const n of ["aiMusicProvider", "aiSfxProvider"]) this.element.querySelector(`select[name=${n}]`)?.addEventListener("change", async ev => {
+      await AiSettingsApp.#save(this.element);
+      await game.settings.set("mta20", n, ev.target.value);
+      if (n === "aiMusicProvider") await game.settings.set("mta20", "aiMusicModel", "");
+      this.render();
+    });
     this.element.querySelector("select[name=aiVoiceProvider]")?.addEventListener("change", async ev => {
       await AiSettingsApp.#save(this.element);
       // The older single key belonged to the previous narrator provider: keep it as that provider's key.
@@ -216,6 +235,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
       "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
+      "aiMusicProvider", "aiMusicModel", "aiSfxProvider",
       "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
       const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());

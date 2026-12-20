@@ -5,6 +5,7 @@
       <button type="button" class="mta-btn active" data-action="buildAll" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Build everything</button>
       <span class="mta-hint">Makes every ticked NPC and item and a map for every place without one, then stages the NPCs on their maps (hidden) and links it all. You confirm the cost first.</span>
     </div>
+    {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> Give each new map a soundscape (music, ambience, effects)</label>{{/if}}
   </section>
   {{/if}}
   <section class="mta-panel">

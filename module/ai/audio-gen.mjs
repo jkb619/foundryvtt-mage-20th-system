@@ -1,0 +1,99 @@
+/**
+ * Music and sound-effect generation (AI Assistant → Music, Sound effects).
+ *  - Music, ElevenLabs: POST https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128
+ *    { prompt, music_length_ms (3000–300000), force_instrumental: true, model_id } → MP3 bytes. ~$0.15 a minute.
+ *  - Music, Google Lyria: POST {gemini}/v1beta/interactions { model, input, response_format: { type: "audio",
+ *    mime_type: "audio/mpeg" } } → base64 audio in steps[].content[] (type "audio"). lyria-4 (~45 s–5 min, $0.10 a
+ *    request) or lyria-3.5 (up to ~3 min). Length is asked for in the prompt.
+ *  - Sound effects, ElevenLabs: POST https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128
+ *    { text, duration_seconds (0.5–30), loop, prompt_influence, model_id } → MP3 bytes. ~$0.12 a minute.
+ *  - Suno has no official public API (checked December 2026), so it isn't offered. Syrinscape is a library, not a
+ *    generator: soundscape.mjs drives it through the "Syrinscape Controller" module when that is installed.
+ * Keys come from the other AI sections: the ElevenLabs key from Voice, the Gemini key from Text, Pictures, Video or Voice.
+ */
+import { aiConfig, AiError } from "./providers.mjs";
+import { imageConfig } from "./images.mjs";
+import { videoConfig } from "./video.mjs";
+import { voiceKey } from "./voice.mjs";
+
+export const MUSIC_PROVIDERS = {
+  elevenlabs: { label: "ElevenLabs Music", models: { music_v1: "music_v1", music_v2: "music_v2", music_v2_5: "music_v2_5" }, model: "music_v1" },
+  gemini: { label: "Google Lyria", models: { "lyria-3.5": "Lyria 3.5 (up to ~3 min)", "lyria-4": "Lyria 4 (~45 s to 5 min, $0.10 a track)" }, model: "lyria-3.5" }
+};
+export const SFX_PROVIDERS = { elevenlabs: { label: "ElevenLabs Sound Effects" } };
+const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
+
+export function registerAudioGenSettings() {
+  const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
+  reg("aiMusicProvider", { type: String, default: "" });
+  reg("aiMusicModel", { type: String, default: "" });
+  reg("aiSfxProvider", { type: String, default: "" });
+}
+
+/** The key for a company, from wherever the user entered it. */
+export function companyKey(provider) {
+  if (provider === "elevenlabs") return voiceKey("elevenlabs");
+  if (provider === "gemini") return [aiConfig(), imageConfig(), videoConfig()].find(c => c.provider === "gemini" && c.apiKey)?.apiKey || voiceKey("gemini") || "";
+  return "";
+}
+export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: companyKey(p) }; };
+export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: companyKey(p) }; };
+export const musicReady = () => { const c = musicConfig(); return !!(c.def && c.apiKey); };
+export const sfxReady = () => { const c = sfxConfig(); return !!(c.def && c.apiKey); };
+
+/** Rough prices in dollars, for the confirmation. */
+export function musicCost(seconds, cfg = musicConfig()) {
+  if (cfg.provider === "gemini") return cfg.model === "lyria-4" ? 0.10 : 0.08;
+  return 0.15 * Math.max(3, seconds) / 60;
+}
+export const sfxCost = seconds => 0.12 * Math.max(0.5, seconds) / 60;
+
+async function post(url, headers, body, label, signal) {
+  let res;
+  try { res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }); }
+  catch { if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" }); throw new AiError(`Could not reach ${label} (network, or the browser blocked it).`, { kind: "network" }); }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const m = data?.detail?.message ?? data?.detail?.[0]?.msg ?? data?.detail ?? data?.error?.message ?? data?.error ?? res.statusText;
+    throw new AiError(`${label} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
+  }
+  return res;
+}
+
+/** The first audio part in a Gemini interaction (steps[].content[], outputs[]…). */
+function findAudio(obj, depth = 0) {
+  if (!obj || typeof obj !== "object" || depth > 8) return null;
+  const mime = obj.mime_type ?? obj.mimeType ?? "";
+  if ((obj.type === "audio" || /^audio\//.test(mime)) && obj.data) return obj;
+  for (const v of Array.isArray(obj) ? obj : Object.values(obj)) { const hit = findAudio(v, depth + 1); if (hit) return hit; }
+  return null;
+}
+
+/** Make an instrumental track. @returns {Promise<Blob>} */
+export async function generateMusic({ prompt, seconds = 120, signal = null }) {
+  const c = musicConfig();
+  if (!c.def || !c.apiKey) throw new AiError("Music needs a provider and its key: Configure AI Assistant → Music.", { kind: "config" });
+  if (c.provider === "elevenlabs") {
+    const res = await post("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
+      { prompt, music_length_ms: Math.round(Math.max(10, Math.min(300, seconds)) * 1000), force_instrumental: true, model_id: c.model }, "ElevenLabs Music", signal);
+    return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+  }
+  const res = await post(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(c.apiKey)}`, {},
+    { model: c.model, input: `${prompt}\nInstrumental only: no vocals, no lyrics. About ${Math.round(seconds)} seconds long, ending where it began so it can loop.`,
+      response_format: { type: "audio", mime_type: "audio/mpeg" } }, "Google Lyria", signal);
+  const data = await res.json();
+  const part = findAudio(data);
+  if (!part) throw new AiError("Google returned no music (the prompt may have been blocked).", { kind: "request", detail: data });
+  const bin = atob(part.data), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: part.mime_type ?? part.mimeType ?? "audio/mpeg" });
+}
+
+/** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
+export async function generateSfx({ prompt, seconds = 5, loop = false, signal = null }) {
+  const c = sfxConfig();
+  if (!c.def || !c.apiKey) throw new AiError("Sound effects need a provider and its key: Configure AI Assistant → Sound effects.", { kind: "config" });
+  const res = await post("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
+    { text: prompt, duration_seconds: Math.max(0.5, Math.min(30, seconds)), loop, prompt_influence: 0.4, model_id: "eleven_text_to_sound_v2" }, "ElevenLabs Sound Effects", signal);
+  return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+}

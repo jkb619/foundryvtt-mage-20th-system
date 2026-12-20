@@ -43,6 +43,7 @@ import { registerTurnPanel } from "./module/apps/turn-panel.mjs";
 import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
 import { registerDiaries, writeDiaries } from "./module/apps/diaries.mjs";
 import { registerSeekings, startSeeking } from "./module/apps/seeking.mjs";
+import { registerSoundscapes, buildSoundscape, soundscapeDialog, soundboard } from "./module/apps/soundscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -112,6 +113,7 @@ Hooks.once("init", () => {
   registerRuleLookup();
   registerDiaries();
   registerSeekings();
+  registerSoundscapes();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -138,6 +140,7 @@ Hooks.once("init", () => {
     rule: ruleLookup,
     diaries: writeDiaries,
     seeking: startSeeking,
+    soundscape: { build: buildSoundscape, open: soundscapeDialog, board: soundboard },
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

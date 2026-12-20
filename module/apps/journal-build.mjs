@@ -21,6 +21,7 @@ import { zonesOf, zoneSpot } from "../zones/zones.mjs";
 import { AiProgress } from "./progress.mjs";
 import { aiItem, itemFolder, ITEM_KINDS } from "./item-generator.mjs";
 import { imagesReady, canUpload } from "../ai/images.mjs";
+import { musicReady, sfxReady } from "../ai/audio-gen.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -229,7 +230,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
     this.places = placesOf(flag).map(p => ({ ...p }));
     this.items = (flag.items ?? []).map(i => ({ type: "auto", ...i, pick: !i.uuid }));
-    this.portrait = true; this.tokens = true; this.itemPictures = true;
+    this.portrait = true; this.tokens = true; this.itemPictures = true; this.soundscapes = false;
   }
 
   get title() { return `Build from: ${this.journal.name}`; }
@@ -256,7 +257,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid, at: [r.place, r.where].filter(Boolean).join(", ") })), types: NPC_TYPES,
       places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(),
       items: this.items.map((r, i) => ({ ...r, i, done: !!r.uuid })), itemKinds: ITEM_KINDS, itemPictures: this.itemPictures, canPaintItems: imagesReady() && canUpload(), itemsLeft: this.items.some(r => !r.uuid),
-      busy: this.busy, step: this.progress.step, error: this.error, note: this.note,
+      busy: this.busy, step: this.progress.step, error: this.error, note: this.note, soundscapes: this.soundscapes, canScape: (musicReady() || sfxReady()) && canUpload(),
       anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid) || this.items.some(i => i.uuid), anyLeft: this.rows.some(r => !r.uuid)
     };
   }
@@ -281,6 +282,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector("[data-field=itemPictures]")?.addEventListener("change", ev => { this.itemPictures = ev.target.checked; });
     el.querySelector("[data-field=portrait]")?.addEventListener("change", ev => { this.portrait = ev.target.checked; });
     el.querySelector("[data-field=tokens]")?.addEventListener("change", ev => { this.tokens = ev.target.checked; });
+    el.querySelector("[data-field=soundscapes]")?.addEventListener("change", ev => { this.soundscapes = ev.target.checked; });
   }
 
   /** Save the rows and places back onto the entry. */
@@ -298,7 +300,9 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     const paint = imagesReady() && canUpload();
     const pics = (this.portrait && portraitsReady() ? npcs.length : 0) + (this.itemPictures && paint ? items.length : 0) + (paint ? maps.length * 2 : 0);
     const asks = npcs.length * 3 + items.length + maps.length * 2;
-    return { npcs, items, maps, pics, asks, cost: pics * 0.07 + asks * 0.01, paint };
+    // A soundscape per new map: roughly music $0.40, effects $0.10 (generated once).
+    const scapes = this.soundscapes && (musicReady() || sfxReady()) ? maps.length : 0;
+    return { npcs, items, maps, pics, asks, scapes, cost: pics * 0.07 + asks * 0.01 + scapes * ((musicReady() ? 0.4 : 0) + (sfxReady() ? 0.1 : 0)), paint };
   }
 
   /** Make everything still missing, in order: NPCs, items, maps (which stage the NPCs), links. */
@@ -311,7 +315,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     const list = (label, a, f) => a.length ? `<li><b>${a.length} ${label}:</b> ${a.map(f).map(esc).join(", ")}</li>` : "";
     const ok = await DialogV2.confirm({ window: { title: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"],
       content: `<p>This makes, one after another:</p><ul>${list("NPCs", pl.npcs, r => r.name)}${list("items", pl.items, r => r.name)}${list("maps", pl.maps, p => p.name)}</ul>
-        <p>NPCs go on their maps as hidden tokens, and every name in the entry is linked.</p>
+        <p>NPCs go on their maps as hidden tokens, and every name in the entry is linked.${pl.scapes ? ` Each new map also gets a soundscape (music, ambience, effects).` : ""}</p>
         <p class="mta-hint">Roughly ${pl.pics} picture${pl.pics === 1 ? "" : "s"} and ${pl.asks} AI requests: about <b>$${pl.cost.toFixed(2)}</b> at typical prices (the cost panel shows the real figure). It takes a few minutes per NPC and per map; you can cancel between steps.</p>`,
       yes: { label: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, no: { label: "Cancel" } });
     if (!ok) return;
@@ -333,6 +337,10 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
           p.sceneUuid = scene.uuid;
           await this.#save();
           if (this.tokens) await placeNpcTokens(this.journal, scene, p);
+          if (this.soundscapes && (musicReady() || sfxReady())) {
+            try { const { buildSoundscape } = await import("./soundscape.mjs"); await buildSoundscape(scene, { confirm: false, source: "generated", onStep: t => P.set(`${tag}: ${t}`) }); }
+            catch (err) { console.warn("mta20 | soundscape", err); failed.push(`${p.name}'s soundscape (${err.message})`); }
+          }
           built.push(p.name);
           this.render();
         } catch (err) {
