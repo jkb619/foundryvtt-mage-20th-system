@@ -41,6 +41,7 @@ import { registerTarotReveal } from "./module/apps/tarot-reveal.mjs";
 import { registerAmbience, editAmbience, pickAmbience } from "./module/apps/ambience.mjs";
 import { registerTurnPanel } from "./module/apps/turn-panel.mjs";
 import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
+import { registerDiaries, writeDiaries } from "./module/apps/diaries.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -108,6 +109,7 @@ Hooks.once("init", () => {
   registerAmbience();
   registerTurnPanel();
   registerRuleLookup();
+  registerDiaries();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -132,6 +134,7 @@ Hooks.once("init", () => {
     npcTalk, voiceCast, paradoxGlitch, sessionRecap, previouslyOn, sphereFx, bringToLife,
     ambience: { edit: editAmbience, pick: pickAmbience },
     rule: ruleLookup,
+    diaries: writeDiaries,
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

@@ -222,6 +222,11 @@ function decorateRecapCard(message, html) {
     ui.notifications.info(`Experience awarded: ${done.join(", ") || "none"}.`);
   });
   card.append(box);
+  const row = document.createElement("div"); row.className = "mta-card-buttons";
+  row.innerHTML = `<button type="button" class="mta-chat-btn"><i class="fa-solid fa-book-journal-whills"></i> Write character diaries</button>`;
+  row.querySelector("button").addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation();
+    import("./diaries.mjs").then(m => m.writeDiaries()).catch(err => ui.notifications.error(err.message)); });
+  card.append(row);
 }
 
 /* -------------------------------------------- */
