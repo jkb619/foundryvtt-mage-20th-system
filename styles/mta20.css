@@ -932,3 +932,31 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-ambience .mta-amb-layers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin: 6px 0; }
 .mta-ambience .mta-amb-layers label { display: flex; flex-direction: column; font-size: 12px; }
 .mta-ambience .mta-amb-layers input[type=range] { width: 100%; }
+/* Turn assistant panel. */
+#mta-turn-panel { position: fixed; top: 110px; left: 72px; z-index: 60; width: 300px; max-height: calc(100vh - 260px); overflow-y: auto; pointer-events: auto;
+  background: rgba(16, 8, 28, 0.88); border: 1px solid var(--mta-line, #4b2a7a); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.5); color: #e9dcff; font-size: 12.5px; }
+#mta-turn-panel header { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--mta-line, #4b2a7a); font-family: var(--mta-font-head, serif); }
+#mta-turn-panel header a { cursor: var(--cursor-pointer, pointer); color: var(--mta-dim, #b9a9d0); }
+#mta-turn-panel header .now { margin-left: auto; color: var(--mta-gold, #e3c46d); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mta-turn-panel.collapsed header { border-bottom: 0; }
+#mta-turn-panel ol { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+#mta-turn-panel li[data-cid] { display: flex; gap: 6px; align-items: flex-start; padding: 4px; border-radius: 5px; cursor: var(--cursor-pointer, pointer); border: 1px solid transparent; }
+#mta-turn-panel li.now { background: rgba(227, 196, 109, 0.14); border-color: rgba(227, 196, 109, 0.55); }
+#mta-turn-panel li.next { background: rgba(155, 106, 214, 0.12); }
+#mta-turn-panel li.down { opacity: .45; }
+#mta-turn-panel li img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid var(--mta-line, #4b2a7a); flex: 0 0 auto; }
+#mta-turn-panel .who { flex: 1; min-width: 0; }
+#mta-turn-panel .nm { display: flex; align-items: center; gap: 4px; font-weight: bold; }
+#mta-turn-panel .nm small { color: var(--mta-violet-bright, #c39bff); font-weight: normal; text-transform: uppercase; font-size: 10px; }
+#mta-turn-panel .nm .fa-play { color: var(--mta-gold, #e3c46d); font-size: 10px; }
+#mta-turn-panel .nm .ini { margin-left: auto; color: var(--mta-dim, #b9a9d0); font-weight: normal; }
+#mta-turn-panel .bits { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--mta-dim, #b9a9d0); font-size: 11.5px; }
+#mta-turn-panel .bits .hurt { color: #ff9a8a; }
+#mta-turn-panel .bits .px { color: #ffb35a; } #mta-turn-panel .bits .px.high { color: #ff5a4a; }
+#mta-turn-panel .bits .def { color: #7fd8ff; }
+#mta-turn-panel .mine { border-top: 1px solid var(--mta-line, #4b2a7a); padding: 6px 8px; }
+#mta-turn-panel .mine ul { margin: 3px 0; padding-left: 4px; list-style: none; }
+#mta-turn-panel .mine li.done { opacity: .6; }
+#mta-turn-panel .mine .hint { margin: 0; color: var(--mta-dim, #b9a9d0); font-style: italic; }
+#mta-turn-panel .btns { display: flex; gap: 10px; margin-top: 4px; }
+#mta-turn-panel .btns a { cursor: var(--cursor-pointer, pointer); color: var(--mta-gold, #e3c46d); }

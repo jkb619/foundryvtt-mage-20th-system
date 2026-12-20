@@ -50,6 +50,7 @@ export function isDesperate(actor) { return !!plans.get(key(actor))?.desperate; 
 
 function refresh(actor) {
   syncDefences(actor);
+  Hooks.callAll("mta20TurnPlan", actor);   // the turn assistant panel redraws
   const sheets = new Set([actor.sheet, ...Object.values(actor.apps ?? {})].filter(Boolean));
   for (const s of sheets) if (s.rendered) s.render({ parts: ["header", "turn"] });
 }
