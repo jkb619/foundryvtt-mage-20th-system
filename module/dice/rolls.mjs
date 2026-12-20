@@ -466,6 +466,8 @@ export async function castMagick(actor, opts = {}) {
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, ["countermagick"],
     { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick" }));
   await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
+  // Paradox package (apps/paradox.mjs): nudges, glitch, Consensus watch.
+  Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "" });
   return r;
   };
   if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice (${s.technocratic ? "Enlightenment" : "Arete"}) · difficulty ${c.diff} · ${sphereText}`, full, kind: "magick", willpower: !!form.willpower, exec });
@@ -509,7 +511,9 @@ export async function rollBacklash(actor) {
   if (!r.botch && r.successes > 0 && r.successes <= 10) {
     buttons.push({ action: "burn", label: "Roll Burn (bashing)", icon: "fa-solid fa-fire", data: { actor: actor.uuid, dice: r.successes, type: "bashing" } });
   }
+  await r.message.setFlag("mta20", "successes", r.botch ? 0 : r.successes);
   await appendToMessage(r.message, `<ul class="mta-card-lines"><li><b>Discharged:</b> ${discharge} Paradox</li><li>${MTA.backlashSummary(r.successes, r.botch)}</li></ul>`, buttons);
+  Hooks.callAll("mta20Backlash", { actor, message: r.message, successes: r.successes, botch: r.botch });
   return r;
 }
 

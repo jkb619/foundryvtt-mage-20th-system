@@ -22,4 +22,11 @@
     </tbody>
   </table>
   <p class="mta-hint">Paradox of 5+ glows amber; 10+ glows red (risk of Quiet, M20 p. 551).</p>
+  <h3 class="mta-panel-title">Consensus watch <small>{{notices.length}} witnessed vulgar casting{{#unless (mtaEq notices.length 1)}}s{{/unless}}</small></h3>
+  {{#if notices.length}}
+  <ul class="mta-notices">
+    {{#each notices}}<li><span class="when">{{when}}</span> <b>{{actor}}</b>: {{effect}} <small>({{spheres}})</small>{{#if botch}} <span class="mta-paradox">botched</span>{{/if}} — seen by {{witnesses}}{{#if scene}} at {{scene}}{{/if}} <a data-action="forget" data-t="{{t}}" data-tooltip="Forget this (handled, or covered up)"><i class="fa-solid fa-xmark"></i></a></li>{{/each}}
+  </ul>
+  <p class="mta-hint">Vulgar magick seen by Sleepers draws attention. Use these as hooks: a Technocratic sweep, a news story, a Hunter's file.</p>
+  {{else}}<p class="mta-hint">No vulgar magick has been witnessed by Sleepers.</p>{{/if}}
 </div>

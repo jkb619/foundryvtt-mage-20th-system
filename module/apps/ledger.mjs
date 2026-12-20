@@ -16,7 +16,8 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
       willpower: RealityLedger.#onWillpower,
       open: RealityLedger.#onOpen,
       refreshAll: RealityLedger.#onRefreshAll,
-      scope: RealityLedger.#onScope
+      scope: RealityLedger.#onScope,
+      forget: RealityLedger.#onForget
     }
   };
 
@@ -27,10 +28,12 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor(options) {
     super(options);
     this._hook = Hooks.on("updateActor", () => this.rendered && this.render());
+    this._hook2 = Hooks.on("updateSetting", s => s.key === "mta20.realityNotices" && this.rendered && this.render());
   }
 
   _onClose(options) {
     Hooks.off("updateActor", this._hook);
+    Hooks.off("updateSetting", this._hook2);
     super._onClose(options);
   }
 
@@ -52,7 +55,8 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
         perm: s.wheel?.permanent ?? 0, arete: s.arete ?? 0, danger: (s.wheel?.paradox ?? 0) >= 10 ? "high" : (s.wheel?.paradox ?? 0) >= 5 ? "mid" : ""
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-    return { rows, scope: this.scope, empty: !rows.length };
+    const { notices } = await import("./paradox.mjs");
+    return { rows, scope: this.scope, empty: !rows.length, notices: notices() };
   }
 
   static #actor(target) { return game.actors.get(target.closest("[data-actor-id]").dataset.actorId); }
@@ -80,4 +84,5 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
     ui.notifications.info("Willpower refreshed.");
   }
   static #onScope(event, target) { this.scope = target.dataset.scope; this.render(); }
+  static async #onForget(event, target) { const { removeNotice } = await import("./paradox.mjs"); await removeNotice(target.dataset.t); this.render(); }
 }
