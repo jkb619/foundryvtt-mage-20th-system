@@ -31,6 +31,7 @@ import { quickRoll } from "./module/dice/quick-roll.mjs";
 import { registerDiceSoNice } from "./module/dice/dice-so-nice.mjs";
 import { registerNarrate } from "./module/apps/narrate.mjs";
 import { registerNarrateVideo, playOnTable } from "./module/apps/narrate-video.mjs";
+import { registerNarrateVoice, readAloud } from "./module/apps/narrate-voice.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 
 /**
@@ -88,6 +89,7 @@ Hooks.once("init", () => {
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
+  registerNarrateVoice();
   registerUsageTracker();
   registerCardZoom();
   registerJournalBuild();
@@ -108,6 +110,7 @@ Hooks.once("init", () => {
     mapTest: () => new SceneBuilder().render(true),
     mood: { show: moodSpotlight, set: setMood },
     video: { play: playOnTable },
+    voice: { readAloud },
     removeGeneratedWalls: (scene = canvas.scene) => removeGeneratedWalls(scene),
     redoWalls: (scene = canvas.scene) => redoWalls(scene),
     zonesFromWalls: (scene = canvas.scene) => zonesFromWalls(scene),

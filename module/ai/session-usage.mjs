@@ -59,6 +59,19 @@ export function addVideoUsage(n, cost) {
   save(t);
 }
 
+/** Add one spoken passage (characters read) to the session and all-time totals. Speech prices aren't reported, so it counts as unpriced. */
+export function addSpeechUsage(chars) {
+  const t = sessionUsage();
+  t.requests += 1; t.speech = (t.speech ?? 0) + 1; t.unpriced += 1;
+  try {
+    const a = foundry.utils.deepClone(game.settings.get("mta20", "aiUsageTotals") ?? {});
+    a.since ??= new Date().toISOString();
+    a.requests = (a.requests ?? 0) + 1; a.speech = (a.speech ?? 0) + 1; a.unpriced = (a.unpriced ?? 0) + 1;
+    game.settings.set("mta20", "aiUsageTotals", a);
+  } catch (err) { console.warn("mta20 | usage totals", err); }
+  save(t);
+}
+
 export function resetSessionUsage() { save(blank()); }
 
 const k = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(v);
@@ -70,6 +83,7 @@ function lines(t) {
     `Output ${t.output.toLocaleString()} tokens${t.reasoning ? ` (${t.reasoning.toLocaleString()} reasoning)` : ""}`,
     t.images ? `${t.images} picture${t.images === 1 ? "" : "s"}` : "",
     t.videos ? `${t.videos} video${t.videos === 1 ? "" : "s"} (estimated cost)` : "",
+    t.speech ? `${t.speech} passage${t.speech === 1 ? "" : "s"} read aloud` : "",
     `Cost ${usd(t.cost)}${t.unpriced ? ` + ${t.unpriced} request${t.unpriced === 1 ? "" : "s"} of unknown price` : ""}`].filter(Boolean);
 }
 

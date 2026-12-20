@@ -1,5 +1,6 @@
 import { PROVIDERS, testConnection, usageText, AiError, listModels, modelOptions, money } from "./providers.mjs";
 import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
+import { VOICE_PROVIDERS, voiceConfig, voiceOptions, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
@@ -29,6 +30,7 @@ export function registerAiSettings() {
   reg("aiImageModelCache", { scope: "client", type: Object, default: {} });
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
   registerVideoSettings();
+  registerVoiceSettings();
 
   game.settings.registerMenu("mta20", "aiMenu", {
     name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
@@ -47,7 +49,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -99,6 +101,20 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           videoResolutions: VIDEO_RESOLUTION_OPTIONS[vc.provider] ?? {}, videoResolution: vc.resolution,
           videoLengths: VIDEO_LENGTHS, videoSeconds: String(vc.seconds),
           videoEstimate: vc.def ? `about $${videoCost(vc).toFixed(2)} per video` : ""
+        };
+      })(),
+      ...(() => {
+        const vc = voiceConfig();
+        const others = [provider === vc.provider && g("aiApiKey"), imageConfig().provider === vc.provider && imageConfig().apiKey];
+        const list = voiceOptions(vc.provider);
+        return {
+          voiceProviders: Object.fromEntries([["", "None (no reading aloud)"], ...Object.entries(VOICE_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          voiceProvider: vc.provider, voiceKey: g("aiVoiceKey"), voiceKeyShared: !!vc.provider && (others.some(Boolean) || !!(game.settings.get("mta20", "aiVideoProvider") === vc.provider)),
+          voiceKeyHint: { grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[vc.provider] ?? "",
+          voiceList: list.some(v => v.id === vc.voice) ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
+          voiceModel: g("aiVoiceModel"), voiceModelPlaceholder: vc.def?.model ?? "", voiceHasModel: !!vc.def?.model,
+          voiceSpeed: vc.speed, voiceNotes: g("aiVoiceNotes"), voiceTakesNotes: !!vc.def?.instructions,
+          voiceAuto: game.settings.get("mta20", "aiVoiceAuto")
         };
       })(),
       effort: g("aiEffort"),
@@ -164,6 +180,14 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._autoImages = false;
       this.render();
     });
+    this.element.querySelector("select[name=aiVoiceProvider]")?.addEventListener("change", async ev => {
+      await AiSettingsApp.#save(this.element);
+      await game.settings.set("mta20", "aiVoiceProvider", ev.target.value);
+      await game.settings.set("mta20", "aiVoiceKey", "");
+      await game.settings.set("mta20", "aiVoiceModel", "");
+      await game.settings.set("mta20", "aiVoiceNarrator", "");
+      this.render();
+    });
     this.element.querySelector("select[name=aiVideoProvider]")?.addEventListener("change", async ev => {
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", "aiVideoProvider", ev.target.value);
@@ -189,10 +213,12 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (fd.aiModelSelect !== undefined) fd.aiModel = fd.aiModelSelect === "__other" ? (fd.aiModelCustom ?? "") : fd.aiModelSelect;
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
-      "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds"]) {
-      const n = k === "aiLibraryChunks" || k === "aiVideoSeconds";
+      "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
+      "aiVoiceProvider", "aiVoiceKey", "aiVoiceModel", "aiVoiceNarrator", "aiVoiceSpeed", "aiVoiceNotes"]) {
+      const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
     }
+    if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
     if (game.user.isGM) await ensureLibraryFolder();
   }
@@ -259,6 +285,30 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ok: { label: "Done", icon: "fa-solid fa-check" },
       rejectClose: false
     });
+  }
+
+  /** Ask the provider which voices this key can use. */
+  static async #onVoices() {
+    const out = this.element.querySelector("[data-voice-result]");
+    try {
+      await AiSettingsApp.#save(this.element);
+      const list = await loadVoices();
+      if (out) out.textContent = `${list.length} voices available.`;
+      this.render();
+    } catch (err) { if (out) out.textContent = err.message; }
+  }
+  /** Read a sample line with the current narrator settings (in this browser only). */
+  static async #onVoicePreview() {
+    const out = this.element.querySelector("[data-voice-result]");
+    try {
+      await AiSettingsApp.#save(this.element);
+      if (out) out.textContent = "Speaking…";
+      const { blob } = await speak("The rain had not stopped for three days, and the chantry's wards hummed like a struck bell. Somewhere below, something was listening.");
+      const url = URL.createObjectURL(blob);
+      const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url);
+      await a.play();
+      if (out) out.textContent = "";
+    } catch (err) { if (out) out.textContent = err.message; }
   }
 
   static async #onResetUsage() {

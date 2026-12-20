@@ -79,6 +79,38 @@
     <p class="mta-hint">Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.</p>
   </fieldset>
   <fieldset class="mta-fieldset">
+    <legend>Voice</legend>
+    <p class="mta-hint">Reads narration aloud for the table. OpenAI and Google follow delivery notes (accent, mood, pace); xAI sets the tone through the voice and speed only.</p>
+    <div class="mta-form-row">
+      <label class="grow">Voice provider <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
+    </div>
+    {{#if voiceProvider}}
+    <div class="mta-form-row">
+      <label class="grow">API key
+        <span class="mta-key-row"><input type="password" name="aiVoiceKey" value="{{voiceKey}}" autocomplete="off" placeholder="{{#if voiceKeyShared}}Leave empty to use the same company's key above{{else}}{{voiceKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      </label>
+    </div>
+    <div class="mta-form-row">
+      <label class="grow">Narrator voice
+        <select name="aiVoiceNarrator">{{#each voiceList}}<option value="{{id}}" {{#if (mtaEq id ../voiceNarrator)}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+      </label>
+      <button type="button" class="mta-btn" data-action="voices" data-tooltip="Ask the provider which voices this key can use"><i class="fa-solid fa-rotate"></i> Load voices</button>
+      <button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="Hear a sample line (only you)"><i class="fa-solid fa-volume-high"></i> Preview</button>
+    </div>
+    <div class="mta-form-row">
+      <label>Speed <input type="number" name="aiVoiceSpeed" value="{{voiceSpeed}}" min="0.5" max="2" step="0.05"/></label>
+      {{#if voiceHasModel}}<label class="grow">Voice model <input type="text" name="aiVoiceModel" value="{{voiceModel}}" placeholder="{{voiceModelPlaceholder}}"/></label>{{/if}}
+    </div>
+    {{#if voiceTakesNotes}}
+    <div class="mta-form-row">
+      <label class="grow">Delivery notes <input type="text" name="aiVoiceNotes" value="{{voiceNotes}}" placeholder="e.g. a calm, low storyteller's voice; measured pace; a little ominous"/></label>
+    </div>
+    {{/if}}
+    {{#if isGM}}<label class="mta-check"><input type="checkbox" name="aiVoiceAuto" {{#if voiceAuto}}checked{{/if}}/><span>Read new narrations aloud automatically</span></label>{{/if}}
+    <p class="mta-hint" data-voice-result></p>
+    {{/if}}
+  </fieldset>
+  <fieldset class="mta-fieldset">
     <legend>Video</legend>
     <p class="mta-hint">Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni).</p>
     <div class="mta-form-row">
