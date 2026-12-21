@@ -2,12 +2,15 @@
   {{#if aiReady}}
   <section class="mta-panel mta-jbuild-all">
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Build everything</button>
+      <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}>{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> Building…{{else}}<i class="fa-solid fa-wand-magic-sparkles"></i> Build everything{{/if}}</button>
       <span class="mta-hint">Makes every ticked NPC and item and a map for every place without one, then stages the NPCs on their maps (hidden) and links it all. You confirm the cost first.</span>
     </div>
     {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> Give each new map a soundscape (music, ambience, effects)</label>{{/if}}
   </section>
   {{/if}}
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+  {{#if note}}<p class="mta-good">{{note}}</p>{{/if}}
   <section class="mta-panel">
     <h3 class="mta-panel-title">NPCs</h3>
     {{#if rows.length}}
@@ -70,7 +73,4 @@
   <div class="mta-form-row">
     <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="Turn the names of the NPCs, items and places made so far into links in the entry's text, and update its Cast page. Done automatically after each NPC or map."><i class="fa-solid fa-link"></i> Link names in the entry</button>
   </div>
-  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
-  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
-  {{#if note}}<p class="mta-good">{{note}}</p>{{/if}}
 </div>
