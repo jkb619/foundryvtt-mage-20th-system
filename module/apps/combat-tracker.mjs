@@ -1,0 +1,102 @@
+/**
+ * Mage details in Foundry's own combat tracker (sidebar and pop-out), in place of a separate panel:
+ *  - Each fighter's row, for the Storyteller and the character's owner: health and wound penalty, Willpower, Paradox
+ *    (mages), defences held in reserve (dodge, block, parry, countermagick, a desperate dodge) and the zone.
+ *    Mages with 5+ Paradox glow amber, 10+ red, and other players see a wound badge on hurt fighters.
+ *  - Under the acting fighter, for its owner: the actions planned this turn (multiple actions: each action's dice out of
+ *    the shared pool, what is rolled and what is held for defence), with a button to open the sheet.
+ * Each player can turn the details off (System Settings → "Mage details in the combat tracker").
+ */
+import * as Turn from "../dice/turn.mjs";
+import { tokenZone } from "../zones/zones.mjs";
+
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
+let queued = false;
+
+export function registerCombatTracker() {
+  game.settings.register("mta20", "trackerDetails", {
+    name: "Mage details in the combat tracker",
+    hint: "Under each fighter you can see (your own characters, or everyone for the Storyteller): health, Willpower, Paradox, defences held in reserve and zone; and under the acting character, its planned actions.",
+    scope: "client", config: true, type: Boolean, default: true, onChange: () => rerender()
+  });
+  Hooks.on("renderCombatTracker", (app, html) => decorate(html instanceof HTMLElement ? html : html[0], app));
+  // Things the tracker doesn't redraw for by itself: a fighter's sheet changing, a turn plan or reserved defence.
+  Hooks.on("updateActor", actor => { if (game.combat?.combatants.some(c => c.actor === actor || c.actorId === actor.id)) rerender(); });
+  Hooks.on("mta20TurnPlan", rerender);
+}
+
+/** Redraw every combat tracker (the sidebar and any pop-out), at most once per frame. */
+function rerender() {
+  if (queued) return; queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    const T = foundry.applications?.sidebar?.tabs?.CombatTracker;
+    const apps = new Set([ui.combat, ...(T ? [...(foundry.applications.instances?.values() ?? [])].filter(a => a instanceof T) : [])]);
+    for (const a of apps) if (a?.rendered) a.render();
+  });
+}
+
+function decorate(root, app) {
+  if (!root) return;
+  const combat = app?.viewed ?? game.combat;
+  if (!combat) return;
+  const details = S("trackerDetails", true);
+  root.querySelectorAll("li.combatant[data-combatant-id]").forEach(li => {
+    const c = combat.combatants.get(li.dataset.combatantId);
+    const a = c?.actor;
+    li.classList.remove("mta-paradox-mid", "mta-paradox-high");
+    const p = a?.system?.wheel?.paradox ?? 0;
+    if (a?.type === "mage" && p >= 5) li.classList.add(p >= 10 ? "mta-paradox-high" : "mta-paradox-mid");
+    li.querySelectorAll(".mta-ct-bits, .mta-wound").forEach(e => e.remove());
+    if (!a) return;
+    if (!(game.user.isGM || a.isOwner)) {
+      // Everyone else sees only a wound badge, as before.
+      const pen = a.system?.health?.penalty;
+      if (pen < 0) li.querySelector(".token-name .name, .token-name")?.insertAdjacentHTML("beforeend", ` <span class="mta-wound">${pen <= -99 ? "Out" : pen}</span>`);
+      return;
+    }
+    if (!details) return;
+    const bits = bitsFor(c);
+    if (bits.length) li.querySelector(".token-name")?.insertAdjacentHTML("beforeend", `<div class="mta-ct-bits">${bits.join("")}</div>`);
+  });
+  root.querySelector(".mta-ct-plan")?.remove();
+  const cur = combat.started ? combat.combatant : null;
+  const plan = details && cur ? planFor(cur) : "";
+  if (plan) {
+    root.querySelector(`li.combatant[data-combatant-id="${cur.id}"]`)?.insertAdjacentHTML("afterend", plan);
+    root.querySelector(".mta-ct-plan [data-ct=sheet]")?.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); cur.actor?.sheet.render(true); });
+  }
+}
+
+/** The short facts under a fighter's name. */
+function bitsFor(c) {
+  const a = c.actor, s = a.system ?? {}, bits = [];
+  const h = s.health;
+  if (h?.status) {
+    const out = h.penalty <= -99;
+    bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="Health${h.penalty < 0 && !out ? `: wound penalty ${h.penalty}` : ""}"><i class="fa-solid fa-heart-pulse"></i> ${esc(h.status ?? "")}${h.penalty < 0 && !out ? ` <b>${h.penalty}</b>` : ""}</span>`);
+  }
+  if (s.willpower) bits.push(`<span data-tooltip="Willpower"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
+  if (a.type === "mage" && s.wheel) bits.push(`<span class="px ${s.wheel.paradox >= 10 ? "high" : s.wheel.paradox >= 5 ? "mid" : ""}" data-tooltip="Paradox"><i class="fa-solid fa-burst"></i> ${s.wheel.paradox}</span>`);
+  const def = a.flags?.mta20?.defence ?? {};
+  const held = (def.reserved ?? []).map(r => `${Turn.DEFENCES[r.type]?.label ?? r.type} ${r.dice}`);
+  if (def.desperate) held.push(`desperate dodge ${def.desperate}`);
+  if (held.length) bits.push(`<span class="def" data-tooltip="Defences held in reserve"><i class="fa-solid fa-shield-halved"></i> ${esc(held.join(", "))}</span>`);
+  try {
+    const z = c.token ? tokenZone(c.token) : null;
+    if (z?.name) bits.push(`<span data-tooltip="Zone"><i class="fa-solid fa-location-dot"></i> ${esc(z.name)}</span>`);
+  } catch { /* no zones on this scene */ }
+  return bits;
+}
+
+/** The acting fighter's plan this turn, for its owner (the Storyteller for NPCs). */
+function planFor(cur) {
+  const a = cur.actor;
+  if (!a?.isOwner) return "";
+  const v = Turn.view(a);
+  if (!v.active) return "";
+  const acts = v.actions.map(x => `<li class="${x.rolled ? "done" : ""}">${x.n}. ${esc(x.label)} <b>${x.extra ? "free" : `${x.dice}d`}</b>${x.defence ? " <i>held</i>" : ""}${x.rolled ? ` <i class="fa-solid fa-check"></i>${x.result != null && typeof x.result !== "object" ? ` ${esc(x.result)}` : ""}` : ""}</li>`).join("") || "<li><i>Nothing planned yet.</i></li>";
+  return `<li class="mta-ct-plan"><div class="ph"><i class="fa-solid fa-layer-group"></i> ${esc(a.name)}'s turn${v.desperate ? " (desperate defence)" : ""}: <b>${v.used}</b> of <b>${v.pool}</b> dice${v.poolModText ? ` (${esc(v.poolModText)})` : ""}
+    <a data-ct="sheet" data-tooltip="Open the sheet"><i class="fa-solid fa-user"></i></a></div><ul>${acts}</ul></li>`;
+}

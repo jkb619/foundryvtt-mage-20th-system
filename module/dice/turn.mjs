@@ -50,7 +50,7 @@ export function isDesperate(actor) { return !!plans.get(key(actor))?.desperate; 
 
 function refresh(actor) {
   syncDefences(actor);
-  Hooks.callAll("mta20TurnPlan", actor);   // for modules that show turn plans
+  Hooks.callAll("mta20TurnPlan", actor);   // the combat tracker shows the plan (apps/combat-tracker.mjs)
   const sheets = new Set([actor.sheet, ...Object.values(actor.apps ?? {})].filter(Boolean));
   for (const s of sheets) if (s.rendered) s.render({ parts: ["header", "turn"] });
 }

@@ -49,6 +49,7 @@ import { registerSoundscapes, buildSoundscape, soundscapeDialog, soundboard } fr
 import { registerSyrinscape } from "./module/apps/syrinscape.mjs";
 import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
+import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -102,6 +103,7 @@ Hooks.once("init", () => {
   preloadTemplates();
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
+  registerCombatTracker();
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
@@ -337,17 +339,3 @@ Hooks.on("hotbarDrop", (bar, data, slot) => {
   return false;
 });
 
-/** Highlight Paradox-laden mages in the combat tracker. */
-Hooks.on("renderCombatTracker", (app, html) => {
-  const root = html instanceof HTMLElement ? html : html[0];
-  root.querySelectorAll("[data-combatant-id]").forEach(li => {
-    const c = game.combat?.combatants.get(li.dataset.combatantId);
-    const p = c?.actor?.system?.wheel?.paradox ?? 0;
-    if (p >= 5) li.classList.add(p >= 10 ? "mta-paradox-high" : "mta-paradox-mid");
-    const pen = c?.actor?.system?.health?.penalty;
-    if (pen && pen < 0) {
-      const name = li.querySelector(".token-name, .name");
-      if (name && !name.querySelector(".mta-wound")) name.insertAdjacentHTML("beforeend", ` <span class="mta-wound">${pen <= -99 ? "Out" : pen}</span>`);
-    }
-  });
-});
