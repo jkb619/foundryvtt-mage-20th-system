@@ -69,8 +69,15 @@ async function anthropicClient(cfg) {
  */
 /** One AI request may take at most this long before it is abandoned with a clear message. */
 export const TIMEOUT_MS = 240000;
+/** Big requests (a whole character or creature, a story, a recap: anything allowed 6000+ output tokens) may take this long:
+ *  a full character can take three minutes or more on a slow day, too close to the ordinary limit. */
+export const LONG_TIMEOUT_MS = 600000;
+/** The limit for one request: its own, or the long one for big answers. */
+function limitFor(maxTokens, timeoutMs) { return timeoutMs ?? (maxTokens >= 6000 ? LONG_TIMEOUT_MS : TIMEOUT_MS); }
+const minutes = ms => `${Math.round(ms / 60000)} minutes`;
 
-export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false }) {
+export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false, timeoutMs = null }) {
+  const limit = limitFor(maxTokens, timeoutMs);
   let cfg = aiConfig();
   // Light tasks (narration, map width, finding places, an Effect's first look) may use a cheaper model. A task that sends a
   // picture keeps the main model unless the light model is known to read pictures.
@@ -80,9 +87,9 @@ export async function generateStructured({ system, context = "", prompt, schema,
   }
   if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
-  if (cfg.provider === "anthropic") return callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images });
-  if (cfg.provider === "gemini") return callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images });
-  return callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images });
+  if (cfg.provider === "anthropic") return callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images, limit });
+  if (cfg.provider === "gemini") return callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images, limit });
+  return callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images, limit });
 }
 
 /** A data: URL split into its media type and base64 payload. */
@@ -92,7 +99,7 @@ function dataUrlParts(url) {
   return { media: m[1], data: m[2] };
 }
 
-async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images = [] }) {
+async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, signal, images = [], limit = TIMEOUT_MS }) {
   const { sdk, client } = await anthropicClient(cfg);
   const params = {
     model: cfg.model,
@@ -109,13 +116,13 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
   let msg;
   try {
     if (FALLBACK_MODELS.has(cfg.model) && cfg.url.includes("api.anthropic.com")) {
-      msg = await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, { signal });
+      msg = await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }, { signal, timeout: limit });
     } else {
-      msg = await client.messages.create(params, { signal });
+      msg = await client.messages.create(params, { signal, timeout: limit });
     }
   } catch (err) {
     if (err instanceof sdk.APIUserAbortError || signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${TIMEOUT_MS / 60000} minutes. Try again, or lower the Effort setting.`, { kind: "timeout" });
+    if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${minutes(limit)}. Try again, or lower the Effort setting.`, { kind: "timeout" });
     if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401). Check it in the AI Assistant settings.", { kind: "auth" });
     if (err instanceof sdk.PermissionDeniedError) throw new AiError("This API key isn't allowed to use that model (403).", { kind: "auth" });
     if (err instanceof sdk.NotFoundError) throw new AiError(`Model "${cfg.model}" was not found (404). Pick another model in the settings.`, { kind: "config" });
@@ -137,12 +144,12 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
 }
 
 /** Grok and OpenAI: the Responses API with a JSON schema. */
-async function callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images = [] }) {
+async function callResponses(cfg, { system, context, prompt, schema, name, maxTokens, signal, images = [], limit = TIMEOUT_MS }) {
   const who = PROVIDER_NAME[cfg.provider] ?? "The AI";
   let res;
   // Abort on Cancel or after the timeout, whichever comes first.
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort("timeout"), limit);
   signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
   const reasoning = cfg.provider === "openai" ? openaiReasoning(cfg) : grokReasoning(cfg);
   try {
@@ -166,7 +173,7 @@ async function callResponses(cfg, { system, context, prompt, schema, name, maxTo
     clearTimeout(timer);
     if (ctrl.signal.aborted) {
       if (ctrl.signal.reason === "cancel") throw new AiError("Cancelled.", { kind: "cancelled" });
-      throw new AiError(`No answer from ${who} after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
+      throw new AiError(`No answer from ${who} after ${minutes(limit)}. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
     }
     throw new AiError(`Could not reach the ${who} API. If your browser blocks it (CORS), point the API URL setting at a proxy you trust.`, { kind: "network" });
   }
@@ -205,9 +212,9 @@ function geminiSchema(x) {
 }
 
 /** Google Gemini: generateContent with a JSON response schema. */
-async function callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images = [] }) {
+async function callGemini(cfg, { system, context, prompt, schema, maxTokens, signal, images = [], limit = TIMEOUT_MS }) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort("timeout"), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort("timeout"), limit);
   signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
   const budget = { low: 512, medium: 2048, high: 8192 }[cfg.effort || "low"];
   // Gemini 3 takes a thinking level; Gemini 2.5 a token budget. Older models take neither.
@@ -229,7 +236,7 @@ async function callGemini(cfg, { system, context, prompt, schema, maxTokens, sig
     clearTimeout(timer);
     if (ctrl.signal.aborted) {
       if (ctrl.signal.reason === "cancel") throw new AiError("Cancelled.", { kind: "cancelled" });
-      throw new AiError(`No answer from Gemini after ${TIMEOUT_MS / 60000} minutes. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
+      throw new AiError(`No answer from Gemini after ${minutes(limit)}. Try again, pick a faster model, or set Effort to Low.`, { kind: "timeout" });
     }
     throw new AiError("Could not reach the Gemini API. If your browser blocks it, point the API URL setting at a proxy you trust.", { kind: "network" });
   }
