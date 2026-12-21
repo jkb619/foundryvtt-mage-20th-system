@@ -160,7 +160,8 @@
 .mta-identity label { display: flex; flex-direction: column; font-size: 13px; }
 .mta-identity label > span { font-family: var(--mta-font-head); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mta-dim); }
 .mta-identity input { height: 22px; padding: 0 2px; }
-.mta-identity .mta-wide { grid-column: span 2; }
+.mta-identity .mta-concept { grid-column: 1 / -1; }
+.mta-identity .mta-concept textarea { min-height: 38px; resize: vertical; padding: 2px 4px; font-size: 13px; line-height: 1.35; font-family: inherit; }
 .mta20 .mta-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: var(--cursor-pointer, pointer); }
 .mta20 .mta-check input { margin: 0; accent-color: var(--mta-violet); }
 .mta-identity .mta-check { flex-direction: row; align-self: end; }

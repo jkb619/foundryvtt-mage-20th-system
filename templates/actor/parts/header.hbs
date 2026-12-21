@@ -7,8 +7,8 @@
     <input class="mta-name" type="text" name="name" value="{{actor.name}}" placeholder="Name"/>
     {{#unless isSpirit}}
     <div class="mta-identity">
+      <label class="mta-concept"><span>Concept</span><textarea name="system.identity.concept" rows="2" placeholder="A short sentence, e.g. burned-out hacker chasing a ghost through the Net">{{system.identity.concept}}</textarea></label>
       <label><span>Player</span><input type="text" name="system.identity.player" value="{{system.identity.player}}"/></label>
-      <label class="mta-wide"><span>Concept</span><input type="text" name="system.identity.concept" value="{{system.identity.concept}}" placeholder="A short sentence, e.g. burned-out hacker chasing a ghost through the Net"/></label>
       <label><span>Chronicle</span><input type="text" name="system.identity.chronicle" value="{{system.identity.chronicle}}"/></label>
       <label><span>Nature</span><input type="text" name="system.identity.nature" value="{{system.identity.nature}}"/></label>
       <label><span>Demeanor</span><input type="text" name="system.identity.demeanor" value="{{system.identity.demeanor}}"/></label>
@@ -19,7 +19,7 @@
     </div>
     {{else}}
     <div class="mta-identity">
-      <label class="mta-wide"><span>Concept</span><input type="text" name="system.identity.concept" value="{{system.identity.concept}}" placeholder="A short sentence, e.g. burned-out hacker chasing a ghost through the Net"/></label>
+      <label class="mta-concept"><span>Concept</span><textarea name="system.identity.concept" rows="2" placeholder="A short sentence, e.g. burned-out hacker chasing a ghost through the Net">{{system.identity.concept}}</textarea></label>
       <label><span>Type</span><input type="text" name="system.identity.affiliation" value="{{system.identity.affiliation}}"/></label>
       <label><span>Allegiance</span><input type="text" name="system.identity.sect" value="{{system.identity.sect}}"/></label>
     </div>
