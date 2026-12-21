@@ -164,7 +164,9 @@ async function assemble(scene, made) {
 
 /** Swap the scene's soundscape record wholesale (a plain update would merge the old one's fields into the new one). */
 async function replaceSoundscape(scene, record, extra = {}) {
-  await scene.update({ "flags.mta20.-=soundscape": null });
+  // Foundry v14 deletes a key with ForcedDeletion (the old "-=key" form is deprecated); v13 still uses "-=".
+  const del = foundry.data?.operators?.ForcedDeletion;
+  await scene.update(del ? { "flags.mta20.soundscape": new del() } : { "flags.mta20.-=soundscape": null });
   await scene.update({ ...extra, "flags.mta20.soundscape": record });
 }
 

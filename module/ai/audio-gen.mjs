@@ -3,7 +3,7 @@
  *  - Music, ElevenLabs: POST https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128
  *    { prompt, music_length_ms (3000–300000), force_instrumental: true, model_id } → MP3 bytes. ~$0.15 a minute.
  *  - Music, Google Lyria: POST {gemini}/v1beta/interactions { model, input, response_format: { type: "audio",
- *    mime_type: "audio/mpeg" } } → base64 audio in steps[].content[] (type "audio"). lyria-4 (~45 s–5 min, $0.10 a
+ *    mime_type: "audio/mp3" } } (Google's name for MP3; "audio/mpeg" is refused) → base64 audio in steps[].content[] (type "audio"). lyria-4 (~45 s–5 min, $0.10 a
  *    request) or lyria-3.5 (up to ~3 min). Length is asked for in the prompt.
  *  - Sound effects, ElevenLabs: POST https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128
  *    { text, duration_seconds (0.5–30), loop, prompt_influence, model_id } → MP3 bytes. ~$0.12 a minute.
@@ -80,13 +80,14 @@ export async function generateMusic({ prompt, seconds = 120, signal = null }) {
   }
   const res = await post(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(c.apiKey)}`, {},
     { model: c.model, input: `${prompt}\nInstrumental only: no vocals, no lyrics. About ${Math.round(seconds)} seconds long, ending where it began so it can loop.`,
-      response_format: { type: "audio", mime_type: "audio/mpeg" } }, "Google Lyria", signal);
+      response_format: { type: "audio", mime_type: "audio/mp3" } }, "Google Lyria", signal);
   const data = await res.json();
   const part = findAudio(data);
   if (!part) throw new AiError("Google returned no music (the prompt may have been blocked).", { kind: "request", detail: data });
   const bin = atob(part.data), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: part.mime_type ?? part.mimeType ?? "audio/mpeg" });
+  // Saved as .mp3; the browser plays it under its standard type.
+  return new Blob([bytes], { type: "audio/mpeg" });
 }
 
 /** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
