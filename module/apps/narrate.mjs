@@ -43,14 +43,17 @@ function addSwitches(root) {
   if (!anchor) return;
   const bar = document.createElement("div");
   bar.className = "mta-prose-bar";
+  // The switch redraws only itself: Recap and Previously (session-recap.mjs) share the bar.
+  const sw = document.createElement("button");
+  sw.type = "button"; sw.className = "mta-prose-audience";
+  sw.dataset.tooltip = "Who sees the prose from Narrate (click to switch). Whispered and blind rolls, and hidden tokens, are always GM only";
   const render = () => {
     const table = S("proseAudience") === "table";
-    bar.innerHTML = `<button type="button" class="mta-prose-audience" data-tooltip="Who sees the prose from Narrate. Whispered and blind rolls, and hidden tokens, are always GM only"><i class="fa-solid fa-feather-pointed"></i> Narration: <i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> ${table ? "Table" : "GM only"}</button>`;
-    bar.querySelector(".mta-prose-audience").onclick = async () => {
-      await game.settings.set("mta20", "proseAudience", S("proseAudience") === "table" ? "gm" : "table"); render();
-    };
+    sw.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Narration shown to: <i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> <b>${table ? "the table" : "GM only"}</b>`;
   };
+  sw.onclick = async () => { await game.settings.set("mta20", "proseAudience", S("proseAudience") === "table" ? "gm" : "table"); render(); };
   render();
+  bar.append(sw);
   anchor.before(bar);
 }
 

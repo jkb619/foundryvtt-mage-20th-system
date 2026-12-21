@@ -8,11 +8,12 @@
   <div class="mta-form-row">
     {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Writing…{{else}}Generate with AI{{/if}}</button>{{/if}}
     {{#if canPaint}}<label class="mta-check" data-tooltip="The picture model paints a picture for the entry's first page."><input type="checkbox" data-field="picture" {{checked form.picture}}/> Add a picture</label>{{/if}}
+    {{#if isGM}}{{#if aiReady}}<label class="mta-check" data-tooltip="When the entry is written, open the builder and make every NPC and item in it and a map for every place, staged and linked. You see the cost and confirm first."><input type="checkbox" data-field="buildAll" {{checked form.buildAll}}/> Then build everything (NPCs, items, maps)</label>{{/if}}{{/if}}
     {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
   </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
   {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Journal entry created: <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}
-    {{#if isGM}}<button type="button" class="mta-btn small" data-action="build"><i class="fa-solid fa-hammer"></i> Build NPCs, items and maps</button>{{/if}}</p>{{/if}}
+    {{#if isGM}}<button type="button" class="mta-btn small" data-action="build"><i class="fa-solid fa-hammer"></i> Build everything, or pick what to build</button>{{/if}}</p>{{/if}}
   <p class="mta-hint">Entries go in the <i>AI Journals</i> folder. Your PDF library, if set up, gives the AI facts and tone; the text is always new.</p>
 </div>

@@ -780,7 +780,9 @@
 
 /* AI prose: Storyteller switches above the chat box, the Narrate button and the prose card */
 /* pointer-events: Foundry switches the mouse off around the chat box when the sidebar is collapsed */
-.mta-prose-bar { display: flex; gap: 4px; padding: 3px 6px; pointer-events: auto; }
+.mta-prose-bar { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 6px; pointer-events: auto; }
+.mta-prose-bar .mta-prose-audience { flex: 1 1 100%; }
+.mta-prose-bar .mta-prose-audience b { color: var(--mta-gold, #e3c46d); font-weight: 600; }
 .mta-prose-bar button { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto; font-size: 12px; line-height: 22px; padding: 0 6px; background: rgba(40, 20, 64, 0.7); border: 1px solid var(--mta-line); color: var(--mta-dim); }
 /* Its own line under the card, centred, even on side-by-side cards (damage taken) */
 .mta-card .mta-narrate { display: block; flex: 0 0 auto; margin: 8px auto 0; white-space: nowrap; font-size: 11.5px; line-height: 20px; padding: 0 10px; width: auto;

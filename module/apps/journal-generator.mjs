@@ -100,7 +100,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-generator.hbs" } };
 
-  inputs = { kind: "story", description: "", picture: true };
+  inputs = { kind: "story", description: "", picture: true, buildAll: false };
   busy = false; error = ""; created = null;
   progress = new AiProgress(this);
 
@@ -159,6 +159,8 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
       if (note) this.error = `${doc.name} was created.${note}`;
       doc.sheet?.render(true);
       ui.notifications.info(`${doc.name} created in the ${FOLDER} folder.`);
+      // Then build everything: the builder opens and starts at once (after its cost confirmation).
+      if (this.inputs.buildAll && game.user.isGM) new JournalBuilder({ journal: doc, buildAll: true }).render(true);
     } catch (err) {
       console.error("mta20 | journal generator", err);
       this.error = err instanceof AiError ? err.message : `Writing it failed: ${err.message}`;

@@ -222,10 +222,11 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-build.hbs", scrollable: [""] } };
 
-  /** @param {{journal: JournalEntry}} options */
+  /** @param {{journal: JournalEntry, buildAll?: boolean}} options  buildAll: start Build everything once open (it still asks to confirm the cost). */
   constructor(options = {}) {
     super(options);
     this.journal = options.journal;
+    this.autoBuildAll = !!options.buildAll;
     const flag = this.journal.getFlag("mta20", "aiJournal") ?? {};
     this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
     this.places = placesOf(flag).map(p => ({ ...p }));
@@ -260,6 +261,11 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       busy: this.busy, step: this.progress.step, error: this.error, note: this.note, soundscapes: this.soundscapes, canScape: (musicReady() || sfxReady()) && canUpload(),
       anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid) || this.items.some(i => i.uuid), anyLeft: this.rows.some(r => !r.uuid)
     };
+  }
+
+  _onFirstRender(context, options) {
+    super._onFirstRender?.(context, options);
+    if (this.autoBuildAll && aiReady()) { this.autoBuildAll = false; JournalBuilder.#onBuildAll.call(this); }
   }
 
   _onRender() {
