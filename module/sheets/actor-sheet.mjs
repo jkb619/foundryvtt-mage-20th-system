@@ -101,6 +101,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemToggle: MtaActorSheet.#onItemToggle,
       improvCast: MtaActorSheet.#onImprovCast,
       improvForget: MtaActorSheet.#onImprovForget,
+      improvAll: () => game.mta20.improvised(),
       resonance: MtaActorSheet.#onResonance,
       npcTalk: MtaActorSheet.#onNpcTalk,
       seeking: MtaActorSheet.#onSeeking,

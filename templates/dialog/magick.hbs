@@ -1,7 +1,7 @@
 <form class="mta-roll-form mta-magick-form">
   <div class="mta-form-row">
     <label class="grow">Rote
-      <select name="roteId"><option value="">— Improvised Effect —</option>{{#each rotes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
+      <select name="roteId"><option value="">— Improvised Effect —</option>{{#if improvised.length}}<optgroup label="Rotes">{{/if}}{{#each rotes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}{{#if improvised.length}}</optgroup><optgroup label="Improvised before (no AI needed)">{{#each improvised}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</optgroup>{{/if}}</select>
     </label>
     <div class="grow mta-improvised" data-improvised {{#if rote}}hidden{{/if}}>
       <label>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>

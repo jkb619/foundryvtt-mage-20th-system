@@ -1,5 +1,6 @@
 <form class="mta-roll-form">
   <p class="mta-dialog-lead"><b>{{weapon}}</b>: {{attr.label}} ({{attr.value}}) + {{abil.label}} ({{abil.value}}) · damage {{damageText}}</p>
+  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> Reference: <a data-reference="combat">combat modifiers</a> · <a data-reference="combat maneuvers">maneuvers</a> · <a data-reference="weapons">weapons and armor</a></p>
   {{#if zoneNote}}<p class="{{#if zoneWarn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{zoneNote}}</p>{{/if}}
   <div class="mta-form-row">
     <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>

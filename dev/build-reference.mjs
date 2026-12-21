@@ -95,13 +95,15 @@ ${table(["Outcome", "Coincidental", "Vulgar, no witnesses", "Vulgar, witnessed"]
 <h2>4. Long workings</h2>
 <p>Rituals are extended rolls (M20 pp. 541-543): keep rolling and add up successes, up to Willpower + Arete rolls; a botch ruins the whole working.</p>`;
 
-const pages = [["The Spheres", spheres], ["Successes", successes], ["Casting in brief", casting]].map(([name, content], i) => ({
-  _id: `mta20RefPage000${i + 1}`, name, type: "text", title: { show: true, level: 1 }, text: { format: 1, content },
+// The game tables (combat, maneuvers, weapons, hazards, magick charts...), written in dev/reference-tables.mjs.
+const { extraPages } = await import(pathToFileURL(path.join(root, "dev/reference-tables.mjs")).href);
+const pages = [["The Spheres", spheres], ["Successes", successes], ["Casting in brief", casting], ...extraPages].map(([name, content], i) => ({
+  _id: `mta20RefPage${String(i + 1).padStart(4, "0")}`, name, type: "text", title: { show: true, level: 1 }, text: { format: 1, content },
   sort: (i + 1) * 100000, ownership: { default: -1 }, flags: {}, system: {}, image: {}, video: { controls: true, volume: 0.5 }, src: null, category: null,
   _stats: { coreVersion: "14.371", systemId: "mta20", systemVersion: "1.8.57", createdTime: 1798416000000, modifiedTime: 1798416000000, lastModifiedBy: null, compendiumSource: null, duplicateSource: null }
 }));
 const entry = {
-  _id: ENTRY, name: "Mage Reference: Spheres and Successes", folder: null, sort: 0, ownership: { default: 0 }, flags: {}, categories: [],
+  _id: ENTRY, name: "Mage Reference: Rules and Tables", folder: null, sort: 0, ownership: { default: 0 }, flags: {}, categories: [],
   pages: pages.map(p => p._id),
   _stats: { coreVersion: "14.371", systemId: "mta20", systemVersion: "1.8.57", createdTime: 1798416000000, modifiedTime: 1798416000000, lastModifiedBy: null, compendiumSource: null, duplicateSource: null }
 };

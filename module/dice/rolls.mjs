@@ -323,8 +323,6 @@ export function roteParadox(style, highest) {
 /*  Improvised Effects, remembered              */
 /* -------------------------------------------- */
 
-const IMPROV_MAX = 40;
-
 /** The improvised Effects a mage has cast, newest first: { id, title, effect, spheres, style, summary, successes, uses, last }. */
 export function improvisedList(actor) { return actor?.getFlag?.("mta20", "improvised") ?? []; }
 
@@ -339,7 +337,7 @@ export async function recordImprovised(actor, e) {
   if (old && !e.summary) entry.summary = old.summary;
   if (old && !e.successes) entry.successes = old.successes;
   list.unshift(entry);
-  await actor.setFlag("mta20", "improvised", list.slice(0, IMPROV_MAX));
+  await actor.setFlag("mta20", "improvised", list);
   return entry.id;
 }
 
@@ -347,7 +345,7 @@ export async function recordImprovised(actor, e) {
 export function castImprovised(actor, id, opts = {}) {
   const e = improvisedList(actor).find(x => x.id === id);
   if (!e) return ui.notifications.warn("That improvised Effect is no longer in the character's list.");
-  return castMagick(actor, { ...opts, effect: e.effect || e.title,
+  return castMagick(actor, { ...opts, improvId: e.id, effect: e.effect || e.title,
     preset: { spheres: e.spheres, style: e.style, title: e.title !== e.effect ? e.title : "", summary: e.summary, successes: e.successes } });
 }
 
@@ -363,7 +361,9 @@ export async function openReference(page = "spheres") {
   const pack = game.packs.get("mta20.mta20-reference");
   const doc = pack ? await pack.getDocument("mta20Reference01") : null;
   if (!doc) return ui.notifications.warn("The Mage Reference compendium is missing.");
-  const pageId = { spheres: "mta20RefPage0001", successes: "mta20RefPage0002", casting: "mta20RefPage0003" }[page];
+  // A short name, or the start of a page title ("combat", "weapons", "magick charts").
+  const pageId = { spheres: "mta20RefPage0001", successes: "mta20RefPage0002", casting: "mta20RefPage0003" }[page]
+    ?? doc.pages.contents.find(p => p.name.toLowerCase().startsWith(String(page).toLowerCase()))?.id;
   return doc.sheet.render(true, pageId ? { pageId } : {});
 }
 
@@ -389,6 +389,9 @@ export async function castMagick(actor, opts = {}) {
     value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0), tip: sphereTip(k, s.spheres[k].value, actor.sphereLabel(k))
   }));
   const rotes = actor.items.filter(i => i.type === "rote").map(r => ({ id: r.id, name: r.name, selected: r.id === rote?.id }));
+  // Improvised Effects this mage has cast before, to cast again without the AI.
+  const remembered = improvisedList(actor);
+  const improvised = rote ? [] : remembered.map(e => ({ id: `imp:${e.id}`, name: e.title, selected: e.id === opts.improvId }));
   const zone = rangeContext(actor);
   /** The rote's effect text, Spheres and success notes, shown in the dialog when a rote is chosen. */
   const rotePreview = async r => {
@@ -416,7 +419,7 @@ export async function castMagick(actor, opts = {}) {
     box.hidden = !picked;
   };
   const data = {
-    spheres, rotes, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
+    spheres, rotes, improvised, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
     style: castStyle(opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"), zone),
     zoneNotes: castZoneNotes(zone),
     styles: MTA.castingStyles, modifiers: MTA.magickModifiers,
@@ -456,9 +459,23 @@ export async function castMagick(actor, opts = {}) {
         if (over) over.hidden = c.highest <= 0 || MTA.spheres.every((k, i) => c.lv[i] <= s.spheres[k].value);
       };
       // The reference journal: what the Spheres do and what successes buy.
-      el.querySelectorAll("[data-reference]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openReference(a.dataset.reference); }));
       // Choosing a rote fills in its Sphere levels.
       el.querySelector("select[name=roteId]")?.addEventListener("change", async ev => {
+        // A remembered improvised Effect fills in its description, name, Spheres and style.
+        if (ev.target.value.startsWith("imp:")) {
+          const e = remembered.find(x => `imp:${x.id}` === ev.target.value);
+          if (!e) return;
+          el.querySelector("[data-rote-preview]").hidden = true;
+          el.querySelector("[data-improvised]").hidden = false;
+          const eff = el.querySelector("[name=effect]");
+          if (eff) eff.value = e.effect || e.title;
+          picked = { title: e.title, summary: e.summary ?? "", successes: e.successes ?? "" };
+          showPicked(el);
+          for (const k of MTA.spheres) { const inp = el.querySelector(`[name="sphere.${k}"]`); if (inp) inp.value = e.spheres?.[k] ?? 0; }
+          const st = el.querySelector(`[name=style][value="${e.style}"]`);
+          if (st) st.checked = true;
+          return update();
+        }
         const r = actor.items.get(ev.target.value);
         const box = el.querySelector("[data-rote-preview]");
         box.innerHTML = await rotePreview(r);
@@ -890,6 +907,13 @@ export async function promptDamage(actor) {
 /* -------------------------------------------- */
 
 export function registerChatListeners() {
+  // "Reference" links in any window (Cast Magick, attacks): open the Mage Reference at that page.
+  document.addEventListener("click", ev => {
+    const a = ev.target.closest?.("a[data-reference]");
+    if (!a) return;
+    ev.preventDefault();
+    openReference(a.dataset.reference);
+  });
   Hooks.on("renderChatMessageHTML", (message, html) => {
     html.querySelectorAll("[data-mta-action]").forEach(btn => btn.addEventListener("click", ev => onChatButton(ev, message)));
   });

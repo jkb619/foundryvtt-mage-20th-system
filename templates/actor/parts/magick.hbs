@@ -71,7 +71,7 @@
   {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Rotes" type="rote" list=items.rotes use="Cast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
   {{#if improvised.length}}
   <div class="mta-panel mta-item-list mta-improv-list">
-    <h3 class="mta-panel-title">Improvised Effects</h3>
+    <h3 class="mta-panel-title">Improvised Effects <a class="mta-improv-all" data-action="improvAll" data-tooltip="Every improvised Effect cast in this adventure (a journal everyone can read)"><i class="fa-solid fa-book"></i></a></h3>
     <ol class="mta-items">
       {{#each improvised}}
       <li class="mta-item" data-improv-id="{{id}}">
@@ -80,7 +80,7 @@
         <span class="mta-item-meta" data-tooltip="{{tip}}">{{sphereText}} · <span class="mta-rote-style {{#if vulgar}}vulgar{{/if}}">{{styleLabel}}</span></span>
         <span class="mta-item-ctls">
           <a data-action="improvCast" data-tooltip="Cast again"><i class="fa-solid fa-rotate-right"></i></a>
-          <a data-action="improvForget" data-tooltip="Remove from this list"><i class="fa-solid fa-trash"></i></a>
+          <a data-action="improvForget" data-tooltip="Remove from this character&#39;s list (it stays in the adventure&#39;s Improvised Effects journal)"><i class="fa-solid fa-trash"></i></a>
         </span>
       </li>
       {{/each}}

@@ -53,6 +53,7 @@ import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
 import { registerExperience, paysXp } from "./module/rules/experience.mjs";
 import { registerLivingTokens } from "./module/apps/living-token.mjs";
 import { registerPaintArt } from "./module/apps/paint-art.mjs";
+import { registerImprovLog, openImprovLog } from "./module/apps/improv-log.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -109,6 +110,7 @@ Hooks.once("init", () => {
   registerCombatTracker();
   registerLivingTokens();
   registerPaintArt();
+  registerImprovLog();
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
@@ -141,6 +143,7 @@ Hooks.once("init", () => {
     tarot: () => new TarotReader().render(true),
     tarotDraw: (opts = {}) => tarotDraw(opts),
     reference: (page = "spheres") => rolls.openReference(page),
+    improvised: () => openImprovLog(),
     paysXp,
     journal: () => new JournalGenerator().render(true),
     itemCreator: () => new ItemGenerator().render(true),
