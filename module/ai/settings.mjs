@@ -127,7 +127,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
           sfxProviders: Object.fromEntries([["", "None"], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
           sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey,
-          syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeToken")
+          syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeGmToken")
         };
       })(),
       effort: g("aiEffort"),
@@ -242,8 +242,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const vm = Object.fromEntries(Object.keys(VOICE_PROVIDERS).filter(p => `aiVoiceModel_${p}` in fd).map(p => [p, String(fd[`aiVoiceModel_${p}`] ?? "").trim()]));
     if (Object.keys(vm).length) await game.settings.set("mta20", "aiVoiceModels", { ...(game.settings.get("mta20", "aiVoiceModels") ?? {}), ...vm });
-    if (game.user.isGM && "syrinscapeToken" in fd && String(fd.syrinscapeToken ?? "").trim() !== game.settings.get("mta20", "syrinscapeToken"))
-      await game.settings.set("mta20", "syrinscapeToken", String(fd.syrinscapeToken ?? "").trim());
+    if (game.user.isGM && "syrinscapeToken" in fd && String(fd.syrinscapeToken ?? "").trim() !== game.settings.get("mta20", "syrinscapeGmToken")) {
+      const token = String(fd.syrinscapeToken ?? "").trim();
+      await game.settings.set("mta20", "syrinscapeEnabled", !!token);   // players' browsers join (or stop) as listeners
+      await game.settings.set("mta20", "syrinscapeGmToken", token);     // this browser only; reloads it
+    }
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
     if (game.user.isGM) await ensureLibraryFolder();

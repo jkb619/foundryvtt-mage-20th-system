@@ -11,8 +11,12 @@
  * loaded at run time from jsDelivr, pinned to that commit and checked with Subresource Integrity, so a changed file is
  * refused by the browser.
  *
- * The auth token (from https://syrinscape.com/account/auth-token/) is a world setting, entered by the Storyteller in the
- * AI Assistant settings: every player's browser needs it to stream the sounds, so players' clients can read it.
+ * The Storyteller's auth token (from https://syrinscape.com/account/auth-token/) stays in the Storyteller's own browser
+ * (a client setting, never stored in the world or sent to players): Syrinscape says not to share it. That browser
+ * controls the sound and publishes its Syrinscape session ID to the world. Each player's browser joins that session
+ * as an anonymous Syrinscape listener with its own token, which Syrinscape's player creates by itself
+ * (docs.syrinscape.com: "Use the GM's session ID for all users"). Listeners hear; only the Storyteller controls.
+ * (The Syrinscape Controller module instead shares the Storyteller's token with every browser.)
  * If the "Syrinscape Controller" module is installed and active, this code stays out of its way and uses it instead.
  */
 const COMMIT = "7d3150d3f95458bf155a53a9785a8066f95381e8";
@@ -26,13 +30,30 @@ const S = (k, d = "") => { try { return game.settings.get("mta20", k); } catch {
 
 let loading = null, starting = null, started = false;
 export const moduleActive = () => !!game.modules.get("syrinscape-control")?.active;
+/** This browser controls Syrinscape: a Storyteller with their token here. */
+const controller = () => game.user.isGM && !!S("syrinscapeGmToken");
 
 export function registerSyrinscape() {
-  game.settings.register("mta20", "syrinscapeToken", { scope: "world", config: false, type: String, default: "", onChange: v => { if (game.user.isGM) foundry.utils.debouncedReload?.(); else if (v && !started && !moduleActive()) start().catch(err => console.warn("mta20 | Syrinscape", err)); } });
+  // The Storyteller's token: this browser only.
+  game.settings.register("mta20", "syrinscapeGmToken", { scope: "client", config: false, type: String, default: "", onChange: () => foundry.utils.debouncedReload?.() });
+  // Whether the table uses Syrinscape (players' browsers then join as listeners). No secret in it.
+  game.settings.register("mta20", "syrinscapeEnabled", { scope: "world", config: false, type: Boolean, default: false,
+    onChange: v => { if (v && !game.user.isGM && !started && !moduleActive()) start().catch(err => console.warn("mta20 | Syrinscape", err)); } });
+  // v1.8.38-v1.8.40 kept the token in the world; it is moved into the Storyteller's browser and cleared there.
+  game.settings.register("mta20", "syrinscapeToken", { scope: "world", config: false, type: String, default: "" });
   game.settings.register("mta20", "syrinscapeSession", { scope: "world", config: false, type: String, default: "",
     onChange: v => { if (globalThis.syrinscape?.config && !game.user.isGM) syrinscape.config.sessionId = v; } });
   game.settings.register("mta20", "syrinscapeLibrary", { scope: "world", config: false, type: Object, default: {} });
-  Hooks.once("ready", () => { if (!moduleActive() && S("syrinscapeToken")) start().catch(err => console.warn("mta20 | Syrinscape", err)); });
+  Hooks.once("ready", async () => {
+    if (game.user.isGM && S("syrinscapeToken")) {
+      const old = S("syrinscapeToken");
+      await game.settings.set("mta20", "syrinscapeEnabled", true);
+      await game.settings.set("mta20", "syrinscapeToken", "");
+      if (!S("syrinscapeGmToken")) return game.settings.set("mta20", "syrinscapeGmToken", old);   // reloads this browser
+    }
+    if (moduleActive()) return;
+    if (controller() || (!game.user.isGM && S("syrinscapeEnabled", false))) start().catch(err => console.warn("mta20 | Syrinscape", err));
+  });
   Hooks.on("globalAmbientVolumeChanged", v => { if (started) syrinscape.player.audioSystem.setLocalVolume(v); });
 }
 
@@ -59,9 +80,10 @@ async function startPlayer() {
   await new Promise((resolve, reject) => { setTimeout(() => reject(new Error("Syrinscape didn't answer (check the token).")), 20000); syrinscape.player.init({
     async configure() {
       syrinscape.config.audioContext = game.audio.environment;
-      syrinscape.config.token = S("syrinscapeToken");
+      // The Storyteller signs in with their token; a listener keeps the anonymous token Syrinscape's player made.
+      if (controller()) syrinscape.config.token = S("syrinscapeGmToken");
       await syrinscape.config.sync();
-      if (game.user === game.users.activeGM) await game.settings.set("mta20", "syrinscapeSession", syrinscape.config.sessionId);
+      if (controller()) await game.settings.set("mta20", "syrinscapeSession", syrinscape.config.sessionId);
       else syrinscape.config.sessionId = S("syrinscapeSession");
       resolve();
     },
@@ -73,11 +95,11 @@ async function startPlayer() {
 }
 
 /** True when Syrinscape can be used: built in (token set) or through the Syrinscape Controller module. */
-export const syrinscapeAvailable = () => moduleActive() ? !!globalThis.syrinscapeControl?.utils : !!S("syrinscapeToken");
+export const syrinscapeAvailable = () => moduleActive() ? !!globalThis.syrinscapeControl?.utils : controller();
 
 async function ready() {
   if (moduleActive()) return;
-  if (!S("syrinscapeToken")) throw new Error("Add your Syrinscape token in Configure AI Assistant → Sound effects.");
+  if (!controller()) throw new Error(game.user.isGM ? "Add your Syrinscape token in Configure AI Assistant → Sound effects (on this computer)." : "Only the Storyteller controls Syrinscape.");
   if (!started) await start();
 }
 const bare = (id, p) => String(id).replace(new RegExp(`^${p}:`), "").trim();
@@ -103,7 +125,7 @@ export async function library({ refresh = false } = {}) {
     await ready();
     await syrinscape.config.init?.();
     const res = await fetch("https://syrinscape.com/account/remote-control-links/", { mode: "cors",
-      headers: { Accept: "application/json", authorization: `token ${S("syrinscapeToken")}` } });
+      headers: { Accept: "application/json", authorization: `token ${S("syrinscapeGmToken")}` } });
     if (!res.ok) throw new Error(`Syrinscape didn't list your library (${res.status}). Check the token.`);
     const list = await res.json();
     data = Object.fromEntries((list ?? []).map(e => [e.id, e]));
