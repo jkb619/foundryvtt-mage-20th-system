@@ -554,4 +554,15 @@ export function registerJournalBuild() {
     controls.unshift({ icon: "fa-solid fa-hammer", label: "Build NPCs, items and maps (AI)", action: "mta20BuildFromEntry",
       onClick: () => new JournalBuilder({ journal: app.document }).render(true) });
   });
+  // The ⋮ menu hides that entry, so AI-written entries also get a visible hammer on the title bar.
+  Hooks.on("renderJournalEntrySheet", app => {
+    const header = app.window?.header ?? app.element?.querySelector(".window-header");
+    if (!header || header.querySelector(".mta-jbuild-head")) return;
+    if (!game.user.isGM || !aiReady() || !app.document?.getFlag?.("mta20", "aiJournal")) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "header-control icon fa-solid fa-hammer mta-jbuild-head mta-ai mta-ai-icon";
+    b.dataset.tooltip = "Build everything: the NPCs, items and maps in this entry (AI)"; b.setAttribute("aria-label", "Build NPCs, items and maps");
+    b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); new JournalBuilder({ journal: app.document }).render(true); });
+    header.insertBefore(b, header.querySelector("[data-action=toggleControls], [data-action=close]"));
+  });
 }
