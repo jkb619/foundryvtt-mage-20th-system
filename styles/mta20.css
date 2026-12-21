@@ -160,6 +160,7 @@
 .mta-identity label { display: flex; flex-direction: column; font-size: 13px; }
 .mta-identity label > span { font-family: var(--mta-font-head); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mta-dim); }
 .mta-identity input { height: 22px; padding: 0 2px; }
+.mta-identity .mta-wide { grid-column: span 2; }
 .mta20 .mta-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: var(--cursor-pointer, pointer); }
 .mta20 .mta-check input { margin: 0; accent-color: var(--mta-violet); }
 .mta-identity .mta-check { flex-direction: row; align-self: end; }
@@ -1005,3 +1006,12 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-soundboard .mta-board button { text-align: left; }
 .mta-ai-settings .mta-subhead { margin: 8px 0 2px; font-family: var(--mta-font-head); color: var(--mta-silver); font-size: 13px; letter-spacing: 1px; }
 #mta-turn-panel.dragging { opacity: .85; box-shadow: 0 8px 28px rgba(0,0,0,.65); }
+.mta-voice-design-body { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
+.mta-voice-design-body label { display: flex; flex-direction: column; gap: 3px; }
+.mta-voice-design-body textarea { resize: vertical; }
+.mta-voice-design-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.mta-voice-previews { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mta-voice-previews li { display: flex; align-items: center; gap: 8px; }
+.mta-voice-previews li span { flex: 0 0 auto; min-width: 54px; }
+.mta-voice-previews li audio { flex: 1; min-width: 0; height: 32px; }
+.mta-voice-previews li button { flex: 0 0 auto; width: auto; }

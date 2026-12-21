@@ -15,9 +15,14 @@
  * tab), and Cast voices (Actors sidebar) for a whole scene, folder or cast at once, with "Pick for everyone without a
  * voice". At the table the Talk window keeps the voice folded away; a character with no voice gets one picked
  * silently the first time they speak.
+ *
+ * Design a voice (ElevenLabs): a new voice made from a description of how the character sounds, kept in the
+ * ElevenLabs voice library and used as the character's voice (VoiceDesignApp).
+ *
+ * Characters the AI creates (generator, builder, Build everything, tarot) get a voice straight away: autoVoice().
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, VOICE_PROVIDERS } from "../ai/voice.mjs";
+import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, designVoices, saveDesignedVoice, VOICE_PROVIDERS } from "../ai/voice.mjs";
 import { storeImage } from "../ai/images.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
@@ -137,6 +142,7 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
         <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="Speed"/>
         <a class="mta-voice-act" data-v="preview" data-tooltip="Preview (only you hear it)"><i class="fa-solid fa-volume-high"></i></a>
         ${aiReady() ? `<a class="mta-voice-act" data-v="pick" data-tooltip="Pick a voice from the description"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act" data-v="design" data-tooltip="Design a new voice for this character (ElevenLabs)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
       ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly">${esc(p.notes ?? "")}</textarea>
       ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes; they shape the suggested lines.</p>`}`}
@@ -160,6 +166,10 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
         const url = URL.createObjectURL(blob); const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); await a.play();
       } catch (err) { ui.notifications.error(err.message); }
       draw(); onChange?.();
+    });
+    q("design")?.addEventListener("click", ev => {
+      ev.preventDefault();
+      new VoiceDesignApp(actor, { onDone: () => { draw(); onChange?.(); } }).render(true);
     });
     q("pick")?.addEventListener("click", async ev => {
       ev.preventDefault();
@@ -428,4 +438,134 @@ export function registerNpcVoice() {
     a.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); play(src, false); });
     content.querySelector("p")?.append(a);
   });
+}
+
+/* -------------------------------------------- */
+/*  Designing a voice (ElevenLabs)              */
+/* -------------------------------------------- */
+
+const DESIGN_TASK = `# Task: describe a speaking voice for a voice designer
+From the character's description, write the voice the way a casting note would: gender, age, accent or region (a light, respectful touch, never a caricature), pitch, texture (e.g. raspy, breathy, smooth), pace, and the attitude it carries. Say nothing about looks or story; only how the voice sounds.
+- Description: 2 or 3 sentences, 120 to 400 characters.
+- Sample: something the character might say, in their manner, 25 to 45 words (at least 120 characters), spoken words only, no stage directions.
+Return JSON: { "description": "...", "sample": "..." }`;
+const DESIGN_SCHEMA = { type: "object", additionalProperties: false, required: ["description", "sample"],
+  properties: { description: { type: "string" }, sample: { type: "string" } } };
+
+/**
+ * Design a voice: an AI-written description of how the character sounds (editable), ElevenLabs makes a few voices,
+ * the Storyteller listens and keeps one. It is saved in the ElevenLabs voice library and becomes the character's voice.
+ */
+export class VoiceDesignApp extends ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    classes: ["mta20", "mta-voice-design"],
+    window: { title: "Design a voice", icon: "fa-solid fa-user-pen", resizable: true },
+    position: { width: 520, height: "auto" }
+  };
+  constructor(actor, { onDone = null, ...options } = {}) {
+    super({ ...options, id: `mta20-voice-design-${base(actor).id}` });
+    this.actor = base(actor); this.onDone = onDone;
+    const d = this.actor.getFlag("mta20", "voice")?.designed ?? {};
+    this.description = d.description ?? ""; this.sample = d.sample ?? "";
+    this.previews = []; this.working = ""; this.error = "";
+  }
+  get title() { return `Design a voice: ${this.actor.name}`; }
+
+  async _renderHTML() {
+    const el = document.createElement("div");
+    el.className = "mta-voice-design-body";
+    const busy = this.working ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.working)}</p>` : "";
+    el.innerHTML = `
+      <p class="mta-hint">ElevenLabs makes new voices from this description. Listen, then keep the one that fits: it is saved in your ElevenLabs voice library (each design uses credits, and saved voices count toward your plan's voice limit).</p>
+      <label>How ${esc(this.actor.name)} sounds
+        <textarea data-d="description" rows="4" placeholder="e.g. A woman in her sixties with a soft Louisiana drawl; low, smoky and unhurried, amused, never quite telling you everything.">${esc(this.description)}</textarea></label>
+      <label>What the samples say <span class="mta-hint">(optional; at least 100 characters, otherwise ElevenLabs writes its own)</span>
+        <textarea data-d="sample" rows="3">${esc(this.sample)}</textarea></label>
+      <div class="mta-voice-design-btns">
+        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> Write from the character</button>` : ""}
+        <button type="button" class="mta-btn active" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${this.previews.length ? "Make new voices" : "Make voices"}</button>
+      </div>
+      ${busy}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
+      ${this.previews.length ? `<ol class="mta-voice-previews">${this.previews.map((p, i) => `
+        <li><span>Voice ${i + 1}</span><audio controls preload="auto" src="${p.url}"></audio>
+          <button type="button" data-a="keep" data-i="${i}" ${this.working ? "disabled" : ""}><i class="fa-solid fa-check"></i> Keep</button></li>`).join("")}</ol>` : ""}`;
+    return el;
+  }
+  _replaceHTML(result, content) {
+    content.replaceChildren(result);
+    const q = s => content.querySelector(`[data-d=${s}]`);
+    for (const k of ["description", "sample"]) q(k)?.addEventListener("input", ev => { this[k] = ev.target.value; });
+    content.querySelector("[data-a=write]")?.addEventListener("click", () => this.#write());
+    content.querySelector("[data-a=design]")?.addEventListener("click", () => this.#design());
+    content.querySelectorAll("[data-a=keep]").forEach(b => b.addEventListener("click", () => this.#keep(Number(b.dataset.i))));
+  }
+  async #run(label, fn) {
+    this.working = label; this.error = ""; this.render();
+    try { await fn(); } catch (err) { this.error = err.message; }
+    this.working = ""; this.render();
+  }
+  #write() { return this.#run("Writing a description…", () => this.#writeNow()); }
+  async #writeNow() { Object.assign(this, await writeDesign(this.actor)); }
+  #design() {
+    return this.#run("ElevenLabs is making voices (about 10 to 30 seconds)…", async () => {
+      if (!this.description.trim() && aiReady()) { this.working = "Writing a description, then making voices…"; this.render(); await this.#writeNow(); }
+      this.#forget();
+      const { text, previews } = await designVoices(this.description, { text: this.sample });
+      this.previews = previews;
+      if (!this.sample.trim()) this.sample = text;
+    });
+  }
+  #keep(i) {
+    const pick = this.previews[i];
+    if (!pick) return;
+    return this.#run("Saving the voice in your ElevenLabs library…", async () => {
+      const voice = await saveDesignedVoice({ name: this.actor.name, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id) });
+      const prev = voiceProfile(this.actor) ?? {};
+      await saveProfile(this.actor, { ...prev, provider: "elevenlabs", voice, speed: prev.speed ?? 1, notes: prev.notes ?? "",
+        sample: prev.sample || this.sample.split(/(?<=[.!?])\s/)[0], designed: { description: this.description, sample: this.sample } });
+      ui.notifications.info(`${this.actor.name} now speaks with the designed voice.`);
+      this.onDone?.();
+      this.close();
+    });
+  }
+  #forget() { for (const p of this.previews) URL.revokeObjectURL(p.url); this.previews = []; }
+  static writeNow(actor) { return writeDesign(actor); }
+  _onClose(options) { super._onClose(options); this.#forget(); }
+}
+
+/** The AI's casting note for a designed voice: { description, sample }. */
+async function writeDesign(actor) {
+  const p = voiceProfile(actor);
+  const res = await generateStructured({ system: [DESIGN_TASK], name: "voice_design", schema: DESIGN_SCHEMA, maxTokens: 700, light: true,
+    prompt: `Character: ${describe(actor)}${p?.notes ? `\nManner of speaking: ${p.notes}` : ""}` });
+  return { description: String(res.data?.description ?? "").trim(), sample: String(res.data?.sample ?? "").trim() };
+}
+
+/**
+ * Give a newly created character a voice (Storyteller only), as set in Configure AI Assistant → Voice:
+ *  - "pick": the AI chooses a voice from the providers' lists and writes delivery notes (accent, pace, attitude),
+ *    which OpenAI and Google act out.
+ *  - "design": a new ElevenLabs voice from an AI-written description (the first one ElevenLabs makes is kept; Design
+ *    a voice on the sheet makes others), with the description as its notes. Without an ElevenLabs key: "pick".
+ * A character that already has a voice is left alone. Returns the profile, or null.
+ */
+export async function autoVoice(actor) {
+  const a = base(actor);
+  if (!a || !game.user.isGM || !aiReady() || !voiceProviders().length || voiceProfile(a)?.voice) return null;
+  let mode = "pick";
+  try { mode = game.settings.get("mta20", "aiVoiceForNew") || "pick"; } catch { /* default */ }
+  if (mode === "off") return null;
+  if (mode === "design" && voiceProviders().includes("elevenlabs")) {
+    try {
+      const { description, sample } = await writeDesign(a);
+      const { previews } = await designVoices(description, { text: sample });
+      const voice = await saveDesignedVoice({ name: a.name, description, id: previews[0].id });
+      for (const p of previews) URL.revokeObjectURL(p.url);
+      const profile = { provider: "elevenlabs", voice, speed: 1, notes: description.slice(0, 300),
+        sample: sample.split(/(?<=[.!?])\s/)[0], designed: { description, sample } };
+      await saveProfile(a, profile);
+      return profile;
+    } catch (err) { console.warn(`mta20 | designing a voice for ${a.name}; picking one instead`, err); }
+  }
+  return pickProfile(a);
 }

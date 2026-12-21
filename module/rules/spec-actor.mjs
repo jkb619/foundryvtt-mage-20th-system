@@ -182,5 +182,8 @@ export async function createActorFromSpec(spec, { render = true } = {}) {
   const data = await specToActorData(spec);
   const actor = await Actor.implementation.create(data);
   if (render) actor?.sheet.render(true);
+  // A voice to go with them (Configure AI Assistant → Voice → "Characters the AI creates"), in the background.
+  if (actor && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.autoVoice(actor))
+    .catch(err => console.warn(`mta20 | voice for ${actor.name}`, err));
   return actor;
 }

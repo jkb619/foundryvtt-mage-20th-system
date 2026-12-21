@@ -116,7 +116,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             shared: shared(id), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
           voiceList: list.some(v => v.id === vc.voice) || !vc.voice ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
           voiceSpeed: vc.speed, voiceNotes: g("aiVoiceNotes"), voiceTakesNotes: !!vc.def?.instructions,
-          voiceAuto: game.settings.get("mta20", "aiVoiceAuto")
+          voiceAuto: game.settings.get("mta20", "aiVoiceAuto"), voiceForNew: game.settings.get("mta20", "aiVoiceForNew")
         };
       })(),
       ...(() => {
@@ -236,7 +236,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
       "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
       "aiMusicProvider", "aiMusicModel", "aiSfxProvider",
-      "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
+      "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceForNew", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
       const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
     }

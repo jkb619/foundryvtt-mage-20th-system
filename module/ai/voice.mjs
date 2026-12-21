@@ -50,6 +50,9 @@ export function registerVoiceSettings() {
   reg("aiVoiceList", { type: Object, default: {} });
   // Read new narrations aloud as soon as they are written (Storyteller's browser; follows the narration audience).
   game.settings.register("mta20", "aiVoiceAuto", { scope: "world", config: false, type: Boolean, default: false });
+  // Characters the AI creates get a voice: "pick" (a voice from the lists, with delivery notes), "design" (a new
+  // ElevenLabs voice, when there is an ElevenLabs key; otherwise pick), or "off". This browser's keys make them.
+  game.settings.register("mta20", "aiVoiceForNew", { scope: "client", config: false, type: String, default: "pick" });
 }
 
 /** The key for a provider: its own Voice key, the older single key, or the same company's key elsewhere. */
@@ -186,4 +189,51 @@ export function voiceOptions(provider) {
   const cached = S("aiVoiceList")?.[provider];
   if (cached?.length) return cached;
   return (KNOWN_VOICES[provider] ?? []).map(v => Array.isArray(v) ? { id: v[0], label: `${v[0]} (${v[1]})` } : { id: v, label: v });
+}
+
+/* -------------------------------------------- */
+/*  ElevenLabs Voice Design                     */
+/* -------------------------------------------- */
+
+/**
+ * Design new voices from a description (ElevenLabs text-to-voice): POST /text-to-voice/design returns a few previews,
+ * each { generated_voice_id, audio_base_64, media_type }. `text` (100-1000 characters) is what the previews say; without
+ * it ElevenLabs writes its own. Returns { text, previews: [{ id, blob, url }] } (object URLs: revoke them when done).
+ */
+export async function designVoices(description, { text = "", signal = null } = {}) {
+  const cfg = voiceConfig("elevenlabs");
+  if (!cfg.apiKey) throw new AiError("Designing a voice needs an ElevenLabs key: Configure AI Assistant → Voice.", { kind: "config" });
+  const desc = String(description ?? "").trim().slice(0, 1000);
+  if (desc.length < 20) throw new AiError("Describe the voice in a little more detail (at least 20 characters).", { kind: "request" });
+  const t = String(text ?? "").trim();
+  const body = { voice_description: desc, model_id: "eleven_multilingual_ttv_v2",
+    ...(t.length >= 100 ? { text: t.slice(0, 1000) } : { auto_generate_text: true }) };
+  const res = await post(cfg, "/text-to-voice/design?output_format=mp3_44100_128", body, signal);
+  const data = await res.json();
+  const previews = (data?.previews ?? []).filter(p => p.audio_base_64 && p.generated_voice_id).map(p => {
+    const bin = atob(p.audio_base_64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: p.media_type || "audio/mpeg" });
+    return { id: p.generated_voice_id, blob, url: URL.createObjectURL(blob) };
+  });
+  if (!previews.length) throw new AiError("ElevenLabs returned no voices for that description. Try wording it differently.", { kind: "request" });
+  addSpeechUsage((data.text ?? t).length * previews.length);
+  return { text: data.text ?? t, previews };
+}
+
+/**
+ * Keep one designed voice: it is saved in the ElevenLabs account's voice library (POST /text-to-voice) and added to
+ * the cached voice list. Returns its voice_id.
+ */
+export async function saveDesignedVoice({ name, description, id, rejected = [] }) {
+  const cfg = voiceConfig("elevenlabs");
+  const res = await post(cfg, "/text-to-voice", { voice_name: String(name).slice(0, 100), voice_description: String(description).trim().slice(0, 1000),
+    generated_voice_id: id, labels: { source: "mta20" }, ...(rejected.length ? { played_not_selected_voice_ids: rejected } : {}) });
+  const v = await res.json();
+  if (!v?.voice_id) throw new AiError("ElevenLabs didn't return the new voice.", { kind: "request" });
+  const cache = foundry.utils.deepClone(S("aiVoiceList") ?? {});
+  const list = cache.elevenlabs?.length ? cache.elevenlabs : voiceOptions("elevenlabs");
+  cache.elevenlabs = [{ id: v.voice_id, label: `${v.name ?? name} (designed)` }, ...list.filter(o => o.id !== v.voice_id)];
+  await game.settings.set("mta20", "aiVoiceList", cache);
+  return v.voice_id;
 }

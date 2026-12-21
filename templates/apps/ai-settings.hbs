@@ -112,7 +112,16 @@
       <label class="grow">Delivery notes <input type="text" name="aiVoiceNotes" value="{{voiceNotes}}" placeholder="e.g. a calm, low storyteller's voice; measured pace; a little ominous"/></label>
     </div>
     {{/if}}
-    {{#if isGM}}<label class="mta-check"><input type="checkbox" name="aiVoiceAuto" {{#if voiceAuto}}checked{{/if}}/><span>Read new narrations aloud automatically</span></label>{{/if}}
+    {{#if isGM}}<label class="mta-check"><input type="checkbox" name="aiVoiceAuto" {{#if voiceAuto}}checked{{/if}}/><span>Read new narrations aloud automatically</span></label>
+    <div class="mta-form-row">
+      <label class="grow">Characters the AI creates
+        <select name="aiVoiceForNew">
+          <option value="pick" {{#if (eq voiceForNew "pick")}}selected{{/if}}>Pick a voice and write delivery notes (accent, pace, attitude)</option>
+          <option value="design" {{#if (eq voiceForNew "design")}}selected{{/if}}>Design a new ElevenLabs voice for each (uses credits and voice slots)</option>
+          <option value="off" {{#if (eq voiceForNew "off")}}selected{{/if}}>No voice until I choose one</option>
+        </select>
+      </label>
+    </div>{{/if}}
     <p class="mta-hint" data-voice-result></p>
     {{/if}}
   </fieldset>
