@@ -14,7 +14,8 @@ import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LE
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
-const MAX_ROUNDS = 8;
+/** Tool rounds per question: a Game master setting a whole scene needs more steps than a quick answer. */
+const maxRounds = () => (cogmLevel() >= 3 ? 16 : 10);
 const NOTHING = "(nothing)";
 
 const SYSTEM = `You are the co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition (M20) game in Foundry VTT. You talk privately with the human Storyteller in the Co-GM window: only they read your replies. Players never see them.
@@ -134,7 +135,7 @@ function sceneLine() {
 }
 
 /**
- * Ask the co-GM. Runs the model and its tool calls until it answers (at most MAX_ROUNDS rounds).
+ * Ask the co-GM. Runs the model and its tool calls until it answers (at most maxRounds() rounds: 10, or 16 for a Game master).
  * @returns {Promise<{text: string, drafts: object[]}>}
  */
 export async function askCogm(text, { kind = "ask" } = {}) {
@@ -147,7 +148,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
   busy = new AbortController();
   refresh();
   try {
-    for (let round = 0; round < MAX_ROUNDS; round++) {
+    for (let round = 0, max = maxRounds(); round < max; round++) {
       const r = await chatWithTools({ system: [SYSTEM, sceneLine()], history: forModel(s.history), tools: toolDefsFor(cogmLevel()), signal: busy.signal, maxTokens: 4000 });
       s.cost += r.cost ?? 0;
       s.model = r.model;

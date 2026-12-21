@@ -33,7 +33,7 @@ export function registerCogmBridge() {
   });
   game.settings.register("mta20", "cogmBridge", {
     name: "Co-GM bridge (Claude, through MCP)",
-    hint: "Storyteller only. Lets an AI assistant running the system's MCP server on this computer see the table and help: read the scene, characters, chat and rules, narrate, voice NPCs, ask players for rolls and whisper you advice. It never changes the world. See mcp/README.md in the system folder.",
+    hint: "Storyteller only. Lets Claude (Claude Desktop or Claude Code, through the system's MCP server on this computer) see the table and help, at the level chosen in the Co-GM window. See the system README, Co-GM.",
     scope: "client", config: true, type: Boolean, default: false,
     onChange: () => connect()
   });
@@ -423,7 +423,7 @@ export class CogmSetup extends ApplicationV2 {
     el.className = "mta-cogm-body";
     el.innerHTML = `
       <p class="mta-cogm-alt"><b>No Claude Desktop?</b> The co-GM also runs inside Foundry with the AI you chose in the AI Assistant settings (Grok, Claude, ChatGPT or Gemini): <a data-open-cogm><i class="fa-solid fa-hat-wizard"></i> open the Co-GM window</a> or type <code>/cogm</code> in chat. The steps below are only for Claude Desktop or Claude Code.</p>
-      <p>Claude can help you run the game: it sees the scene, the map, the characters, chat and the rules, and it narrates, voices NPCs, asks players for rolls and whispers you advice. It never moves, changes or deletes anything. The co-GM runs on <b>your</b> computer, next to Claude, whether Foundry runs here or on a server.</p>
+      <p>Claude can help you run the game: it sees the scene, the map, the characters, chat and the rules, and it narrates, voices NPCs, asks players for rolls and whispers you advice. At levels 2 and 3 (chosen in the Co-GM window) it also acts on the map; with Drafts first on, every step waits for your approval. The co-GM runs on <b>your</b> computer, next to Claude, whether Foundry runs here or on a server.</p>
       ${state}
       <h3>1. Install the extension in Claude Desktop</h3>
       <p><a class="mta-btn" href="${route("mta20-cogm.mcpb")}" download="mta20-cogm.mcpb"><i class="fa-solid fa-download"></i> Download the co-GM extension</a></p>
