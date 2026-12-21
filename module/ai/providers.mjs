@@ -420,3 +420,185 @@ export function modelOptions(provider) {
   return { loaded: false, options: Object.entries(PROVIDERS[provider]?.models ?? {}).map(([id, label]) => ({ id, label })) };
 }
 const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 : 0));
+
+/* ------------------------------------------------------------------ */
+/*  Conversations with tools (the co-GM)                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One model turn in a conversation where the model may call tools; the caller runs the tools and calls again.
+ * The history is provider-neutral, so a session survives switching providers:
+ *   { role: "user", text, images?: [dataURL] }
+ *   { role: "assistant", text, calls: [{ id, name, args }], raw?: { provider, value } }   (raw: the provider's own reply,
+ *     replayed as-is to the same provider so thinking blocks and Gemini's thought signatures go back unchanged)
+ *   { role: "tool", id, name, result: string, images?: [dataURL] }
+ * @param {object} o
+ * @param {string[]} o.system
+ * @param {object[]} o.history
+ * @param {{name, description, parameters}[]} o.tools   parameters: JSON schema of an object
+ * @returns {Promise<{text, calls, raw, usage, cost, model}>}
+ */
+export async function chatWithTools({ system, history, tools, maxTokens = 4000, signal = null }) {
+  const cfg = aiConfig();
+  if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
+  const o = { system, history, tools, maxTokens, signal };
+  if (cfg.provider === "anthropic") return toolsAnthropic(cfg, o);
+  if (cfg.provider === "gemini") return toolsGemini(cfg, o);
+  return toolsResponses(cfg, o);
+}
+
+/** Tool-call ids every provider accepts. */
+const safeId = id => String(id ?? "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 60) || `call_${foundry.utils.randomID(8)}`;
+
+/** Abort on Cancel or after the time limit. */
+function deadline(signal, ms = TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort("timeout"), ms);
+  signal?.addEventListener("abort", () => ctrl.abort("cancel"), { once: true });
+  return { ctrl, done: () => clearTimeout(timer) };
+}
+
+function httpError(who, res, body) {
+  const m = body?.error?.message ?? body?.error ?? res.statusText;
+  if (res.status === 401 || res.status === 403) return new AiError(`${who} rejected the API key (${res.status}).`, { kind: "auth" });
+  if (res.status === 429) return new AiError(`Rate limited by ${who} (429). Wait a moment and try again.`, { kind: "rate" });
+  return new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: body });
+}
+
+async function toolsAnthropic(cfg, { system, history, tools, maxTokens, signal }) {
+  const { sdk, client } = await anthropicClient(cfg);
+  const messages = [];
+  const push = (role, blocks) => { const last = messages.at(-1); if (last?.role === role) last.content.push(...blocks); else messages.push({ role, content: [...blocks] }); };
+  const img = u => { const { media, data } = dataUrlParts(u); return { type: "image", source: { type: "base64", media_type: media, data } }; };
+  for (const h of history) {
+    if (h.role === "user") push("user", [...(h.images ?? []).map(img), { type: "text", text: h.text || "…" }]);
+    else if (h.role === "assistant") push("assistant", h.raw?.provider === "anthropic" ? h.raw.value
+      : [...(h.text ? [{ type: "text", text: h.text }] : []), ...(h.calls ?? []).map(c => ({ type: "tool_use", id: safeId(c.id), name: c.name, input: c.args ?? {} }))]);
+    else if (h.role === "tool") push("user", [{ type: "tool_result", tool_use_id: safeId(h.id), content: [{ type: "text", text: h.result || "{}" }, ...(h.images ?? []).map(img)] }]);
+  }
+  const params = {
+    model: cfg.model, max_tokens: maxTokens,
+    system: system.map((text, i) => ({ type: "text", text, ...(i === system.length - 1 ? { cache_control: { type: "ephemeral" } } : {}) })),
+    tools: tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+    messages, output_config: { effort: cfg.effort }
+  };
+  let msg;
+  try { msg = await client.messages.create(params, { signal, timeout: TIMEOUT_MS }); }
+  catch (err) {
+    if (err instanceof sdk.APIUserAbortError || signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
+    if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${minutes(TIMEOUT_MS)}.`, { kind: "timeout" });
+    if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401).", { kind: "auth" });
+    if (err instanceof sdk.RateLimitError) throw new AiError("Rate limited by Anthropic (429). Wait a moment and try again.", { kind: "rate" });
+    if (err instanceof sdk.APIError) throw new AiError(`Anthropic error: ${err.message}`, { kind: "request" });
+    throw err;
+  }
+  if (msg.stop_reason === "refusal") throw new AiError("The model declined this request.", { kind: "refusal" });
+  const text = msg.content.filter(b => b.type === "text").map(b => b.text).join("");
+  const calls = msg.content.filter(b => b.type === "tool_use").map(b => ({ id: b.id, name: b.name, args: b.input ?? {} }));
+  const u = msg.usage ?? {};
+  const usage = { input: u.input_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0, output: u.output_tokens ?? 0, reasoning: 0 };
+  return record({ text, calls, raw: { provider: "anthropic", value: msg.content }, usage, cost: costOf(cfg.model, usage), model: msg.model ?? cfg.model });
+}
+
+/** Grok and OpenAI: the Responses API with function tools. */
+async function toolsResponses(cfg, { system, history, tools, maxTokens, signal }) {
+  const who = PROVIDER_NAME[cfg.provider] ?? "The AI";
+  const input = [{ role: "system", content: system.join("\n\n") }];
+  const userImages = (urls, text) => ({ role: "user", content: [...urls.map(u => ({ type: "input_image", image_url: u, detail: "high" })), { type: "input_text", text }] });
+  let pending = [];   // pictures returned by tools, sent right after the block of tool results
+  const flush = () => { if (pending.length) input.push(userImages(pending, "(Pictures returned by the tools above.)")); pending = []; };
+  for (const h of history) {
+    if (h.role !== "tool") flush();
+    if (h.role === "user") input.push(h.images?.length ? userImages(h.images, h.text || "…") : { role: "user", content: h.text || "…" });
+    else if (h.role === "assistant") {
+      if (h.text) input.push({ role: "assistant", content: h.text });
+      for (const c of h.calls ?? []) input.push({ type: "function_call", call_id: safeId(c.id), name: c.name, arguments: JSON.stringify(c.args ?? {}) });
+    } else if (h.role === "tool") {
+      input.push({ type: "function_call_output", call_id: safeId(h.id), output: h.result || "{}" });
+      pending.push(...(h.images ?? []));
+    }
+  }
+  flush();
+  const reasoning = cfg.provider === "openai" ? openaiReasoning(cfg) : grokReasoning(cfg);
+  const { ctrl, done } = deadline(signal);
+  let res;
+  try {
+    res = await fetch(`${cfg.url}/responses`, {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
+      body: JSON.stringify({
+        model: cfg.model, max_output_tokens: maxTokens, input,
+        tools: tools.map(t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters, strict: false })),
+        ...(reasoning ? { reasoning: { effort: reasoning } } : {})
+      })
+    });
+  } catch (err) {
+    done();
+    if (ctrl.signal.aborted) throw new AiError(ctrl.signal.reason === "cancel" ? "Cancelled." : `No answer from ${who} after ${minutes(TIMEOUT_MS)}.`, { kind: ctrl.signal.reason === "cancel" ? "cancelled" : "timeout" });
+    throw new AiError(`Could not reach the ${who} API.`, { kind: "network" });
+  }
+  const body = await res.json().catch(() => ({}));
+  done();
+  if (!res.ok) throw httpError(who, res, body);
+  const out = body.output ?? [];
+  const text = out.filter(o => o.type === "message").flatMap(o => o.content ?? []).filter(c => c.type === "output_text" || c.text).map(c => c.text).join("") || body.output_text || "";
+  const calls = out.filter(o => o.type === "function_call").map(o => {
+    let args = {}; try { args = JSON.parse(o.arguments || "{}"); } catch { args = {}; }
+    return { id: o.call_id ?? o.id, name: o.name, args };
+  });
+  const u = body.usage ?? {};
+  const cached = u.input_tokens_details?.cached_tokens ?? 0;
+  const usage = { input: Math.max(0, (u.input_tokens ?? 0) - cached), cached, cacheWrite: 0, output: u.output_tokens ?? 0, reasoning: u.output_tokens_details?.reasoning_tokens ?? 0 };
+  const ticks = Number(u.cost_in_usd_ticks ?? u.costInUsdTicks);
+  const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : costOf(cfg.model, usage);
+  return record({ text, calls, raw: null, usage, cost, model: body.model ?? cfg.model, exact: Number.isFinite(ticks) && ticks > 0 });
+}
+
+async function toolsGemini(cfg, { system, history, tools, maxTokens, signal }) {
+  const contents = [];
+  const push = (role, parts) => { const last = contents.at(-1); if (last?.role === role) last.parts.push(...parts); else contents.push({ role, parts: [...parts] }); };
+  const img = u => { const { media, data } = dataUrlParts(u); return { inlineData: { mimeType: media, data } }; };
+  for (const h of history) {
+    if (h.role === "user") push("user", [...(h.images ?? []).map(img), { text: h.text || "…" }]);
+    else if (h.role === "assistant") push("model", h.raw?.provider === "gemini" ? h.raw.value
+      : [...(h.text ? [{ text: h.text }] : []), ...(h.calls ?? []).map(c => ({ functionCall: { name: c.name, args: c.args ?? {} } }))]);
+    else if (h.role === "tool") {
+      let response; try { response = { result: JSON.parse(h.result || "{}") }; } catch { response = { result: h.result }; }
+      push("user", [{ functionResponse: { name: h.name, response } }, ...(h.images ?? []).map(img)]);
+    }
+  }
+  const budget = { low: 512, medium: 2048, high: 8192 }[cfg.effort || "low"];
+  const thinking = /gemini-3/i.test(cfg.model) ? { thinkingLevel: cfg.effort === "high" ? "high" : "low" } : /gemini-2\.5/i.test(cfg.model) ? { thinkingBudget: budget } : null;
+  const { ctrl, done } = deadline(signal);
+  let res;
+  try {
+    res = await fetch(`${cfg.url}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`, {
+      method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system.join("\n\n") }] }, contents,
+        tools: [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description,
+          ...(Object.keys(t.parameters?.properties ?? {}).length ? { parameters: geminiSchema(t.parameters) } : {}) })) }],
+        generationConfig: { maxOutputTokens: maxTokens, ...(thinking ? { thinkingConfig: thinking } : {}) }
+      })
+    });
+  } catch (err) {
+    done();
+    if (ctrl.signal.aborted) throw new AiError(ctrl.signal.reason === "cancel" ? "Cancelled." : `No answer from Gemini after ${minutes(TIMEOUT_MS)}.`, { kind: ctrl.signal.reason === "cancel" ? "cancelled" : "timeout" });
+    throw new AiError("Could not reach the Gemini API.", { kind: "network" });
+  }
+  const body = await res.json().catch(() => ({}));
+  done();
+  if (!res.ok) throw httpError("Gemini", res, body);
+  const cand = body.candidates?.[0];
+  if (!cand) throw new AiError(`Gemini returned no answer${body.promptFeedback?.blockReason ? ` (blocked: ${body.promptFeedback.blockReason})` : ""}.`, { kind: "refusal" });
+  if (/SAFETY|PROHIBITED|BLOCKLIST/.test(cand.finishReason ?? "")) throw new AiError("Gemini declined this request.", { kind: "refusal" });
+  const parts = cand.content?.parts ?? [];
+  const text = parts.filter(p => p.text && !p.thought).map(p => p.text).join("");
+  const calls = parts.filter(p => p.functionCall).map((p, i) => ({ id: p.functionCall.id ?? `call_${i}_${foundry.utils.randomID(6)}`, name: p.functionCall.name, args: p.functionCall.args ?? {} }));
+  const u = body.usageMetadata ?? {};
+  const cached = u.cachedContentTokenCount ?? 0;
+  const usage = { input: Math.max(0, (u.promptTokenCount ?? 0) - cached), cached, cacheWrite: 0,
+    output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), reasoning: u.thoughtsTokenCount ?? 0 };
+  return record({ text, calls, raw: { provider: "gemini", value: parts }, usage, cost: costOf(cfg.model, usage), model: body.modelVersion ?? cfg.model });
+}

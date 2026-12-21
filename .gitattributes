@@ -6,6 +6,7 @@ packs/** binary
 *.webp binary
 *.png binary
 *.jpg binary
+*.mcpb binary
 # Leave development files out of the downloadable zip Foundry installs.
 dev/ export-ignore
 .gitattributes export-ignore

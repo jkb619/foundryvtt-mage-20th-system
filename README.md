@@ -39,6 +39,7 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 - **Mage Tarot**: shuffle the deck, deal a Celtic Cross, circular (week or year), linear or single-card spread, turn the cards and get a reading for character creation, NPCs, plots, unexpected developments, spirits, Paradox and Quiet, coincidental cover or rites of passage. Optional AI interpretation, posting to chat, and **Create with AI**: build a character (Actor), a story journal entry, a rote or a Wonder from the spread, with the cards as the AI's brief. Rest the cursor on a face-up card for half a second to see it enlarged, on the table, in chat or in a saved spread. The card art and meanings come with the companion compendium.
 - **Character Builder**: a step-by-step wizard that enforces the M20 creation rules, with drag-and-drop from compendia.
 - **Identity and focus items**: Concept, Affiliation, Sect, Archetype, Avatar Essence, Paradigm, Practice and Instrument item types. Paradigms and Practices fill in a mage's focus; Instruments are added to the list. Drag one onto a character sheet or the Character Builder to fill in that field (Archetypes ask whether they're the Nature or the Demeanor; Affiliations also set the Affinity Sphere choices and the Technocratic names). The companion compendium ships all of them.
+- **Co-GM (optional)**: an AI (Grok, Claude, ChatGPT or Gemini in Foundry, or Claude Desktop) sees the table and helps the Storyteller: narration, NPC voices, roll requests with a Roll button, rules lookups, all as drafts you approve. See *Co-GM* below.
 - **AI tools (optional)**: a Character Generator and an Effect Translator (its result can be cast, saved as a rote on the caster, or added with *Add to Rotes* to the Rotes folder in the Items sidebar; each suggested alternative has its own *Add to Rotes* and *Save on* buttons) using Anthropic (Claude) or xAI (Grok), with structured output, prompt caching, a validator that keeps generated characters rules-legal, and an optional local PDF library for retrieval. See *AI features* below.
 
 ## Installation
@@ -75,6 +76,79 @@ Open **Game Settings → System Settings → Configure AI Assistant**:
 
 If Foundry runs as administrator, Windows blocks dragging files into it; use the *Choose a folder…* button or open Foundry in a normal browser.
 
+## Co-GM: an AI at your table
+
+Optional. An AI can help you run the game as a **co-GM**. You stay the Storyteller; the co-GM can:
+
+- **see** the current scene, a picture of the map, the characters, chat and rolls, combat, your journals and the rules (the Mage Reference, plus your PDF library if you set one up);
+- **talk**: narrate (optionally aloud), speak as NPCs in their own voices, and ask a player for a roll (they get a **Roll** button with everything filled in).
+
+It never moves, changes or deletes anything in your world. There are two ways to run it; pick one, or use both.
+
+| | In Foundry | Claude Desktop (or Claude Code) |
+| --- | --- | --- |
+| AI | the text AI in your AI Assistant settings: Grok, Claude, ChatGPT or Gemini | Claude |
+| Paid by | your API key (the cost panel tracks it) | your Claude plan |
+| Install | nothing | a one-click extension |
+| Works on | everything Foundry runs in | Windows and macOS (Claude Code: also Linux) |
+
+### In Foundry (any AI provider)
+
+1. Set up a text AI: **Game Settings → Configure Settings → System Settings → Configure AI Assistant** (see *AI features* above). The co-GM uses your main model; bigger models make better co-GMs.
+2. Open the **Co-GM** window: type `/cogm` in chat, or use the **Co-GM** macro from the *Mage Tools* compendium (drag it to your hotbar).
+3. Ask it anything: *"Pip wants to sneak past the alligator; what should she roll?"*, or use the quick buttons (*What's happening?*, *Suggest a twist*, *Describe the scene*, *NPCs' next move*).
+
+- **Drafts first** (on by default): narration, NPC lines and roll requests wait in the window as drafts. **Post** (or **Post and read aloud**), **Edit** or **Discard** each one; nothing reaches the players until you post it. Untick it to let the co-GM post directly.
+- **Listen to the table** (off by default): the co-GM follows the players' chat and everyone's rolls and offers drafts by itself, for example narrating a failed roll. Each update is an AI call, so it uses credit.
+- **`/cogm your question`** in chat asks without opening the window; the answer is whispered to you, with a link to any drafts.
+- The conversation is kept per world. The broom button in the window starts a new session.
+- The window shows what the co-GM looked at (the scene, a sheet, a rule) and the session's AI cost.
+
+### With Claude Desktop
+
+**What you need**, on the computer where you open Foundry as the Storyteller:
+
+| Your computer | Use | Also needs |
+| --- | --- | --- |
+| **Windows** or **macOS** | [Claude Desktop](https://claude.ai/download) and the one-click extension (steps below) | nothing else: Claude Desktop runs the extension itself |
+| **Linux** (or if you prefer the terminal) | [Claude Code](https://docs.claude.com/en/docs/claude-code) | [Node.js](https://nodejs.org) 18 or newer (see *Using Claude Code* below) |
+
+A Claude account is enough; this uses your Claude plan, not the API keys above. With **Drafts first** on, what Claude wants to say waits in the Co-GM window for you, just like the in-Foundry co-GM's drafts. Foundry itself can run on that computer or on a server: the co-GM always runs on *your* computer, next to Claude, and your browser connects the two.
+
+#### Setup (Windows, macOS; about two minutes)
+
+1. **Download the extension:** [mta20-cogm.mcpb](https://github.com/jkb619/foundryvtt-mage-20th-system/raw/main/mcp/mta20-cogm.mcpb). (It's also in the Foundry setup window in step 3.)
+2. **Install it in Claude Desktop:** open **Settings → Extensions → Advanced settings → Install Extension…** and choose the downloaded file (or drag the file onto the Extensions page), then click **Install**. Double-clicking the file may not work: Windows doesn't always know which app opens `.mcpb` files. When it asks for the **Foundry address**, enter the address you open Foundry at in your browser, for example `http://localhost:30000` or `https://foundry.example.com`. Leave the port at 30099.
+3. **Turn it on in Foundry:** log in as the Storyteller, open **Game Settings → Configure Settings → System Settings → Set up the co-GM**, and tick **Co-GM bridge**. That window shows the connection state and the address to copy for step 2.
+4. **Ask Claude:** start a new chat and say *"Check the co-GM connection, then tell me what's happening at the table."* Foundry shows "Co-GM connected".
+
+If Foundry runs on a server, your browser may ask whether the site may connect to devices on your local network the first time: allow it. That connection goes only to the co-GM on your own computer.
+
+#### Using Claude Code (Linux, or any system)
+
+1. Install [Node.js](https://nodejs.org) 18 or newer and [Claude Code](https://docs.claude.com/en/docs/claude-code).
+2. Download [the co-GM server](https://github.com/jkb619/foundryvtt-mage-20th-system/raw/main/mcp/dist/server.mjs) (one file, nothing else to install) somewhere you'll keep it.
+3. Register it, with your Foundry address and the path where you saved it:
+
+   **Linux / macOS** (Terminal):
+   ```
+   claude mcp add mta20-cogm -e MTA20_FOUNDRY_URL=http://localhost:30000 -- node ~/mta20-cogm/server.mjs
+   ```
+   **Windows** (PowerShell):
+   ```
+   claude mcp add mta20-cogm -e MTA20_FOUNDRY_URL=http://localhost:30000 -- node "$env:USERPROFILE\mta20-cogm\server.mjs"
+   ```
+4. Do step 3 of the setup above (turn the bridge on in Foundry), then start `claude` and ask it to check the co-GM connection.
+
+#### If Claude doesn't connect
+
+- **"Foundry isn't connected"** from Claude: the bridge is off, or you're not logged in as the Storyteller. Tick it in the setup window.
+- **Stays on "waiting for Claude"**: Claude starts the co-GM when a chat uses it. Open a new chat and ask it to check the connection. Check that the extension is enabled in Claude Desktop's Settings → Extensions.
+- **Refused connection**: the Foundry address in the extension must match the address in your browser's address bar exactly (`http` or `https`, and the port).
+- **Port in use**: pick another port in both places: the extension's settings and **Co-GM bridge port** in Foundry.
+
+More detail, and the full list of what Claude can do: [mcp/README.md](mcp/README.md).
+
 ## Development
 
 `dev/` holds the build tooling:
@@ -85,6 +159,7 @@ If Foundry runs as administrator, Windows blocks dragging files into it; use the
 | `dev/packsrc/` | JSON sources for the Mage Tools pack; compile with `npx @foundryvtt/foundryvtt-cli package pack -n mta20-macros --in dev/packsrc/mta20-macros --out packs` |
 | `dev/gen_sys_art.py` | Regenerates the original textures, glyphs, icons and ornaments (Pillow + NumPy) |
 | `dev/entry-anthropic.mjs` | esbuild entry used to bundle `@anthropic-ai/sdk` into `vendor/anthropic-sdk.mjs` |
+| `mcp/` | The co-GM MCP server (`server.mjs`). `npm install`, then `npm run pack` bundles it into `dist/server.mjs` and the Claude Desktop extension `mta20-cogm.mcpb`; commit both |
 | `dev/mock_ai.mjs`, `dev/test_providers.mjs` | A local mock of the Anthropic and Grok APIs and a Node test of the provider layer (no API key or cost) |
 
 ## Releasing a new version

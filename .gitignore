@@ -10,3 +10,5 @@ node_modules/
 dev/node_modules/
 *.log
 mock_ai_log*.jsonl
+# Built from mcp/dist by npm run pack
+mcp/extension/server/

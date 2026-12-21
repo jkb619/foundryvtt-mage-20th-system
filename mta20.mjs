@@ -54,6 +54,8 @@ import { registerExperience, paysXp } from "./module/rules/experience.mjs";
 import { registerLivingTokens } from "./module/apps/living-token.mjs";
 import { registerPaintArt } from "./module/apps/paint-art.mjs";
 import { registerImprovLog, openImprovLog } from "./module/apps/improv-log.mjs";
+import { registerCogmBridge } from "./module/apps/cogm-bridge.mjs";
+import { registerCogm, openCogm, askCogm } from "./module/apps/cogm.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -111,6 +113,8 @@ Hooks.once("init", () => {
   registerLivingTokens();
   registerPaintArt();
   registerImprovLog();
+  registerCogmBridge();
+  registerCogm();
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
@@ -144,6 +148,8 @@ Hooks.once("init", () => {
     tarotDraw: (opts = {}) => tarotDraw(opts),
     reference: (page = "spheres") => rolls.openReference(page),
     improvised: () => openImprovLog(),
+    cogm: () => openCogm(),
+    askCogm: (q) => askCogm(q),
     paysXp,
     journal: () => new JournalGenerator().render(true),
     itemCreator: () => new ItemGenerator().render(true),

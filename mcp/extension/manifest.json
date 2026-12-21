@@ -1,0 +1,130 @@
+{
+  "manifest_version": "0.3",
+  "name": "mta20-cogm",
+  "display_name": "Mage: The Ascension Co-GM (Foundry VTT)",
+  "version": "0.1.0",
+  "description": "Lets Claude help you run Mage: The Ascension 20th in Foundry VTT: see the table, narrate, voice NPCs, ask for rolls, whisper advice.",
+  "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. It never moves, changes or deletes anything in your world. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
+  "author": {
+    "name": "jkb619",
+    "url": "https://github.com/jkb619/foundryvtt-mage-20th-system"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jkb619/foundryvtt-mage-20th-system"
+  },
+  "homepage": "https://github.com/jkb619/foundryvtt-mage-20th-system#co-gm-an-ai-at-your-table",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": [
+    "foundry",
+    "foundryvtt",
+    "mage",
+    "ttrpg",
+    "game master"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/index.mjs"
+      ],
+      "env": {
+        "MTA20_FOUNDRY_URL": "${user_config.foundry_url}",
+        "MTA20_MCP_PORT": "${user_config.port}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "connection_status",
+      "description": "Whether Foundry is connected, and which world."
+    },
+    {
+      "name": "table_status",
+      "description": "Overview of the table: world, current scene, who is online, combat, and each player character's health, Willpower, Arete, Quintessence and Paradox. Also returns latestEvent for wait_for_activity."
+    },
+    {
+      "name": "describe_scene",
+      "description": "The scene the Storyteller is viewing: grid, lighting, zones (with notes and who is in each), every token (cell like C4, zone, hidden or not, hostile/friendly, health), and map notes."
+    },
+    {
+      "name": "view_map",
+      "description": "A picture of the Storyteller's current view of the map, tokens included. Use it to see the layout and what things look like."
+    },
+    {
+      "name": "get_character",
+      "description": "A character's sheet in brief: Attributes, Abilities, Spheres, Arete, Willpower, health, backgrounds, rotes, focus, resonance, description and Storyteller notes."
+    },
+    {
+      "name": "read_chat",
+      "description": "Recent chat messages, newest last, with roll results (successes, outcome) summarised."
+    },
+    {
+      "name": "wait_for_activity",
+      "description": "Wait until something happens at the table (chat, rolls, combat turns, token moves, scene changes, players joining), then return the events. Pass the latestEvent you last saw."
+    },
+    {
+      "name": "combat_status",
+      "description": "The current fight: round, whose turn, initiative order, health and zone of each combatant."
+    },
+    {
+      "name": "search_journals",
+      "description": "Find journal entries by name or text."
+    },
+    {
+      "name": "read_journal",
+      "description": "Read a journal entry's pages (story notes, NPC notes, recaps, handouts)."
+    },
+    {
+      "name": "lookup_rule",
+      "description": "Look up a rule: the system's Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references."
+    },
+    {
+      "name": "narrate",
+      "description": "Post narration to the chat (as the Narrator), for everyone or the Storyteller only; optionally read it aloud in the narrator's voice."
+    },
+    {
+      "name": "npc_say",
+      "description": "A non-player character speaks a line: posted in chat as that character, and spoken in its own voice when it has one."
+    },
+    {
+      "name": "request_roll",
+      "description": "Ask a player to roll: posts a card with a Roll button that opens the roll for that character, filled in. The result arrives in chat."
+    },
+    {
+      "name": "whisper_storyteller",
+      "description": "A private note to the human Storyteller: advice, a ruling, a reminder, a suggested twist. Players never see it."
+    }
+  ],
+  "user_config": {
+    "foundry_url": {
+      "type": "string",
+      "title": "Foundry address",
+      "description": "The address you open Foundry at in your browser, e.g. http://localhost:30000 or https://foundry.example.com. Only pages from this address may connect.",
+      "default": "http://localhost:30000",
+      "required": true
+    },
+    "port": {
+      "type": "number",
+      "title": "Bridge port",
+      "description": "Local port for the bridge. Leave 30099 unless you changed \"Co-GM bridge port\" in Foundry.",
+      "default": 30099,
+      "min": 1024,
+      "max": 65535,
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

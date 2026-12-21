@@ -1,0 +1,387 @@
+/**
+ * The co-GM inside Foundry: a private conversation between the Storyteller and the AI chosen in the AI Assistant
+ * settings (Grok, Claude, ChatGPT or Gemini), using the same tools as the MCP bridge (module/apps/cogm-bridge.mjs).
+ *  - The Co-GM window: the conversation, what the AI looked at, and its drafts (narration, NPC lines, roll requests)
+ *    to post, edit or discard. Drafts from Claude Desktop (through MCP) land here too.
+ *  - "Drafts first" (on by default): nothing reaches the table until the Storyteller posts it.
+ *  - "Listen to the table": the co-GM follows player chat and rolls and offers drafts by itself.
+ *  - "/cogm <question>" in chat: asks without opening the window; the answer is whispered to the Storyteller.
+ * The conversation is kept per world (a flag on the Storyteller's user), pictures and long results trimmed.
+ */
+import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft } from "./cogm-bridge.mjs";
+
+const { ApplicationV2 } = foundry.applications.api;
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
+const MAX_ROUNDS = 8;
+const NOTHING = "(nothing)";
+
+const SYSTEM = `You are the co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition (M20) game in Foundry VTT. You talk privately with the human Storyteller in the Co-GM window: only they read your replies. Players never see them.
+How to work:
+- Look before you answer: use the tools (scene, map, characters, chat, combat, journals, rules) instead of guessing.
+- The system does all dice maths. You choose difficulties (M20: 3 easy, 6 standard, 8 hard, 9 very hard) and say why in a few words. Name the traits to roll.
+- For rules, use lookup_rule and cite the page it gives (Mage Reference page, or book and page).
+- To speak to the table use narrate, npc_say and request_roll. While "Drafts first" is on these create drafts the Storyteller approves; tell them briefly what you drafted. Never speak for player characters.
+- Narration: a few vivid sentences in the World of Darkness's tone, second person or present tense, no rules talk.
+- Keep replies to the Storyteller short and practical: the answer first, then the reason. Use plain text, short paragraphs or "- " lists.
+- Messages starting with [Table update] report what just happened at the table. If a draft would help (narrating a roll's result, an NPC's reaction, a roll to ask for next), make it and say so in one line; if nothing is worth doing, reply exactly ${NOTHING}`;
+
+/** What the window shows for each tool call. */
+const ACTIVITY = {
+  table_status: () => ["fa-users", "Checked the table"],
+  describe_scene: () => ["fa-map", "Looked at the scene"],
+  view_map: () => ["fa-image", "Looked at the map"],
+  get_character: a => ["fa-user", `Read ${a.name ?? "a"}'s sheet`],
+  read_chat: () => ["fa-comments", "Read the chat"],
+  combat_status: () => ["fa-swords", "Checked the fight"],
+  search_journals: a => ["fa-book", `Searched journals: ${a.query ?? ""}`],
+  read_journal: a => ["fa-book-open", `Read ${a.name ?? "a journal"}`],
+  lookup_rule: a => ["fa-scale-balanced", `Looked up: ${a.question ?? ""}`],
+  narrate: () => ["fa-feather", "Narration"],
+  npc_say: a => ["fa-comment", `${a.name ?? "NPC"} speaks`],
+  request_roll: a => ["fa-dice-d10", `Roll for ${a.character ?? "a player"}`]
+};
+
+/* -------------------------------------------- */
+/*  The session                                 */
+/* -------------------------------------------- */
+
+let session = null;            // { history: [], cost, started }
+let busy = null;               // AbortController while the AI works
+let listenQueue = [], listenTimer = null;
+
+function load() {
+  if (!session) {
+    const saved = game.user.getFlag("mta20", "cogmSession");
+    session = saved?.history ? foundry.utils.deepClone(saved) : { history: [], cost: 0, started: Date.now() };
+  }
+  return session;
+}
+/** Kept per world, without pictures and with long tool results shortened. */
+function saveNow() {
+  const h = load().history.slice(-120).map(x => {
+    const { images, raw, ...rest } = x;
+    return x.role === "tool" ? { ...rest, result: String(x.result ?? "").slice(0, 3000) } : x.role === "assistant" ? { ...rest, raw: raw?.provider === "gemini" || raw?.provider === "anthropic" ? raw : null } : rest;
+  });
+  return game.user.setFlag("mta20", "cogmSession", { history: h, cost: session.cost, started: session.started });
+}
+const save = foundry.utils.debounce(saveNow, 800);
+
+export function newSession() {
+  busy?.abort();
+  session = { history: [], cost: 0, started: Date.now() };
+  game.user.setFlag("mta20", "cogmSession", session);
+  for (const d of draftList()) if (d.status === "pending") discardDraft(d.id);
+  refresh();
+}
+
+/** The part of the history sent to the model: from a user turn onwards, pictures only from the latest turn. */
+function forModel(history) {
+  let start = Math.max(0, history.length - 60);
+  while (start < history.length && history[start].role !== "user") start++;
+  const h = history.slice(start).filter(x => x.role !== "note");
+  const lastUser = h.map(x => x.role).lastIndexOf("user");
+  const out = [];
+  h.forEach((x, i) => {
+    out.push(i < lastUser && x.images ? { ...x, images: undefined } : x);
+    // Every tool call needs its result (a stopped turn can leave some unanswered).
+    if (x.role === "assistant" && x.calls?.length) {
+      const answered = new Set();
+      for (let j = i + 1; j < h.length && h[j].role === "tool"; j++) answered.add(h[j].id);
+      const missing = x.calls.filter(c => !answered.has(c.id));
+      if (missing.length) {
+        let j = i + 1; while (j < h.length && h[j].role === "tool") j++;
+        h.splice(j, 0, ...missing.map(c => ({ role: "tool", id: c.id, name: c.name, args: c.args, result: JSON.stringify({ error: "Not run (the turn was stopped)." }) })));
+      }
+    }
+  });
+  return out;
+}
+
+function sceneLine() {
+  const sc = canvas?.scene;
+  return `Now: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on" : "off (talking tools post directly)"}.`;
+}
+
+/**
+ * Ask the co-GM. Runs the model and its tool calls until it answers (at most MAX_ROUNDS rounds).
+ * @returns {Promise<{text: string, drafts: object[]}>}
+ */
+export async function askCogm(text, { kind = "ask" } = {}) {
+  if (!game.user.isGM) throw new Error("Only the Storyteller can use the co-GM.");
+  if (!aiReady()) throw new Error("Set up the AI Assistant first: Game Settings → System Settings → Configure AI Assistant.");
+  if (busy) throw new Error("The co-GM is still working on the last request.");
+  const s = load();
+  s.history.push({ role: "user", text, kind, time: Date.now() });
+  const made = [];
+  busy = new AbortController();
+  refresh();
+  try {
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const r = await chatWithTools({ system: [SYSTEM, sceneLine()], history: forModel(s.history), tools: TOOL_DEFS, signal: busy.signal, maxTokens: 4000 });
+      s.cost += r.cost ?? 0;
+      s.model = r.model;
+      s.history.push({ role: "assistant", text: r.text ?? "", calls: r.calls ?? [], raw: r.raw, kind });
+      refresh();
+      if (!r.calls?.length) return { text: r.text ?? "", drafts: made };
+      for (const c of r.calls) {
+        let result, images;
+        try {
+          const out = await runTool(c.name, c.args ?? {}, { source: "foundry" });
+          if (out?.image) { images = [out.image]; result = JSON.stringify({ note: out.note ?? "Picture attached." }); }
+          else result = JSON.stringify(out ?? {});
+          if (out?.draftId) made.push(out.draftId);
+        } catch (err) {
+          result = JSON.stringify({ error: err.message ?? String(err) });
+        }
+        s.history.push({ role: "tool", id: c.id, name: c.name, args: c.args ?? {}, result: result.length > 12000 ? result.slice(0, 12000) + "…(cut)" : result, images, kind });
+        refresh();
+      }
+    }
+    const note = "The co-GM stopped after many tool calls without a final answer. Ask again, or more narrowly.";
+    s.history.push({ role: "note", text: note });
+    return { text: note, drafts: made };
+  } catch (err) {
+    s.history.push({ role: "note", text: err.kind === "cancelled" ? "Stopped." : `Error: ${err.message}`, error: err.kind !== "cancelled" });
+    throw err;
+  } finally {
+    busy = null;
+    await saveNow().catch(err => console.warn("mta20 | co-GM save", err));
+    refresh();
+    if (listenQueue.length) scheduleListen();
+  }
+}
+
+/* -------------------------------------------- */
+/*  Listening to the table                      */
+/* -------------------------------------------- */
+
+function onChat(m) {
+  if (!S("cogmListen", false) || game.user !== game.users.activeGM || !aiReady()) return;
+  const f = m.flags?.mta20 ?? {};
+  if (f.cogm) return;
+  const roll = f.successes !== undefined || f.outcome;
+  // Players' messages and everyone's rolls; the Storyteller's own chat lines are left alone.
+  if (!roll && m.author?.isGM) return;
+  const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
+  const body = `${m.flavor ?? ""} ${m.content ?? ""}`;
+  const textOnly = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
+  listenQueue.push(roll ? `${who} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).` : `${who}: ${textOnly}`);
+  scheduleListen();
+}
+
+function scheduleListen() {
+  clearTimeout(listenTimer);
+  listenTimer = setTimeout(async () => {
+    if (busy || !listenQueue.length) return;
+    const items = listenQueue.splice(0, listenQueue.length);
+    try { await askCogm(`[Table update]\n${items.map(x => `- ${x}`).join("\n")}`, { kind: "listen" }); }
+    catch (err) { console.warn("mta20 | co-GM listening", err); }
+  }, 4000);
+}
+
+/* -------------------------------------------- */
+/*  Registration, /cogm                         */
+/* -------------------------------------------- */
+
+export function registerCogm() {
+  game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
+  game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
+  Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
+  // Drafts (from this window's AI or from Claude Desktop) appear in the window.
+  Hooks.on("mta20CogmDrafts", d => {
+    if (d?.status === "pending" && d.source === "claude" && !CogmWindow.instance?.rendered) {
+      ui.notifications.info("Claude drafted something for the table: review it in the Co-GM window.");
+      openCogm();
+    }
+    refresh();
+  });
+  Hooks.on("chatMessage", (log, message) => {
+    const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    const m = text.match(/^\/co-?gm\b\s*(.*)$/i);
+    if (!m) return true;
+    if (!game.user.isGM) { ui.notifications.warn("Only the Storyteller can ask the co-GM."); return false; }
+    const q = m[1].trim();
+    if (!q) { openCogm(); return false; }
+    askFromChat(q);
+    return false;
+  });
+  // "Open the Co-GM window" links in whispered answers.
+  document.addEventListener("click", ev => {
+    if (!ev.target.closest?.("[data-cogm-open]")) return;
+    ev.preventDefault();
+    openCogm();
+  });
+}
+
+async function askFromChat(q) {
+  const whisper = ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id);
+  const note = html => ChatMessage.implementation.create({ speaker: { alias: "Co-GM" }, whisper, content: `<div class="mta-card mta-cogm-note">${html}</div>`, flags: { mta20: { kind: "cogmNote", cogm: true } } });
+  ui.notifications.info("Asking the co-GM…");
+  try {
+    const { text, drafts } = await askCogm(q, { kind: "chat" });
+    const paras = md(text || "(No answer.)");
+    const pending = drafts.filter(id => draftList().find(d => d.id === id && d.status === "pending")).length;
+    await note(`<p class="mta-hint"><b>You asked:</b> ${esc(q)}</p>${paras}${pending ? `<p><a class="mta-chat-btn" data-cogm-open><i class="fa-solid fa-wand-sparkles"></i> ${pending} draft${pending > 1 ? "s" : ""} waiting: open the Co-GM window</a></p>` : ""}`);
+  } catch (err) {
+    await note(`<p>The co-GM couldn't answer: ${esc(err.message)}</p>`);
+  }
+}
+
+export function openCogm() {
+  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can use the co-GM.");
+  (CogmWindow.instance ??= new CogmWindow()).render(true);
+}
+
+function refresh() { if (CogmWindow.instance?.rendered) CogmWindow.instance.render(); }
+
+/* -------------------------------------------- */
+/*  The window                                  */
+/* -------------------------------------------- */
+
+const paras = t => String(t ?? "").trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+/** The AI's replies: paragraphs, "- " lists, **bold** and *italics* (everything else escaped). */
+const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<i>$2</i>").replace(/(^|\W)_(?!\s)(.+?)_(?!\w)/g, "$1<i>$2</i>");
+const md = t => String(t ?? "").trim().split(/\n{2,}/).map(block => {
+  const lines = block.split("\n");
+  if (lines.every(l => /^\s*[-*•]\s+/.test(l))) return `<ul>${lines.map(l => `<li>${inline(l.replace(/^\s*[-*•]\s+/, ""))}</li>`).join("")}</ul>`;
+  return `<p>${lines.map(inline).join("<br>")}</p>`;
+}).join("");
+
+export class CogmWindow extends ApplicationV2 {
+  static instance = null;
+  static DEFAULT_OPTIONS = {
+    id: "mta20-cogm", classes: ["mta20", "mta-cogm"], window: { title: "Co-GM", icon: "fa-solid fa-hat-wizard", resizable: true },
+    position: { width: 440, height: 680 }
+  };
+  #draftText = "";   // the input box survives re-renders
+  #editing = new Set();
+
+  async _renderHTML() {
+    const s = load();
+    const cfg = aiConfig();
+    const ready = aiReady();
+    const el = document.createElement("div");
+    el.className = "mta-cogm-body";
+    const drafts = draftList();
+    const shown = new Set();
+    const items = [];
+    for (const h of s.history) {
+      if (h.role === "user") {
+        if (h.kind === "listen") items.push(`<div class="cg-update"><i class="fa-solid fa-ear-listen"></i> ${esc(h.text.replace(/^\[Table update\]\s*/, "").replace(/\n- /g, " · ").replace(/^- /, ""))}</div>`);
+        else items.push(`<div class="cg-me">${h.kind === "chat" ? `<small>/cogm</small> ` : ""}${esc(h.text)}</div>`);
+      } else if (h.role === "assistant") {
+        const t = String(h.text ?? "").trim();
+        if (t && !(h.kind === "listen" && t === NOTHING)) items.push(`<div class="cg-ai">${md(t)}</div>`);
+      } else if (h.role === "tool") {
+        let res = {}; try { res = JSON.parse(h.result); } catch {}
+        if (res.draftId) {
+          const d = drafts.find(x => x.id === res.draftId);
+          if (d) { shown.add(d.id); items.push(this.#draftCard(d)); continue; }
+        }
+        const [icon, label] = (ACTIVITY[h.name] ?? (() => ["fa-gear", h.name]))(h.args ?? {});
+        items.push(`<span class="cg-chip${res.error ? " err" : ""}" data-tooltip="${esc(res.error ?? "")}"><i class="fa-solid ${icon}"></i> ${esc(label)}${res.error ? " (failed)" : ""}</span>`);
+      } else if (h.role === "note") items.push(`<div class="cg-note${h.error ? " err" : ""}">${esc(h.text)}</div>`);
+    }
+    // Drafts that came from Claude Desktop (not part of this conversation).
+    const outside = drafts.filter(d => d.status === "pending" && !shown.has(d.id));
+    const header = `<div class="cg-bar">
+        <span class="cg-model">${ready ? `${esc(s.model ?? cfg.model)} · ${money(s.cost || 0)} this session` : "AI Assistant not set up"}</span>
+        <a data-act="new" data-tooltip="New session (clears this conversation and its drafts)"><i class="fa-solid fa-broom"></i></a>
+        <a data-act="setup" data-tooltip="Claude Desktop and the co-GM bridge"><i class="fa-solid fa-plug"></i></a>
+      </div>
+      <div class="cg-toggles">
+        <label class="mta-check" data-tooltip="Narration, NPC lines and roll requests wait for you to post them"><input type="checkbox" data-set="cogmDrafts" ${S("cogmDrafts", true) ? "checked" : ""}/> <span>Drafts first</span></label>
+        <label class="mta-check" data-tooltip="The co-GM follows players' chat and rolls and offers drafts by itself (uses AI credit)"><input type="checkbox" data-set="cogmListen" ${S("cogmListen", false) ? "checked" : ""}/> <span>Listen to the table</span></label>
+      </div>`;
+    const empty = ready ? `<div class="cg-empty"><p>Ask anything about the game in front of you. The co-GM can look at the scene, the map, the characters, chat and the rules, and draft narration, NPC lines and roll requests for you to post.</p><p class="mta-hint">Tip: <code>/cogm your question</code> in chat asks without opening this window.</p></div>`
+      : `<div class="cg-empty"><p>Choose a text AI and enter its key first: <a data-act="ai">Configure AI Assistant</a>. Grok, Claude, ChatGPT and Gemini all work.</p></div>`;
+    el.innerHTML = `${header}
+      <div class="cg-log">${items.length ? items.join("") : empty}
+        ${outside.length ? `<div class="cg-outside"><div class="cg-note">Waiting drafts</div>${outside.map(d => this.#draftCard(d)).join("")}</div>` : ""}
+        ${busy ? `<div class="cg-busy"><i class="fa-solid fa-spinner fa-spin"></i> Thinking… <a data-act="stop">Stop</a></div>` : ""}
+      </div>
+      <div class="cg-quick">
+        <button type="button" data-q="What's happening at the table right now? Brief me.">What's happening?</button>
+        <button type="button" data-q="Suggest a twist that fits this scene and the characters.">Suggest a twist</button>
+        <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
+        <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak.">NPCs' next move</button>
+      </div>
+      <form class="cg-input"><textarea name="q" rows="2" placeholder="Ask the co-GM" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
+        <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="Send (Enter; Shift+Enter for a new line)"><i class="fa-solid fa-paper-plane"></i></button></form>`;
+    return el;
+  }
+
+  #draftCard(d) {
+    const a = d.args ?? {};
+    const status = d.status !== "pending" ? `<span class="cg-done">${d.status === "posted" ? "Posted" : "Discarded"}</span>` : "";
+    const from = d.source === "claude" ? ` <small>(Claude)</small>` : "";
+    const editing = this.#editing.has(d.id) && d.status === "pending";
+    let body;
+    if (d.tool === "narrate") body = editing ? `<textarea data-edit="text" rows="4">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
+    else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">“${esc(a.text)}”</div>`;
+    else body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label><textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>`
+      : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+    const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
+        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : "Post"}</button>
+        ${d.tool === "narrate" ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
+        <button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>
+        <button type="button" data-discard="${d.id}">Discard</button></div>`;
+    return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> Draft: ${esc(d.title ?? d.tool)}${from} ${status}</div>${body}${buttons}</div>`;
+  }
+
+  _replaceHTML(result, content) {
+    content.replaceChildren(result);
+    const log = result.querySelector(".cg-log");
+    log.scrollTop = log.scrollHeight;
+    const ta = result.querySelector("textarea[name=q]");
+    ta?.addEventListener("input", () => { this.#draftText = ta.value; });
+    ta?.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); result.querySelector(".cg-input").requestSubmit(); } });
+    result.querySelector(".cg-input").addEventListener("submit", ev => { ev.preventDefault(); this.#send(ta.value); });
+    result.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => this.#send(b.dataset.q)));
+    result.querySelectorAll("[data-set]").forEach(cb => cb.addEventListener("change", async () => { await game.settings.set("mta20", cb.dataset.set, cb.checked); this.render(); }));
+    result.querySelector("[data-act=new]")?.addEventListener("click", async () => {
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "New co-GM session" }, content: "<p>Clear this conversation and discard its waiting drafts?</p>" });
+      if (ok) newSession();
+    });
+    result.querySelector("[data-act=stop]")?.addEventListener("click", () => busy?.abort());
+    result.querySelector("[data-act=setup]")?.addEventListener("click", async () => { const { CogmSetup } = await import("./cogm-bridge.mjs"); new CogmSetup().render(true); });
+    result.querySelector("[data-act=ai]")?.addEventListener("click", () => game.mta20.aiSettings?.());
+    result.querySelectorAll("[data-edit-toggle]").forEach(b => b.addEventListener("click", () => {
+      const id = b.dataset.editToggle;
+      if (this.#editing.has(id)) { this.#saveEdits(result, id); this.#editing.delete(id); } else this.#editing.add(id);
+      this.render();
+    }));
+    result.querySelectorAll("[data-post]").forEach(b => b.addEventListener("click", async () => {
+      const id = b.dataset.post;
+      const edits = this.#saveEdits(result, id);
+      this.#editing.delete(id);
+      try { await postDraft(id, { args: edits, readAloud: !!b.dataset.aloud }); }
+      catch (err) { ui.notifications.error(`Couldn't post the draft: ${err.message}`); }
+      this.render();
+    }));
+    result.querySelectorAll("[data-discard]").forEach(b => b.addEventListener("click", () => { discardDraft(b.dataset.discard); this.render(); }));
+  }
+
+  /** Copy edited fields into the draft (they stay if the window re-renders). */
+  #saveEdits(root, id) {
+    const card = root.querySelector(`[data-draft="${id}"]`);
+    const d = draftList().find(x => x.id === id);
+    if (!card || !d) return {};
+    const edits = {};
+    card.querySelectorAll("[data-edit]").forEach(i => { edits[i.dataset.edit] = i.type === "number" ? Number(i.value) : i.value; });
+    Object.assign(d.args, edits);
+    return edits;
+  }
+
+  async #send(text) {
+    const q = String(text ?? "").trim();
+    if (!q || busy) return;
+    this.#draftText = "";
+    try { await askCogm(q, { kind: "ask" }); }
+    catch (err) { if (err.kind !== "cancelled") ui.notifications.error(`Co-GM: ${err.message}`); }
+  }
+
+  async close(options) { await super.close(options); }
+}

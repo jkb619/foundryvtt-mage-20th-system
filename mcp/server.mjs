@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+/**
+ * Mage: The Ascension (mta20) co-GM MCP server.
+ *
+ * An AI client (Claude Desktop, Claude Code...) starts this over stdio. It listens on 127.0.0.1 for the Storyteller's
+ * Foundry browser (System Settings → "Co-GM bridge"), which connects out to it and answers each tool call. Everything
+ * the tools do is done by the system inside Foundry (module/apps/cogm-bridge.mjs): reading the table, narrating,
+ * voicing NPCs, asking for rolls, whispering advice. Nothing in the world is moved, changed or deleted.
+ *
+ * Settings (environment variables):
+ *   MTA20_MCP_PORT     port to listen on (default 30099; the same as the "Co-GM bridge port" setting in Foundry)
+ *   MTA20_FOUNDRY_URL  the address you open Foundry at; only browser pages from there may connect
+ *                      (default http://localhost:30000; several may be given, separated by commas)
+ */
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { WebSocketServer } from "ws";
+import { z } from "zod";
+
+const PORT = Number(process.env.MTA20_MCP_PORT || 30099);
+const ALLOWED = (process.env.MTA20_FOUNDRY_URL || "http://localhost:30000").split(",").map(s => s.trim().replace(/\/+$/, "").toLowerCase()).filter(Boolean);
+// localhost and 127.0.0.1 are the same machine: accept either spelling of an allowed local address.
+const sameLocal = o => o.replace("://127.0.0.1", "://localhost");
+const originOk = origin => !!origin && ALLOWED.some(a => sameLocal(a) === sameLocal(origin.replace(/\/+$/, "").toLowerCase()));
+const log = (...a) => console.error("[mta20-cogm]", ...a);   // stdout is the MCP channel: log to stderr
+
+/* -------------------------------------------- */
+/*  The Foundry side                            */
+/* -------------------------------------------- */
+
+let foundry = null, hello = null, nextId = 1;
+const pending = new Map();
+
+const wss = new WebSocketServer({
+  host: "127.0.0.1", port: PORT,
+  verifyClient: ({ origin }, done) => {
+    if (originOk(origin)) return done(true);
+    log(`refused a connection from ${origin || "(no origin)"}; allowed: ${ALLOWED.join(", ")} (set MTA20_FOUNDRY_URL)`);
+    done(false, 403, "Origin not allowed");
+  }
+});
+wss.on("listening", () => log(`waiting for Foundry on ws://127.0.0.1:${PORT}`));
+wss.on("error", err => log(`cannot listen on port ${PORT}: ${err.message}`));
+wss.on("connection", sock => {
+  if (foundry) try { foundry.close(); } catch {}
+  foundry = sock; hello = null;
+  sock.on("message", raw => {
+    let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.type === "hello") { hello = msg; log(`connected: "${msg.world}" as ${msg.user} (mta20 ${msg.system})`); return; }
+    if (msg.type === "result" && pending.has(msg.id)) {
+      const p = pending.get(msg.id); pending.delete(msg.id); clearTimeout(p.timer);
+      msg.ok ? p.resolve(msg.result) : p.reject(new Error(msg.error));
+    }
+  });
+  sock.on("close", () => {
+    if (foundry !== sock) return;
+    foundry = null; hello = null;
+    for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new Error("Foundry disconnected.")); pending.delete(id); }
+    log("Foundry disconnected");
+  });
+});
+
+function call(tool, args = {}, timeoutMs = 60000) {
+  if (!foundry || foundry.readyState !== 1) {
+    return Promise.reject(new Error("Foundry isn't connected. Open your world as the Storyteller (GM) and turn on System Settings → Co-GM bridge."));
+  }
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Foundry did not answer ${tool} in time.`)); }, timeoutMs);
+    pending.set(id, { resolve, reject, timer });
+    foundry.send(JSON.stringify({ type: "call", id, tool, args }));
+  });
+}
+
+/* -------------------------------------------- */
+/*  The tools                                   */
+/* -------------------------------------------- */
+
+const server = new McpServer({ name: "mta20-cogm", version: "0.1.0" }, {
+  instructions: `You are a co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition game in Foundry VTT, helping the human Storyteller.
+You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller). You cannot move tokens or change the world.
+- Look before you speak: check the scene and recent chat first.
+- The system does the dice maths. You choose difficulties (M20: 6 is standard, 3 easy to 9 very hard) and say why.
+- Use lookup_rule for rules; cite the Mage Reference page or the book and page it returns.
+- Advice, rulings and secrets for the Storyteller go in whisper_storyteller, never in public narration.
+- The Storyteller may have "Drafts first" on: then narrate, npc_say and request_roll return drafted: true and wait in their Co-GM window until they post, edit or discard them. Tell them what you drafted.
+- Keep narration short and vivid (a few sentences), in the World of Darkness's tone. Players speak for their own characters.
+- To follow play, call wait_for_activity with the latestEvent number you last saw.`
+});
+
+const json = r => ({ content: [{ type: "text", text: JSON.stringify(r, null, 1) }] });
+const tool = (name, description, shape, opts = {}) => server.registerTool(name, { description, inputSchema: shape, annotations: opts.annotations },
+  async args => {
+    try {
+      const r = await call(name, args, opts.timeoutMs);
+      if (opts.image && r?.image) {
+        const [, mime, data] = /^data:([^;]+);base64,(.*)$/s.exec(r.image) ?? [];
+        return { content: [{ type: "image", data, mimeType: mime }, { type: "text", text: r.note ?? "" }] };
+      }
+      return json(r);
+    } catch (err) {
+      return { isError: true, content: [{ type: "text", text: err.message }] };
+    }
+  });
+const read = { readOnlyHint: true, openWorldHint: false };
+const talk = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+
+server.registerTool("connection_status", { description: "Whether Foundry is connected, and which world.", inputSchema: {}, annotations: read },
+  async () => json(foundry ? { connected: true, world: hello?.world ?? null, storyteller: hello?.user ?? null, system: hello?.system ?? null }
+    : { connected: false, help: `Open the world as the Storyteller and turn on System Settings → Co-GM bridge (port ${PORT}).` }));
+
+tool("table_status", "Overview of the table: world, current scene, who is online, combat, and each player character's health, Willpower, Arete, Quintessence and Paradox. Also returns latestEvent for wait_for_activity.", {}, { annotations: read });
+tool("describe_scene", "The scene the Storyteller is viewing: grid, lighting, zones (with notes and who is in each), every token (cell like C4, zone, hidden or not, hostile/friendly, health), and map notes.", {}, { annotations: read });
+tool("view_map", "A picture of the Storyteller's current view of the map, tokens included. Use it to see the layout and what things look like.",
+  { width: z.number().int().min(320).max(1920).optional().describe("Picture width in pixels (default 1280).") }, { image: true, annotations: read });
+tool("get_character", "A character's sheet in brief: Attributes, Abilities, Spheres, Arete, Willpower, health, backgrounds, rotes, focus, resonance, description and Storyteller notes.",
+  { name: z.string().describe("Character or token name (part of the name is enough).") }, { annotations: read });
+tool("read_chat", "Recent chat messages, newest last, with roll results (successes, outcome) summarised.",
+  { limit: z.number().int().min(1).max(100).optional().describe("How many (default 20)."), after: z.string().optional().describe("Only messages after this message id.") }, { annotations: read });
+tool("wait_for_activity", "Wait until something happens at the table (chat, rolls, combat turns, token moves, scene changes, players joining), then return the events. Pass the latestEvent you last saw.",
+  { after: z.number().int().optional().describe("Return events after this number (from latestEvent)."), timeout_seconds: z.number().int().min(1).max(600).optional().describe("Longest wait (default 60).") },
+  { timeoutMs: 620000, annotations: read });
+tool("combat_status", "The current fight: round, whose turn, initiative order, health and zone of each combatant.", {}, { annotations: read });
+tool("search_journals", "Find journal entries by name or text.", { query: z.string().describe("Words to look for."), limit: z.number().int().min(1).max(40).optional() }, { annotations: read });
+tool("read_journal", "Read a journal entry's pages (story notes, NPC notes, recaps, handouts).",
+  { name: z.string().describe("Journal entry name (part is enough)."), page: z.string().optional().describe("Only pages whose name contains this.") }, { annotations: read });
+tool("lookup_rule", "Look up a rule: the system's Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references.",
+  { question: z.string().describe("What to look up, e.g. 'cover modifiers' or 'vulgar magick with witnesses difficulty'.") }, { annotations: read });
+tool("narrate", "Post narration to the chat (as the Narrator), for everyone or the Storyteller only; optionally read it aloud in the narrator's voice.",
+  { text: z.string().describe("A few vivid sentences. Blank lines separate paragraphs."), read_aloud: z.boolean().optional().describe("Also speak it aloud (needs a voice provider)."),
+    storyteller_only: z.boolean().optional().describe("Whisper it to the Storyteller instead of posting publicly.") }, { annotations: talk });
+tool("npc_say", "A non-player character speaks a line: posted in chat as that character, and spoken in its own voice when it has one.",
+  { name: z.string().describe("The NPC's name or token name."), text: z.string().describe("What they say, in their own words."), voice: z.boolean().optional().describe("Speak aloud (default true).") }, { annotations: talk });
+tool("request_roll", "Ask a player to roll: posts a card with a Roll button that opens the roll for that character, filled in. The result arrives in chat.",
+  { character: z.string().describe("The player character who rolls."), traits: z.array(z.string()).min(1).max(2).describe("One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']."),
+    difficulty: z.number().int().min(2).max(10).describe("Difficulty (M20: 6 standard)."), successes_needed: z.number().int().min(1).max(20).optional(),
+    reason: z.string().optional().describe("What the roll is for, shown to the player.") }, { annotations: talk });
+tool("whisper_storyteller", "A private note to the human Storyteller: advice, a ruling, a reminder, a suggested twist. Players never see it.",
+  { text: z.string() }, { annotations: talk });
+
+await server.connect(new StdioServerTransport());
+log("MCP server ready");
