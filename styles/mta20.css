@@ -1021,3 +1021,9 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-seeking .turn.avatar { position: relative; }
 .mta-seeking .turn.avatar .say { float: right; margin: 0 0 4px 8px; font-size: 14px; color: #d6b36a; cursor: pointer; opacity: 0.8; }
 .mta-seeking .turn.avatar .say:hover { opacity: 1; }
+.mta-scape-menu .form-footer { flex-wrap: wrap; gap: 6px; }
+.mta-scape-menu .form-footer button { flex: 1 1 30%; min-width: 170px; white-space: nowrap; font-size: 0.82em; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+.mta-scape-choose .mta-scape-src { display: flex; gap: 16px; margin-bottom: 6px; }
+.mta-scape-choose fieldset label:not(.mta-check) { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.mta-scape-els { max-height: 220px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; padding: 4px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; }
+.mta-scape-els label[hidden] { display: none; }
