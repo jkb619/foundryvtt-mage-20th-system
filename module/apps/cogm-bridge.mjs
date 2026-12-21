@@ -9,7 +9,7 @@
  * connects, and only the active GM when several are logged in.
  */
 import { MTA } from "../config.mjs";
-import { traitChoices, resolveTrait, rollAttack, powerAsWeapon } from "../dice/rolls.mjs";
+import { traitChoices, resolveTrait, rollAttack, powerAsWeapon, rollDamage } from "../dice/rolls.mjs";
 import { rollPool } from "../dice/pool.mjs";
 import { zonesOf, tokenZone, zoneSpot } from "../zones/zones.mjs";
 
@@ -513,7 +513,7 @@ async function act(fn) { acting++; try { return await fn(); } finally { setTimeo
 export async function runTool(name, args = {}, { source = "foundry" } = {}) {
   const tool = TOOLS[name];
   if (!tool) throw new Error(`Unknown tool "${name}".`);
-  if (MAP_TOOLS.has(name) && cogmLevel() < 2) throw new Error(`The Storyteller has the AI at level 1 (Co-GM): it can look and talk, but not ${ACTION_NAMES[name] ?? name.replace(/_/g, " ")}. They can raise the level in the Co-GM window.`);
+  if (minLevel(name) > cogmLevel()) throw new Error(`The Storyteller has the AI at level ${cogmLevel()} (${LEVELS[cogmLevel()].label}): it can't ${ACTION_NAMES[name] ?? name.replace(/_/g, " ")}. They can raise the level in the Co-GM window.`);
   if (TALK.has(name) && S("cogmDrafts", true)) {
     const title = CHECKS[name](args);
     const d = { id: foundry.utils.randomID(), tool: name, args: foundry.utils.deepClone(args), title, source, created: Date.now(), status: "pending" };
@@ -581,13 +581,16 @@ export const TOOL_DEFS = [
 export const LEVELS = {
   1: { label: "Co-GM", icon: "fa-comments", hint: "Reads the table and talks: narration, NPC lines, roll requests." },
   2: { label: "Hands on the map", icon: "fa-hand", hint: "Also moves and reveals tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns." },
-  3: { label: "Game master", icon: "fa-hat-wizard", hint: "Also follows the table by itself and runs NPC turns as they come up. You can still approve each step with Drafts first." }
+  3: { label: "Game master", icon: "fa-hat-wizard", hint: "Runs the game: answers the players, asks for rolls and narrates the outcomes, plays NPCs and their turns, changes scenes, and keeps a story bible as its memory. You can still approve each step with Drafts first." }
 };
 export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1)) || 1));
 /** Tools that change the scene: only from level 2. */
-export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "set_lighting", "set_ambience", "start_combat", "next_turn", "end_combat"]);
+export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "roll_damage", "set_lighting", "set_ambience", "start_combat", "next_turn", "end_combat"]);
+/** Tools only the Game master level may use. */
+export const GM_TOOLS = new Set(["change_scene"]);
+const minLevel = name => (GM_TOOLS.has(name) ? 3 : MAP_TOOLS.has(name) ? 2 : 1);
 /** The tool definitions this level may use. */
-export const toolDefsFor = level => TOOL_DEFS.filter(t => level >= 2 || !MAP_TOOLS.has(t.name));
+export const toolDefsFor = level => TOOL_DEFS.filter(t => minLevel(t.name) <= level);
 
 /* -------------------------------------------- */
 /*  Hands on the map (level 2 and up)           */
@@ -791,4 +794,126 @@ TOOL_DEFS.push(
   { name: "start_combat", description: "Start a fight on the current scene with the named tokens (default: every visible token). NPCs roll initiative; players roll their own. (Level 2+.)", parameters: obj({ tokens: { type: "array", items: { type: "string" }, description: "Token names (optional)." } }) },
   { name: "next_turn", description: "Advance the fight to the next combatant. (Level 2+.)", parameters: obj() },
   { name: "end_combat", description: "End the current fight. (Level 2+.)", parameters: obj() }
+);
+
+/* -------------------------------------------- */
+/*  The story bible: the GM's memory            */
+/* -------------------------------------------- */
+
+/** Sections of the "Co-GM Story Bible" journal, one page each; the Storyteller can read and edit them too. */
+export const BIBLE = ["Premise", "Current situation", "Threads and clues", "NPCs and agendas", "Secrets", "Session log"];
+const BIBLE_HINT = {
+  "Premise": "The chronicle's core: who the characters are, what they want, the tone.",
+  "Current situation": "Where things stand right now: the scene, the immediate goal, the danger.",
+  "Threads and clues": "Open mysteries, leads the players have found, and where each one goes.",
+  "NPCs and agendas": "Who's who, what each wants, how they'll act.",
+  "Secrets": "What the players don't know yet. Never revealed by accident.",
+  "Session log": "What happened, newest last."
+};
+export const bibleJournal = () => game.journal.find(j => j.getFlag("mta20", "storyBible"));
+
+async function ensureBible() {
+  let j = bibleJournal();
+  if (j) return j;
+  j = await JournalEntry.create({
+    name: "Co-GM Story Bible", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { storyBible: true } },
+    pages: BIBLE.map((name, i) => ({ name, type: "text", sort: (i + 1) * 100000, text: { content: `<p><em>${BIBLE_HINT[name]}</em></p>` } }))
+  });
+  return j;
+}
+
+/** The bible as text for the AI, shortest first: the log keeps only its newest entries. */
+export function bibleText(max = 8000) {
+  const j = bibleJournal();
+  if (!j) return "";
+  const parts = [];
+  for (const name of BIBLE) {
+    const p = j.pages.find(x => x.name === name);
+    if (!p) continue;
+    let html = String(p.text?.content ?? "").replace(/<p><em>[^<]*<\/em><\/p>/, "");
+    if (name === "Session log") { const entries = html.split(/(?=<p>)/); html = entries.slice(-25).join(""); }
+    const t = strip(html);
+    if (t) parts.push(`## ${name}\n${t}`);
+  }
+  const text = parts.join("\n\n");
+  return text.length > max ? text.slice(0, max) + "\n(…cut)" : text;
+}
+
+Object.assign(TOOLS, {
+  /** Read the story bible. */
+  async read_story_notes() { return { notes: bibleText(30000) || "(The story bible is empty. Fill it with update_story_notes.)", sections: BIBLE }; },
+
+  /** Write in the story bible: add to a section, or replace it. The session log gets a timestamp. */
+  async update_story_notes({ section, text, mode = "append" }) {
+    const name = BIBLE.find(n => n.toLowerCase() === String(section ?? "").toLowerCase()) ?? BIBLE.find(n => n.toLowerCase().startsWith(String(section ?? "").toLowerCase().slice(0, 5)));
+    if (!name) throw new Error(`Sections: ${BIBLE.join(", ")}.`);
+    const body = String(text ?? "").trim();
+    if (!body) throw new Error("Nothing to write.");
+    const j = await ensureBible();
+    const page = j.pages.find(x => x.name === name);
+    const html = body.split(/\n{2,}/).map(p => `<p>${name === "Session log" ? `<b>${new Date().toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</b> ` : ""}${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+    const old = String(page.text?.content ?? "").replace(/<p><em>[^<]*<\/em><\/p>/, "");
+    await page.update({ "text.content": mode === "replace" && name !== "Session log" ? html : old + html });
+    return { updated: name, mode: mode === "replace" && name !== "Session log" ? "replace" : "append" };
+  },
+
+  /** A private message to one player: what only their character perceives or knows. */
+  async whisper_player({ player, text }) {
+    const q = String(player ?? "").trim().toLowerCase();
+    const user = game.users.find(u => !u.isGM && (u.name.toLowerCase() === q || u.character?.name.toLowerCase().includes(q)))
+      ?? game.users.find(u => !u.isGM && game.actors.find(a => a.name.toLowerCase().includes(q) && a.testUserPermission(u, "OWNER")));
+    if (!user) throw new Error(`No player called "${player}" (or playing that character).`);
+    const body = String(text ?? "").trim();
+    if (!body) throw new Error("Nothing to say.");
+    await ChatMessage.implementation.create({
+      speaker: { alias: "Storyteller" }, whisper: [user.id, ...ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id)],
+      content: `<div class="mta-card mta-prose">${body.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("")}</div>`,
+      flags: { mta20: { kind: "prose", cogm: true } }
+    });
+    return { whispered: user.name };
+  },
+
+  /** Roll damage for an NPC's latest attack, if it hit and its damage hasn't been rolled yet. */
+  async roll_damage({ attacker }) {
+    const tok = findToken(attacker);
+    // The attacker's latest attack card (by token, or by actor for linked tokens).
+    const m = [...game.messages.contents].reverse().slice(0, 60)
+      .find(x => x.getFlag("mta20", "kind") === "attack" && (x.speaker?.token === tok.id || (!x.speaker?.token && x.speaker?.actor === tok.actorId)));
+    if (!m) throw new Error(`${tok.name} hasn't attacked recently.`);
+    if (m.getFlag("mta20", "damageRolled") || game.messages.some(x => x.getFlag("mta20", "damage") && x.getFlag("mta20", "exchange") === m.id)) throw new Error(`The damage for ${tok.name}'s latest hit has already been rolled.`);
+    const tpl = document.createElement("template");
+    tpl.innerHTML = m.content;
+    const b = tpl.content.querySelector('[data-mta-action="damage"]');
+    if (!b) throw new Error(`${tok.name}'s latest attack missed: there's no damage to roll.`);
+    const d = b.dataset;
+    const actor = await fromUuid(d.actor);
+    const r = await rollDamage({ actor, pool: Number(d.pool) || 0, type: d.type, label: d.label, targets: d.targets ? d.targets.split(",") : [], auto: Number(d.auto) || 0, breakdown: d.breakdown ?? "", exchange: d.exchange ?? "", direct: true });
+    await m.setFlag("mta20", "damageRolled", true);
+    return { rolled: `${d.pool} dice of ${d.type} damage`, successes: r?.successes ?? null, note: "The damage card lets the target soak and apply it." };
+  },
+
+  /** Move the game to another existing scene (everyone's view follows). */
+  async change_scene({ name }) {
+    const q = String(name ?? "").toLowerCase();
+    const sc = game.scenes.find(x => x.name.toLowerCase() === q) ?? game.scenes.find(x => x.name.toLowerCase().includes(q));
+    if (!sc) throw new Error(`No scene called "${name}". Scenes: ${game.scenes.contents.slice(0, 30).map(x => x.name).join("; ")}.`);
+    await sc.activate();
+    return { scene: sc.name };
+  }
+});
+
+Object.assign(CHECKS, {
+  whisper_player: ({ player, text }) => { if (!String(text ?? "").trim()) throw new Error("Nothing to say."); return `Whisper to ${player}`; },
+  roll_damage: ({ attacker }) => `Roll ${findToken(attacker).name}'s damage`,
+  change_scene: ({ name }) => { const q = String(name ?? "").toLowerCase(); const sc = game.scenes.find(x => x.name.toLowerCase().includes(q)); if (!sc) throw new Error(`No scene called "${name}".`); return `Go to the scene "${sc.name}"`; }
+});
+for (const k of ["whisper_player", "roll_damage", "change_scene"]) TALK.add(k);
+Object.assign(ACTION_NAMES, { roll_damage: "roll damage for NPCs", change_scene: "change the scene" });
+
+TOOL_DEFS.push(
+  { name: "read_story_notes", description: "Read the story bible: premise, current situation, threads and clues, NPCs and agendas, secrets, session log.", parameters: obj() },
+  { name: "update_story_notes", description: "Write in the story bible (the GM's memory between turns and sessions). Append to a section, or replace it. Log important events in 'Session log' briefly; keep 'Current situation' up to date (replace).", parameters: obj({ section: str("Premise, Current situation, Threads and clues, NPCs and agendas, Secrets, or Session log."), text: str("What to write."), mode: { type: "string", enum: ["append", "replace"], description: "append (default) or replace." } }, ["section", "text"]) },
+  { name: "whisper_player", description: "A private message to one player: what only their character notices, knows or feels. (A draft while Drafts first is on.)", parameters: obj({ player: str("The player's name or their character's name."), text: str("The message.") }, ["player", "text"]) },
+  { name: "roll_damage", description: "Roll damage for a non-player character's latest hit (after the target had its chance to defend). (Level 2+.)", parameters: obj({ attacker: str("The NPC whose hit it is.") }, ["attacker"]) },
+  { name: "change_scene", description: "Move the game to another existing scene; everyone's view follows. (Level 3.)", parameters: obj({ name: str("The scene's name.") }, ["name"]) }
 );

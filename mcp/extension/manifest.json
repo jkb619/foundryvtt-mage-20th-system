@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "mta20-cogm",
   "display_name": "Mage: The Ascension Co-GM (Foundry VTT)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lets Claude help you run Mage: The Ascension 20th in Foundry VTT: see the table, narrate, voice NPCs, ask for rolls, whisper advice.",
-  "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. The Storyteller picks its control level in Foundry: 1 Co-GM (look and talk), 2 Hands on the map (also moves tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns), 3 Game master. With Drafts first on, everything waits for the Storyteller's approval. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
+  "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. The Storyteller picks its control level in Foundry: 1 Co-GM (look and talk), 2 Hands on the map (also moves tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns), 3 Game master (runs the game: answers players, asks for rolls, narrates outcomes, plays NPCs, changes scenes, keeps a story bible). With Drafts first on, everything waits for the Storyteller's approval. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
   "author": {
     "name": "jkb619",
     "url": "https://github.com/jkb619/foundryvtt-mage-20th-system"
@@ -129,6 +129,26 @@
     {
       "name": "end_combat",
       "description": "End the current fight. (Control level 2+.)"
+    },
+    {
+      "name": "read_story_notes",
+      "description": "Read the story bible: premise, current situation, threads and clues, NPCs and agendas, secrets, session log."
+    },
+    {
+      "name": "update_story_notes",
+      "description": "Write in the story bible, the GM's memory between turns and sessions: append to a section or replace it. Log important events briefly; keep Current situation up to date."
+    },
+    {
+      "name": "whisper_player",
+      "description": "A private message to one player: what only their character notices or knows."
+    },
+    {
+      "name": "roll_damage",
+      "description": "Roll damage for a non-player character's latest hit, after the target had its chance to defend. (Control level 2+.)"
+    },
+    {
+      "name": "change_scene",
+      "description": "Move the game to another existing scene; everyone's view follows. (Control level 3.)"
     },
     {
       "name": "whisper_storyteller",

@@ -9,7 +9,7 @@
  * The conversation is kept per world (a flag on the Storyteller's user), pictures and long results trimmed.
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
-import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing } from "./cogm-bridge.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE } from "./cogm-bridge.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -49,7 +49,12 @@ const ACTIVITY = {
   set_ambience: () => ["fa-music", "Ambience"],
   start_combat: () => ["fa-swords", "Start combat"],
   next_turn: () => ["fa-forward-step", "Next turn"],
-  end_combat: () => ["fa-flag-checkered", "End combat"]
+  end_combat: () => ["fa-flag-checkered", "End combat"],
+  read_story_notes: () => ["fa-book-bookmark", "Read the story bible"],
+  update_story_notes: a => ["fa-pen", `Story bible: ${a.section ?? ""}`],
+  whisper_player: a => ["fa-user-secret", `Whisper to ${a.player ?? ""}`],
+  roll_damage: a => ["fa-droplet", `${a.attacker ?? "NPC"}'s damage`],
+  change_scene: a => ["fa-map", `Go to ${a.name ?? "a scene"}`]
 };
 
 /* -------------------------------------------- */
@@ -111,12 +116,21 @@ function forModel(history) {
 const LEVEL_RULES = {
   1: "Your control level is 1 (Co-GM): you can look and talk (narrate, npc_say, request_roll), but you can't move tokens, roll for NPCs, change the scene or run combat. Suggest those to the Storyteller instead.",
   2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn (even when the NPC only waits or talks), drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then.",
-  3: "Your control level is 3 (Game master): you run the scene. Everything from level 2, and you act on [Table update] messages by yourself: when a player acts, narrate the outcome and ask for the rolls the rules call for; when it's an NPC's turn, run the whole turn (move, attack or act, narrate, next_turn). Keep the story moving, fair and in the World of Darkness's tone. The Storyteller may still approve each step (Drafts first)."
+  3: `Your control level is 3 (Game master): you run the game for the players. Everything from level 2, plus change_scene, and you act on [Table update] messages by yourself. The game loop:
+- A player says what their character does: decide whether it needs a roll. Trivial or certain: narrate the result. Uncertain: request_roll with the traits and a difficulty (and say why in a few words), then wait; don't narrate the outcome yet.
+- A roll comes back: narrate the outcome from its successes (botch: something goes wrong; more successes: better results; magick: the Effect and any Paradox as the card shows), then show what changes and end with a prompt to the players ("What do you do?") when it's their move.
+- A player whispers to the Storyteller: answer them with whisper_player, never in public.
+- Combat: NPC turns as at level 2 (after a hit, let the target defend, then roll_damage); players act on their own turns.
+- Play NPCs true to their agendas in the story bible, reveal secrets only when earned, keep threads moving, and give every player a moment.
+- Memory: after anything important (a discovery, a deal, a death, a new thread, a scene change), add one line to the Session log with update_story_notes, and keep Current situation up to date (replace). Read the bible before big decisions.
+- Never act or speak for player characters, never decide what they feel or do, and don't over-narrate: a few vivid sentences, then hand it back.
+The Storyteller may still approve each step (Drafts first) and can step in at any time.`
 };
 
 function sceneLine() {
   const sc = canvas?.scene;
-  return `${LEVEL_RULES[cogmLevel()]}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
+  const bible = bibleText(8000);
+  return `${LEVEL_RULES[cogmLevel()]}${bible ? `\n\nStory bible (yours to keep up to date):\n${bible}` : cogmLevel() >= 3 ? "\n\nThe story bible is empty: offer to prepare it (from the journals and the scene) before running the game." : ""}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
 }
 
 /**
@@ -184,7 +198,10 @@ function onChat(m) {
   const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
   const body = `${m.flavor ?? ""} ${m.content ?? ""}`;
   const textOnly = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
-  listenQueue.push(roll ? `${who} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).` : `${who}: ${textOnly}`);
+  const toGM = m.whisper?.length && m.whisper.every(id => game.users.get(id)?.isGM);
+  const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : "";
+  listenQueue.push(roll ? `${who}${player} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).`
+    : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : `${who}${player}: ${textOnly}`);
   scheduleListen();
 }
 
@@ -318,7 +335,8 @@ export class CogmWindow extends ApplicationV2 {
     const outside = drafts.filter(d => d.status === "pending" && !shown.has(d.id));
     const header = `<div class="cg-bar">
         <span class="cg-model">${ready ? `${esc(s.model ?? cfg.model)} · ${money(s.cost || 0)} this session` : "AI Assistant not set up"}</span>
-        <a data-act="new" data-tooltip="New session (clears this conversation and its drafts)"><i class="fa-solid fa-broom"></i></a>
+        <a data-act="bible" data-tooltip="The story bible: the co-GM's notes on the chronicle (only you can see it)"><i class="fa-solid fa-book-bookmark"></i></a>
+        <a data-act="new" data-tooltip="New session (clears this conversation and its drafts; the story bible stays)"><i class="fa-solid fa-broom"></i></a>
         <a data-act="setup" data-tooltip="Claude Desktop and the co-GM bridge"><i class="fa-solid fa-plug"></i></a>
       </div>
       <div class="cg-levels" role="radiogroup" aria-label="AI control level">${Object.entries(LEVELS).map(([n, l]) =>
@@ -341,6 +359,8 @@ export class CogmWindow extends ApplicationV2 {
         <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
         <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">NPCs' next move</button>
         ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">Run this NPC's turn</button>` : ""}
+        ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">Prepare the story bible</button>
+        <button type="button" data-q="Start the session: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">Start the session</button>` : ""}
       </div>
       <form class="cg-input"><textarea name="q" rows="2" placeholder="Ask the co-GM" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
         <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="Send (Enter; Shift+Enter for a new line)"><i class="fa-solid fa-paper-plane"></i></button></form>`;
@@ -357,12 +377,13 @@ export class CogmWindow extends ApplicationV2 {
     else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">“${esc(a.text)}”</div>`;
     else if (d.tool === "request_roll") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label><textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>`
       : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+    else if (d.tool === "whisper_player") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
     else if (d.tool === "roll_for_npc") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>` : (a.reason ? `<div><em>${esc(a.reason)}</em></div>` : "");
     else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
-        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say"].includes(d.tool) ? "Post" : "Do it"}</button>
+        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "Post" : "Do it"}</button>
         ${d.tool === "narrate" ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
-        ${["narrate", "npc_say", "request_roll", "roll_for_npc"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>` : ""}
+        ${["narrate", "npc_say", "request_roll", "roll_for_npc", "whisper_player"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>` : ""}
         <button type="button" data-discard="${d.id}">Discard</button></div>`;
     return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> Draft: ${esc(d.title ?? d.tool)}${from} ${status}</div>${body}${buttons}</div>`;
   }
@@ -379,7 +400,10 @@ export class CogmWindow extends ApplicationV2 {
     result.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", async () => {
       const n = Number(b.dataset.level);
       await game.settings.set("mta20", "cogmLevel", n);
-      load().history.push({ role: "note", text: `Control level ${n}: ${LEVELS[n].label}. ${LEVELS[n].hint}` });
+      // A Game master runs the game itself: Drafts first goes off. Levels 1 and 2 assist, so it comes back on.
+      // (Either way the Storyteller can change it afterwards.)
+      await game.settings.set("mta20", "cogmDrafts", n < 3);
+      load().history.push({ role: "note", text: `Control level ${n}: ${LEVELS[n].label}. ${LEVELS[n].hint} Drafts first is ${n < 3 ? "on: you approve each step" : "off: it acts at once (tick it to approve each step)"}.` });
       save();
       this.render();
     }));
@@ -394,6 +418,11 @@ export class CogmWindow extends ApplicationV2 {
     result.querySelector("[data-act=new]")?.addEventListener("click", async () => {
       const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "New co-GM session" }, content: "<p>Clear this conversation and discard its waiting drafts?</p>" });
       if (ok) newSession();
+    });
+    result.querySelector("[data-act=bible]")?.addEventListener("click", async () => {
+      const j = bibleJournal();
+      if (j) return j.sheet.render(true);
+      ui.notifications.info(cogmLevel() >= 3 ? "There's no story bible yet: use Prepare the story bible." : "There's no story bible yet. At level 3 (Game master) the co-GM can prepare one, or ask it to write story notes.");
     });
     result.querySelector("[data-act=stop]")?.addEventListener("click", () => busy?.abort());
     result.querySelector("[data-act=setup]")?.addEventListener("click", async () => { const { CogmSetup } = await import("./cogm-bridge.mjs"); new CogmSetup().render(true); });

@@ -804,10 +804,11 @@ export async function adjustRoll({ actor, label, pool, difficulty = 6, auto = 0,
 }
 
 /** Roll damage dice (difficulty 6, 1s ignored, after the adjust window) and offer to apply it. */
-export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "", exchange = "" }) {
+/** Roll damage; `direct` (the co-GM) rolls the pool as the rules give it, without the adjustment window. */
+export async function rollDamage({ actor, pool, type = "lethal", label = "Damage", targets = [], auto = 0, breakdown = "", exchange = "", direct = false }) {
   const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
   const source = `${actor?.name && !label.startsWith(actor.name) ? actor.name + "'s " : ""}${label}`;
-  const adj = await adjustRoll({ actor, label: `${label}: Damage`, pool, auto, breakdown, button: "Roll damage",
+  const adj = direct ? { pool, difficulty: 6, auto, needed: 1, note: "" } : await adjustRoll({ actor, label: `${label}: Damage`, pool, auto, breakdown, button: "Roll damage",
     hint: `${MTA.damageTypes[type] ?? type} damage${who ? ` to ${who}` : ""}. Difficulty 6, 1s ignored (M20 p. 410).` });
   if (!adj) return null;
   if (adj.pool !== pool) breakdown = `${breakdown ? breakdown + " → " : ""}adjusted to ${adj.pool}`;

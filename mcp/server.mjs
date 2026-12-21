@@ -76,10 +76,11 @@ function call(tool, args = {}, timeoutMs = 60000) {
 /*  The tools                                   */
 /* -------------------------------------------- */
 
-const server = new McpServer({ name: "mta20-cogm", version: "0.2.0" }, {
+const server = new McpServer({ name: "mta20-cogm", version: "0.3.0" }, {
   instructions: `You are a co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition game in Foundry VTT, helping the human Storyteller.
 You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller).
 The Storyteller sets your control level in Foundry. At level 2 (Hands on the map) or 3 (Game master) you can also act on the map: move_token, show_token, roll_for_npc, npc_attack, set_lighting, set_ambience, start_combat, next_turn, end_combat. At level 1 those are refused: suggest them instead. Never move or act for player characters.
+At level 3 (Game master) you run the game: when a player acts, ask for a roll if it's uncertain (request_roll) and narrate the outcome when it comes back; answer private questions with whisper_player; after a hit, roll_damage; change_scene to move on. The story bible (read_story_notes, update_story_notes) is your memory: read it first, log important events, keep Current situation current.
 - On an NPC's turn: combat_status and describe_scene, move it if needed (melee needs it next to the target), attack or act, narrate briefly, and always finish with next_turn, even when the NPC only waits or talks.
 - Look before you speak: check the scene and recent chat first.
 - The system does the dice maths. You choose difficulties (M20: 6 is standard, 3 easy to 9 very hard) and say why.
@@ -154,6 +155,12 @@ tool("start_combat", "Start a fight on the current scene with the named tokens (
   { tokens: z.array(z.string()).optional() }, { annotations: act });
 tool("next_turn", "Advance the fight to the next combatant. (Control level 2+.)", {}, { annotations: act });
 tool("end_combat", "End the current fight. (Control level 2+.)", {}, { annotations: { ...act, destructiveHint: true } });
+tool("read_story_notes", "Read the story bible: premise, current situation, threads and clues, NPCs and agendas, secrets, session log.", {}, { annotations: read });
+tool("update_story_notes", "Write in the story bible, the GM's memory between turns and sessions: append to a section or replace it. Log important events briefly; keep Current situation up to date.",
+  { section: z.enum(["Premise", "Current situation", "Threads and clues", "NPCs and agendas", "Secrets", "Session log"]), text: z.string(), mode: z.enum(["append", "replace"]).optional() }, { annotations: act });
+tool("whisper_player", "A private message to one player: what only their character notices or knows.", { player: z.string().describe("The player's or their character's name."), text: z.string() }, { annotations: talk });
+tool("roll_damage", "Roll damage for a non-player character's latest hit, after the target had its chance to defend. (Control level 2+.)", { attacker: z.string() }, { annotations: act });
+tool("change_scene", "Move the game to another existing scene; everyone's view follows. (Control level 3.)", { name: z.string() }, { annotations: act });
 tool("whisper_storyteller", "A private note to the human Storyteller: advice, a ruling, a reminder, a suggested twist. Players never see it.",
   { text: z.string() }, { annotations: talk });
 

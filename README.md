@@ -89,7 +89,11 @@ Optional. An AI can help you run the game as a **co-GM**. You stay the Storytell
 | --- | --- |
 | **1. Co-GM** (default) | look at everything and talk: narration, NPC lines, roll requests |
 | **2. Hands on the map** | also move and reveal NPC tokens (never player characters), roll and attack for NPCs, set the lighting and ambience, start fights, run turns and end fights |
-| **3. Game master** | also follow the table by itself: it reacts to players' chat and rolls, and plans each NPC's turn as it comes up |
+| **3. Game master** | run the game: it answers the players, asks for rolls when the outcome is uncertain and narrates the result when the dice come back, answers private whispers privately, plays the NPCs and their turns (and rolls their damage), changes scenes, and keeps a **story bible** as its memory |
+
+**The story bible** is a journal only you can see (*Co-GM Story Bible*: Premise, Current situation, Threads and clues, NPCs and agendas, Secrets, Session log). At level 3, **Prepare the story bible** fills it from your journals and the scene; the AI reads it every turn, logs what happens and keeps the current situation up to date, so it remembers between sessions. You can edit it any time. **Start the session** opens play with a narration from it.
+
+Choosing level 3 turns Drafts first off (the AI acts at once); choosing level 1 or 2 turns it back on. You can tick or untick it yourself at any level. In an AI-run game the players play in chat as usual (actions, the Roll buttons, `/w gm` for private questions) and the AI answers. Tick Drafts first to approve each step yourself.
 
 At every level, **Drafts first** (on by default) holds each step for your approval; **Approve all** runs a whole drafted NPC turn in order. It never deletes anything but a finished fight, and only when you approve it. There are two ways to run it; pick one, or use both.
 
