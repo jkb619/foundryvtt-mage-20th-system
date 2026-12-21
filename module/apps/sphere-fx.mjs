@@ -6,7 +6,8 @@
  *   Matter: shards converging           Mind: thought waves travelling to the target
  *   Prime: a golden burst of rays        Spirit: wisps circling the target
  * Coincidental magick is a faint touch; vulgar magick is larger and glitchy (colour-split ghosts), and witnessed
- * vulgar magick more so. A botch turns the effect back on the caster, in red, collapsing inward.
+ * vulgar magick more so. A botch turns the effect back on the caster, in red, collapsing inward. A failed casting
+ * fizzles: a few faint motes rise from the caster and fade. A caster with no token on the scene shows at the target.
  * No strobing (smooth fades, at most two changes a second), still frames for anyone whose system asks for reduced
  * motion, and a per-player off switch ("Sphere effects" in System Settings).
  * Fed by the "mta20Cast" hook (dice/rolls.mjs); shared over the system socket. game.mta20.sphereFx(...) plays one.
@@ -29,30 +30,39 @@ export function registerSphereFx() {
 }
 
 function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], successes = 0 }) {
-  if (outcome !== "success" && outcome !== "botch") return;
-  const caster = actor?.getActiveTokens?.()[0]?.document;
-  if (!caster || caster.parent?.id !== canvas?.scene?.id) return;
+  if (!canvas?.ready) return;
+  // Where the magick starts: the caster's token on this scene; failing that, one the caster's player controls,
+  // or the first target (a caster off the map still shows their magick landing).
+  const onScene = d => d && d.parent?.id === canvas.scene?.id;
+  const targetDocs = targets.map(u => fromUuidSync(u)).filter(onScene);
+  const caster = actor?.getActiveTokens?.(false, true).find(onScene)
+    ?? canvas.tokens.controlled.find(t => t.actor === actor)?.document ?? targetDocs[0];
+  if (!caster) return console.debug("mta20 | Sphere effect skipped: no token for the caster or a target on this scene");
   const keys = Object.entries(spheres).sort((a, b) => b[1] - a[1]).map(([k]) => k);
   if (lead && keys.includes(lead)) keys.splice(keys.indexOf(lead), 1), keys.unshift(lead);
-  const msg = { action: "sphere-fx", sceneId: caster.parent.id, caster: caster.id, targets: targets.map(u => u.split(".").pop()),
-    spheres: keys.slice(0, 3), level: spheres[keys[0]] ?? 1, style, botch: outcome === "botch", successes };
+  if (!keys.length) keys.push("prime");
+  const msg = { action: "sphere-fx", sceneId: caster.parent.id, caster: caster.id, targets: targetDocs.map(d => d.id).filter(id => id !== caster.id),
+    spheres: keys.slice(0, 3), level: spheres[keys[0]] ?? 1, style, botch: outcome === "botch", fizzle: outcome !== "success" && outcome !== "botch", successes };
   game.socket.emit(SOCKET, msg);
   play(msg);
 }
 
 /** Play an effect: { sceneId, caster (token id), targets (token ids), spheres, level, style, botch }. */
-export function play({ sceneId, caster, targets = [], spheres = [], level = 1, style = "coincidental", botch = false } = {}) {
+export function play({ sceneId, caster, targets = [], spheres = [], level = 1, style = "coincidental", botch = false, fizzle = false } = {}) {
   if (!S("sphereEffects") || !canvas?.ready || (sceneId && sceneId !== canvas.scene?.id) || !spheres.length) return;
   const cTok = canvas.tokens.get(caster);
-  if (!cTok || !cTok.visible) return;
+  if (!cTok) return;
   const tToks = targets.map(id => canvas.tokens.get(id)).filter(t => t?.visible);
+  // A caster this player can't see (hidden, or in the dark): show only where it lands, if they can see that.
+  if (!cTok.visible && !tToks.length) return;
+  if (fizzle) return playFizzle(cTok.visible ? cTok : tToks[0], spheres[0]);
   const C = { x: cTok.center.x, y: cTok.center.y };
   const Ts = botch || !tToks.length ? [C] : tToks.map(t => ({ x: t.center.x, y: t.center.y }));
   const g = canvas.grid.size;
   const vulgar = style !== "coincidental";
-  const power = Math.max(0.6, Math.min(1.6, 0.7 + 0.12 * level)) * (vulgar ? (style === "witnessed" ? 1.5 : 1.3) : 0.75);
+  const power = Math.max(0.6, Math.min(1.6, 0.7 + 0.12 * level)) * (vulgar ? (style === "witnessed" ? 1.5 : 1.3) : 0.9);
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  const dur = (vulgar ? 2200 : 1500) * (still ? 0.8 : 1);
+  const dur = (vulgar ? 2200 : 1900) * (still ? 0.8 : 1);
   const root = new PIXI.Container();
   root.eventMode = "none";
   (canvas.interface ?? canvas.stage).addChild(root);
@@ -74,7 +84,7 @@ export function play({ sceneId, caster, targets = [], spheres = [], level = 1, s
     for (const L of layers) {
       L.gfx.clear();
       const col = botch ? RED : COLORS[L.k] ?? COLORS.prime;
-      const ctx = { g: L.gfx, C, Ts, t, a: fade * L.weight * (vulgar ? 1 : 0.7), s: g * power * (L.weight < 1 ? 0.7 : 1), col, seed: L.seed, botch, vulgar };
+      const ctx = { g: L.gfx, C, Ts, t, a: fade * L.weight * (vulgar ? 1 : 0.85), s: g * power * (L.weight < 1 ? 0.7 : 1), col, seed: L.seed, botch, vulgar };
       (DRAW[L.k] ?? DRAW.prime)(ctx);
     }
     if (botch) {
@@ -94,6 +104,26 @@ export function play({ sceneId, caster, targets = [], spheres = [], level = 1, s
         (DRAW[lead.k] ?? DRAW.prime)({ g: gh, C: { x: C.x + off, y: C.y }, Ts: Ts.map(p => ({ x: p.x + off, y: p.y - off / 2 })), t, a: fade * 0.5, s: g * power, col: [0xffffff, 0xffffff], seed: lead.seed, botch, vulgar });
       });
     }
+  };
+  canvas.app.ticker.add(tick);
+}
+
+/** Magick that didn't take: a few motes in the lead Sphere's colour rise from the caster and fade (smooth, no flashing). */
+function playFizzle(tok, k) {
+  const col = COLORS[k] ?? COLORS.prime, g = canvas.grid.size, C = tok.center, r = rnd(Math.random() * 1000);
+  const motes = Array.from({ length: 10 }, () => ({ ang: r() * Math.PI * 2, d: 0.2 + r() * 0.35, rise: 0.4 + r() * 0.6, sz: 0.03 + r() * 0.03 }));
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const gfx = new PIXI.Graphics(); gfx.eventMode = "none"; gfx.blendMode = PIXI.BLEND_MODES.ADD;
+  (canvas.interface ?? canvas.stage).addChild(gfx);
+  const dur = 1200, t0 = performance.now();
+  const tick = () => {
+    const raw = (performance.now() - t0) / dur;
+    if (raw >= 1) { canvas.app.ticker.remove(tick); gfx.destroy(); return; }
+    const t = still ? 0.4 : raw, a = (raw < 0.2 ? raw / 0.2 : (1 - raw) / 0.8) * 0.6;
+    gfx.clear();
+    gfx.lineStyle(g * 0.03, col[0], a * 0.6); gfx.drawCircle(C.x, C.y, g * (0.45 - 0.15 * t));
+    gfx.lineStyle(0);
+    for (const m of motes) { gfx.beginFill(col[1], a); gfx.drawCircle(C.x + Math.cos(m.ang) * g * m.d, C.y + Math.sin(m.ang) * g * m.d - t * g * m.rise, g * m.sz); gfx.endFill(); }
   };
   canvas.app.ticker.add(tick);
 }

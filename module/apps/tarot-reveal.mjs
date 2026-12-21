@@ -41,7 +41,8 @@ export function show({ title = "Mage Tarot", back, cards = [], size = [3.8, 1.2]
     <div class="mta-mood-hint">Click to close</div>`;
   let audioEl = null;
   const close = () => { el.remove(); audioEl?.pause(); document.removeEventListener("keydown", onKey, true); };
-  const onKey = ev => { if (ev.key === "Escape") close(); };
+  // Escape closes the reveal only (not also Foundry's main menu).
+  const onKey = ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopImmediatePropagation(); close(); } };
   el.addEventListener("click", close);
   document.addEventListener("keydown", onKey, true);
   document.body.append(el);

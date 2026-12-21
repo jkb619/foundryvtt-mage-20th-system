@@ -43,18 +43,29 @@ export function registerVideoSettings() {
   reg("aiVideoSeconds", { type: Number, default: 8 });
 }
 
-/** The Video settings: provider, key (falls back to a Gemini key from Text or Pictures), address, model, size. */
-export function videoConfig() {
-  const provider = S("aiVideoProvider");
+/**
+ * The Video settings: provider, key (falls back to a key for the same service from Text or Pictures), address, model, size.
+ * @param {string} [only]  Another video service, for a retry: its key comes from Text or Pictures, with its own default model.
+ */
+export function videoConfig(only = null) {
+  const chosen = S("aiVideoProvider");
+  const provider = only ?? chosen;
+  const own = provider === chosen;
   const def = VIDEO_PROVIDERS[provider] ?? null;
   const text = aiConfig(), pics = imageConfig();
-  const apiKey = S("aiVideoKey") || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || "" : "");
+  const apiKey = (own && S("aiVideoKey")) || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || "" : "");
   const opts = VIDEO_RESOLUTION_OPTIONS[provider] ?? {};
   const resolution = opts[S("aiVideoResolution")] ? S("aiVideoResolution") : "720p";
   const seconds = Math.max(3, Math.min(15, Number(S("aiVideoSeconds")) || 8));
   // The xAI address follows the text settings' address when those use xAI too.
   const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
-  return { provider, def, apiKey, url: base.replace(/\/+$/, ""), model: S("aiVideoModel") || def?.model || "", resolution, seconds };
+  return { provider, def, apiKey, url: base.replace(/\/+$/, ""), model: (own && S("aiVideoModel")) || def?.model || "", resolution, seconds };
+}
+
+/** The other video service this browser has a key for (from the Text or Pictures settings), if any. */
+export function otherVideoProvider() {
+  const chosen = videoConfig().provider;
+  return Object.keys(VIDEO_PROVIDERS).map(p => p !== chosen ? videoConfig(p) : null).find(c => c?.def && c.apiKey) ?? null;
 }
 
 /** True when videos can be made: a video provider chosen and a key for it. */
@@ -65,6 +76,32 @@ export function videoCost(cfg = videoConfig(), { seconds = null, resolution = nu
   if (seconds || resolution) cfg = { ...cfg, ...(seconds ? { seconds } : {}), ...(resolution ? { resolution } : {}) };
   const rate = cfg.provider === "grok" ? (GROK_RATES[cfg.model] ?? GROK_RATES["grok-imagine-video-1.5"]) : (OMNI_RATES[cfg.resolution] ?? OMNI_RATES["720p"]);
   return rate * cfg.seconds;
+}
+
+/**
+ * Make a video; if the chosen service fails and this browser has a key for the other one, ask whether to try that
+ * one instead (with its price). It never switches by itself. Same arguments and result as generateVideo.
+ */
+export async function generateVideoOrRetry(args) {
+  try { return await generateVideo(args); }
+  catch (err) {
+    if (err?.name === "AbortError" || err?.kind === "config") throw err;
+    const alt = otherVideoProvider();
+    if (!alt) throw err;
+    const seconds = args.seconds ?? alt.seconds;
+    const resolution = /^(360|480)p$/.test(args.resolution ?? "") ? (alt.provider === "grok" ? "480p" : "360p") : (args.resolution ?? alt.resolution);
+    const cost = videoCost(alt, { seconds, resolution });
+    const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+    const again = await foundry.applications.api.DialogV2.confirm({
+      window: { title: "Try another video service?", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+      content: `<p>${esc(err.message)}</p><p>You also have a key for <b>${esc(alt.def.short)}</b>. Try it instead? It has its own rules, so it may refuse too.</p>
+        <p class="mta-hint">Estimated cost <b>$${cost.toFixed(2)}</b> (${esc(resolution)}).</p>`,
+      yes: { label: `Try ${alt.def.short}`, icon: "fa-solid fa-rotate-right" }, no: { label: "Cancel", icon: "fa-solid fa-xmark" }
+    });
+    if (!again) throw err;
+    args.onStatus?.(`Trying ${alt.def.short}…`);
+    return generateVideo({ ...args, provider: alt.provider });
+  }
 }
 
 async function call(cfg, path, { method = "GET", body = null, signal = null, raw = false } = {}) {
@@ -215,11 +252,14 @@ async function videoBlob(cfg, part, signal) {
  * @param {(s:string)=>void} [o.onStatus]    Progress messages.
  * @returns {Promise<{blob: Blob, cost: number}>}
  */
-export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9" }) {
-  const base = videoConfig();
-  // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers.
-  const okRes = resolution && (base.provider === "grok" ? ["480p", "720p", "1080p"] : ["360p", "720p", "1080p"]).includes(resolution);
-  const cfg = { ...base, ...(seconds ? { seconds } : {}), ...(okRes ? { resolution } : {}) };
+export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null }) {
+  const base = videoConfig(provider);
+  // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers
+  // (the smallest sizes differ: 360p at Google, 480p at xAI).
+  const sizes = base.provider === "grok" ? ["480p", "720p", "1080p"] : ["360p", "720p", "1080p"];
+  const res = /^(360|480)p$/.test(resolution ?? "") ? sizes[0] : resolution;
+  const okRes = res && sizes.includes(res);
+  const cfg = { ...base, ...(seconds ? { seconds } : {}), ...(okRes ? { resolution: res } : {}) };
   if (!cfg.def || !cfg.apiKey) throw new AiError("Videos need a provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
   if (cfg.provider === "grok") {
     const out = await grokVideo(cfg, { prompt, images, onStatus, signal, startImage });
@@ -249,8 +289,12 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
     finally { clearInterval(timer); }
   }
   if (result?.status === "failed" || result?.status === "cancelled") {
-    const why = (result.errors ?? []).map(e => e.message ?? e.code ?? e).join("; ");
-    throw new AiError(`Google could not make the video${why ? `: ${why}` : ""}.`, { kind: "request", detail: result });
+    const why = (result.errors ?? []).map(e => e.message ?? e.code ?? e).join("; ").replace(/[.\s]+$/, "");
+    // Google's "third-party content" guardrail refuses starting pictures it takes for someone else's work.
+    const hint = /third[- ]party/i.test(why)
+      ? " Google thinks the picture shows someone else's work (a recognisable actor or character, or published art such as a sourcebook illustration). Use a portrait you made or generated yourself."
+      : "";
+    throw new AiError(`Google could not make the video${why ? `: ${why}` : ""}.${hint}`, { kind: "request", detail: result });
   }
   const part = findVideo(result);
   if (!part) throw new AiError("Google returned no video (the prompt or a picture may have been blocked by its safety filters).", { kind: "request", detail: result });

@@ -12,7 +12,7 @@
  * The clip is saved in Data/mta20-videos and recorded on the card (flags.mta20.video).
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { videoReady, videoConfig, videoCost, generateVideo, referenceImage } from "../ai/video.mjs";
+import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
 import { storeImage } from "../ai/images.mjs";
 import { exchangeOf, actorsIn, cardText } from "./narrate.mjs";
 
@@ -195,7 +195,7 @@ async function makeVideo(message) {
   status("Sending…");
   ui.notifications.info("Making the video. This can take a few minutes; the card shows its progress.");
   try {
-    const { blob, url } = await generateVideo({ prompt: ok.prompt, images, onStatus: status });
+    const { blob, url } = await generateVideoOrRetry({ prompt: ok.prompt, images, onStatus: status });
     status("Saving…");
     const name = `${(message.speaker?.alias || "narration").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.mp4`;
     const src = blob ? await storeImage(blob, DIR, name) : url;

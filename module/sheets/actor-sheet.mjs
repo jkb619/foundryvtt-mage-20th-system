@@ -99,6 +99,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       itemUse: MtaActorSheet.#onItemUse,
       itemChat: MtaActorSheet.#onItemChat,
       itemToggle: MtaActorSheet.#onItemToggle,
+      improvCast: MtaActorSheet.#onImprovCast,
+      improvForget: MtaActorSheet.#onImprovForget,
       resonance: MtaActorSheet.#onResonance,
       npcTalk: MtaActorSheet.#onNpcTalk,
       seeking: MtaActorSheet.#onSeeking,
@@ -184,6 +186,15 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ctx.resonanceKinds = MTA.resonanceKinds;
       ctx.areteCapped = s.effectiveArete < s.arete;
       ctx.avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
+      // Improvised Effects already cast, so they can be cast again without another trip to the AI.
+      ctx.improvised = game.mta20.rolls.improvisedList(actor).map(e => ({
+        ...e,
+        sphereText: MTA.spheres.filter(k => e.spheres?.[k] > 0).map(k => `${actor.sphereLabel(k)} ${e.spheres[k]}`).join(", "),
+        styleLabel: MTA.castingStyles[e.style]?.label ?? e.style,
+        vulgar: e.style !== "coincidental",
+        tip: [e.effect && e.effect !== e.title ? e.effect : "", e.summary, e.successes ? `Successes: ${e.successes}` : "",
+          `Cast ${e.uses ?? 1} time${(e.uses ?? 1) === 1 ? "" : "s"}`].filter(Boolean).join(" · ")
+      }));
     }
     const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
     ctx.items = {
@@ -404,6 +415,12 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (ok) return item.delete();
   }
   static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use({ queue: event.shiftKey }); }
+  static #onImprovCast(event, target) {
+    return game.mta20.rolls.castImprovised(this.actor, target.closest("[data-improv-id]")?.dataset.improvId, { queue: event.shiftKey });
+  }
+  static #onImprovForget(event, target) {
+    return game.mta20.rolls.forgetImprovised(this.actor, target.closest("[data-improv-id]")?.dataset.improvId);
+  }
   static #onItemChat(event, target) { return MtaActorSheet.#item.call(this, target)?.toChat(); }
   static #onItemToggle(event, target) {
     const item = MtaActorSheet.#item.call(this, target);

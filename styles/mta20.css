@@ -999,3 +999,10 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-ai::after { content: "AI"; display: inline-block; margin-left: 5px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; font-family: var(--font-sans, sans-serif); font-size: 8.5px; font-weight: 700; letter-spacing: .04em; line-height: 12px; vertical-align: middle; opacity: .8; text-transform: none; }
 .mta-ai.mta-ai-icon { position: relative; }
 .mta-ai.mta-ai-icon::after { position: absolute; top: -5px; right: -7px; margin: 0; padding: 0 2px; font-size: 7px; line-height: 9px; background: rgba(16, 8, 28, .9); }
+.mta-improv-icon { display: flex; align-items: center; justify-content: center; font-size: 14px; color: #c9a8ff; background: rgba(160, 120, 255, 0.12); }
+.mta-tarot-draw .mta-roll-form { display: flex; flex-direction: column; gap: 6px; }
+.mta-tarot-draw .mta-roll-form > label:not(.mta-check) { display: flex; flex-direction: column; gap: 2px; }
+.mta-tarot-quick h3 { margin: 0 0 4px; }
+.mta-tarot-quick .mta-tarot-quick-q { margin: 0 0 4px; opacity: 0.85; }
+.mta-tarot-quick-cards { margin: 4px 0; padding-left: 16px; font-size: 0.9em; }
+.mta-tarot-quick-notes summary { cursor: pointer; font-weight: bold; }

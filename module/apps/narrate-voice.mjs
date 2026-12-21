@@ -18,6 +18,8 @@ const busy = new Set();
 /** Narrations playing in this browser: message id → { sound, paused, everyone }. */
 const now = new Map();
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
+/** The words to speak: a card's .mta-speak part when it has one (Tarot draws), otherwise all of it. */
+const spoken = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return plain((d.querySelector(".mta-speak") ?? d).innerHTML); };
 
 export function registerNarrateVoice() {
   Hooks.on("renderChatMessageHTML", (message, html) => decorate(message, html));
@@ -75,7 +77,7 @@ export async function readAloud(message, { everyone = shared(message) } = {}) {
   if (!src) {
     busy.add(message.id); ui.chat?.updateMessage?.(message);
     try {
-      const { blob, ext } = await speak(plain(message.content));
+      const { blob, ext } = await speak(spoken(message.content));
       src = await storeImage(blob, DIR, `narration-${Date.now().toString(36)}.${ext}`);
       await message.setFlag("mta20", "audio", { src });
     } finally { busy.delete(message.id); ui.chat?.updateMessage?.(message); }

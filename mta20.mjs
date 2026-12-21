@@ -18,6 +18,7 @@ import { CharacterBuilder } from "./module/apps/builder.mjs";
 import { CharacterGenerator } from "./module/apps/generator.mjs";
 import { EffectTranslator } from "./module/apps/translator.mjs";
 import { TarotReader } from "./module/apps/tarot.mjs";
+import { tarotDraw } from "./module/apps/tarot-draw.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { registerJournalBuild } from "./module/apps/journal-build.mjs";
 import { registerItemGenerator, ItemGenerator } from "./module/apps/item-generator.mjs";
@@ -131,6 +132,7 @@ Hooks.once("init", () => {
     generator: () => new CharacterGenerator().render(true),
     translator: () => new EffectTranslator().render(true),
     tarot: () => new TarotReader().render(true),
+    tarotDraw: (opts = {}) => tarotDraw(opts),
     journal: () => new JournalGenerator().render(true),
     itemCreator: () => new ItemGenerator().render(true),
     sceneBuilder: () => new SceneBuilder().render(true),

@@ -319,6 +319,42 @@ export function roteParadox(style, highest) {
  * @param {Actor} actor  a mage
  * @param {object} [opts]  {rote: Item, extended: {target, total, rolls}}
  */
+/* -------------------------------------------- */
+/*  Improvised Effects, remembered              */
+/* -------------------------------------------- */
+
+const IMPROV_MAX = 40;
+
+/** The improvised Effects a mage has cast, newest first: { id, title, effect, spheres, style, summary, successes, uses, last }. */
+export function improvisedList(actor) { return actor?.getFlag?.("mta20", "improvised") ?? []; }
+
+/** Remember an improvised casting (the same name and Spheres update one entry). Returns the entry's id. */
+export async function recordImprovised(actor, e) {
+  if (!actor?.isOwner) return null;
+  const list = foundry.utils.deepClone(improvisedList(actor));
+  const key = x => `${(x.title ?? "").trim().toLowerCase()}|${MTA.spheres.map(k => x.spheres?.[k] ?? 0).join("")}`;
+  const i = list.findIndex(x => key(x) === key(e));
+  const old = i >= 0 ? list.splice(i, 1)[0] : null;
+  const entry = { ...(old ?? {}), ...e, id: old?.id ?? foundry.utils.randomID(), uses: (old?.uses ?? 0) + 1, last: Date.now() };
+  if (old && !e.summary) entry.summary = old.summary;
+  if (old && !e.successes) entry.successes = old.successes;
+  list.unshift(entry);
+  await actor.setFlag("mta20", "improvised", list.slice(0, IMPROV_MAX));
+  return entry.id;
+}
+
+/** Open Cast Magick with a remembered improvised Effect filled in. */
+export function castImprovised(actor, id, opts = {}) {
+  const e = improvisedList(actor).find(x => x.id === id);
+  if (!e) return ui.notifications.warn("That improvised Effect is no longer in the character's list.");
+  return castMagick(actor, { ...opts, effect: e.effect || e.title,
+    preset: { spheres: e.spheres, style: e.style, title: e.title !== e.effect ? e.title : "", summary: e.summary, successes: e.successes } });
+}
+
+export async function forgetImprovised(actor, id) {
+  return actor.setFlag("mta20", "improvised", improvisedList(actor).filter(x => x.id !== id));
+}
+
 export async function castMagick(actor, opts = {}) {
   if (actor.type !== "mage") return ui.notifications.warn("Only mages can cast magick.");
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
@@ -345,6 +381,18 @@ export async function castMagick(actor, opts = {}) {
     const px = roteParadox(r.system.style, r.system.highest);
     return `<div class="mta-rote-preview-head"><b>${foundry.utils.escapeHTML(r.name)}</b> · ${foundry.utils.escapeHTML(r.system.sphereText || "")} · ${px.label.toLowerCase()}</div>`
       + `<div class="mta-rote-paradox">${px.lines.map(l => `<p>${l}</p>`).join("")}</div>${desc}${extra}`;
+  };
+  /** The Effect Translator's pick (or a recorded effect being cast again): its name, summary and success notes. */
+  let picked = opts.preset?.title ? { title: opts.preset.title, summary: opts.preset.summary ?? "", successes: opts.preset.successes ?? "" } : null;
+  const showPicked = el => {
+    const named = el.querySelector("[name=effectTitle]");
+    if (named) named.value = picked?.title ?? "";
+    const box = el.querySelector("[data-tr-picked]");
+    if (!box) return;
+    const e = foundry.utils.escapeHTML;
+    box.innerHTML = picked ? `<b><i class="fa-solid fa-language"></i> ${e(picked.title)}</b>${picked.summary ? ` · ${e(picked.summary)}` : ""}`
+      + `${picked.successes ? `<br><small><b>Successes:</b> ${e(picked.successes)}</small>` : ""}` : "";
+    box.hidden = !picked;
   };
   const data = {
     spheres, rotes, rote: rote ? { id: rote.id, name: rote.name, preview: await rotePreview(rote) } : null,
@@ -408,27 +456,18 @@ export async function castMagick(actor, opts = {}) {
         const { EffectTranslator } = await import("../apps/translator.mjs");
         new EffectTranslator({}, { actorId: actor.id, description, onUse: choice => {
           // The description stays as typed; the translated name titles the roll card.
-          const named = el.querySelector("[name=effectTitle]");
-          if (named) named.value = choice.title || "";
+          picked = choice.title ? { title: choice.title, summary: choice.summary ?? "", successes: choice.successes ?? "" } : null;
+          showPicked(el);
           for (const k of MTA.spheres) { const inp = el.querySelector(`[name="sphere.${k}"]`); if (inp) inp.value = choice.spheres?.[k] ?? 0; }
           const st = el.querySelector(`[name=style][value="${choice.style}"]`) ?? el.querySelector(`[name=style][value=${choice.style === "witnessed" ? "vulgar" : "coincidental"}]`);
           if (st) st.checked = true;
-          const box = el.querySelector("[data-tr-picked]");
-          if (box) {
-            const e = foundry.utils.escapeHTML;
-            box.innerHTML = `<b><i class="fa-solid fa-language"></i> ${e(choice.title)}</b>${choice.summary ? ` · ${e(choice.summary)}` : ""}`
-              + `${choice.successes ? `<br><small><b>Successes:</b> ${e(choice.successes)}</small>` : ""}`;
-            box.hidden = false;
-          }
           update();
           dialog.bringToFront?.();
         } }).render(true);
       });
       // Editing the description forgets the translated name (and its summary).
-      el.querySelector("[name=effect]")?.addEventListener("input", () => {
-        const named = el.querySelector("[name=effectTitle]"); if (named) named.value = "";
-        const box = el.querySelector("[data-tr-picked]"); if (box) box.hidden = true;
-      });
+      el.querySelector("[name=effect]")?.addEventListener("input", () => { picked = null; showPicked(el); });
+      if (picked && !rote) showPicked(el);
       el.addEventListener("change", update);
       el.addEventListener("input", update);
       update();
@@ -459,6 +498,10 @@ export async function castMagick(actor, opts = {}) {
     pool: Math.min(full, pool), difficulty: c.diff, specialty, willpower,
     parts: [{ label: `${s.technocratic ? "Enlightenment" : "Arete"}${s.effectiveArete < s.arete ? ` (${s.arete}, limited by Willpower)` : ""}`, value: full }],
     flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead, targets: [...game.user.targets].map(t => t.document.uuid) }
+  });
+  const improvId = roteItem ? null : await recordImprovised(actor, {
+    title, effect: form.effect ?? "", style: form.style, summary: picked?.summary ?? "", successes: picked?.successes ?? "",
+    spheres: Object.fromEntries(MTA.spheres.map((k, i) => [k, c.lv[i]]).filter(([, v]) => v > 0))
   });
 
   // Paradox
@@ -492,10 +535,14 @@ export async function castMagick(actor, opts = {}) {
     }
   }
   if (roteItem?.system.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${roteItem.system.successes}</li>`);
+  else if (!roteItem && picked?.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${foundry.utils.escapeHTML(picked.successes)}</li>`);
   // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
   const targets = [...game.user.targets].map(t => t.document.uuid);
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, ["countermagick"],
     { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick" }));
+  // Cast it again later with the same Spheres, style and name, with no trip back to the AI.
+  if (!ext) buttons.push({ action: "recast", label: "Cast again", icon: "fa-solid fa-rotate-right",
+    tooltip: "Open Cast Magick with this Effect filled in", data: roteItem ? { actor: actor.uuid, rote: roteItem.id } : { actor: actor.uuid, imp: improvId ?? "" } });
   await appendToMessage(r.message, `<ul class="mta-card-lines">${lines.join("")}</ul>`, buttons);
   // Paradox package (apps/paradox.mjs): nudges, glitch, Consensus watch.
   Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "",
@@ -854,6 +901,15 @@ async function onChatButton(event, message) {
     case "draw": {
       const table = await fromUuid(b.uuid);
       return table?.draw();
+    }
+    case "recast": {
+      if (!actor?.isOwner) return ui.notifications.warn("Only the caster's owner can cast this again.");
+      if (b.rote) {
+        const rote = actor.items.get(b.rote);
+        if (!rote) return ui.notifications.warn("That rote is no longer on the character sheet.");
+        return castMagick(actor, { rote, queue: event.shiftKey });
+      }
+      return castImprovised(actor, b.imp, { queue: event.shiftKey });
     }
     case "extend": {
       if (!actor?.isOwner) return;

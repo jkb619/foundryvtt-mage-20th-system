@@ -8,7 +8,7 @@
  *  - Each player can turn living portraits off (System Settings); anyone whose system asks for reduced motion sees
  *    the still picture.
  */
-import { videoReady, videoConfig, videoCost, generateVideo, referenceImage } from "../ai/video.mjs";
+import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 
 const DIR = "mta20-portraits";
@@ -107,7 +107,7 @@ export async function bringToLife(actor) {
   ui.notifications.info(`Bringing ${actor.name}'s portrait to life… about a minute.`);
   try {
     const start = await referenceImage(actor.img, 768);
-    const { blob, url } = await generateVideo({ prompt: PROMPT, startImage: start, seconds: SECONDS, resolution: res, aspect: "9:16" });
+    const { blob, url } = await generateVideoOrRetry({ prompt: PROMPT, startImage: start, seconds: SECONDS, resolution: res, aspect: "9:16" });
     const slug = actor.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "portrait";
     const src = blob ? await storeImage(blob, DIR, `${slug}-live-${Date.now().toString(36)}.mp4`) : url;
     await actor.setFlag("mta20", "livePortrait", { src, made: Date.now() });

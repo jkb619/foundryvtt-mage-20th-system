@@ -15,7 +15,7 @@ import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { MTA } from "../config.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
-const DECK_DIR = "modules/mta-compendium/assets/tarot";
+export const DECK_DIR = "modules/mta-compendium/assets/tarot";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 import { zoomAttrs, hideZoom } from "./card-zoom.mjs";
 import { revealToTable } from "./tarot-reveal.mjs";
@@ -39,7 +39,7 @@ export const SUITS = {
   Pattern: { label: "Pattern", essence: "Pattern", faction: "the Technocracy", element: "Earth", tarot: "Pentacles",
     flavor: { general: "order, wealth and the material world", person: "someone practical, monied or methodical, perhaps a Technocrat", place: "somewhere solid, built, owned or engineered" } }
 };
-const RANK_PERSON = {
+export const RANK_PERSON = {
   Page: "a young person, apprentice or messenger", Knight: "a driven younger adult who acts first",
   Queen: "a woman, or anyone, who rules by presence", King: "a man, or anyone, who holds authority"
 };
@@ -173,14 +173,14 @@ export async function loadDeck() {
 }
 
 /** Fisher-Yates with crypto-strength random numbers. */
-function shuffleArray(a) {
+export function shuffleArray(a) {
   const out = [...a];
   const r = new Uint32Array(out.length);
   crypto.getRandomValues(r);
   for (let i = out.length - 1; i > 0; i--) { const j = r[i] % (i + 1); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
-const coin = (p) => { const r = new Uint32Array(1); crypto.getRandomValues(r); return r[0] / 2 ** 32 < p; };
+export const coin = (p) => { const r = new Uint32Array(1); crypto.getRandomValues(r); return r[0] / 2 ** 32 < p; };
 
 /* ------------------------------------------------------------------ */
 /*  Interpretation                                                     */
@@ -195,7 +195,7 @@ function hintsFrom(card) {
 }
 
 /** One card's reading line for this reading type and aspect. */
-function cardText(card, reversed, aspect, readingKey, pos) {
+export function cardText(card, reversed, aspect, readingKey, pos) {
   const suit = SUITS[card.suit];
   const kw = list(keywords(card, reversed));
   const meaning = reversed ? `${card.meaning}, reversed` : card.meaning;
@@ -236,6 +236,10 @@ function cardText(card, reversed, aspect, readingKey, pos) {
     case "coincidental":
       idea = `Nearby: something that fits ${lower(card.meaning)} and ${suit.flavor.general}. A mage who works with it rather than against it has cover for an Effect.`;
       break;
+    case "omen":
+      idea = person ? `Watch for ${person}, bringing ${keywords(card, reversed, 1)[0] ?? lower(card.meaning)}.`
+        : `Expect ${lower(card.meaning)}, coloured by ${suit.flavor.general}.`;
+      break;
     case "rites":
       idea = `The ordeal turns on ${lower(card.meaning)}; the mage must face ${kw}.${person ? ` A figure in it: ${person}.` : ""}`;
       break;
@@ -246,7 +250,7 @@ function cardText(card, reversed, aspect, readingKey, pos) {
 }
 
 /** Overall notes: suit balance, Major Arcana, reversals and court cards. */
-function synthesis(drawn, readingKey) {
+export function synthesis(drawn, readingKey) {
   const counts = {};
   for (const d of drawn) counts[d.card.suit] = (counts[d.card.suit] ?? 0) + 1;
   const total = drawn.length;
