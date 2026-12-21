@@ -1,0 +1,26 @@
+{
+ "_id": "mta20RefMacro01",
+ "name": "Mage Reference",
+ "type": "script",
+ "img": "icons/svg/book.svg",
+ "command": "game.mta20.reference();",
+ "scope": "global",
+ "folder": null,
+ "sort": 1200,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "_stats": {
+  "coreVersion": "14.367",
+  "systemId": "mta20",
+  "systemVersion": "1.1.2",
+  "createdTime": 1797552000000,
+  "modifiedTime": 1797552000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ },
+ "author": null,
+ "_key": "!macros!mta20RefMacro01"
+}

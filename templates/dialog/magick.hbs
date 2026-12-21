@@ -12,11 +12,12 @@
   <div class="mta-tr-picked" data-tr-picked hidden></div>
   <div class="mta-rote-preview" data-rote-preview {{#unless rote}}hidden{{/unless}}>{{{rote.preview}}}</div>
   {{#each zoneNotes}}<p class="{{#if warn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{text}}</p>{{/each}}
+  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> Reference: <a data-reference="spheres">what each Sphere rank does</a> · <a data-reference="successes">what successes buy</a></p>
   <fieldset class="mta-fieldset">
     <legend>Spheres used</legend>
     <div class="mta-sphere-inputs">
       {{#each spheres}}
-      <label class="{{#if rating}}known{{/if}}">{{mtaSphereGlyph key}}<span>{{label}} <em>({{rating}})</em></span><input type="number" name="sphere.{{key}}" value="{{value}}" min="0" max="5"/></label>
+      <label class="{{#if rating}}known{{/if}}" data-tooltip-html="{{tip}}" data-tooltip-direction="UP">{{mtaSphereGlyph key}}<span>{{label}} <em>({{rating}})</em></span><input type="number" name="sphere.{{key}}" value="{{value}}" min="0" max="5"/></label>
       {{/each}}
     </div>
     <p class="mta-warn" data-preview="overcap" hidden>One or more Spheres exceed this mage's rating.</p>

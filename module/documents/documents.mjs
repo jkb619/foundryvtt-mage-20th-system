@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import * as XP from "../rules/experience.mjs";
 
 export class MtaActor extends Actor {
   /** Label a Sphere using Technocratic names when the actor is a Technocrat. */
@@ -29,6 +30,8 @@ export class MtaActor extends Actor {
   /** Editing the health bar on a token converts the change into bashing damage or healing. */
   async _preUpdate(changed, options, user) {
     if ((await super._preUpdate(changed, options, user)) === false) return false;
+    // Raising a trait pays for it with experience (when this character pays with experience); unaffordable raises are refused.
+    if (user.id === game.user.id && XP.chargeActorUpdate(this, changed, options) === false) return false;
     const hv = foundry.utils.getProperty(changed, "system.health.value");
     if (hv !== undefined && this.type !== "spirit" && !options.mtaHealth) {
       const h = this.system.health;
@@ -129,6 +132,33 @@ export class MtaItem extends Item {
   async _preCreate(data, options, user) {
     if ((await super._preCreate(data, options, user)) === false) return false;
     if (!data.img) this.updateSource({ img: `systems/mta20/assets/icons/${this.type}.svg` });
+    // A rote (or a new Ability or Background) on a character who pays with experience costs experience.
+    if (this.parent instanceof Actor && user.id === game.user.id && options.mtaXp !== false) {
+      const cost = XP.itemCost(this.parent, { ...data, type: this.type, system: this.system.toObject?.() ?? data.system });
+      if (!XP.canAfford(this.parent, cost, `${this.name} (${this.type})`)) return false;
+      if (cost) options.mtaXpCost = { ...(options.mtaXpCost ?? {}), [this.name]: cost };
+    }
+  }
+  _onCreate(data, options, userId) {
+    super._onCreate(data, options, userId);
+    const cost = options.mtaXpCost?.[this.name];
+    if (userId === game.user.id && cost && this.parent) XP.payForItem(this.parent, cost, `${this.name}${this.type === "rote" ? " (rote)" : ""}`);
+  }
+  async _preUpdate(changed, options, user) {
+    if ((await super._preUpdate(changed, options, user)) === false) return false;
+    if (user.id === game.user.id && options.mtaXp !== false) {
+      const cost = XP.itemUpdateCost(this, changed);
+      if (cost) {
+        const what = `${this.name} ${this.system.value} → ${foundry.utils.getProperty(changed, "system.value")}`;
+        if (!XP.canAfford(this.parent, cost, what)) return false;
+        this._mtaXpCost = cost; this._mtaXpWhat = what;
+      }
+    }
+  }
+  _onUpdate(changed, options, userId) {
+    super._onUpdate(changed, options, userId);
+    if (userId === game.user.id && this._mtaXpCost && this.parent) XP.payForItem(this.parent, this._mtaXpCost, this._mtaXpWhat);
+    this._mtaXpCost = 0;
   }
 
   /** Using an item from the sheet or a hotbar macro. */

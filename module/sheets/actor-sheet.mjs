@@ -218,6 +218,10 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const enrich = h => TextEditor().enrichHTML(h ?? "", { relativeTo: actor, secrets: actor.isOwner });
     ctx.enriched = { biography: await enrich(s.biography), notes: await enrich(s.notes) };
     ctx.xpLeft = s.experience ? s.experience.total - s.experience.spent : 0;
+    ctx.xpSpend = game.mta20?.paysXp?.(actor) ?? false;
+    ctx.xpAffinity = actor.getFlag("mta20", "affinity") ?? "";
+    ctx.xpSphereChoices = Object.fromEntries([["", "(none)"], ...MTA.spheres.map(k => [k, actor.sphereLabel(k)])]);
+    ctx.xpLog = (s.experience?.log ?? "").split("\n").filter(Boolean).slice(-6).reverse();
     return ctx;
   }
 
@@ -268,6 +272,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Living portrait: the loop over the portrait, and the Bring to life button (owner or Storyteller).
     const pimg = this.element.querySelector("img.mta-portrait");
     if (pimg) import("../apps/living-portrait.mjs").then(m => m.mountLivingPortrait(this.actor, pimg));
+    // Paint a portrait (AI) when the picture is still a placeholder (the Storyteller can always repaint).
+    if (pimg) import("../apps/paint-art.mjs").then(m => m.mountPaintButton(this.actor, pimg));
     // Storyteller: the character's voice, chosen while preparing (Biography tab).
     const vp = this.element.querySelector("[data-voice-panel]");
     if (vp && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.mountVoiceEditor(this.actor, vp));

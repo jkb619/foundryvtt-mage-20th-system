@@ -45,6 +45,57 @@ MTA.abilityGroupAttribute = { talent: "wits", skill: "dexterity", knowledge: "in
 MTA.abilityGroupLabels = { talent: "Talents", skill: "Skills", knowledge: "Knowledges" };
 
 MTA.spheres = ["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"];
+/**
+ * What each rank of a Sphere lets a mage do, in brief (the system's own summary, for the Cast Magick hover;
+ * the core book has the full rules). Each rank includes the ones below it.
+ */
+MTA.sphereRanks = {
+  correspondence: ["Sense space: distances, directions and what lies nearby; spot spatial distortions.",
+    "Reach across space: see or hear a distant place, touch something far away, ward a small area.",
+    "Step through space: move yourself (or small things) from place to place; open brief gateways.",
+    "Move others and be in several places at once; join distant places together.",
+    "Reshape space itself: fold, stretch or link places for long periods; affect huge areas."],
+  entropy: ["Sense chance and decay: probabilities, flaws, weak points and the age of things.",
+    "Nudge luck: tip the odds of events, games and simple machines one way or the other.",
+    "Decay or mend objects and orderly systems: rust, break, jam or stabilise things that aren't alive.",
+    "Bring decay to living things: sickness, ageing and wasting (or slow them).",
+    "Touch the order of thought and spirit: unravel ideas, memories or minds; vast tides of fate."],
+  forces: ["Sense energies: light, heat, sound, electricity, magnetism, motion and gravity.",
+    "Control small forces already there: dim a light, deflect a blow, nudge a current.",
+    "Turn one force into another and create small ones; move objects with kinetic force.",
+    "Command great forces: lightning, fire, flight, heavy impacts and wide blasts.",
+    "Forces on a massive scale: storms, quakes, cities' worth of power."],
+  life: ["Sense life: health, species, injuries and illness in living things.",
+    "Change simple life (plants, insects, simple creatures); heal or adjust your own body.",
+    "Heal or harm other people and complex creatures; reshape your own body.",
+    "Transform other living things, even into new shapes; deep, lasting changes.",
+    "Create life and perfect transformations; reshape whole populations of living things."],
+  matter: ["Sense matter: what things are made of, their structure and hidden contents.",
+    "Shape and change simple materials into similar ones (wood to wood, metal to metal).",
+    "Transmute one material into another, reshape freely and combine materials.",
+    "Change a material's basic properties (solid, liquid, gas; weight, hardness).",
+    "Matter on a grand scale: reshape buildings, landscapes or vast amounts at once."],
+  mind: ["Sense minds and moods; perfect self-control and focus; do two things at once.",
+    "Read surface thoughts and feelings; send simple messages and impressions.",
+    "Telepathy: read deeper thoughts, speak mind to mind, plant illusions.",
+    "Control others' minds and actions; travel out of the body.",
+    "Rewrite personalities and memories; affect many minds together."],
+  prime: ["Sense Quintessence: magick, Nodes, Tass and enchanted things.",
+    "Channel Quintessence: fuel Effects, make Tass, fortify Patterns, make magick last.",
+    "Make things from nothing (with the right Sphere); drain or charge Quintessence; enchant.",
+    "Work with Patterns' raw energy: disenchant, strip magick, empower things permanently.",
+    "Create, move or destroy Nodes; Quintessence on a world-changing scale."],
+  spirit: ["Sense the spirit world: spirits, the Gauntlet's strength and Umbral echoes.",
+    "Touch and talk with spirits; reach across the Gauntlet; strengthen or weaken it a little.",
+    "Step into the Umbra; rouse sleeping spirits; pull things across the Gauntlet.",
+    "Bind and command spirits; make fetishes; seal or tear the Gauntlet.",
+    "Create or destroy spirits; travel the far Umbra; reshape the spirit world itself."],
+  time: ["Perfect time sense; feel how time flows and where it is twisted.",
+    "Look into the past or future of a place or thing.",
+    "Speed up or slow down time for yourself or things; take extra actions.",
+    "Stop time for others; set Effects to trigger later; hang time in loops.",
+    "Travel through time in limited ways; freeze time widely; deep changes to its flow."]
+};
 MTA.sphereLabels = {
   correspondence: "Correspondence", entropy: "Entropy", forces: "Forces", life: "Life", matter: "Matter",
   mind: "Mind", prime: "Prime", spirit: "Spirit", time: "Time"

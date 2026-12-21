@@ -124,6 +124,17 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
         pool: actor ? actor.system.effectiveArete : null, lacking: lacking.map(k => `${MTA.sphereLabels[k]} ${levels[k]} (has ${actor.system.spheres[k].value})`).join(", "),
         areteShort: actor ? highest > actor.system.arete : false
       };
+      // Each alternative keeps its index (the buttons use it). From Cast Magick, only those the caster can cast are shown.
+      const alts = (r.alternatives ?? []).map((alt, i) => {
+        const sp = this.#altRoteData(alt).system.spheres;
+        const needs = actor ? MTA.spheres.filter(k => (sp[k] ?? 0) > actor.system.spheres[k].value) : [];
+        return { ...alt, i, fits: !needs.length };
+      });
+      const limited = !!(this.pick && actor);
+      view.alternatives = limited ? alts.filter(x => x.fits) : alts;
+      view.hiddenAlts = limited ? alts.length - view.alternatives.length : 0;
+      view.cantCast = limited && lacking.length > 0;
+      view.noneFit = view.cantCast && !view.alternatives.length;
     }
     return {
       description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", "No caster (general ruling)"], ...mages.map(a => [a.id, a.name])]),
@@ -158,7 +169,9 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const caster = a ? `<caster>\nName: ${a.name}${a.system.technocratic ? " (Technocrat)" : ""}\nArete: ${a.system.arete}\nSpheres: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}\nParadigm: ${a.system.focus.paradigm || "unknown"}\nPractice: ${a.system.focus.practice || "unknown"}\nInstruments: ${a.system.focus.instruments || "unknown"}\n</caster>` : "";
       const examples = hits.length ? `<similar_rotes>\nExisting rotes that may be related (for calibration, not necessarily the answer):\n${hits.map(h => `- ${h.name} [${Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}]: ${h.summary.slice(0, 200)}`).join("\n")}\n</similar_rotes>` : "";
       const context = [caster, examples, lib].filter(Boolean).join("\n\n");
-      const prompt = `The player describes this magickal Effect:\n${this.description}`;
+      // From Cast Magick: the caster's Spheres are a hard limit, so the answer and alternatives must fit them.
+      const limit = this.pick && a ? `\n\nThis translation is for ${a.name} to cast now. Their Spheres are a hard limit: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}. Prefer a main answer within those ranks (a lesser version of the Effect if need be), and give only alternatives they can cast with them. If nothing within their Spheres can achieve the Effect, give the honest answer and say so plainly in feasibility_note.` : "";
+      const prompt = `The player describes this magickal Effect:\n${this.description}${limit}`;
       P.set(`Waiting for ${aiConfig().model}… usually under a minute.`);
       const res = await generateStructured({ system: [SHARED_RULES, TRANSLATE_INSTRUCTIONS], context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
       this.result = res.data;

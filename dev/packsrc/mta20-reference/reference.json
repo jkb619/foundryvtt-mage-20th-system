@@ -1,0 +1,131 @@
+{
+ "_id": "mta20Reference1",
+ "name": "Mage Reference: Spheres and Successes",
+ "folder": null,
+ "sort": 0,
+ "ownership": {
+  "default": 0
+ },
+ "flags": {},
+ "categories": [],
+ "pages": [
+  {
+   "_id": "mta20RefPage001",
+   "name": "The Spheres",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>What a mage can do at each rank of each Sphere, in brief. Each rank includes everything below it, and most Effects combine Spheres; the highest one used sets the difficulty. The full descriptions are in the core book's chapter on the Spheres. The same summaries appear when you hover a Sphere in Cast Magick.</p>\n<h2>Correspondence</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense space: distances, directions and what lies nearby; spot spatial distortions.</td></tr><tr><td><b>●●</b></td><td>Reach across space: see or hear a distant place, touch something far away, ward a small area.</td></tr><tr><td><b>●●●</b></td><td>Step through space: move yourself (or small things) from place to place; open brief gateways.</td></tr><tr><td><b>●●●●</b></td><td>Move others and be in several places at once; join distant places together.</td></tr><tr><td><b>●●●●●</b></td><td>Reshape space itself: fold, stretch or link places for long periods; affect huge areas.</td></tr></tbody></table>\n<h2>Entropy</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense chance and decay: probabilities, flaws, weak points and the age of things.</td></tr><tr><td><b>●●</b></td><td>Nudge luck: tip the odds of events, games and simple machines one way or the other.</td></tr><tr><td><b>●●●</b></td><td>Decay or mend objects and orderly systems: rust, break, jam or stabilise things that aren't alive.</td></tr><tr><td><b>●●●●</b></td><td>Bring decay to living things: sickness, ageing and wasting (or slow them).</td></tr><tr><td><b>●●●●●</b></td><td>Touch the order of thought and spirit: unravel ideas, memories or minds; vast tides of fate.</td></tr></tbody></table>\n<h2>Forces</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense energies: light, heat, sound, electricity, magnetism, motion and gravity.</td></tr><tr><td><b>●●</b></td><td>Control small forces already there: dim a light, deflect a blow, nudge a current.</td></tr><tr><td><b>●●●</b></td><td>Turn one force into another and create small ones; move objects with kinetic force.</td></tr><tr><td><b>●●●●</b></td><td>Command great forces: lightning, fire, flight, heavy impacts and wide blasts.</td></tr><tr><td><b>●●●●●</b></td><td>Forces on a massive scale: storms, quakes, cities' worth of power.</td></tr></tbody></table>\n<h2>Life</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense life: health, species, injuries and illness in living things.</td></tr><tr><td><b>●●</b></td><td>Change simple life (plants, insects, simple creatures); heal or adjust your own body.</td></tr><tr><td><b>●●●</b></td><td>Heal or harm other people and complex creatures; reshape your own body.</td></tr><tr><td><b>●●●●</b></td><td>Transform other living things, even into new shapes; deep, lasting changes.</td></tr><tr><td><b>●●●●●</b></td><td>Create life and perfect transformations; reshape whole populations of living things.</td></tr></tbody></table>\n<h2>Matter</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense matter: what things are made of, their structure and hidden contents.</td></tr><tr><td><b>●●</b></td><td>Shape and change simple materials into similar ones (wood to wood, metal to metal).</td></tr><tr><td><b>●●●</b></td><td>Transmute one material into another, reshape freely and combine materials.</td></tr><tr><td><b>●●●●</b></td><td>Change a material's basic properties (solid, liquid, gas; weight, hardness).</td></tr><tr><td><b>●●●●●</b></td><td>Matter on a grand scale: reshape buildings, landscapes or vast amounts at once.</td></tr></tbody></table>\n<h2>Mind</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense minds and moods; perfect self-control and focus; do two things at once.</td></tr><tr><td><b>●●</b></td><td>Read surface thoughts and feelings; send simple messages and impressions.</td></tr><tr><td><b>●●●</b></td><td>Telepathy: read deeper thoughts, speak mind to mind, plant illusions.</td></tr><tr><td><b>●●●●</b></td><td>Control others' minds and actions; travel out of the body.</td></tr><tr><td><b>●●●●●</b></td><td>Rewrite personalities and memories; affect many minds together.</td></tr></tbody></table>\n<h2>Prime</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense Quintessence: magick, Nodes, Tass and enchanted things.</td></tr><tr><td><b>●●</b></td><td>Channel Quintessence: fuel Effects, make Tass, fortify Patterns, make magick last.</td></tr><tr><td><b>●●●</b></td><td>Make things from nothing (with the right Sphere); drain or charge Quintessence; enchant.</td></tr><tr><td><b>●●●●</b></td><td>Work with Patterns' raw energy: disenchant, strip magick, empower things permanently.</td></tr><tr><td><b>●●●●●</b></td><td>Create, move or destroy Nodes; Quintessence on a world-changing scale.</td></tr></tbody></table>\n<h2>Spirit</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Sense the spirit world: spirits, the Gauntlet's strength and Umbral echoes.</td></tr><tr><td><b>●●</b></td><td>Touch and talk with spirits; reach across the Gauntlet; strengthen or weaken it a little.</td></tr><tr><td><b>●●●</b></td><td>Step into the Umbra; rouse sleeping spirits; pull things across the Gauntlet.</td></tr><tr><td><b>●●●●</b></td><td>Bind and command spirits; make fetishes; seal or tear the Gauntlet.</td></tr><tr><td><b>●●●●●</b></td><td>Create or destroy spirits; travel the far Umbra; reshape the spirit world itself.</td></tr></tbody></table>\n<h2>Time</h2><table><thead><tr><th>Rank</th><th>What it allows</th></tr></thead><tbody><tr><td><b>●</b></td><td>Perfect time sense; feel how time flows and where it is twisted.</td></tr><tr><td><b>●●</b></td><td>Look into the past or future of a place or thing.</td></tr><tr><td><b>●●●</b></td><td>Speed up or slow down time for yourself or things; take extra actions.</td></tr><tr><td><b>●●●●</b></td><td>Stop time for others; set Effects to trigger later; hang time in loops.</td></tr><tr><td><b>●●●●●</b></td><td>Travel through time in limited ways; freeze time widely; deep changes to its flow.</td></tr></tbody></table>"
+   },
+   "sort": 100000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage002",
+   "name": "Successes",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>How many successes an Effect needs, and what extra successes buy. Numbers follow the core book (M20 pp. 503-504 and 538-539); the wording and examples are this system's own.</p>\n<h2>How many successes a feat needs</h2>\n<table><thead><tr><th>Feat</th><th>Successes</th><th>For example</th></tr></thead><tbody><tr><td>Simple</td><td>1</td><td>sharpening your own senses, a tiny spark, a small change to yourself</td></tr><tr><td>Standard</td><td>2</td><td>mending your own wounds, a flame in your hand, a nudge to someone's mood</td></tr><tr><td>Difficult</td><td>3</td><td>healing aggravated wounds, a blast of fire, a deep change to your own shape, reading another mind</td></tr><tr><td>Impressive</td><td>4</td><td>regrowing a lost limb, a firestorm, reshaping someone else, taking over a mind</td></tr><tr><td>Mighty</td><td>5 to 10</td><td>making simple life, knocking down a wall, calling up strange beings, swaying a crowd</td></tr><tr><td>Outlandish</td><td>10 to 20</td><td>making complex life, levelling a building, summoning creatures from other worlds</td></tr><tr><td>Godlike</td><td>20 or more</td><td>permanently remaking your own Pattern, devastating a city</td></tr></tbody></table>\n<p>As a rule of thumb: an Effect on yourself needs <b>one</b> success; an Effect on someone or something else needs at least <b>two</b>; Effects that change the world around you start at about <b>five</b>.</p>\n<h2>Damage or duration from the roll</h2>\n<p>By default the successes rolled give <b>either</b> damage <b>or</b> duration, not both. With damage the Effect is instant; with duration it does no damage.</p>\n<table><thead><tr><th>Successes</th><th>Damage</th><th>Duration</th></tr></thead><tbody><tr><td>1</td><td>none</td><td>one turn</td></tr><tr><td>2</td><td>2 health levels</td><td>one scene</td></tr><tr><td>3</td><td>6 health levels</td><td>one day</td></tr><tr><td>4</td><td>8 health levels</td><td>one story</td></tr><tr><td>5</td><td>10 health levels</td><td>six months</td></tr><tr><td>6 or more</td><td>2 per success</td><td>the Storyteller's call</td></tr></tbody></table>\n<p>The damage column also gives the health levels healed with Life, and the Quintessence moved with Prime. The Storyteller may cap damage at 20 health levels.</p>\n<h2>Dividing successes (optional rule, M20 p. 538)</h2>\n<p>Instead of the chart above, each success beyond the Effect's base successes buys one of these:</p>\n<table><thead><tr><th>Spend a success on</th><th>You get</th></tr></thead><tbody><tr><td><b>Targets</b></td><td>one more subject (not needed for Effects that hit an area anyway, like an explosion or a broadcast)</td></tr><tr><td><b>Damage</b></td><td>two health levels of damage (with this rule there is no damage unless you buy it)</td></tr><tr><td><b>Duration</b></td><td>one step up the duration ladder: turn → scene → day → story → six months (with this rule the Effect lasts only until next turn unless you buy more)</td></tr></tbody></table>\n<p><b>Planning ahead:</b> decide what you want before rolling and add it to the base. Example: two base successes, three targets (+2) and six health levels of damage (+3) means rolling for <b>7</b> successes.</p>\n<h3>Time-release Effects (curses, poisons, lingering pain)</h3>\n<p>Add duration to damage and the harm repeats. Each interval costs: <b>scene</b> 1 success · <b>day</b> 2 · <b>story</b> 3 · <b>six months</b> 4. Countermagick can end it.</p>\n<h2>Correspondence: reaching a place or person</h2>\n<table><thead><tr><th>Successes</th><th>How well you know the place</th><th>Or your link to the target</th></tr></thead><tbody><tr><td>1</td><td>in sight</td><td>a piece of their body</td></tr><tr><td>2</td><td>very familiar</td><td>a close possession or companion</td></tr><tr><td>3</td><td>familiar</td><td>a possession, a casual friend</td></tr><tr><td>4</td><td>visited once</td><td>an acquaintance, or something they used once</td></tr><tr><td>5</td><td>only described to you</td><td>something they touched briefly</td></tr><tr><td>6 or more</td><td>anywhere on Earth</td><td>no link at all</td></tr></tbody></table>\n<h3>Teleporting</h3>\n<table><thead><tr><th>Successes</th><th>Destination</th></tr></thead><tbody><tr><td>1</td><td>somewhere you can perceive now</td></tr><tr><td>2</td><td>a very familiar place (home, your Sanctum)</td></tr><tr><td>3</td><td>a familiar place, or one you saw recently</td></tr><tr><td>4</td><td>a place you visited briefly</td></tr><tr><td>5</td><td>a place you only heard described</td></tr><tr><td>6 or more</td><td>blind: somewhere you know nothing about</td></tr></tbody></table>\n<h2>What kind of damage magick does</h2>\n<ul>\n  <li><b>Bashing:</b> Mind Effects.</li>\n  <li><b>Lethal:</b> most other Effects.</li>\n  <li><b>Aggravated:</b> any Effect charged with Prime 2 and a point of Quintessence; fire and electricity from Forces; vulgar Entropy, Life or Prime that tears directly at the target's Pattern.</li>\n  <li>Forces adds one automatic success to damage. Correspondence and Time do no damage on their own. Entropy harms only indirectly until rank 4, and then its damage is aggravated.</li>\n</ul>\n<h2>Resisting</h2>\n<p>Successes a target rolls to dodge, soak, resist or counter the magick are taken away from the caster's successes before the result is worked out.</p>"
+   },
+   "sort": 200000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage003",
+   "name": "Casting in brief",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>The steps the Cast Magick window follows (M20 pp. 501-504; Paradox pp. 546-548).</p>\n<h2>1. Difficulty</h2>\n<table><thead><tr><th>How it looks</th><th>Difficulty</th></tr></thead><tbody><tr><td>Coincidental</td><td>highest Sphere + 3</td></tr><tr><td>Vulgar, no witnesses</td><td>highest Sphere + 4</td></tr><tr><td>Vulgar, with Sleeper witnesses</td><td>highest Sphere + 5</td></tr></tbody></table>\n<p>Modifiers (instruments, resonance, research, a Node, distraction and so on) add or take away up to 3. Spending Quintessence lowers it further, by up to 3 below the base and never below 3. Difficulty above 10 means extra successes are needed, one per point over.</p>\n<h2>2. Roll Arete</h2>\n<p>Roll your Arete (Enlightenment for Technocrats) against the difficulty. Spending Willpower adds one automatic success. In combat, the dice can be split between several actions.</p>\n<h2>3. Results and Paradox</h2>\n<table><thead><tr><th>Outcome</th><th>Coincidental</th><th>Vulgar, no witnesses</th><th>Vulgar, witnessed</th></tr></thead><tbody><tr><td>Success</td><td>no Paradox</td><td>1 point</td><td>1 point</td></tr><tr><td>Botch</td><td>1 per dot of the highest Sphere</td><td>1 + 1 per dot</td><td>2 + 2 per dot</td></tr></tbody></table>\n<p>Five or more Paradox gained at once lets the Storyteller roll for a backlash. A failure simply fizzles. (The world can use the Mage Revised Paradox rule instead: System Settings.)</p>\n<h2>4. Long workings</h2>\n<p>Rituals are extended rolls (M20 pp. 541-543): keep rolling and add up successes, up to Willpower + Arete rolls; a botch ruins the whole working.</p>"
+   },
+   "sort": 300000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  }
+ ],
+ "_stats": {
+  "coreVersion": "14.371",
+  "systemId": "mta20",
+  "systemVersion": "1.8.57",
+  "createdTime": 1798416000000,
+  "modifiedTime": 1798416000000,
+  "lastModifiedBy": null,
+  "compendiumSource": null,
+  "duplicateSource": null
+ }
+}

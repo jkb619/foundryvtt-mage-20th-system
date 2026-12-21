@@ -50,6 +50,9 @@ import { registerSyrinscape } from "./module/apps/syrinscape.mjs";
 import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
+import { registerExperience, paysXp } from "./module/rules/experience.mjs";
+import { registerLivingTokens } from "./module/apps/living-token.mjs";
+import { registerPaintArt } from "./module/apps/paint-art.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -104,6 +107,8 @@ Hooks.once("init", () => {
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
   registerCombatTracker();
+  registerLivingTokens();
+  registerPaintArt();
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
@@ -135,6 +140,8 @@ Hooks.once("init", () => {
     translator: () => new EffectTranslator().render(true),
     tarot: () => new TarotReader().render(true),
     tarotDraw: (opts = {}) => tarotDraw(opts),
+    reference: (page = "spheres") => rolls.openReference(page),
+    paysXp,
     journal: () => new JournalGenerator().render(true),
     itemCreator: () => new ItemGenerator().render(true),
     sceneBuilder: () => new SceneBuilder().render(true),
@@ -190,6 +197,7 @@ function applyCursors(on, { apply = true } = {}) {
 }
 
 function registerSettings() {
+  registerExperience();
   game.settings.register("mta20", "paradoxRule", {
     name: "Paradox for successful vulgar magick",
     hint: "M20: one point per successful vulgar Effect. Revised option (M20 p. 550): one point per dot of the highest Sphere, plus one with witnesses.",

@@ -5,6 +5,10 @@
     <label>Total <input type="number" name="system.experience.total" value="{{system.experience.total}}"/></label>
     <label>Spent <input type="number" name="system.experience.spent" value="{{system.experience.spent}}"/></label>
     <span class="mta-xp-left">Unspent: <b>{{xpLeft}}</b></span>
+    <label class="mta-check mta-xp-spend" data-tooltip="On: raising a trait (or adding a rote) takes its cost from unspent experience, and a raise the character can't afford is refused; lowering a trait gives the points back. Off: dots are free, e.g. while building the character. Costs: M20 p. 336.">
+      <input type="checkbox" name="flags.mta20.xpSpend" {{#if xpSpend}}checked{{/if}}/> Pay with experience</label>
+    {{#if isMage}}<label class="mta-xp-aff" data-tooltip="Affinity Sphere: raising it costs current rating × 7 instead of × 8">Affinity Sphere <select name="flags.mta20.affinity">{{selectOptions xpSphereChoices selected=xpAffinity}}</select></label>{{/if}}
+    {{#if xpLog.length}}<details class="mta-xp-log"><summary>Experience log</summary><ul>{{#each xpLog}}<li>{{this}}</li>{{/each}}</ul></details>{{/if}}
   </div>
   {{/unless}}
   <div class="mta-panel mta-prose">

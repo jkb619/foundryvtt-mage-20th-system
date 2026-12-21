@@ -355,6 +355,27 @@ export async function forgetImprovised(actor, id) {
   return actor.setFlag("mta20", "improvised", improvisedList(actor).filter(x => x.id !== id));
 }
 
+/**
+ * Open the Mage Reference journal (the system's compendium): "spheres", "successes" or "casting" picks the page.
+ * Anyone can read it.
+ */
+export async function openReference(page = "spheres") {
+  const pack = game.packs.get("mta20.mta20-reference");
+  const doc = pack ? await pack.getDocument("mta20Reference1") : null;
+  if (!doc) return ui.notifications.warn("The Mage Reference compendium is missing.");
+  const pageId = { spheres: "mta20RefPage001", successes: "mta20RefPage002", casting: "mta20RefPage003" }[page];
+  return doc.sheet.render(true, pageId ? { pageId } : {});
+}
+
+/** Hover text for a Sphere in Cast Magick: what each rank does, the caster's own ranks marked. */
+function sphereTip(k, rating, label) {
+  const ranks = MTA.sphereRanks?.[k];
+  if (!ranks) return "";
+  const e = foundry.utils.escapeHTML;
+  return `<div class="mta-sphere-tip"><b>${e(label)}</b>${rating ? ` <small>(you have ${rating})</small>` : " <small>(not known)</small>"}<ol>${ranks.map((r, i) =>
+    `<li class="${i < rating ? "known" : ""}"><b>${"\u25CF".repeat(i + 1)}</b> ${e(r)}</li>`).join("")}</ol><small>Each rank includes the ones below it.</small></div>`;
+}
+
 export async function castMagick(actor, opts = {}) {
   if (actor.type !== "mage") return ui.notifications.warn("Only mages can cast magick.");
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
@@ -365,7 +386,7 @@ export async function castMagick(actor, opts = {}) {
   const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
   const spheres = MTA.spheres.map(k => ({
     key: k, label: actor.sphereLabel(k), rating: s.spheres[k].value,
-    value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0)
+    value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0), tip: sphereTip(k, s.spheres[k].value, actor.sphereLabel(k))
   }));
   const rotes = actor.items.filter(i => i.type === "rote").map(r => ({ id: r.id, name: r.name, selected: r.id === rote?.id }));
   const zone = rangeContext(actor);
@@ -434,6 +455,8 @@ export async function castMagick(actor, opts = {}) {
         const over = el.querySelector("[data-preview=overcap]");
         if (over) over.hidden = c.highest <= 0 || MTA.spheres.every((k, i) => c.lv[i] <= s.spheres[k].value);
       };
+      // The reference journal: what the Spheres do and what successes buy.
+      el.querySelectorAll("[data-reference]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); openReference(a.dataset.reference); }));
       // Choosing a rote fills in its Sphere levels.
       el.querySelector("select[name=roteId]")?.addEventListener("change", async ev => {
         const r = actor.items.get(ev.target.value);
