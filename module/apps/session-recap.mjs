@@ -119,7 +119,7 @@ async function chooseRange() {
       const f = btn.form.elements, r = f.range.value, now = Date.now();
       const from = r === "last" ? since + 1 : r === "hours" ? now - Math.max(1, Number(f.hours.value) || 6) * 3600000 : 0;
       return { from, to: now, arc: f.arc.checked };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
 }
 

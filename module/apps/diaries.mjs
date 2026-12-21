@@ -77,7 +77,7 @@ async function choose() {
       const f = btn.form.elements, now = Date.now();
       const range = f.range.value === "recap" && r ? { from: r.from || 0, to: r.to } : { from: now - Math.max(1, Number(f.hours.value) || 6) * 3600000, to: now };
       return { ...range, voice: !!f.voice?.checked, actors: list.filter(a => f[`pc.${a.id}`]?.checked) };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
 }
 

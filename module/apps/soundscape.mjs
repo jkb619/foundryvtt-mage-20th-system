@@ -139,7 +139,7 @@ export async function buildSoundscape(scene = canvas?.scene, { confirm = true, s
   let chosen = items;
   if (confirm) {
     chosen = await confirmPlan(scene, items);
-    if (!chosen?.length) return null;
+    if (!Array.isArray(chosen) || !chosen.length) return null;   // Cancel returns the button's name, not a list
   }
   const made = [];
   for (const [i, it] of chosen.entries()) {
@@ -165,7 +165,7 @@ async function confirmPlan(scene, items) {
     content: `<p class="mta-hint">Made once and saved; afterwards it plays for free. Untick anything you don't want.</p>${items.map(row).join("")}
       <p>About <b>$${total.toFixed(2)}</b> at ${esc(musicConfig().def?.label ?? "")}${musicConfig().def && items.some(i => i.kind === "sfx") ? " and ElevenLabs" : ""} prices.</p>`,
     buttons: [{ action: "make", label: "Make the soundscape", icon: "fa-solid fa-music", default: true, callback: (ev, btn) => items.filter((it, i) => btn.form.elements[`i${i}`]?.checked) },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
 }
 
@@ -364,7 +364,7 @@ export async function chooseSoundscape(scene = canvas?.scene) {
       const f = btn.form.elements;
       return { src: f.src?.value || "own", main: f.main?.value, combat: f.combat?.value, effects: f.effects?.value, mood: f.mood?.value, cmood: f.cmood?.value,
         els: [...btn.form.querySelectorAll("[name=el]:checked")].map(i => i.value) };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!result || typeof result !== "object") return null;
   const old = scene.getFlag("mta20", "soundscape");

@@ -220,7 +220,7 @@ async function confirm({ prompt, refs, cfg }) {
       <label class="mta-video-prompt">Prompt (edit freely)<textarea name="prompt" rows="9">${esc(prompt)}</textarea></label>`,
     buttons: [
       { action: "make", label: "Generate", icon: "fa-solid fa-film", default: true, callback: (ev, btn) => ({ prompt: btn.form.elements.prompt.value.trim() || prompt }) },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }
     ],
     rejectClose: false
   });

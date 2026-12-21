@@ -73,7 +73,7 @@ export async function startSeeking(actor) {
       ${player ? "" : `<p class="mta-warn">No player owns ${esc(actor.name)}: you will play the mage yourself.</p>`}`,
     buttons: [{ action: "go", label: "Begin the Seeking", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {
       const f = btn.form.elements; return { theme: f.theme.value.trim(), turns: Number(f.turns.value) || 6, voice: !!f.voice?.checked };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!opts) return;
   let folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER);

@@ -309,7 +309,7 @@ export async function summonSpirit(message) {
     content: `${why ? `<p class="mta-hint">${esc(why)}</p>` : ""}<label>Spirit <select name="key">${list.map(s => `<option value="${esc(s.key)}" ${s.key === pick.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
       <p class="mta-hint">Its token is placed hidden beside ${esc(actor?.name ?? "the mage")}; reveal it when it arrives.</p>`,
     buttons: [{ action: "ok", label: "Bring it", icon: "fa-solid fa-ghost", default: true, callback: (ev, btn) => btn.form.elements.key.value },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!chosen) return;
   const [src, id] = [chosen.slice(0, chosen.lastIndexOf(":")), chosen.slice(chosen.lastIndexOf(":") + 1)];
