@@ -17,7 +17,7 @@ const levelPath = process.argv[2];
 if (!levelPath) { console.error("Give the path to classic-level (Foundry's resources/app/node_modules/classic-level)."); process.exit(1); }
 const { ClassicLevel } = createRequire(import.meta.url)(levelPath);
 
-const ENTRY = "mta20Reference1";
+const ENTRY = "mta20Reference01";
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const dots = n => "\u25CF".repeat(n);
 const table = (head, rows) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
@@ -96,7 +96,7 @@ ${table(["Outcome", "Coincidental", "Vulgar, no witnesses", "Vulgar, witnessed"]
 <p>Rituals are extended rolls (M20 pp. 541-543): keep rolling and add up successes, up to Willpower + Arete rolls; a botch ruins the whole working.</p>`;
 
 const pages = [["The Spheres", spheres], ["Successes", successes], ["Casting in brief", casting]].map(([name, content], i) => ({
-  _id: `mta20RefPage00${i + 1}`, name, type: "text", title: { show: true, level: 1 }, text: { format: 1, content },
+  _id: `mta20RefPage000${i + 1}`, name, type: "text", title: { show: true, level: 1 }, text: { format: 1, content },
   sort: (i + 1) * 100000, ownership: { default: -1 }, flags: {}, system: {}, image: {}, video: { controls: true, volume: 0.5 }, src: null, category: null,
   _stats: { coreVersion: "14.371", systemId: "mta20", systemVersion: "1.8.57", createdTime: 1798416000000, modifiedTime: 1798416000000, lastModifiedBy: null, compendiumSource: null, duplicateSource: null }
 }));

@@ -361,9 +361,9 @@ export async function forgetImprovised(actor, id) {
  */
 export async function openReference(page = "spheres") {
   const pack = game.packs.get("mta20.mta20-reference");
-  const doc = pack ? await pack.getDocument("mta20Reference1") : null;
+  const doc = pack ? await pack.getDocument("mta20Reference01") : null;
   if (!doc) return ui.notifications.warn("The Mage Reference compendium is missing.");
-  const pageId = { spheres: "mta20RefPage001", successes: "mta20RefPage002", casting: "mta20RefPage003" }[page];
+  const pageId = { spheres: "mta20RefPage0001", successes: "mta20RefPage0002", casting: "mta20RefPage0003" }[page];
   return doc.sheet.render(true, pageId ? { pageId } : {});
 }
 

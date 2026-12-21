@@ -1,5 +1,5 @@
 {
- "_id": "mta20RefMacro01",
+ "_id": "mta20RefMacro001",
  "name": "Mage Reference",
  "type": "script",
  "img": "icons/svg/book.svg",
@@ -22,5 +22,5 @@
   "duplicateSource": null
  },
  "author": null,
- "_key": "!macros!mta20RefMacro01"
+ "_key": "!macros!mta20RefMacro001"
 }

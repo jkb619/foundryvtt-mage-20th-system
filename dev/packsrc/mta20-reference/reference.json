@@ -1,5 +1,5 @@
 {
- "_id": "mta20Reference1",
+ "_id": "mta20Reference01",
  "name": "Mage Reference: Spheres and Successes",
  "folder": null,
  "sort": 0,
@@ -10,7 +10,7 @@
  "categories": [],
  "pages": [
   {
-   "_id": "mta20RefPage001",
+   "_id": "mta20RefPage0001",
    "name": "The Spheres",
    "type": "text",
    "title": {
@@ -46,7 +46,7 @@
    }
   },
   {
-   "_id": "mta20RefPage002",
+   "_id": "mta20RefPage0002",
    "name": "Successes",
    "type": "text",
    "title": {
@@ -82,7 +82,7 @@
    }
   },
   {
-   "_id": "mta20RefPage003",
+   "_id": "mta20RefPage0003",
    "name": "Casting in brief",
    "type": "text",
    "title": {
