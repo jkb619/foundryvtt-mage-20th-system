@@ -235,6 +235,11 @@ function registerSettings() {
     hint: "The colour around and behind the map, set when a scene gets its map image (Foundry's default is grey). Blank scenes stay grey so their grid shows. A colour you chose yourself is never changed.",
     scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: "#000000" }), default: "#000000"
   });
+  game.settings.register("mta20", "mapMinSquares", {
+    name: "Minimum map size (squares)",
+    hint: "Maps built with the Scene Builder cover at least this many 5-foot squares on the short side (and about 16:9 across), so a whole party has room to fight. A small place (a sewer, a corridor, one room) keeps its true scale and is shown with its surroundings. 0 turns the minimum off.",
+    scope: "world", config: true, type: Number, range: { min: 0, max: 40, step: 1 }, default: 12
+  });
   game.settings.register("mta20", "mageCursor", {
     name: "Mage cursor",
     hint: "Use an ornate gold arrow instead of the normal mouse pointer. Stored per player on this computer.",

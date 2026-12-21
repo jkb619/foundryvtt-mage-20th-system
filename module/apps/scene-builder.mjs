@@ -111,9 +111,29 @@ const ROOM_SCHEMA = {
 };
 
 /** A prompt without the text AI: the same rules, filled in directly. */
+/**
+ * The smallest map worth fighting on, from the "Minimum map size" setting: squares on the short side (5 feet each),
+ * and the long side at the landscape frame's 16:9. Null when the setting is 0 (off).
+ */
+export function minMapFeet() {
+  let n = 12;
+  try { n = Number(game.settings.get("mta20", "mapMinSquares")); } catch {}
+  if (!(n > 0)) return null;
+  return { short: n * 5, long: Math.round(n * 16 / 9) * 5, squares: n, across: Math.round(n * 16 / 9) };
+}
+
+/** The planning rule for the minimum size: a small place is shown with its surroundings, never enlarged. */
+function minMapRule() {
+  const m = minMapFeet();
+  if (!m) return "";
+  return `Minimum size: the map must cover at least ${m.long} by ${m.short} feet (${m.across} by ${m.squares} squares) so a whole party and its enemies have room to move and fight. If the place itself is smaller (a sewer tunnel, a corridor, a single room, a vehicle), never enlarge it or its fixtures: keep it at its true scale and show what surrounds it until the map covers that area: a longer stretch of the tunnel with side passages and a junction, the neighbouring rooms and hallway, the alley or street outside. width_feet and height_feet are then the size of everything shown, at least ${m.long} by ${m.short}.`;
+}
+
 function plainPrompt(description, style, walls = false, wallColor = null) {
+  const m = minMapFeet();
   return `Orthographic top-down tabletop RPG battle map, viewed from directly overhead, 90-degree bird's-eye view, no perspective, no horizon, `
     + `no text, no labels, no grid, no people. ${description.trim().replace(/\.?$/, ".")} The entire place visible edge to edge in a wide landscape frame at battle-map scale (doorways about 3 feet wide, small furniture), not a close-up of one part; clearly separate areas. `
+    + `${m ? `The map covers at least ${m.long} by ${m.short} feet: if the place is smaller, show it at true scale with its surroundings (more of the tunnel or corridor, side passages, neighbouring rooms, the street outside). ` : ""}`
     + `Style: ${MAP_STYLES[style]?.text ?? style}.${walls ? WALL_PLAIN : ""}${walls && wallColor ? " " + wallColourRule(wallColor) : ""}`;
 }
 
@@ -594,12 +614,15 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       if (this.useAi) {
         const key = this.walls && this.wallKey ? this.wallColor : null;
-        const res = await generateStructured({ system: this.walls ? [PROMPT_RULES, WALL_PROMPT_RULES + (key ? " " + wallColourRule(key) + " Include this colour rule in the prompt, with the hex value." : "")] : [PROMPT_RULES],
+        const sizeRule = minMapRule();
+        const res = await generateStructured({ system: [PROMPT_RULES, ...(sizeRule ? [sizeRule] : []), ...(this.walls ? [WALL_PROMPT_RULES + (key ? " " + wallColourRule(key) + " Include this colour rule in the prompt, with the hex value." : "")] : [])],
           prompt: `Place: ${this.description}\nStyle: ${MAP_STYLES[this.style].text}`,
           schema: PROMPT_SCHEMA, name: "map_prompt", maxTokens: 1500, signal: P.signal });
         this.prompt = res.data.prompt; promptCost = res.cost; promptUsage = usageText(res);
         const w = Math.round(Number(res.data.width_feet) || 0), h = Math.round(Number(res.data.height_feet) || 0);
-        this.planned = w >= 10 ? { width: w, height: h || null } : null;
+        // Never plan below the minimum (the AI was told to; this makes sure the close-up check uses it too).
+        const m = minMapFeet();
+        this.planned = w >= 10 ? { width: m ? Math.max(w, m.long) : w, height: h ? (m ? Math.max(h, m.short) : h) : null } : null;
       } else { this.planned = null; this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null); }
       P.set(`Painting ${this.count} map${this.count > 1 ? "s" : ""} with ${this.model}… this can take a minute.`);
       const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, signal: P.signal });
@@ -733,9 +756,14 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         cost: known ? money(costs.reduce((a, b) => a + b, 0)) : `zones ${usageText(res)}` };
       // A close-up: the picture shows far less than the place was planned at, so tokens crowd it at 5 feet a square.
       const est = Math.round(Number(res.data?.width_feet) || 0), planned = this.planned?.width ?? 0;
+      const min = minMapFeet();
       if (est && planned && est < planned * 0.55) {
         this.built.closeUp = { est, planned };
         ui.notifications.warn(`${scene.name}: the picture shows about ${est} feet across, much less than the ${planned} feet planned (a close-up). Rescale it to ${planned} feet for room to move, or paint it again.`);
+      } else if (est && min && est < min.long * 0.9) {
+        // Painted smaller than the minimum map size: offer to count it as the minimum (things look a little larger).
+        this.built.closeUp = { est, planned: min.long, small: true, squares: `${min.across} by ${min.squares}` };
+        ui.notifications.warn(`${scene.name}: the picture shows about ${est} feet across, under the ${min.long}-foot minimum (${min.across} by ${min.squares} squares). Count it as ${min.long} feet, or paint it again.`);
       }
       // Opened from a journal entry's "Build from this entry": tell it the scene is ready (links, NPC tokens).
       if (typeof this.options.onBuilt === "function") {
@@ -765,7 +793,13 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.error || !this.results.length) throw new AiError(this.error || "No map was painted.");
     await this.#buildFrom(this.results.at(-1));
     if (this.error || !this.built) throw new AiError(this.error || "The scene was not built.");
-    return game.scenes.get(this.built.sceneId);
+    const scene = game.scenes.get(this.built.sceneId);
+    // Built without anyone at the builder: a map painted under the minimum size counts as the minimum.
+    if (this.built.closeUp?.small && scene) {
+      await scene.setFlag("mta20", "builder.widthFeet", this.built.closeUp.planned);
+      await rescaleScene(scene, { ask: false }).catch(err => console.warn("mta20 | minimum map size", err));
+    }
+    return scene;
   }
 
   static async #onView() { await game.scenes.get(this.built?.sceneId)?.view(); }
