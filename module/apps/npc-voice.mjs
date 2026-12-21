@@ -326,7 +326,7 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   constructor(actor, token = null, options = {}) {
     super({ id: `mta20-npc-talk-${actor.id}`, ...options });
-    this.actor = actor; this.token = token; this.lines = []; this.status = ""; this.heard = ""; this.aim = ""; this.typed = "";
+    this.actor = actor; this.token = token; this.lines = []; this.status = ""; this.working = ""; this.heard = ""; this.aim = ""; this.typed = "";
     this.table = !(token?.hidden);
   }
   get title() { return `Talk as ${this.actor.name}`; }
@@ -339,7 +339,8 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
       actor: this.actor, img: this.actor.img, concept: this.actor.system?.identity?.concept ?? "",
       voiceReady: anyVoiceReady(), aiReady: aiReady(), providerLabel: cfg.def?.label ?? "",
       voiceLabel: profileLabel(this.actor), hasProfile: !!p.voice,
-      lines: this.lines, status: this.status, heard: this.heard, aim: this.aim, typed: this.typed, table: this.table
+      lines: this.lines, status: this.status, heard: this.heard, aim: this.aim, typed: this.typed, table: this.table,
+      busy: !!this.working, suggesting: this.working === "suggest", speaking: this.working === "say"
     };
   }
 
@@ -357,24 +358,27 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     el.querySelectorAll("input, textarea, select").forEach(i => i.addEventListener("change", keep));
   }
-  #busy(msg) { this.status = msg; return this.render(); }
-  #fail(err) { this.status = ""; this.render(); ui.notifications.error(err.message); }
+  #busy(msg, kind) { this.status = msg; this.working = kind; return this.render(); }
+  #done() { this.status = ""; this.working = ""; return this.render(); }
+  #fail(err) { this.#done(); ui.notifications.error(err.message); }
 
   static async #onSuggest() {
     try {
       this.heard = this.element.querySelector("[name=heard]").value.trim();
       this.aim = this.element.querySelector("[name=aim]").value.trim();
-      await this.#busy("Thinking of what to say…");
+      if (this.working) return;
+      await this.#busy(`${this.actor.name} is thinking of what to say…`, "suggest");
       this.lines = await suggestLines(this.actor, { heard: this.heard, aim: this.aim });
-      this.status = ""; this.render();
+      this.#done();
     } catch (err) { this.#fail(err); }
   }
   async #say(text) {
     try {
+      if (this.working) return;
       this.table = this.element.querySelector("[name=table]").checked;
-      await this.#busy(voiceProfile(this.actor)?.voice ? "Speaking…" : "Choosing a voice and speaking…");
+      await this.#busy(voiceProfile(this.actor)?.voice ? "Speaking…" : "Choosing a voice and speaking…", "say");
       await speakAs(this.actor, text, { token: this.token, table: this.table });
-      this.status = ""; this.render();
+      this.#done();
     } catch (err) { this.#fail(err); }
   }
   static #onSay(event, target) { return this.#say(this.lines[Number(target.dataset.index)]); }

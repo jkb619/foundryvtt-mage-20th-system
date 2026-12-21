@@ -1015,3 +1015,5 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-voice-previews li span { flex: 0 0 auto; min-width: 54px; }
 .mta-voice-previews li audio { flex: 1; min-width: 0; height: 32px; }
 .mta-voice-previews li button { flex: 0 0 auto; width: auto; }
+.mta-npc-working { margin: 4px 0; padding: 5px 8px; border-radius: 4px; background: rgba(155, 106, 214, 0.14); color: var(--mta-gold, #e3c46d); font-style: italic; }
+.mta-npc-talk-body button[disabled] { opacity: .55; cursor: default; }

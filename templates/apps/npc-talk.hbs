@@ -20,19 +20,20 @@
     <label>What just happened, or what was said to them<textarea name="heard" rows="2" placeholder="e.g. Maren asks who sold them the brass key">{{heard}}</textarea></label>
     <div class="mta-form-row">
       <label class="grow">Your aim (optional) <input type="text" name="aim" value="{{aim}}" placeholder="e.g. stall them, let slip the basement"/></label>
-      <button type="button" class="mta-btn" data-action="suggest"><i class="fa-solid fa-comments"></i> Suggest lines</button>
+      <button type="button" class="mta-btn" data-action="suggest" {{#if busy}}disabled{{/if}}>{{#if suggesting}}<i class="fa-solid fa-spinner fa-spin"></i> Thinking…{{else}}<i class="fa-solid fa-comments"></i> {{#if lines.length}}Suggest others{{else}}Suggest lines{{/if}}{{/if}}</button>
     </div>
+    {{#if suggesting}}<p class="mta-npc-working"><i class="fa-solid fa-spinner fa-spin"></i> {{status}}</p>{{/if}}
     {{#if lines.length}}
     <ol class="mta-npc-lines">
-      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}"><i class="fa-solid fa-bullhorn"></i> Speak</button></li>{{/each}}
+      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> Speak</button></li>{{/each}}
     </ol>
     {{/if}}
     {{/if}}
     <div class="mta-form-row">
       <label class="grow">Or type a line <input type="text" name="typed" value="{{typed}}" placeholder="What {{actor.name}} says"/></label>
-      <button type="button" class="mta-btn" data-action="sayTyped"><i class="fa-solid fa-bullhorn"></i> Speak</button>
+      <button type="button" class="mta-btn" data-action="sayTyped" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> Speak</button>
     </div>
     <label class="mta-check"><input type="checkbox" name="table" {{#if table}}checked{{/if}}/><span>For the table (otherwise only you hear it, and the chat line is whispered)</span></label>
   </fieldset>
-  <p class="mta-hint mta-npc-status">{{status}}</p>
+  {{#if speaking}}<p class="mta-npc-working"><i class="fa-solid fa-spinner fa-spin"></i> {{status}}</p>{{/if}}
 </div>
