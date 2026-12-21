@@ -16,6 +16,13 @@
     <h3 class="mta-panel-title">Voice <small>(Storyteller)</small></h3>
     <div data-voice-panel></div>
   </div>
+  {{#if isMage}}
+  <div class="mta-panel mta-voice-panel">
+    <h3 class="mta-panel-title">Avatar's voice <small>(Seekings; Storyteller)</small></h3>
+    <p class="mta-hint">How the mage's Avatar sounds when it speaks in a Seeking. Without one, the narrator voice is used.</p>
+    <div data-avatar-voice-panel></div>
+  </div>
+  {{/if}}
   {{/if}}
   <div class="mta-panel mta-prose">
     <h3 class="mta-panel-title">Storyteller Notes</h3>

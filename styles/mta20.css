@@ -940,8 +940,8 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-card.mta-rule-card h3 { color: var(--mta-gold, #e3c46d); }
 .mta-rule-card ol { margin: 4px 0; padding-left: 18px; }
 .mta-rule-card li { margin-bottom: 8px; }
-.mta-rule-card .src { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
-.mta-rule-card .src .mta-chat-btn { margin-left: auto; padding: 0 6px; line-height: 20px; font-size: 11px; width: auto; }
+.mta-rule-card .src { display: block; font-size: 12px; }
+.mta-rule-card .src .mta-chat-btn { display: block; margin: 3px 0 0; padding: 0 6px; line-height: 20px; font-size: 11px; width: 100%; }
 .mta-rule-card p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; }
 .mta-rule-card mark { background: rgba(227, 196, 109, 0.3); color: inherit; padding: 0 1px; }
 .mta-pdf-page .window-content { padding: 0; }
@@ -1018,3 +1018,6 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-ct-plan .ph a { margin-left: auto; cursor: pointer; }
 .mta-ct-plan ul { margin: 2px 0 0; padding-left: 4px; list-style: none; }
 .mta-ct-plan li.done { opacity: 0.6; }
+.mta-seeking .turn.avatar { position: relative; }
+.mta-seeking .turn.avatar .say { float: right; margin: 0 0 4px 8px; font-size: 14px; color: #d6b36a; cursor: pointer; opacity: 0.8; }
+.mta-seeking .turn.avatar .say:hover { opacity: 1; }

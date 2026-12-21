@@ -36,21 +36,26 @@ const plain = html => { const d = document.createElement("div"); d.innerHTML = h
 /** Voices belong to the character: an unlinked token's actor uses its world actor's voice. */
 const base = actor => actor?.isToken ? (game.actors.get(actor.id) ?? actor) : actor;
 /**
+ * Which voice: "voice" (the character's own, flags.mta20.voice) or "avatar" (a mage's Avatar, heard in Seekings,
+ * flags.mta20.avatarVoice). Both are kept the same way.
+ */
+const FLAG = slot => slot === "avatar" ? "avatarVoice" : "voice";
+/**
  * A character's voice: { provider, voice, notes, speed, sample }. Older profiles were kept per provider
  * ({ grok: {...} }); the first one whose provider has a key is used.
  */
-export function voiceProfile(actor) {
-  const f = base(actor)?.getFlag("mta20", "voice");
+export function voiceProfile(actor, slot = "voice") {
+  const f = base(actor)?.getFlag("mta20", FLAG(slot));
   if (!f) return null;
   if (f.provider) return f.voice ? f : null;
   const ready = voiceProviders();
   const p = ready.find(k => f[k]?.voice) ?? Object.keys(f).find(k => f[k]?.voice);
   return p ? { provider: p, ...f[p] } : null;
 }
-async function saveProfile(actor, profile) {
+async function saveProfile(actor, profile, slot = "voice") {
   const a = base(actor);
-  if (a.getFlag("mta20", "voice")) await a.unsetFlag("mta20", "voice");
-  return a.setFlag("mta20", "voice", profile);
+  if (a.getFlag("mta20", FLAG(slot))) await a.unsetFlag("mta20", FLAG(slot));
+  return a.setFlag("mta20", FLAG(slot), profile);
 }
 const PL = p => VOICE_PROVIDERS[p]?.short ?? p;
 /** Every voice from every provider with a key: { key: "provider:id", provider, id, label }. */
@@ -58,12 +63,14 @@ function allVoices() {
   return voiceProviders().flatMap(p => voiceOptions(p).map(v => ({ key: `${p}:${v.id}`, provider: p, id: v.id, label: v.label })));
 }
 
-function describe(actor) {
+function describe(actor, slot = "voice") {
   const id = actor.system?.identity ?? {};
+  if (slot === "avatar") return `The Avatar of ${actor.name}: the mage's awakened higher self, the voice that speaks to them in dreams, visions and Seekings. ${id.essence ? `Its Essence is ${id.essence} (${ESSENCE_VOICE[String(id.essence).toLowerCase()] ?? "its own nature"}). ` : ""}It is not the mage and need not sound like them: it may be any age or gender, and is otherworldly, intimate and certain. The mage: ${actor.type}${id.concept ? `, ${id.concept}` : ""}${id.affiliation ? `, ${id.affiliation}` : ""}. ${plain(actor.system?.biography).slice(0, 600)}`;
   const bits = [actor.type, id.concept, id.affiliation, id.sect, id.nature && `Nature ${id.nature}`, id.demeanor && `Demeanor ${id.demeanor}`].filter(Boolean).join(", ");
   return `${actor.name}${bits ? ` (${bits})` : ""}. ${plain(actor.system?.biography).slice(0, 1200)}`;
 }
 
+const ESSENCE_VOICE = { dynamic: "restless, electric, quick to change", pattern: "orderly, patient, measured", primordial: "ancient, elemental, deep and slow", questing: "a wanderer, searching, riddling" };
 const PROFILE_TASK = `# Task: choose a speaking voice for a character in a Mage: The Ascension game
 From the character's description, pick the voice from the list that best fits their gender, age and manner, and write short delivery notes a voice actor could follow: accent or region if the description suggests one, pace, pitch, attitude and verbal habits.
 - Respectful: an accent is a light touch, never a caricature.
@@ -75,7 +82,7 @@ const PROFILE_SCHEMA = { type: "object", additionalProperties: false, required: 
   properties: { voice: { type: "string" }, notes: { type: "string" }, speed: { type: "number" }, sample: { type: "string" } } };
 
 /** Let the AI choose a voice, notes and speed from the character's description. */
-export async function pickProfile(actor) {
+export async function pickProfile(actor, { slot = "voice" } = {}) {
   if (!aiReady()) throw new AiError("Picking a voice needs the AI text model: Configure AI Assistant.", { kind: "config" });
   const providers = voiceProviders();
   if (!providers.length) throw new AiError("No voice keys yet: Configure AI Assistant → Voice.", { kind: "config" });
@@ -88,11 +95,11 @@ export async function pickProfile(actor) {
   const acts = providers.filter(p => VOICE_PROVIDERS[p].instructions).map(PL);
   const res = await generateStructured({ system: [PROFILE_TASK], name: "voice_profile", schema: PROFILE_SCHEMA, maxTokens: 800, light: true,
     context: `Voices available, as "company:voice" ids. ${acts.length ? `${acts.join(" and ")} act out the delivery notes (accent, mood); prefer them when an accent matters. ` : ""}ElevenLabs voices carry their own accents in their labels.\n${list.map(v => `- ${v.key}: ${PL(v.provider)} · ${v.label}`).join("\n")}`,
-    prompt: `Character: ${describe(actor)}` });
+    prompt: `${slot === "avatar" ? "Speaker" : "Character"}: ${describe(actor, slot)}` });
   const d = res.data ?? {};
   const hit = list.find(v => v.key === d.voice) ?? list.find(v => v.id === d.voice) ?? list[0];
   const profile = { provider: hit.provider, voice: hit.id, notes: String(d.notes ?? "").slice(0, 300), speed: Math.max(0.7, Math.min(1.3, Number(d.speed) || 1)), sample: String(d.sample ?? "") };
-  await saveProfile(actor, profile);
+  await saveProfile(actor, profile, slot);
   return profile;
 }
 
@@ -111,8 +118,8 @@ async function profileFor(actor) {
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 /** A short label for a profile: "luna · 0.95". */
-export function profileLabel(actor) {
-  const p = voiceProfile(actor);
+export function profileLabel(actor, slot = "voice") {
+  const p = voiceProfile(actor, slot);
   if (!p?.voice) return "not chosen";
   const v = voiceOptions(p.provider).find(o => o.id === p.voice);
   return `${PL(p.provider)} · ${v?.label ?? p.voice}${p.speed && p.speed !== 1 ? ` · ${p.speed}` : ""}`;
@@ -122,11 +129,11 @@ export function profileLabel(actor) {
  * Voice controls for one actor, built into `container`: voice, speed, manner of speaking, Pick from description,
  * Preview. Changes save at once. `compact` gives one row (for the casting list).
  */
-export function mountVoiceEditor(actor, container, { compact = false, onChange = null } = {}) {
+export function mountVoiceEditor(actor, container, { compact = false, onChange = null, slot = "voice" } = {}) {
   const draw = () => {
     const providers = voiceProviders();
     if (!providers.length) { container.innerHTML = `<p class="mta-hint">Add a voice key in Configure AI Assistant → Voice to give characters voices.</p>`; return; }
-    const p = voiceProfile(actor) ?? {};
+    const p = voiceProfile(actor, slot) ?? {};
     const cur = p.voice ? `${p.provider}:${p.voice}` : "";
     const groups = providers.map(pr => {
       const list = voiceOptions(pr);
@@ -141,19 +148,19 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
         <select data-v="voice" data-tooltip="Voice">${p.voice ? "" : `<option value="">(no voice yet)</option>`}${opts}</select>
         <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="Speed"/>
         <a class="mta-voice-act" data-v="preview" data-tooltip="Preview (only you hear it)"><i class="fa-solid fa-volume-high"></i></a>
-        ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="Pick a voice from the description (AI)"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
-        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="Design a new voice for this character (ElevenLabs AI)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
+        ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="Pick a voice from the ${slot === "avatar" ? "mage's Essence and description" : "description"} (AI)"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="Design a new voice for ${slot === "avatar" ? "the Avatar" : "this character"} (ElevenLabs AI)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
-      ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly">${esc(p.notes ?? "")}</textarea>
-      ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes; they shape the suggested lines.</p>`}`}
+      ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="${slot === "avatar" ? "How the Avatar speaks, e.g. a child's voice, very calm, as if from underwater" : "Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly"}">${esc(p.notes ?? "")}</textarea>
+      ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes${slot === "avatar" ? "" : "; they shape the suggested lines"}.</p>`}`}
     </div>`;
     const q = s => container.querySelector(`[data-v=${s}]`);
     const save = async () => {
-      const prev = voiceProfile(actor) ?? {};
+      const prev = voiceProfile(actor, slot) ?? {};
       const [provider, ...rest] = q("voice").value.split(":");
       if (!provider) return;
       await saveProfile(actor, { ...prev, provider, voice: rest.join(":"), speed: Math.max(0.5, Math.min(2, Number(q("speed").value) || 1)),
-        ...(q("notes") ? { notes: q("notes").value.trim() } : {}) });
+        ...(q("notes") ? { notes: q("notes").value.trim() } : {}) }, slot);
       onChange?.();
     };
     for (const s of ["voice", "speed", "notes"]) q(s)?.addEventListener("change", save);
@@ -161,20 +168,20 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
       ev.preventDefault();
       const icon = ev.currentTarget.querySelector("i"); icon.className = "fa-solid fa-spinner fa-spin";
       try {
-        const pr = voiceProfile(actor)?.voice ? voiceProfile(actor) : await profileFor(actor);
-        const { blob } = await speak(pr.sample || `I'm ${actor.name}. You wanted a word?`, { provider: pr.provider, voice: pr.voice, notes: pr.notes, speed: pr.speed });
+        const pr = voiceProfile(actor, slot)?.voice ? voiceProfile(actor, slot) : slot === "avatar" ? await pickProfile(actor, { slot }) : await profileFor(actor);
+        const { blob } = await speak(pr.sample || (slot === "avatar" ? `You know me. You have always known me. Close your eyes, ${actor.name}.` : `I'm ${actor.name}. You wanted a word?`), { provider: pr.provider, voice: pr.voice, notes: pr.notes, speed: pr.speed });
         const url = URL.createObjectURL(blob); const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); await a.play();
       } catch (err) { ui.notifications.error(err.message); }
       draw(); onChange?.();
     });
     q("design")?.addEventListener("click", ev => {
       ev.preventDefault();
-      new VoiceDesignApp(actor, { onDone: () => { draw(); onChange?.(); } }).render(true);
+      new VoiceDesignApp(actor, { slot, onDone: () => { draw(); onChange?.(); } }).render(true);
     });
     q("pick")?.addEventListener("click", async ev => {
       ev.preventDefault();
       ev.currentTarget.querySelector("i").className = "fa-solid fa-spinner fa-spin";
-      try { await pickProfile(actor); } catch (err) { ui.notifications.error(err.message); }
+      try { await pickProfile(actor, { slot }); } catch (err) { ui.notifications.error(err.message); }
       draw(); onChange?.();
     });
   };
@@ -469,14 +476,15 @@ export class VoiceDesignApp extends ApplicationV2 {
     window: { title: "Design a voice", icon: "fa-solid fa-user-pen", resizable: true },
     position: { width: 520, height: "auto" }
   };
-  constructor(actor, { onDone = null, ...options } = {}) {
-    super({ ...options, id: `mta20-voice-design-${base(actor).id}` });
-    this.actor = base(actor); this.onDone = onDone;
-    const d = this.actor.getFlag("mta20", "voice")?.designed ?? {};
+  constructor(actor, { onDone = null, slot = "voice", ...options } = {}) {
+    super({ ...options, id: `mta20-voice-design-${base(actor).id}-${slot}` });
+    this.actor = base(actor); this.onDone = onDone; this.slot = slot;
+    const d = this.actor.getFlag("mta20", FLAG(slot))?.designed ?? {};
     this.description = d.description ?? ""; this.sample = d.sample ?? "";
     this.previews = []; this.working = ""; this.error = "";
   }
-  get title() { return `Design a voice: ${this.actor.name}`; }
+  get title() { return `Design a voice: ${this.who}`; }
+  get who() { return this.slot === "avatar" ? `${this.actor.name}'s Avatar` : this.actor.name; }
 
   async _renderHTML() {
     const el = document.createElement("div");
@@ -484,12 +492,12 @@ export class VoiceDesignApp extends ApplicationV2 {
     const busy = this.working ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.working)}</p>` : "";
     el.innerHTML = `
       <p class="mta-hint">ElevenLabs makes new voices from this description. Listen, then keep the one that fits: it is saved in your ElevenLabs voice library (each design uses credits, and saved voices count toward your plan's voice limit).</p>
-      <label>How ${esc(this.actor.name)} sounds
+      <label>How ${esc(this.who)} sounds
         <textarea data-d="description" rows="4" placeholder="e.g. A woman in her sixties with a soft Louisiana drawl; low, smoky and unhurried, amused, never quite telling you everything.">${esc(this.description)}</textarea></label>
       <label>What the samples say <span class="mta-hint">(optional; at least 100 characters, otherwise ElevenLabs writes its own)</span>
         <textarea data-d="sample" rows="3">${esc(this.sample)}</textarea></label>
       <div class="mta-voice-design-btns">
-        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> Write from the character</button>` : ""}
+        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> Write from the ${this.slot === "avatar" ? "mage's Avatar" : "character"}</button>` : ""}
         <button type="button" class="mta-btn active" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${this.previews.length ? "Make new voices" : "Make voices"}</button>
       </div>
       ${busy}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
@@ -512,7 +520,7 @@ export class VoiceDesignApp extends ApplicationV2 {
     this.working = ""; this.render();
   }
   #write() { return this.#run("Writing a description…", () => this.#writeNow()); }
-  async #writeNow() { Object.assign(this, await writeDesign(this.actor)); }
+  async #writeNow() { Object.assign(this, await writeDesign(this.actor, this.slot)); }
   #design() {
     return this.#run("ElevenLabs is making voices (about 10 to 30 seconds)…", async () => {
       if (!this.description.trim() && aiReady()) { this.working = "Writing a description, then making voices…"; this.render(); await this.#writeNow(); }
@@ -526,11 +534,11 @@ export class VoiceDesignApp extends ApplicationV2 {
     const pick = this.previews[i];
     if (!pick) return;
     return this.#run("Saving the voice in your ElevenLabs library…", async () => {
-      const voice = await saveDesignedVoice({ name: this.actor.name, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id) });
-      const prev = voiceProfile(this.actor) ?? {};
+      const voice = await saveDesignedVoice({ name: this.who, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id) });
+      const prev = voiceProfile(this.actor, this.slot) ?? {};
       await saveProfile(this.actor, { ...prev, provider: "elevenlabs", voice, speed: prev.speed ?? 1, notes: prev.notes ?? "",
-        sample: prev.sample || this.sample.split(/(?<=[.!?])\s/)[0], designed: { description: this.description, sample: this.sample } });
-      ui.notifications.info(`${this.actor.name} now speaks with the designed voice.`);
+        sample: prev.sample || this.sample.split(/(?<=[.!?])\s/)[0], designed: { description: this.description, sample: this.sample } }, this.slot);
+      ui.notifications.info(`${this.who} now speaks with the designed voice.`);
       this.onDone?.();
       this.close();
     });
@@ -541,10 +549,10 @@ export class VoiceDesignApp extends ApplicationV2 {
 }
 
 /** The AI's casting note for a designed voice: { description, sample }. */
-async function writeDesign(actor) {
-  const p = voiceProfile(actor);
+async function writeDesign(actor, slot = "voice") {
+  const p = voiceProfile(actor, slot);
   const res = await generateStructured({ system: [DESIGN_TASK], name: "voice_design", schema: DESIGN_SCHEMA, maxTokens: 700, light: true,
-    prompt: `Character: ${describe(actor)}${p?.notes ? `\nManner of speaking: ${p.notes}` : ""}` });
+    prompt: `${slot === "avatar" ? "Speaker" : "Character"}: ${describe(actor, slot)}${p?.notes ? `\nManner of speaking: ${p.notes}` : ""}` });
   return { description: String(res.data?.description ?? "").trim(), sample: String(res.data?.sample ?? "").trim() };
 }
 

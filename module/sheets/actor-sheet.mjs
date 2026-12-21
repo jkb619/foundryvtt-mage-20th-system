@@ -271,6 +271,9 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // Storyteller: the character's voice, chosen while preparing (Biography tab).
     const vp = this.element.querySelector("[data-voice-panel]");
     if (vp && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.mountVoiceEditor(this.actor, vp));
+    // ...and, for a mage, the Avatar's own voice, heard in Seekings.
+    const av = this.element.querySelector("[data-avatar-voice-panel]");
+    if (av && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.mountVoiceEditor(this.actor, av, { slot: "avatar" }));
     // Right-click a dot row to clear it; right-click a wheel box to set Paradox.
     this.element.querySelectorAll(".mta-dots, .mta-boxes").forEach(el => el.addEventListener("contextmenu", ev => {
       ev.preventDefault();

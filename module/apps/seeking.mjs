@@ -16,6 +16,7 @@
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { voiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
+import { voiceProfile, profileLabel } from "./npc-voice.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const FOLDER = "Seekings";
@@ -67,7 +68,8 @@ export async function startSeeking(actor) {
     content: `<p class="mta-hint">${esc(actor.name)}'s Avatar (${esc(avatarOf(actor).essence)} Essence) leads ${player ? esc(player.name) : "you"} through a dream. You can steer it privately, take over the Avatar's lines, or end it at any time, and you decide the outcome.</p>
       <label>Theme (optional) <input type="text" name="theme" placeholder="e.g. her fear of drowning; the Death card; who she failed"/></label>
       <label>Exchanges <select name="turns"><option value="4">4 (short)</option><option value="6" selected>6</option><option value="9">9 (long)</option></select></label>
-      ${voiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>The Avatar speaks aloud (narrator voice)</span></label>` : ""}
+      ${voiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>The Avatar speaks aloud (${voiceProfile(actor, "avatar")?.voice ? `its own voice: ${esc(profileLabel(actor, "avatar"))}` : "narrator voice"})</span></label>
+        ${voiceProfile(actor, "avatar")?.voice ? "" : `<p class="mta-hint">To give the Avatar a voice of its own, use "Avatar's voice" on the sheet's Biography tab.</p>`}` : ""}
       ${player ? "" : `<p class="mta-warn">No player owns ${esc(actor.name)}: you will play the mage yourself.</p>`}`,
     buttons: [{ action: "go", label: "Begin the Seeking", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {
       const f = btn.form.elements; return { theme: f.theme.value.trim(), turns: Number(f.turns.value) || 6, voice: !!f.voice?.checked };
@@ -152,14 +154,30 @@ async function avatarTurn(j) {
     const text = String(res.data?.text ?? "").trim();
     if (!text) throw new AiError("The Avatar said nothing.");
     let audio = null;
-    if (s.voice && voiceReady() && canUpload()) {
-      try { const { blob, ext } = await speak(text, { notes: "An intimate, otherworldly voice, close and unhurried, as if from inside the listener's own mind." }); audio = await storeImage(blob, "mta20-audio", `avatar-${Date.now().toString(36)}.${ext}`); }
-      catch (err) { console.warn("mta20 | avatar voice", err); }
+    if (s.voice) {
+      if (!voiceReady() || !canUpload()) ui.notifications.warn("The Avatar's turn isn't spoken: set up Voice in the AI Assistant settings (and the Storyteller must be able to upload files).");
+      else try { audio = await voiceFor(text, actor); }
+      catch (err) { console.warn("mta20 | avatar voice", err); ui.notifications.warn(`The Avatar's turn isn't spoken: ${err.message}`); }
     }
     await save(j, x => { x.turns.push({ role: "avatar", text, audio, t: Date.now() }); if (res.data?.end || last) x.status = "ending"; });
     await writeTranscript(j);
   } catch (err) { ui.notifications.error(`The Avatar couldn't answer: ${err.message}`); }
   finally { working.delete(j.id); refresh(j); }
+}
+
+/** Speak an Avatar turn in its voice (the mage's Avatar voice if it has one, else the narrator's) and save the audio. */
+const AVATAR_MANNER = "An intimate, otherworldly voice, close and unhurried, as if from inside the listener's own mind.";
+async function voiceFor(text, actor) {
+  const p = actor ? voiceProfile(actor, "avatar") : null;
+  const { blob, ext } = await speak(text, p?.voice ? { provider: p.provider, voice: p.voice, speed: p.speed, notes: [p.notes, AVATAR_MANNER].filter(Boolean).join(" ") } : { notes: AVATAR_MANNER });
+  return storeImage(blob, "mta20-audio", `avatar-${Date.now().toString(36)}.${ext}`);
+}
+
+/** The Avatar's voice playing in this browser (one at a time). */
+let playing = null;
+async function playTurn(src) {
+  try { playing?.stop?.(); } catch { /* already ended */ }
+  playing = await foundry.audio.AudioHelper.play({ src, volume: 0.9, autoplay: true, loop: false }, false);
 }
 
 async function writeTranscript(j) {
@@ -187,8 +205,11 @@ export class SeekingApp extends ApplicationV2 {
     const waiting = s.status === "active" && (!said.length || said.at(-1).role === "mage");
     const el = document.createElement("div");
     el.className = "mta-seeking-body";
+    const canVoice = gm && voiceReady() && canUpload();
+    const voiceBtn = t => t.audio ? `<a class="say" data-sk="play" data-t="${t.t}" data-tooltip="Play the Avatar's words again (on this computer)"><i class="fa-solid fa-volume-high"></i></a>`
+      : canVoice ? `<a class="say mta-ai mta-ai-icon" data-sk="voice" data-t="${t.t}" data-tooltip="Read this aloud in the Avatar's voice (for everyone with the Seeking open)"><i class="fa-solid fa-${this.voicing === t.t ? "spinner fa-spin" : "volume-low"}"></i></a>` : "";
     const turns = s.turns.filter(t => gm || t.role !== "note").map(t => t.role === "avatar"
-      ? `<div class="turn avatar"><p>${esc(t.text)}</p></div>`
+      ? `<div class="turn avatar">${voiceBtn(t)}<p>${esc(t.text)}</p></div>`
       : t.role === "note" ? `<div class="turn note"><i class="fa-solid fa-user-secret"></i> ${esc(t.text)}</div>`
       : `<div class="turn mage"><b>${esc(actor?.name ?? "You")}</b><p>${esc(t.text)}</p></div>`).join("");
     const verdict = s.verdict && (gm || s.verdict.shared) ? `<div class="verdict ${s.verdict.passed ? "pass" : "fail"}">
@@ -215,7 +236,12 @@ export class SeekingApp extends ApplicationV2 {
     result.querySelectorAll("[data-sk]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); this.#act(b.dataset.sk, b, result).catch(err => ui.notifications.error(err.message)); }));
     // Play each new spoken Avatar turn once.
     const s = this.journal.getFlag("mta20", "seeking") ?? {};
-    for (const t of s.turns) if (t.audio && !this.heard.has(t.t)) { this.heard.add(t.t); if (this.rendered && t === s.turns.at(-1)) foundry.audio.AudioHelper.play({ src: t.audio, volume: 0.9, autoplay: true, loop: false }, false); }
+    const last = s.turns.filter(t => t.role === "avatar").at(-1);
+    for (const t of s.turns) if (t.audio && !this.heard.has(t.audio)) {
+      this.heard.add(t.audio);
+      const fresh = this.rendered || Date.now() - (t.voiced ?? t.t) < 3 * 60000;
+      if (t === last && fresh) playTurn(t.audio);
+    }
   }
   async #act(what, b, root) {
     const j = this.journal;
@@ -232,6 +258,20 @@ export class SeekingApp extends ApplicationV2 {
       await save(j, s => { s.turns.push({ role: "avatar", text, t: Date.now() }); });
       await writeTranscript(j);
     } else if (what === "nudge") { maybeAvatarTurn(j, { now: true }); }
+    else if (what === "play") {
+      const t = (j.getFlag("mta20", "seeking")?.turns ?? []).find(x => String(x.t) === b.dataset.t);
+      if (t?.audio) await playTurn(t.audio);
+    } else if (what === "voice") {
+      if (this.voicing) return;
+      const t = (j.getFlag("mta20", "seeking")?.turns ?? []).find(x => String(x.t) === b.dataset.t);
+      if (!t) return;
+      this.voicing = t.t; this.render();
+      try {
+        const audio = await voiceFor(t.text, game.actors.get(j.getFlag("mta20", "seeking")?.actorId));
+        // Saved on the turn: every open Seeking window (the player's too) plays it.
+        await save(j, x => { const y = x.turns.find(z => z.t === t.t); if (y) { y.audio = audio; y.voiced = Date.now(); } });
+      } finally { this.voicing = null; this.render(); }
+    }
     else if (what === "end") { await judge(j); }
     else if (what === "share") {
       await save(j, s => { s.verdict.passed = b.dataset.ok === "1"; s.verdict.shared = true; s.status = "done"; });
