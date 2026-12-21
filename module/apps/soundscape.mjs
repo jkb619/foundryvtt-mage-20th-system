@@ -57,7 +57,35 @@ function sceneText(scene) {
     if (place) bits.push(`From the story "${f.title || j.name}": ${f.summary ?? ""}`, `This place: ${place.description ?? ""}`);
   }
   const amb = scene.getFlag("mta20", "ambience")?.note; if (amb) bits.push(`Ambience so far: ${amb}`);
+  // The scene's linked notes (Scene → Notes), e.g. on a map the Storyteller imported.
+  const notes = scene.journal?.pages?.contents?.filter(p => p.type === "text").map(p => plainText(p.text?.content)).join(" ").trim();
+  if (notes) bits.push(`Scene notes: ${notes.slice(0, 1500)}`);
   return bits.filter(Boolean).join("\n").slice(0, 4000);
+}
+const plainText = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
+
+/** True when the scene has little written about it (an imported map): then the AI looks at the map itself. */
+const needsLook = scene => sceneText(scene).split("\n").length <= 1;
+
+/** The scene's map as a small picture for the AI to look at, or none. */
+async function mapPicture(scene) {
+  const level = scene?.levels?.get?.(scene.initialLevel) ?? scene?.levels?.contents?.[0];
+  const src = scene?.levels ? level?.background?.src : scene?.background?.src;   // Scene#background is deprecated in v14
+  if (!src) return [];
+  try {
+    const { referenceImage } = await import("../ai/video.mjs");
+    const { data, mime } = await referenceImage(src, 1024);
+    return [`data:${mime};base64,${data}`];
+  } catch (err) { console.warn("mta20 | soundscape: couldn't read the map picture", err); return []; }
+}
+
+/** Plan with the AI; for a scene with nothing written about it, the AI also looks at the map (text only if that fails). */
+async function planScene(scene, opts) {
+  const look = needsLook(scene) ? await mapPicture(scene) : [];
+  const ask = images => generateStructured({ ...opts, images, prompt: `${sceneText(scene)}${images.length ? "\nThe map of this place is attached: work out what kind of place it is (indoors or out, size, materials, era, mood) from what it shows." : ""}` });
+  if (!look.length) return ask([]);
+  try { return await ask(look); }
+  catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | soundscape: planning from the map failed, planning from the name", err); return ask([]); }
 }
 
 const PLAN = `# Task: plan the soundscape for a scene in a Mage: The Ascension game (World of Darkness: modern, gritty, uncanny)
@@ -94,7 +122,7 @@ export async function buildSoundscape(scene = canvas?.scene, { confirm = true, s
   if (!source) throw new AiError("Choose a Music or Sound effects provider (Configure AI Assistant), or install and sign in to the Syrinscape Controller module.", { kind: "config" });
   onStep("Planning the soundscape…");
   if (source === "syrinscape") return buildSyrinscape(scene, { confirm, onStep });
-  const res = await generateStructured({ system: [PLAN], name: "soundscape_plan", schema: PLAN_SCHEMA, maxTokens: 1500, light: true, prompt: sceneText(scene) });
+  const res = await planScene(scene, { system: [PLAN], name: "soundscape_plan", schema: PLAN_SCHEMA, maxTokens: 1500, light: true });
   const plan = res.data;
   const items = [];
   if (musicReady()) {
@@ -176,8 +204,8 @@ async function buildSyrinscape(scene, { confirm, onStep }) {
   if (!lib.length) throw new AiError("Couldn't read your Syrinscape library. Check the Syrinscape token in Configure AI Assistant → Sound effects.", { kind: "config" });
   const moods = lib.filter(e => e.kind === "mood"), els = lib.filter(e => e.kind === "element");
   const list = [...moods.slice(0, 250), ...els.slice(0, 250)];
-  const res = await generateStructured({ system: [PICK], name: "syrinscape_pick", schema: PICK_SCHEMA, maxTokens: 400, light: true,
-    context: `Library:\n${list.map((e, i) => `${i + 1}. [${e.kind}] ${e.name}${e.set ? ` (${e.set})` : ""}`).join("\n")}`, prompt: sceneText(scene) });
+  const res = await planScene(scene, { system: [PICK], name: "syrinscape_pick", schema: PICK_SCHEMA, maxTokens: 400, light: true,
+    context: `Library:\n${list.map((e, i) => `${i + 1}. [${e.kind}] ${e.name}${e.set ? ` (${e.set})` : ""}`).join("\n")}` });
   const at = n => list[Number(n) - 1];
   const pick = { kind: "syrinscape", mood: at(res.data.mood) ?? moods[0], combat: at(res.data.combat) ?? null, effects: (res.data.effects ?? []).map(at).filter(Boolean).slice(0, 8) };
   if (confirm) {
@@ -218,6 +246,11 @@ function combatSwitch(combat, on) {
 }
 
 export function registerSoundscapes() {
+  Hooks.on("getSceneContextOptions", (app, options) => {
+    options.push({ label: "Soundscape (AI)", icon: "fa-solid fa-music",
+      visible: () => game.user.isGM && aiReady() && (((musicReady() || sfxReady()) && canUpload()) || syrinscapeReady()),
+      onClick: (event, li) => soundscapeDialog(game.scenes.get(li.dataset.entryId)) });
+  });
   Hooks.on("combatStart", c => combatSwitch(c, true));
   Hooks.on("deleteCombat", c => { if (c.started) combatSwitch(c, false); });
   Hooks.on("updateCombat", (c, ch) => { if (ch.active === false) combatSwitch(c, false); });
