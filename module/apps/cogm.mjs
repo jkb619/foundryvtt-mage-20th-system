@@ -9,7 +9,7 @@
  * The conversation is kept per world (a flag on the Storyteller's user), pictures and long results trimmed.
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
-import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft } from "./cogm-bridge.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing } from "./cogm-bridge.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -40,7 +40,16 @@ const ACTIVITY = {
   lookup_rule: a => ["fa-scale-balanced", `Looked up: ${a.question ?? ""}`],
   narrate: () => ["fa-feather", "Narration"],
   npc_say: a => ["fa-comment", `${a.name ?? "NPC"} speaks`],
-  request_roll: a => ["fa-dice-d10", `Roll for ${a.character ?? "a player"}`]
+  request_roll: a => ["fa-dice-d10", `Roll for ${a.character ?? "a player"}`],
+  move_token: a => ["fa-person-walking", `Move ${a.name ?? ""}`],
+  show_token: a => ["fa-eye", `${a.visible === false ? "Hide" : "Reveal"} ${a.name ?? ""}`],
+  roll_for_npc: a => ["fa-dice", `${a.name ?? "NPC"} rolls`],
+  npc_attack: a => ["fa-crosshairs", `${a.attacker ?? "NPC"} attacks ${a.target ?? ""}`],
+  set_lighting: () => ["fa-lightbulb", "Lighting"],
+  set_ambience: () => ["fa-music", "Ambience"],
+  start_combat: () => ["fa-swords", "Start combat"],
+  next_turn: () => ["fa-forward-step", "Next turn"],
+  end_combat: () => ["fa-flag-checkered", "End combat"]
 };
 
 /* -------------------------------------------- */
@@ -99,9 +108,15 @@ function forModel(history) {
   return out;
 }
 
+const LEVEL_RULES = {
+  1: "Your control level is 1 (Co-GM): you can look and talk (narrate, npc_say, request_roll), but you can't move tokens, roll for NPCs, change the scene or run combat. Suggest those to the Storyteller instead.",
+  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn (even when the NPC only waits or talks), drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then.",
+  3: "Your control level is 3 (Game master): you run the scene. Everything from level 2, and you act on [Table update] messages by yourself: when a player acts, narrate the outcome and ask for the rolls the rules call for; when it's an NPC's turn, run the whole turn (move, attack or act, narrate, next_turn). Keep the story moving, fair and in the World of Darkness's tone. The Storyteller may still approve each step (Drafts first)."
+};
+
 function sceneLine() {
   const sc = canvas?.scene;
-  return `Now: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on" : "off (talking tools post directly)"}.`;
+  return `${LEVEL_RULES[cogmLevel()]}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
 }
 
 /**
@@ -119,7 +134,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
   refresh();
   try {
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await chatWithTools({ system: [SYSTEM, sceneLine()], history: forModel(s.history), tools: TOOL_DEFS, signal: busy.signal, maxTokens: 4000 });
+      const r = await chatWithTools({ system: [SYSTEM, sceneLine()], history: forModel(s.history), tools: toolDefsFor(cogmLevel()), signal: busy.signal, maxTokens: 4000 });
       s.cost += r.cost ?? 0;
       s.model = r.model;
       s.history.push({ role: "assistant", text: r.text ?? "", calls: r.calls ?? [], raw: r.raw, kind });
@@ -157,10 +172,12 @@ export async function askCogm(text, { kind = "ask" } = {}) {
 /*  Listening to the table                      */
 /* -------------------------------------------- */
 
+const listening = () => S("cogmListen", false) || cogmLevel() >= 3;
+
 function onChat(m) {
-  if (!S("cogmListen", false) || game.user !== game.users.activeGM || !aiReady()) return;
+  if (!listening() || game.user !== game.users.activeGM || !aiReady()) return;
   const f = m.flags?.mta20 ?? {};
-  if (f.cogm) return;
+  if (f.cogm || isActing()) return;
   const roll = f.successes !== undefined || f.outcome;
   // Players' messages and everyone's rolls; the Storyteller's own chat lines are left alone.
   if (!roll && m.author?.isGM) return;
@@ -185,7 +202,18 @@ function scheduleListen() {
 /*  Registration, /cogm                         */
 /* -------------------------------------------- */
 
+/** At level 2+ while listening (always at level 3): an NPC's turn comes up, so the co-GM plans it. */
+function onTurn(combat, changes) {
+  if (!("turn" in changes || "round" in changes) || !combat.started) return;
+  if (cogmLevel() < 2 || !listening() || game.user !== game.users.activeGM || !aiReady()) return;
+  const c = combat.combatant;
+  if (!c || c.isDefeated || c.actor?.hasPlayerOwner) return;
+  listenQueue.push(`Combat round ${combat.round}: it is now ${c.name}'s turn (a non-player character). Plan and draft its whole turn.`);
+  scheduleListen();
+}
+
 export function registerCogm() {
+  Hooks.on("updateCombat", (c, ch) => { try { onTurn(c, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
   game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
   Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
@@ -233,6 +261,8 @@ export function openCogm() {
   if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can use the co-GM.");
   (CogmWindow.instance ??= new CogmWindow()).render(true);
 }
+
+const pendingCount = () => draftList().filter(d => d.status === "pending").length;
 
 function refresh() { if (CogmWindow.instance?.rendered) CogmWindow.instance.render(); }
 
@@ -291,22 +321,26 @@ export class CogmWindow extends ApplicationV2 {
         <a data-act="new" data-tooltip="New session (clears this conversation and its drafts)"><i class="fa-solid fa-broom"></i></a>
         <a data-act="setup" data-tooltip="Claude Desktop and the co-GM bridge"><i class="fa-solid fa-plug"></i></a>
       </div>
+      <div class="cg-levels" role="radiogroup" aria-label="AI control level">${Object.entries(LEVELS).map(([n, l]) =>
+        `<button type="button" class="${cogmLevel() === Number(n) ? "active" : ""}" data-level="${n}" data-tooltip="${esc(l.hint)}" aria-pressed="${cogmLevel() === Number(n)}"><i class="fa-solid ${l.icon}"></i> ${n}. ${esc(l.label)}</button>`).join("")}</div>
       <div class="cg-toggles">
         <label class="mta-check" data-tooltip="Narration, NPC lines and roll requests wait for you to post them"><input type="checkbox" data-set="cogmDrafts" ${S("cogmDrafts", true) ? "checked" : ""}/> <span>Drafts first</span></label>
-        <label class="mta-check" data-tooltip="The co-GM follows players' chat and rolls and offers drafts by itself (uses AI credit)"><input type="checkbox" data-set="cogmListen" ${S("cogmListen", false) ? "checked" : ""}/> <span>Listen to the table</span></label>
+        <label class="mta-check" data-tooltip="${cogmLevel() >= 3 ? "Always on at level 3 (Game master)" : "The co-GM follows players' chat and rolls (and NPC turns, at level 2) and offers drafts by itself; uses AI credit"}"><input type="checkbox" data-set="cogmListen" ${listening() ? "checked" : ""} ${cogmLevel() >= 3 ? "disabled" : ""}/> <span>Listen to the table</span></label>
       </div>`;
     const empty = ready ? `<div class="cg-empty"><p>Ask anything about the game in front of you. The co-GM can look at the scene, the map, the characters, chat and the rules, and draft narration, NPC lines and roll requests for you to post.</p><p class="mta-hint">Tip: <code>/cogm your question</code> in chat asks without opening this window.</p></div>`
       : `<div class="cg-empty"><p>Choose a text AI and enter its key first: <a data-act="ai">Configure AI Assistant</a>. Grok, Claude, ChatGPT and Gemini all work.</p></div>`;
     el.innerHTML = `${header}
       <div class="cg-log">${items.length ? items.join("") : empty}
         ${outside.length ? `<div class="cg-outside"><div class="cg-note">Waiting drafts</div>${outside.map(d => this.#draftCard(d)).join("")}</div>` : ""}
+        ${pendingCount() > 1 ? `<div class="cg-allbar"><button type="button" data-act="all"><i class="fa-solid fa-check-double"></i> Approve all ${pendingCount()} in order</button></div>` : ""}
         ${busy ? `<div class="cg-busy"><i class="fa-solid fa-spinner fa-spin"></i> Thinking… <a data-act="stop">Stop</a></div>` : ""}
       </div>
       <div class="cg-quick">
         <button type="button" data-q="What's happening at the table right now? Brief me.">What's happening?</button>
         <button type="button" data-q="Suggest a twist that fits this scene and the characters.">Suggest a twist</button>
         <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
-        <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak.">NPCs' next move</button>
+        <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">NPCs' next move</button>
+        ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">Run this NPC's turn</button>` : ""}
       </div>
       <form class="cg-input"><textarea name="q" rows="2" placeholder="Ask the co-GM" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
         <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="Send (Enter; Shift+Enter for a new line)"><i class="fa-solid fa-paper-plane"></i></button></form>`;
@@ -315,18 +349,20 @@ export class CogmWindow extends ApplicationV2 {
 
   #draftCard(d) {
     const a = d.args ?? {};
-    const status = d.status !== "pending" ? `<span class="cg-done">${d.status === "posted" ? "Posted" : "Discarded"}</span>` : "";
+    const status = d.status !== "pending" ? `<span class="cg-done">${d.status === "posted" ? (["narrate", "npc_say", "request_roll"].includes(d.tool) ? "Posted" : "Done") : "Discarded"}</span>` : "";
     const from = d.source === "claude" ? ` <small>(Claude)</small>` : "";
     const editing = this.#editing.has(d.id) && d.status === "pending";
     let body;
     if (d.tool === "narrate") body = editing ? `<textarea data-edit="text" rows="4">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
     else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">“${esc(a.text)}”</div>`;
-    else body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label><textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>`
+    else if (d.tool === "request_roll") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label><textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>`
       : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+    else if (d.tool === "roll_for_npc") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>` : (a.reason ? `<div><em>${esc(a.reason)}</em></div>` : "");
+    else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
-        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : "Post"}</button>
+        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say"].includes(d.tool) ? "Post" : "Do it"}</button>
         ${d.tool === "narrate" ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
-        <button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>
+        ${["narrate", "npc_say", "request_roll", "roll_for_npc"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>` : ""}
         <button type="button" data-discard="${d.id}">Discard</button></div>`;
     return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> Draft: ${esc(d.title ?? d.tool)}${from} ${status}</div>${body}${buttons}</div>`;
   }
@@ -340,6 +376,20 @@ export class CogmWindow extends ApplicationV2 {
     ta?.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); result.querySelector(".cg-input").requestSubmit(); } });
     result.querySelector(".cg-input").addEventListener("submit", ev => { ev.preventDefault(); this.#send(ta.value); });
     result.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => this.#send(b.dataset.q)));
+    result.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", async () => {
+      const n = Number(b.dataset.level);
+      await game.settings.set("mta20", "cogmLevel", n);
+      load().history.push({ role: "note", text: `Control level ${n}: ${LEVELS[n].label}. ${LEVELS[n].hint}` });
+      save();
+      this.render();
+    }));
+    result.querySelector("[data-act=all]")?.addEventListener("click", async () => {
+      for (const d of draftList().filter(x => x.status === "pending").sort((x, y) => x.created - y.created)) {
+        try { await postDraft(d.id); }
+        catch (err) { ui.notifications.error(`Stopped at "${d.title}": ${err.message}`); break; }
+      }
+      this.render();
+    });
     result.querySelectorAll("[data-set]").forEach(cb => cb.addEventListener("change", async () => { await game.settings.set("mta20", cb.dataset.set, cb.checked); this.render(); }));
     result.querySelector("[data-act=new]")?.addEventListener("click", async () => {
       const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "New co-GM session" }, content: "<p>Clear this conversation and discard its waiting drafts?</p>" });

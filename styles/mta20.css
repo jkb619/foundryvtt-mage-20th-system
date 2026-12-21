@@ -1098,3 +1098,8 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-cogm-alt { padding: 6px 8px; border: 1px solid rgba(143, 211, 255, .35); border-radius: 4px; }
 .mta-cogm-alt a { cursor: pointer; }
 .mta-cogm .cg-ai ul { margin: 0 0 6px; padding-left: 18px; }
+.mta-cogm .cg-levels { display: flex; gap: 4px; padding: 6px 10px 2px; }
+.mta-cogm .cg-levels button { flex: 1 1 0; font-size: 11px; line-height: 22px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .7; }
+.mta-cogm .cg-levels button.active { opacity: 1; border-color: #c9a8ff; background: rgba(160, 120, 255, .25); }
+.mta-cogm .cg-allbar { align-self: stretch; }
+.mta-cogm .cg-allbar button { width: 100%; font-size: 12px; }

@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "mta20-cogm",
   "display_name": "Mage: The Ascension Co-GM (Foundry VTT)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets Claude help you run Mage: The Ascension 20th in Foundry VTT: see the table, narrate, voice NPCs, ask for rolls, whisper advice.",
-  "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. It never moves, changes or deletes anything in your world. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
+  "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. The Storyteller picks its control level in Foundry: 1 Co-GM (look and talk), 2 Hands on the map (also moves tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns), 3 Game master. With Drafts first on, everything waits for the Storyteller's approval. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
   "author": {
     "name": "jkb619",
     "url": "https://github.com/jkb619/foundryvtt-mage-20th-system"
@@ -93,6 +93,42 @@
     {
       "name": "request_roll",
       "description": "Ask a player to roll: posts a card with a Roll button that opens the roll for that character, filled in. The result arrives in chat."
+    },
+    {
+      "name": "move_token",
+      "description": "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or 'next to <token name>'. It won't pass through walls; for a long way round, move in steps. (Control level 2+.)"
+    },
+    {
+      "name": "show_token",
+      "description": "Reveal a hidden token to the players (visible true), or hide one (visible false). (Control level 2+.)"
+    },
+    {
+      "name": "roll_for_npc",
+      "description": "A non-player character rolls one or two traits at a difficulty, rolled with the system's dice and shown in chat. (Control level 2+.)"
+    },
+    {
+      "name": "npc_attack",
+      "description": "A non-player character attacks a target with one of its weapons or natural attacks, rolled with the system's attack rules; the chat card offers the target's defences and the damage roll. (Control level 2+.)"
+    },
+    {
+      "name": "set_lighting",
+      "description": "Set the scene's darkness, 0 (bright) to 1 (pitch dark). (Control level 2+.)"
+    },
+    {
+      "name": "set_ambience",
+      "description": "Turn the scene's background ambience on or off. (Control level 2+.)"
+    },
+    {
+      "name": "start_combat",
+      "description": "Start a fight on the current scene with the named tokens (default: every visible token); NPCs roll initiative. (Control level 2+.)"
+    },
+    {
+      "name": "next_turn",
+      "description": "Advance the fight to the next combatant. (Control level 2+.)"
+    },
+    {
+      "name": "end_combat",
+      "description": "End the current fight. (Control level 2+.)"
     },
     {
       "name": "whisper_storyteller",

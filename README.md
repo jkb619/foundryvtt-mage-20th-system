@@ -39,7 +39,7 @@ Built for Foundry VTT **v13–v14**. System id: `mta20`.
 - **Mage Tarot**: shuffle the deck, deal a Celtic Cross, circular (week or year), linear or single-card spread, turn the cards and get a reading for character creation, NPCs, plots, unexpected developments, spirits, Paradox and Quiet, coincidental cover or rites of passage. Optional AI interpretation, posting to chat, and **Create with AI**: build a character (Actor), a story journal entry, a rote or a Wonder from the spread, with the cards as the AI's brief. Rest the cursor on a face-up card for half a second to see it enlarged, on the table, in chat or in a saved spread. The card art and meanings come with the companion compendium.
 - **Character Builder**: a step-by-step wizard that enforces the M20 creation rules, with drag-and-drop from compendia.
 - **Identity and focus items**: Concept, Affiliation, Sect, Archetype, Avatar Essence, Paradigm, Practice and Instrument item types. Paradigms and Practices fill in a mage's focus; Instruments are added to the list. Drag one onto a character sheet or the Character Builder to fill in that field (Archetypes ask whether they're the Nature or the Demeanor; Affiliations also set the Affinity Sphere choices and the Technocratic names). The companion compendium ships all of them.
-- **Co-GM (optional)**: an AI (Grok, Claude, ChatGPT or Gemini in Foundry, or Claude Desktop) sees the table and helps the Storyteller: narration, NPC voices, roll requests with a Roll button, rules lookups, all as drafts you approve. See *Co-GM* below.
+- **Co-GM (optional)**: an AI (Grok, Claude, ChatGPT or Gemini in Foundry, or Claude Desktop) sees the table and helps the Storyteller, at the level you choose: 1 talks (narration, NPC voices, roll requests with a Roll button, rules lookups), 2 also moves NPC tokens, rolls and attacks for NPCs and runs combat turns, 3 runs NPC turns by itself; all as drafts you approve. See *Co-GM* below.
 - **AI tools (optional)**: a Character Generator and an Effect Translator (its result can be cast, saved as a rote on the caster, or added with *Add to Rotes* to the Rotes folder in the Items sidebar; each suggested alternative has its own *Add to Rotes* and *Save on* buttons) using Anthropic (Claude) or xAI (Grok), with structured output, prompt caching, a validator that keeps generated characters rules-legal, and an optional local PDF library for retrieval. See *AI features* below.
 
 ## Installation
@@ -83,7 +83,15 @@ Optional. An AI can help you run the game as a **co-GM**. You stay the Storytell
 - **see** the current scene, a picture of the map, the characters, chat and rolls, combat, your journals and the rules (the Mage Reference, plus your PDF library if you set one up);
 - **talk**: narrate (optionally aloud), speak as NPCs in their own voices, and ask a player for a roll (they get a **Roll** button with everything filled in).
 
-It never moves, changes or deletes anything in your world. There are two ways to run it; pick one, or use both.
+**You choose how much it may do**, with the level buttons at the top of the Co-GM window (per world):
+
+| Level | The AI can |
+| --- | --- |
+| **1. Co-GM** (default) | look at everything and talk: narration, NPC lines, roll requests |
+| **2. Hands on the map** | also move and reveal NPC tokens (never player characters), roll and attack for NPCs, set the lighting and ambience, start fights, run turns and end fights |
+| **3. Game master** | also follow the table by itself: it reacts to players' chat and rolls, and plans each NPC's turn as it comes up |
+
+At every level, **Drafts first** (on by default) holds each step for your approval; **Approve all** runs a whole drafted NPC turn in order. It never deletes anything but a finished fight, and only when you approve it. There are two ways to run it; pick one, or use both.
 
 | | In Foundry | Claude Desktop (or Claude Code) |
 | --- | --- | --- |
@@ -99,7 +107,7 @@ It never moves, changes or deletes anything in your world. There are two ways to
 3. Ask it anything: *"Pip wants to sneak past the alligator; what should she roll?"*, or use the quick buttons (*What's happening?*, *Suggest a twist*, *Describe the scene*, *NPCs' next move*).
 
 - **Drafts first** (on by default): narration, NPC lines and roll requests wait in the window as drafts. **Post** (or **Post and read aloud**), **Edit** or **Discard** each one; nothing reaches the players until you post it. Untick it to let the co-GM post directly.
-- **Listen to the table** (off by default): the co-GM follows the players' chat and everyone's rolls and offers drafts by itself, for example narrating a failed roll. Each update is an AI call, so it uses credit.
+- **Listen to the table** (off by default; always on at level 3): the co-GM follows the players' chat and everyone's rolls and offers drafts by itself, for example narrating a failed roll; at level 2 and up it also plans each NPC's turn in a fight. Each update is an AI call, so it uses credit.
 - **`/cogm your question`** in chat asks without opening the window; the answer is whispered to you, with a link to any drafts.
 - The conversation is kept per world. The broom button in the window starts a new session.
 - The window shows what the co-GM looked at (the scene, a sheet, a rule) and the session's AI cost.

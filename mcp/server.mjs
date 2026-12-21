@@ -76,9 +76,11 @@ function call(tool, args = {}, timeoutMs = 60000) {
 /*  The tools                                   */
 /* -------------------------------------------- */
 
-const server = new McpServer({ name: "mta20-cogm", version: "0.1.0" }, {
+const server = new McpServer({ name: "mta20-cogm", version: "0.2.0" }, {
   instructions: `You are a co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition game in Foundry VTT, helping the human Storyteller.
-You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller). You cannot move tokens or change the world.
+You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller).
+The Storyteller sets your control level in Foundry. At level 2 (Hands on the map) or 3 (Game master) you can also act on the map: move_token, show_token, roll_for_npc, npc_attack, set_lighting, set_ambience, start_combat, next_turn, end_combat. At level 1 those are refused: suggest them instead. Never move or act for player characters.
+- On an NPC's turn: combat_status and describe_scene, move it if needed (melee needs it next to the target), attack or act, narrate briefly, and always finish with next_turn, even when the NPC only waits or talks.
 - Look before you speak: check the scene and recent chat first.
 - The system does the dice maths. You choose difficulties (M20: 6 is standard, 3 easy to 9 very hard) and say why.
 - Use lookup_rule for rules; cite the Mage Reference page or the book and page it returns.
@@ -104,6 +106,7 @@ const tool = (name, description, shape, opts = {}) => server.registerTool(name, 
   });
 const read = { readOnlyHint: true, openWorldHint: false };
 const talk = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+const act = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 
 server.registerTool("connection_status", { description: "Whether Foundry is connected, and which world.", inputSchema: {}, annotations: read },
   async () => json(foundry ? { connected: true, world: hello?.world ?? null, storyteller: hello?.user ?? null, system: hello?.system ?? null }
@@ -135,6 +138,22 @@ tool("request_roll", "Ask a player to roll: posts a card with a Roll button that
   { character: z.string().describe("The player character who rolls."), traits: z.array(z.string()).min(1).max(2).describe("One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']."),
     difficulty: z.number().int().min(2).max(10).describe("Difficulty (M20: 6 standard)."), successes_needed: z.number().int().min(1).max(20).optional(),
     reason: z.string().optional().describe("What the roll is for, shown to the player.") }, { annotations: talk });
+tool("move_token", "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or 'next to <token name>'. It won't pass through walls; for a long way round, move in steps. (Control level 2+.)",
+  { name: z.string().describe("The token to move."), to: z.string().describe("A cell like F4, a zone name, or 'next to Pip'.") }, { annotations: act });
+tool("show_token", "Reveal a hidden token to the players (visible true), or hide one (visible false). (Control level 2+.)",
+  { name: z.string(), visible: z.boolean() }, { annotations: act });
+tool("roll_for_npc", "A non-player character rolls one or two traits at a difficulty, rolled with the system's dice and shown in chat. (Control level 2+.)",
+  { name: z.string().describe("The NPC."), traits: z.array(z.string()).min(1).max(2), difficulty: z.number().int().min(2).max(10),
+    successes_needed: z.number().int().min(1).max(20).optional(), reason: z.string().optional() }, { annotations: act });
+tool("npc_attack", "A non-player character attacks a target with one of its weapons or natural attacks, rolled with the system's attack rules; the chat card offers the target's defences and the damage roll. (Control level 2+.)",
+  { attacker: z.string(), target: z.string(), attack: z.string().optional().describe("Weapon or natural attack (default: its first)."),
+    called_shot: z.number().int().min(0).max(3).optional(), cover: z.number().int().min(0).max(3).optional() }, { annotations: act });
+tool("set_lighting", "Set the scene's darkness, 0 (bright) to 1 (pitch dark). (Control level 2+.)", { darkness: z.number().min(0).max(1) }, { annotations: act });
+tool("set_ambience", "Turn the scene's background ambience on or off. (Control level 2+.)", { on: z.boolean() }, { annotations: act });
+tool("start_combat", "Start a fight on the current scene with the named tokens (default: every visible token); NPCs roll initiative. (Control level 2+.)",
+  { tokens: z.array(z.string()).optional() }, { annotations: act });
+tool("next_turn", "Advance the fight to the next combatant. (Control level 2+.)", {}, { annotations: act });
+tool("end_combat", "End the current fight. (Control level 2+.)", {}, { annotations: { ...act, destructiveHint: true } });
 tool("whisper_storyteller", "A private note to the human Storyteller: advice, a ruling, a reminder, a suggested twist. Players never see it.",
   { text: z.string() }, { annotations: talk });
 

@@ -9,8 +9,9 @@
  * connects, and only the active GM when several are logged in.
  */
 import { MTA } from "../config.mjs";
-import { traitChoices } from "../dice/rolls.mjs";
-import { zonesOf, tokenZone } from "../zones/zones.mjs";
+import { traitChoices, resolveTrait, rollAttack, powerAsWeapon } from "../dice/rolls.mjs";
+import { rollPool } from "../dice/pool.mjs";
+import { zonesOf, tokenZone, zoneSpot } from "../zones/zones.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
@@ -36,6 +37,7 @@ export function registerCogmBridge() {
     scope: "client", config: true, type: Boolean, default: false,
     onChange: () => connect()
   });
+  game.settings.register("mta20", "cogmLevel", { scope: "world", config: false, type: Number, default: 1 });
   game.settings.register("mta20", "cogmPort", {
     name: "Co-GM bridge port", hint: "The port the MCP server listens on (default 30099; the same as MTA20_MCP_PORT in its settings).",
     scope: "client", config: true, type: Number, default: 30099, onChange: () => connect()
@@ -153,10 +155,20 @@ function healthText(s) {
 }
 
 function cell(t) {
-  const g = canvas.scene?.grid?.size || 100;
-  const col = Math.floor((t.x + (t.width * g) / 2) / g), row = Math.floor((t.y + (t.height * g) / 2) / g);
+  const sc = t.parent ?? canvas.scene;
+  const g = sc?.grid?.size || 100;
+  const { sceneX = 0, sceneY = 0 } = sc?.dimensions ?? {};
+  const col = Math.floor((t.x - sceneX + (t.width * g) / 2) / g), row = Math.floor((t.y - sceneY + (t.height * g) / 2) / g);
   const letters = n => { let s = ""; n++; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
   return `${letters(col)}${row + 1}`;
+}
+
+/** "F4" → the column and row (0-based), or null. */
+function parseCell(text) {
+  const m = /^\s*([A-Za-z]{1,2})\s*(\d{1,3})\s*$/.exec(String(text ?? ""));
+  if (!m) return null;
+  const col = [...m[1].toUpperCase()].reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0) - 1;
+  return { col, row: Number(m[2]) - 1 };
 }
 
 /* -------------------------------------------- */
@@ -493,17 +505,23 @@ const draftsChanged = d => { saveDrafts(); Hooks.callAll("mta20CogmDrafts", d); 
  * @param {object} args
  * @param {{source: "foundry"|"claude"}} o   who asked: the co-GM window's AI, or Claude through MCP
  */
+let acting = 0;
+/** True while a co-GM tool or approved draft is running: its own chat messages aren't table activity. */
+export const isActing = () => acting > 0;
+async function act(fn) { acting++; try { return await fn(); } finally { setTimeout(() => { acting--; }, 1500); } }
+
 export async function runTool(name, args = {}, { source = "foundry" } = {}) {
   const tool = TOOLS[name];
   if (!tool) throw new Error(`Unknown tool "${name}".`);
+  if (MAP_TOOLS.has(name) && cogmLevel() < 2) throw new Error(`The Storyteller has the AI at level 1 (Co-GM): it can look and talk, but not ${ACTION_NAMES[name] ?? name.replace(/_/g, " ")}. They can raise the level in the Co-GM window.`);
   if (TALK.has(name) && S("cogmDrafts", true)) {
     const title = CHECKS[name](args);
     const d = { id: foundry.utils.randomID(), tool: name, args: foundry.utils.deepClone(args), title, source, created: Date.now(), status: "pending" };
     draftList().push(d);
     draftsChanged(d);
-    return { drafted: true, draftId: d.id, note: "Drafted. The Storyteller reviews it in the Co-GM window and posts, edits or discards it; it has not reached the table yet." };
+    return { drafted: true, draftId: d.id, note: "Drafted. The Storyteller reviews it in the Co-GM window and approves, edits or discards it; it has not happened yet, so don't assume its result." };
   }
-  return tool(args);
+  return act(() => tool(args));
 }
 
 /** Post a draft (with the Storyteller's edits), or throw if it no longer works (a token was deleted, say). */
@@ -511,7 +529,7 @@ export async function postDraft(id, { args = {}, readAloud = false } = {}) {
   const d = draftList().find(x => x.id === id);
   if (!d || d.status !== "pending") return null;
   const final = { ...d.args, ...args, ...(d.tool === "narrate" && readAloud ? { read_aloud: true } : {}) };
-  const result = await TOOLS[d.tool](final);
+  const result = await act(() => TOOLS[d.tool](final));
   Object.assign(d, { status: "posted", args: final });
   draftsChanged(d);
   return result;
@@ -548,3 +566,229 @@ export const TOOL_DEFS = [
   { name: "npc_say", description: "A non-player character speaks a line, in chat as that character and in its own voice when it has one (a draft while Drafts first is on). Never for player characters.", parameters: obj({ name: str("The NPC's name or token name."), text: str("What they say."), voice: bool("Speak aloud (default true).") }, ["name", "text"]) },
   { name: "request_roll", description: "Ask a player to roll: a chat card with a Roll button that opens the roll for that character, filled in (a draft while Drafts first is on).", parameters: obj({ character: str("The player character who rolls."), traits: { type: "array", items: { type: "string" }, description: "One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']." }, difficulty: int("Difficulty (M20: 6 standard).", 2, 10), successes_needed: int("Successes needed (default 1).", 1, 20), reason: str("What the roll is for, shown to the player.") }, ["character", "traits", "difficulty"]) }
 ];
+
+/* -------------------------------------------- */
+/*  Levels of AI control                        */
+/* -------------------------------------------- */
+
+/**
+ * The Storyteller chooses how much the AI may do (world setting "cogmLevel"):
+ *  1 Co-GM: reads the table and talks (narration, NPC lines, roll requests).
+ *  2 Hands on the map: also moves and reveals tokens, rolls for NPCs and attacks with them, sets light and sound,
+ *    and runs combat turns.
+ *  3 Game master: as 2, and it follows the table by itself and runs NPC turns as they come up.
+ */
+export const LEVELS = {
+  1: { label: "Co-GM", icon: "fa-comments", hint: "Reads the table and talks: narration, NPC lines, roll requests." },
+  2: { label: "Hands on the map", icon: "fa-hand", hint: "Also moves and reveals tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns." },
+  3: { label: "Game master", icon: "fa-hat-wizard", hint: "Also follows the table by itself and runs NPC turns as they come up. You can still approve each step with Drafts first." }
+};
+export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1)) || 1));
+/** Tools that change the scene: only from level 2. */
+export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "set_lighting", "set_ambience", "start_combat", "next_turn", "end_combat"]);
+/** The tool definitions this level may use. */
+export const toolDefsFor = level => TOOL_DEFS.filter(t => level >= 2 || !MAP_TOOLS.has(t.name));
+
+/* -------------------------------------------- */
+/*  Hands on the map (level 2 and up)           */
+/* -------------------------------------------- */
+
+/** Where a token would go: a cell ("F4"), a zone's name, or "next to <name>"; checked against the scene and walls. */
+function destination(doc, to) {
+  const sc = doc.parent;
+  const g = sc.grid.size, { sceneX, sceneY, sceneWidth, sceneHeight } = sc.dimensions;
+  const text = String(to ?? "").trim();
+  if (!text) throw new Error("Say where to: a cell like F4, a zone's name, or \"next to <name>\".");
+  let spot = null, label = text;
+  const c = parseCell(text);
+  if (c) {
+    const cols = Math.round(sceneWidth / g), rows = Math.round(sceneHeight / g);
+    if (c.col < 0 || c.row < 0 || c.col >= cols || c.row >= rows) throw new Error(`${text} is off the map (columns A–${cell({ x: sceneX + (cols - 1) * g, y: sceneY, width: 1, height: 1, parent: sc }).replace(/\d+$/, "")}, rows 1–${rows}).`);
+    spot = { x: sceneX + c.col * g, y: sceneY + c.row * g };
+  }
+  const near = /^(?:next to|near|beside|by)\s+(.+)$/i.exec(text);
+  if (!spot && near) {
+    const other = findToken(near[1]);
+    const taken = new Set(sc.tokens.filter(t => t.id !== doc.id).map(t => `${t.x},${t.y}`));
+    const around = [];
+    for (let dx = -1; dx <= other.width; dx++) for (let dy = -1; dy <= other.height; dy++) {
+      if (dx >= 0 && dx < other.width && dy >= 0 && dy < other.height) continue;
+      const p = { x: other.x + dx * g, y: other.y + dy * g };
+      if (p.x < sceneX || p.y < sceneY || p.x >= sceneX + sceneWidth || p.y >= sceneY + sceneHeight || taken.has(`${p.x},${p.y}`)) continue;
+      around.push(p);
+    }
+    around.sort((a, b) => Math.hypot(a.x - doc.x, a.y - doc.y) - Math.hypot(b.x - doc.x, b.y - doc.y));
+    spot = around.find(p => !blocked(doc, p)) ?? around[0];
+    if (!spot) throw new Error(`There's no free square next to ${other.name}.`);
+    label = `next to ${other.name}`;
+  }
+  if (!spot) {
+    const zone = zonesOf(sc).find(z => z.name.toLowerCase() === text.toLowerCase()) ?? zonesOf(sc).find(z => z.name.toLowerCase().includes(text.toLowerCase()));
+    if (!zone) throw new Error(`"${text}" isn't a cell (like F4), a zone or "next to <name>".`);
+    spot = zoneSpot(zone, doc);
+    label = zone.name;
+  }
+  if (blocked(doc, spot)) throw new Error(`A wall blocks the straight path from ${cell(doc)} to ${label}. Move in steps: give a cell on the way first.`);
+  return { spot, label };
+}
+
+/** Does a wall block the straight line from the token's centre to its centre at `spot`? */
+function blocked(doc, spot) {
+  const g = doc.parent.grid.size;
+  const a = { x: doc.x + doc.width * g / 2, y: doc.y + doc.height * g / 2 }, b = { x: spot.x + doc.width * g / 2, y: spot.y + doc.height * g / 2 };
+  try { return !!CONFIG.Canvas.polygonBackends.move.testCollision(a, b, { type: "move", mode: "any" }); } catch { return false; }
+}
+
+function findToken(name) {
+  const q = String(name ?? "").trim().toLowerCase();
+  const sc = canvas.scene;
+  if (!sc) throw new Error("No scene is open.");
+  const t = sc.tokens.find(x => x.name.toLowerCase() === q) ?? sc.tokens.find(x => x.name.toLowerCase().includes(q));
+  if (!t) throw new Error(`No token called "${name}" on this scene.`);
+  return t;
+}
+
+/** An NPC's attacks: weapon items and natural-weapon powers (Bite, Claw...). */
+function attacksOf(actor) {
+  const out = actor.items.filter(i => i.type === "weapon").map(i => ({ name: i.name, weapon: i }));
+  for (const p of actor.items.filter(i => i.type === "power")) { const w = powerAsWeapon(actor, p); if (w) out.push({ name: p.name, weapon: w }); }
+  return out;
+}
+
+function pickAttack(actor, name) {
+  const all = attacksOf(actor);
+  if (!all.length) throw new Error(`${actor.name} has no weapons or natural attacks. Use roll_for_npc instead.`);
+  if (!name) return all[0];
+  const q = String(name).toLowerCase();
+  const a = all.find(x => x.name.toLowerCase() === q) ?? all.find(x => x.name.toLowerCase().includes(q));
+  if (!a) throw new Error(`${actor.name} has no attack called "${name}". Attacks: ${all.map(x => x.name).join(", ")}.`);
+  return a;
+}
+
+const npcOnly = (token, what) => { if (token.actor?.hasPlayerOwner) throw new Error(`${token.name} is a player's character: ${what} is the player's to do.`); };
+
+Object.assign(TOOLS, {
+  /** Move a token to a cell, a zone, or next to another token (not through walls). */
+  async move_token({ name, to }) {
+    const doc = findToken(name);
+    npcOnly(doc, "moving them");
+    const from = cell(doc);
+    const { spot, label } = destination(doc, to);
+    await doc.update(spot);
+    // Wait for the move to land, so the next approved step (an attack) sees the token where it ends up.
+    for (let i = 0; i < 50 && (doc.x !== spot.x || doc.y !== spot.y); i++) await new Promise(r => setTimeout(r, 100));
+    return { moved: doc.name, from, to: cell({ ...doc.toObject(), ...spot, parent: doc.parent }), where: label };
+  },
+
+  /** Reveal a hidden token to the players, or hide one. */
+  async show_token({ name, visible = true }) {
+    const doc = findToken(name);
+    await doc.update({ hidden: !visible });
+    return { token: doc.name, visibleToPlayers: !!visible };
+  },
+
+  /** A non-player character rolls traits (Perception + Alertness, Willpower...): rolled now, shown in chat. */
+  async roll_for_npc({ name, traits = [], difficulty = 6, successes_needed = 1, reason = "" }) {
+    const { actor } = findActor(name);
+    if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`);
+    const r0 = prepareRoll({ character: actor.name, traits, difficulty, successes_needed, reason });
+    const parts = r0.chosen.map(c => { const t = resolveTrait(actor, c.key); return { label: t.label || c.label, value: t.value ?? c.value }; });
+    const penalty = actor.system.woundPenalty ?? 0;
+    const pool = Math.max(0, parts.reduce((n, p) => n + p.value, 0) + penalty);
+    const r = await rollPool({ actor, title: reason || r0.label, subtitle: `${r0.label}${penalty ? ` · wounds ${penalty}` : ""}`, kind: "standard",
+      pool, difficulty: r0.diff, needed: r0.need, parts: [...parts, ...(penalty ? [{ label: "wounds", value: penalty }] : [])], flags: { cogm: true } });
+    return { rolled: actor.name, roll: r0.label, pool, difficulty: r0.diff, successes: r.successes, outcome: r.outcome };
+  },
+
+  /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */
+  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0 }) {
+    const atk = findToken(attacker);
+    npcOnly(atk, "attacking");
+    const tgt = findToken(target);
+    const a = pickAttack(atk.actor, attack);
+    const r = await rollAttack(atk.actor, a.weapon, { direct: true, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0 } });
+    if (!r) throw new Error("The attack wasn't rolled.");
+    return { attacker: atk.name, target: tgt.name, attack: a.name, successes: r.successes, outcome: r.outcome,
+      note: r.outcome === "success" ? "Hit: the chat card offers the target's defences and the damage roll." : "Missed." };
+  },
+
+  /** Scene lighting: darkness from 0 (bright) to 1 (pitch dark). */
+  async set_lighting({ darkness }) {
+    const sc = canvas.scene;
+    if (!sc) throw new Error("No scene is open.");
+    const v = Math.min(1, Math.max(0, Number(darkness)));
+    if (!Number.isFinite(v)) throw new Error("Darkness is a number from 0 to 1.");
+    await sc.update({ "environment.darknessLevel": v });
+    return { scene: sc.name, darkness: v };
+  },
+
+  /** The scene's background ambience on or off. */
+  async set_ambience({ on }) {
+    const sc = canvas.scene;
+    if (!sc) throw new Error("No scene is open.");
+    const mix = sc.getFlag("mta20", "ambience");
+    if (!mix) throw new Error("This scene has no ambience set up yet (Scene controls → ambience).");
+    await sc.setFlag("mta20", "ambience", { ...mix, on: !!on });
+    return { scene: sc.name, ambience: on ? "on" : "off" };
+  },
+
+  /** Start a fight on this scene with the named tokens (or every visible token); NPCs roll initiative. */
+  async start_combat({ tokens = [] } = {}) {
+    const sc = canvas.scene;
+    if (!sc) throw new Error("No scene is open.");
+    if (game.combats.find(c => c.scene?.id === sc.id && c.started)) throw new Error("A fight is already running on this scene.");
+    const docs = tokens.length ? tokens.map(findToken) : sc.tokens.filter(t => !t.hidden && t.actor);
+    if (!docs.length) throw new Error("No tokens to put in the fight.");
+    const combat = await Combat.implementation.create({ scene: sc.id, active: true });
+    await combat.createEmbeddedDocuments("Combatant", docs.map(t => ({ tokenId: t.id, sceneId: sc.id, actorId: t.actorId, hidden: t.hidden })));
+    await combat.rollNPC();
+    await combat.startCombat();
+    const players = docs.filter(t => t.actor?.hasPlayerOwner).map(t => t.name);
+    return { started: true, combatants: docs.map(t => t.name), note: players.length ? `Players roll their own initiative: ${players.join(", ")}.` : null };
+  },
+
+  /** Move the fight on to the next combatant. */
+  async next_turn() {
+    const c = game.combat;
+    if (!c?.started) throw new Error("No fight is running.");
+    await c.nextTurn();
+    return { round: c.round, turn: c.combatant?.name ?? null };
+  },
+
+  /** End the fight. */
+  async end_combat() {
+    const c = game.combat;
+    if (!c) throw new Error("No fight is running.");
+    await c.delete();
+    return { ended: true };
+  }
+});
+
+Object.assign(CHECKS, {
+  move_token: ({ name, to }) => { const doc = findToken(name); npcOnly(doc, "moving them"); const { label } = destination(doc, to); return `Move ${doc.name} from ${cell(doc)} to ${label}`; },
+  show_token: ({ name, visible = true }) => `${visible ? "Reveal" : "Hide"} ${findToken(name).name}`,
+  roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return `${actor.name} rolls ${r.label}, difficulty ${r.diff}`; },
+  npc_attack: ({ attacker, target, attack }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); const tgt = findToken(target); return `${atk.name} attacks ${tgt.name} (${pickAttack(atk.actor, attack).name})`; },
+  set_lighting: ({ darkness }) => { const v = Number(darkness); if (!(v >= 0 && v <= 1)) throw new Error("Darkness is a number from 0 to 1."); return `Darkness ${Math.round(v * 100)}%`; },
+  set_ambience: ({ on }) => `Ambience ${on ? "on" : "off"}`,
+  start_combat: ({ tokens = [] } = {}) => { if (tokens.length) tokens.forEach(findToken); return `Start combat${tokens.length ? `: ${tokens.join(", ")}` : " with every visible token"}`; },
+  next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return "Next turn"; },
+  end_combat: () => { if (!game.combat && !fightDrafted()) throw new Error("No fight is running."); return "End the fight"; }
+});
+for (const k of MAP_TOOLS) TALK.add(k);
+/** A fight that is itself still a waiting draft counts as running, for the steps drafted after it. */
+const fightDrafted = () => draftList().some(d => d.status === "pending" && d.tool === "start_combat");
+const ACTION_NAMES = { move_token: "move tokens", show_token: "reveal or hide tokens", roll_for_npc: "roll for NPCs", npc_attack: "attack with NPCs",
+  set_lighting: "change the lighting", set_ambience: "change the ambience", start_combat: "start fights", next_turn: "run combat turns", end_combat: "end fights" };
+
+TOOL_DEFS.push(
+  { name: "move_token", description: "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or \"next to <token name>\". It won't pass through walls; for a long way round, move in steps. (Level 2+.)", parameters: obj({ name: str("The token to move."), to: str("A cell like F4, a zone name, or 'next to Pip'.") }, ["name", "to"]) },
+  { name: "show_token", description: "Reveal a hidden token to the players (visible true), or hide one (visible false). (Level 2+.)", parameters: obj({ name: str("Token name."), visible: bool("True to reveal, false to hide.") }, ["name", "visible"]) },
+  { name: "roll_for_npc", description: "A non-player character rolls one or two traits at a difficulty, rolled and shown in chat (Perception + Alertness to notice, Willpower to resist...). (Level 2+.)", parameters: obj({ name: str("The NPC."), traits: { type: "array", items: { type: "string" }, description: "One or two traits." }, difficulty: int("Difficulty.", 2, 10), successes_needed: int("Successes needed.", 1, 20), reason: str("What the roll is for.") }, ["name", "traits", "difficulty"]) },
+  { name: "npc_attack", description: "A non-player character attacks a target with one of its weapons or natural attacks (Bite, Claw...), rolled with the system's attack rules; the chat card then offers the target's defences and the damage roll. Melee needs the attacker next to the target. (Level 2+.)", parameters: obj({ attacker: str("The attacking NPC's token."), target: str("The target's token."), attack: str("Weapon or natural attack name (default: its first)."), called_shot: int("Called shot: 0 none, 1 medium, 2 small, 3 precise target.", 0, 3), cover: int("Target's cover for ranged attacks: 0-3.", 0, 3) }, ["attacker", "target"]) },
+  { name: "set_lighting", description: "Set the scene's darkness, 0 (bright) to 1 (pitch dark), to fit the mood. (Level 2+.)", parameters: obj({ darkness: { type: "number", description: "0 to 1.", minimum: 0, maximum: 1 } }, ["darkness"]) },
+  { name: "set_ambience", description: "Turn the scene's background ambience on or off. (Level 2+.)", parameters: obj({ on: bool("On or off.") }, ["on"]) },
+  { name: "start_combat", description: "Start a fight on the current scene with the named tokens (default: every visible token). NPCs roll initiative; players roll their own. (Level 2+.)", parameters: obj({ tokens: { type: "array", items: { type: "string" }, description: "Token names (optional)." } }) },
+  { name: "next_turn", description: "Advance the fight to the next combatant. (Level 2+.)", parameters: obj() },
+  { name: "end_combat", description: "End the current fight. (Level 2+.)", parameters: obj() }
+);

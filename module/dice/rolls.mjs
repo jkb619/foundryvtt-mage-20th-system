@@ -668,7 +668,11 @@ function attackZone(actor, w) {
       : `${zr.target} is ${zr.band.label}: ${zr.band.hint}.` };
 }
 
-/** Attack with a weapon item: Dexterity/Strength + Ability vs weapon difficulty. */
+/**
+ * Attack with a weapon item: Dexterity/Strength + Ability vs weapon difficulty.
+ * opts.form: the dialog's choices given directly (no dialog), e.g. for the co-GM: {called, cover, mode, range, dice, ...};
+ * opts.targets: target token documents instead of the user's targets.
+ */
 export async function rollAttack(actor, weapon, opts = {}) {
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn("Desperate defence: this character can do nothing else this turn (M20 p. 411).");
   const toTray = queued(actor, opts);
@@ -688,8 +692,11 @@ export async function rollAttack(actor, weapon, opts = {}) {
     specialty: (attr.value >= 4 && !!attr.spec) || (abil.value >= 4 && !!abil.spec), willpowerLeft: actor.system.willpower?.value ?? 0,
     damageText: w.damageText, rate: w.rate, toTray
   };
-  const form = await formDialog({ title: `${actor.name}: ${weapon.name}`, template: "dialog/attack.hbs", data,
-    label: toTray ? "Add to turn" : "Attack", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-crosshairs" });
+  const form = opts.form
+    ? { difficulty: w.difficulty, dice: 0, needed: 1, called: 0, cover: 0, mode: "single", aimTurns: 1, range: data.rangeSel ?? "normal",
+        specialty: data.specialty, willpower: false, wounds: !!penalty, ...opts.form }
+    : await formDialog({ title: `${actor.name}: ${weapon.name}`, template: "dialog/attack.hbs", data,
+      label: toTray ? "Add to turn" : "Attack", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-crosshairs" });
   if (!form) return null;
   let pool = attr.value + abil.value + num(form.dice) + (form.wounds ? penalty : 0);
   const parts = [{ label: attr.label, value: attr.value, keep: true }, { label: abil.label, value: abil.value, keep: true },
@@ -713,7 +720,8 @@ export async function rollAttack(actor, weapon, opts = {}) {
   const full = pool;
   const exec = async ({ pool = full, willpower = !!form.willpower, note = "" } = {}) => {
   pool = Math.min(full, pool);
-  const targets = [...game.user.targets].map(t => t.document.uuid);
+  const targetDocs = opts.targets ?? [...game.user.targets].map(t => t.document);
+  const targets = targetDocs.map(t => t.uuid);
   const r = await rollPool({
     actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abil.label}${notes.length ? " · " + notes.join(", ") : ""}${note ? " · " + note : ""}`,
     kind: "attack", pool: Math.max(0, pool), difficulty: diff, specialty: !!form.specialty, willpower, parts, needed: Math.max(1, num(form.needed, 1)),
@@ -722,7 +730,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
   // A hit needs the successes the roll asked for (outcome counts "successes needed"); a shortfall is a miss.
   if (r.outcome === "success" && r.successes > 0) {
     const dmg = damagePool(actor, weapon, r.successes, called);
-    const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${[...game.user.targets].map(t => t.name).join(", ")}</p>` : "";
+    const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${targetDocs.map(t => t.name).join(", ")}</p>` : "";
     const defend = defenceButtons(targets, DEFENCE_BY_KIND[w.kind] ?? ["dodge"],
       { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid ?? "", wdmg: JSON.stringify(w.damage), successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
     await appendToMessage(r.message, extra, [...defend, {
