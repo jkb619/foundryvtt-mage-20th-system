@@ -33,8 +33,13 @@ export const MAP_STYLES = {
 const PROMPT_RULES = `You write prompts for an image model that must produce a tabletop RPG battle map for a gridless, zone-based game of Mage: The Ascension (modern World of Darkness).
 The map MUST be an orthographic top-down view seen from directly overhead (90-degree bird's-eye view, like an architect's floor plan rendered as art): no perspective, no horizon, no sky, no tilted or isometric angle, no characters, no text, labels, letters, logos, grid or watermark.
 Show the whole area edge to edge in a wide landscape frame, with clearly separate areas (rooms, counters, doorways, open floor, outdoor ground) so a game master can mark 3-6 zones on it.
-Describe furniture and features as seen from above (tabletops, rooftops, car roofs, tops of shelves). Put the most important words about the overhead view first, then the place, then lighting and style. Keep it under 120 words.`;
-const PROMPT_SCHEMA = { type: "object", additionalProperties: false, required: ["prompt"], properties: { prompt: { type: "string" } } };
+Describe furniture and features as seen from above (tabletops, rooftops, car roofs, tops of shelves). Put the most important words about the overhead view first, then the place, then lighting and style. Keep it under 130 words.
+Scale (important: image models tend to zoom in on a small corner):
+- First decide the real size of the WHOLE place the description names, as width_feet (left to right, the longer side, since the frame is landscape) and height_feet. Typical: a small room 15-25 ft, a bar or shop 40-60 ft, an apartment 40-50 ft, a stretch of tunnel or corridor 60-120 ft long, a warehouse or club floor 80-150 ft, a city street or yard 100-300 ft.
+- The map is played on 5-foot squares with person-sized tokens, so it must show the entire place, every part the description names (rooms, doors, side passages), at that size, never a close-up of one part.
+- In the prompt, say the size early ("the entire 90 by 30 foot tunnel, seen from high above") and keep everything in proportion: doorways about 3 feet wide, a person about 2 feet across, fixtures small; long places stretch the full width of the frame.`;
+const PROMPT_SCHEMA = { type: "object", additionalProperties: false, required: ["prompt", "width_feet", "height_feet"],
+  properties: { prompt: { type: "string" }, width_feet: { type: "number" }, height_feet: { type: "number" } } };
 /** Added to the map prompt when walls will be read from the map: clear walls and doors make them far easier to detect. */
 const WALL_PROMPT_RULES = `The map will also be used to place walls and doors automatically, so draw every wall as a thick, continuous, dark line with crisp edges and strong contrast against the floor; show every door as a clear gap in the wall with a visible door leaf or threshold in a contrasting colour; keep furniture and clutter from overlapping walls. Keep the place true to what it is: a natural place (cave, mine tunnel, forest, canyon, park, ruins) keeps its natural shape, with irregular winding rock or earth edges and open passages instead of built rooms, straight walls and doors; never turn it into a building. In a natural place draw the wall line only where solid rock or earth meets open ground: no outlines around boulders, pools, paths, rubble or other features on the floor. Include these wall and door instructions in the prompt.`;
 const WALL_PLAIN = " Every wall a thick continuous dark line with crisp edges, strong contrast with the floor; doors as clear gaps with a visible door or threshold in a contrasting colour; nothing overlapping the walls. A natural place (cave, forest, ruins) keeps its natural irregular edges and open passages, not built rooms, with wall lines only where solid rock meets open ground, never around boulders, pools or paths.";
@@ -108,7 +113,7 @@ const ROOM_SCHEMA = {
 /** A prompt without the text AI: the same rules, filled in directly. */
 function plainPrompt(description, style, walls = false, wallColor = null) {
   return `Orthographic top-down tabletop RPG battle map, viewed from directly overhead, 90-degree bird's-eye view, no perspective, no horizon, `
-    + `no text, no labels, no grid, no people. ${description.trim().replace(/\.?$/, ".")} Whole area visible in a wide landscape frame, clearly separate areas. `
+    + `no text, no labels, no grid, no people. ${description.trim().replace(/\.?$/, ".")} The entire place visible edge to edge in a wide landscape frame at battle-map scale (doorways about 3 feet wide, small furniture), not a close-up of one part; clearly separate areas. `
     + `Style: ${MAP_STYLES[style]?.text ?? style}.${walls ? WALL_PLAIN : ""}${walls && wallColor ? " " + wallColourRule(wallColor) : ""}`;
 }
 
@@ -511,7 +516,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       generate: SceneBuilder.#onGenerate, cancel: SceneBuilder.#onCancel, models: SceneBuilder.#onModels,
       pick: SceneBuilder.#onPick, save: SceneBuilder.#onSave, build: SceneBuilder.#onBuild, open: SceneBuilder.#onOpen,
-      view: SceneBuilder.#onView, unwall: SceneBuilder.#onUnwall, rewall: SceneBuilder.#onRewall, rezone: SceneBuilder.#onRezone, rescale: SceneBuilder.#onRescale, settings: () => new AiSettingsApp().render(true)
+      view: SceneBuilder.#onView, unwall: SceneBuilder.#onUnwall, rewall: SceneBuilder.#onRewall, rezone: SceneBuilder.#onRezone, rescale: SceneBuilder.#onRescale, rescalePlanned: SceneBuilder.#onRescalePlanned, settings: () => new AiSettingsApp().render(true)
     }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/scene-builder.hbs", scrollable: [".mta-mt-results"] } };
@@ -593,7 +598,9 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
           prompt: `Place: ${this.description}\nStyle: ${MAP_STYLES[this.style].text}`,
           schema: PROMPT_SCHEMA, name: "map_prompt", maxTokens: 1500, signal: P.signal });
         this.prompt = res.data.prompt; promptCost = res.cost; promptUsage = usageText(res);
-      } else this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null);
+        const w = Math.round(Number(res.data.width_feet) || 0), h = Math.round(Number(res.data.height_feet) || 0);
+        this.planned = w >= 10 ? { width: w, height: h || null } : null;
+      } else { this.planned = null; this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null); }
       P.set(`Painting ${this.count} map${this.count > 1 ? "s" : ""} with ${this.model}… this can take a minute.`);
       const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, signal: P.signal });
       if (!images.length) throw new AiError("No pictures came back.");
@@ -700,7 +707,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
         grid: { ...mapGrid(this.grid), ...gridForWidth(g.width, res.data?.width_feet) }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
-        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null,
+        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null, plannedFeet: this.planned?.width ?? null,
           wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
       };
       // Zones, lights and walls go in with the scene itself, so Foundry draws the scene once, whole. Adding Regions one
@@ -724,6 +731,12 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
         wallMode: walls ? (walls.mode === "colour" ? "traced by the wall colour" : "found by contrast (the map didn't use the wall colour)") : null,
         cost: known ? money(costs.reduce((a, b) => a + b, 0)) : `zones ${usageText(res)}` };
+      // A close-up: the picture shows far less than the place was planned at, so tokens crowd it at 5 feet a square.
+      const est = Math.round(Number(res.data?.width_feet) || 0), planned = this.planned?.width ?? 0;
+      if (est && planned && est < planned * 0.55) {
+        this.built.closeUp = { est, planned };
+        ui.notifications.warn(`${scene.name}: the picture shows about ${est} feet across, much less than the ${planned} feet planned (a close-up). Rescale it to ${planned} feet for room to move, or paint it again.`);
+      }
       // Opened from a journal entry's "Build from this entry": tell it the scene is ready (links, NPC tokens).
       if (typeof this.options.onBuilt === "function") {
         P.set("Linking the scene to the journal entry…");
@@ -756,6 +769,15 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onView() { await game.scenes.get(this.built?.sceneId)?.view(); }
+
+  /** A close-up map: size its grid as if it showed the planned width (the Storyteller confirms the number). */
+  static async #onRescalePlanned() {
+    const scene = game.scenes.get(this.built?.sceneId);
+    if (!scene || !this.built?.closeUp) return;
+    await scene.setFlag("mta20", "builder.widthFeet", this.built.closeUp.planned);
+    const r = await rescaleScene(scene, { ask: true });
+    if (r) { ui.notifications.info(`${scene.name}: the map now counts as ${r.widthFeet} feet wide.`); this.built.closeUp = null; this.render(); }
+  }
 
   /** Find the walls and doors of the scene being viewed again, from its map picture. */
   static async #onRewall() {

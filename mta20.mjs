@@ -41,7 +41,6 @@ import { registerSphereFx, play as sphereFx } from "./module/apps/sphere-fx.mjs"
 import { registerLivingPortraits, bringToLife } from "./module/apps/living-portrait.mjs";
 import { registerTarotReveal } from "./module/apps/tarot-reveal.mjs";
 import { registerAmbience, editAmbience, pickAmbience } from "./module/apps/ambience.mjs";
-import { registerTurnPanel } from "./module/apps/turn-panel.mjs";
 import { registerRuleLookup, ruleLookup } from "./module/apps/rule-lookup.mjs";
 import { registerDiaries, writeDiaries } from "./module/apps/diaries.mjs";
 import { registerSeekings, startSeeking } from "./module/apps/seeking.mjs";
@@ -113,7 +112,6 @@ Hooks.once("init", () => {
   registerLivingPortraits();
   registerTarotReveal();
   registerAmbience();
-  registerTurnPanel();
   registerRuleLookup();
   registerDiaries();
   registerSeekings();
