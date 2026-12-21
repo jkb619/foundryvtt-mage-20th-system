@@ -55,7 +55,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     actions: {
       translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave, addRote: EffectTranslator.#onAddRote, altRote: EffectTranslator.#onAltRote,
       chat: EffectTranslator.#onChat, style: EffectTranslator.#onStyle, settings: () => new AiSettingsApp().render(true),
-      openRote: EffectTranslator.#onOpenRote
+      openRote: EffectTranslator.#onOpenRote, useCast: EffectTranslator.#onUseCast, useAlt: EffectTranslator.#onUseAlt
     }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/translator.hbs", scrollable: [".mta-tr-body"] } };
@@ -64,10 +64,41 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   progress = new AiProgress(this);
   styleChoice = null; witnesses = false;
 
-  constructor(options = {}) {
+  /**
+   * @param {object} [options]  application options
+   * @param {object} [pick]  opened from Cast Magick: { actorId, description, onUse(choice) }. The description is
+   *   translated at once, and each option (the main answer, or an alternative) can be used to fill in the cast.
+   */
+  constructor(options = {}, pick = null) {
     super(options);
-    const a = canvas.tokens?.controlled[0]?.actor ?? game.user.character;
+    const a = pick?.actorId ? game.actors.get(pick.actorId) : (canvas.tokens?.controlled[0]?.actor ?? game.user.character);
     if (a?.type === "mage") this.actorId = a.id;
+    this.pick = pick;
+    if (pick?.description) this.description = pick.description;
+  }
+
+  _onFirstRender(context, options) {
+    super._onFirstRender?.(context, options);
+    if (this.pick && this.description && aiReady()) EffectTranslator.#onTranslate.call(this);
+  }
+
+  /** Fill in Cast Magick with the main answer (in the chosen style). */
+  static #onUseCast() {
+    const r = this.result;
+    if (!r || !this.pick) return;
+    const style = this.styleChoice ?? (r.style === "vulgar" ? (this.witnesses ? "witnessed" : "vulgar") : "coincidental");
+    this.pick.onUse({ title: r.title, spheres: this.#levels(), style, summary: r.summary, successes: r.successes || r.suggested_successes || "" });
+    this.close();
+  }
+
+  /** Fill in Cast Magick with an alternative. */
+  static #onUseAlt(event, target) {
+    const alt = this.result?.alternatives?.[Number(target.dataset.alt)];
+    if (!alt || !this.pick) return;
+    const d = this.#altRoteData(alt);
+    if (!Object.values(d.system.spheres).some(Boolean)) return ui.notifications.warn(`Couldn't tell the Spheres of "${alt.spheres}". Set them in Cast Magick by hand.`);
+    this.pick.onUse({ title: d.name, spheres: d.system.spheres, style: d.system.style === "vulgar" ? "vulgar" : "coincidental", summary: alt.note ?? "" });
+    this.close();
   }
 
   get actor() { return game.actors.get(this.actorId) ?? null; }
@@ -96,7 +127,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     return {
       description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", "No caster (general ruling)"], ...mages.map(a => [a.id, a.name])]),
-      actor, aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, view, usage: this.usage, similar: this.similar, witnesses: this.witnesses,
+      actor, aiReady: aiReady(), picking: !!this.pick, busy: this.busy, step: this.progress.step, error: this.error, view, usage: this.usage, similar: this.similar, witnesses: this.witnesses,
       styles: { coincidental: "Coincidental", vulgar: "Vulgar", witnessed: "Vulgar, witnessed" }
     };
   }

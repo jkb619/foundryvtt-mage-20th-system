@@ -356,7 +356,8 @@ export async function castMagick(actor, opts = {}) {
     })),
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
-    extended: opts.extended ?? null, effect: opts.effect ?? "", toTray
+    extended: opts.extended ?? null, effect: opts.effect ?? "", toTray,
+    canTranslate: !!game.settings.get("mta20", "aiProvider")
   };
   const compute = f => {
     const lv = MTA.spheres.map(k => num(f[`sphere.${k}`]));
@@ -398,6 +399,35 @@ export async function castMagick(actor, opts = {}) {
         if (r) el.querySelector(`[name=style][value=${r.system.style === "vulgar" ? "vulgar" : "coincidental"}]`).checked = true;
         update();
       });
+      // Improvised Effect → Effect Translator: the option picked there fills in the Spheres, style and name here.
+      el.querySelector("[data-translate]")?.addEventListener("click", async ev => {
+        ev.preventDefault();
+        const description = el.querySelector("[name=effect]")?.value.trim() ?? "";
+        if (!description) return ui.notifications.warn("Describe what the mage is trying to do first.");
+        const { EffectTranslator } = await import("../apps/translator.mjs");
+        new EffectTranslator({}, { actorId: actor.id, description, onUse: choice => {
+          // The description stays as typed; the translated name titles the roll card.
+          const named = el.querySelector("[name=effectTitle]");
+          if (named) named.value = choice.title || "";
+          for (const k of MTA.spheres) { const inp = el.querySelector(`[name="sphere.${k}"]`); if (inp) inp.value = choice.spheres?.[k] ?? 0; }
+          const st = el.querySelector(`[name=style][value="${choice.style}"]`) ?? el.querySelector(`[name=style][value=${choice.style === "witnessed" ? "vulgar" : "coincidental"}]`);
+          if (st) st.checked = true;
+          const box = el.querySelector("[data-tr-picked]");
+          if (box) {
+            const e = foundry.utils.escapeHTML;
+            box.innerHTML = `<b><i class="fa-solid fa-language"></i> ${e(choice.title)}</b>${choice.summary ? ` · ${e(choice.summary)}` : ""}`
+              + `${choice.successes ? `<br><small><b>Successes:</b> ${e(choice.successes)}</small>` : ""}`;
+            box.hidden = false;
+          }
+          update();
+          dialog.bringToFront?.();
+        } }).render(true);
+      });
+      // Editing the description forgets the translated name (and its summary).
+      el.querySelector("[name=effect]")?.addEventListener("input", () => {
+        const named = el.querySelector("[name=effectTitle]"); if (named) named.value = "";
+        const box = el.querySelector("[data-tr-picked]"); if (box) box.hidden = true;
+      });
       el.addEventListener("change", update);
       el.addEventListener("input", update);
       update();
@@ -416,7 +446,7 @@ export async function castMagick(actor, opts = {}) {
   const specialty = !!form.specialty;
   const ext = opts.extended ?? (form.extended && !toTray ? { target: Math.max(1, num(form.target, 1)), total: 0, rolls: 0 } : null);
   if (form.extended && toTray) ui.notifications.info("Extended rituals take several turns, so this one is added as a single casting roll.");
-  const title = roteItem?.name ?? (form.effect || "Magickal Effect");
+  const title = roteItem?.name ?? (form.effectTitle || form.effect || "Magickal Effect");
   const styleLabel = MTA.castingStyles[form.style].label;
   const full = s.effectiveArete;
   const exec = async ({ pool = full, willpower = !!form.willpower, note = "" } = {}) => {

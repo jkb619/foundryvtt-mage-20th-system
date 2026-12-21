@@ -3,8 +3,13 @@
     <label class="grow">Rote
       <select name="roteId"><option value="">— Improvised Effect —</option>{{#each rotes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select>
     </label>
-    <label class="grow" data-improvised {{#if rote}}hidden{{/if}}>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>
+    <div class="grow mta-improvised" data-improvised {{#if rote}}hidden{{/if}}>
+      <label>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>
+      <input type="hidden" name="effectTitle" value=""/>
+      {{#if canTranslate}}<button type="button" class="mta-btn small" data-translate data-tooltip="Ask the Effect Translator which Spheres, levels and style this takes; pick an option and it fills in this panel"><i class="fa-solid fa-language"></i> Translate</button>{{/if}}
+    </div>
   </div>
+  <div class="mta-tr-picked" data-tr-picked hidden></div>
   <div class="mta-rote-preview" data-rote-preview {{#unless rote}}hidden{{/unless}}>{{{rote.preview}}}</div>
   {{#each zoneNotes}}<p class="{{#if warn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{text}}</p>{{/each}}
   <fieldset class="mta-fieldset">

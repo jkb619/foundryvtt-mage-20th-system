@@ -1017,3 +1017,7 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-voice-previews li button { flex: 0 0 auto; width: auto; }
 .mta-npc-working { margin: 4px 0; padding: 5px 8px; border-radius: 4px; background: rgba(155, 106, 214, 0.14); color: var(--mta-gold, #e3c46d); font-style: italic; }
 .mta-npc-talk-body button[disabled] { opacity: .55; cursor: default; }
+.mta-magick-form .mta-improvised { display: flex; align-items: flex-end; gap: 6px; }
+.mta-magick-form .mta-improvised label { flex: 1; }
+.mta-magick-form .mta-improvised button { flex: 0 0 auto; width: auto; white-space: nowrap; }
+.mta-magick-form .mta-tr-picked { margin: 4px 0; padding: 5px 8px; border-left: 3px solid var(--mta-gold, #e3c46d); background: rgba(155, 106, 214, 0.12); font-size: 12.5px; }
