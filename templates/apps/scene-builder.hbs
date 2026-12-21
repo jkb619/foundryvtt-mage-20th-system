@@ -9,8 +9,8 @@
     <div class="mta-form-row">
       <label>Style <select data-field="style">{{selectOptions styles selected=style}}</select></label>
       <label>Maps <select data-field="count">{{selectOptions counts selected=count}}</select></label>
-      <label class="mta-check" data-tooltip="The text model rewrites your description as a strict top-down image prompt. Untick to send a fixed template instead (no text cost)."><input type="checkbox" data-field="useAi" {{checked useAi}}/><span>Let the text AI write the prompt</span></label>
-      <label class="mta-check" data-tooltip="When building a scene, also paint a cinematic eye-level picture of the place for the mood panel above the map (one more image)."><input type="checkbox" data-field="mood" {{checked mood}}/><span>Paint a mood picture</span></label>
+      {{#if aiReady}}<label class="mta-check" data-tooltip="The text model rewrites your description as a strict top-down image prompt. Untick to send a fixed template instead (no text cost)."><input type="checkbox" data-field="useAi" {{checked useAi}}/><span>Let the text AI write the prompt</span></label>{{/if}}
+      {{#if canPaint}}<label class="mta-check" data-tooltip="When building a scene, also paint a cinematic eye-level picture of the place for the mood panel above the map (one more image)."><input type="checkbox" data-field="mood" {{checked mood}}/><span>Paint a mood picture</span></label>{{/if}}
       <label class="mta-check" data-tooltip="Lay a square grid over the built scene, sized to the place: the AI judges how many feet the map shows and each square is 5 feet (a person-sized token). Untick for a gridless scene."><input type="checkbox" data-field="grid" {{checked grid}}/><span>Grid</span></label>
       <label class="mta-check" data-tooltip="Experimental. The AI marks out zones (rooms and areas) on the map for zone play: range bands, Step and Engage, Sleeper witnesses. Off: the scene gets the map, lights, darkness and any walls, with no zones; you can draw Regions yourself or use Zones from walls later."><input type="checkbox" data-field="zones" {{checked zones}}/><span>Zones (experimental)</span></label>
       <label class="mta-check" data-tooltip="Experimental. New maps are painted with clear walls and doors, and the scene's walls and doors are found by image analysis when it is built (no extra AI cost). Straight walls work best; expect a few to fix or remove, and curved walls are skipped."><input type="checkbox" data-field="walls" {{checked walls}}/><span>Walls and doors (experimental)</span></label>
@@ -22,12 +22,12 @@
         <input type="text" data-field="model" value="{{model}}" list="mta-mt-models"/>
         <datalist id="mta-mt-models">{{#each models}}<option value="{{id}}">{{label}}</option>{{/each}}</datalist>
       </label>
-      <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask the picture provider which models its key can use"><i class="fa-solid fa-list"></i> Load image models</button>
+      {{#if canPaint}}<button type="button" class="mta-btn" data-action="models" data-tooltip="Ask the picture provider which models its key can use"><i class="fa-solid fa-list"></i> Load image models</button>{{/if}}
       <button type="button" class="mta-btn" data-action="pick" data-tooltip="Build a scene from an image you already have"><i class="fa-solid fa-folder-open"></i> Use an image…</button>
       {{#if isGM}}<button type="button" class="mta-btn" data-action="rezone" data-tooltip="Rebuild the zones of the scene you're viewing from its walls (hand-drawn ones included): each enclosed area becomes a zone, named by the AI. Fix or add walls first for better zones."><i class="fa-solid fa-vector-square"></i> Zones from walls</button>
       <button type="button" class="mta-btn" data-action="rescale" data-tooltip="Size the tokens on the scene you're viewing to its map: the AI estimates how many feet wide the map is (you can correct it), and a person-sized token becomes 5 feet across. Lights keep their size on the map. New scenes are sized this way when they are built."><i class="fa-solid fa-ruler-combined"></i> Token size</button>{{/if}}
       {{#if isGM}}<button type="button" class="mta-btn" data-action="rewall" data-tooltip="Experimental: find the walls and doors of the scene you're viewing from its map picture. Replaces walls the builder made before; hand-drawn walls stay."><i class="fa-solid fa-dungeon"></i> Redo walls on this scene</button>{{/if}}
-      <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Generate maps</button>
+      {{#if canPaint}}<button type="button" class="mta-btn active mta-ai" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Generate maps</button>{{/if}}
     </div>
   </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
@@ -53,7 +53,7 @@
         {{#if @root.isGM}}
         <span class="mta-mt-buttons">
           {{#unless saved}}<button type="button" class="mta-btn small" data-action="save"><i class="fa-solid fa-floppy-disk"></i> Save</button>{{/unless}}
-          <button type="button" class="mta-btn small active" data-action="build" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> Build scene</button>
+          {{#if @root.aiReady}}<button type="button" class="mta-btn small active mta-ai" data-action="build" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-hammer"></i> Build scene</button>{{/if}}
         </span>
         {{/if}}
       </figcaption>

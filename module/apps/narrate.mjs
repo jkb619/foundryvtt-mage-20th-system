@@ -67,7 +67,7 @@ function addButton(message, html) {
   const combat = !!exchangeOf(message);
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "mta-narrate";
+  btn.className = "mta-narrate mta-ai";
   btn.dataset.tooltip = combat ? "Tell this whole exchange as a passage of story (best once the damage is resolved)" : "Tell this roll as a few lines of story";
   btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Narrate${combat ? " exchange" : ""}`;
   btn.addEventListener("click", ev => {

@@ -255,7 +255,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     return {
       rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid, at: [r.place, r.where].filter(Boolean).join(", ") })), types: NPC_TYPES,
-      places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(),
+      places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(), canMap: aiReady() && imagesReady(),
       items: this.items.map((r, i) => ({ ...r, i, done: !!r.uuid })), itemKinds: ITEM_KINDS, itemPictures: this.itemPictures, canPaintItems: imagesReady() && canUpload(), itemsLeft: this.items.some(r => !r.uuid),
       busy: this.busy, step: this.progress.step, error: this.error, note: this.note, soundscapes: this.soundscapes, canScape: (musicReady() || sfxReady()) && canUpload(),
       anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid) || this.items.some(i => i.uuid), anyLeft: this.rows.some(r => !r.uuid)
@@ -544,8 +544,8 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 /** Header button on AI-written journal entries (Storyteller only). */
 export function registerJournalBuild() {
   Hooks.on("getHeaderControlsJournalEntrySheet", (app, controls) => {
-    if (!game.user.isGM || !app.document?.getFlag?.("mta20", "aiJournal")) return;
-    controls.unshift({ icon: "fa-solid fa-hammer", label: "Build NPCs, items and maps", action: "mta20BuildFromEntry",
+    if (!game.user.isGM || !aiReady() || !app.document?.getFlag?.("mta20", "aiJournal")) return;
+    controls.unshift({ icon: "fa-solid fa-hammer", label: "Build NPCs, items and maps (AI)", action: "mta20BuildFromEntry",
       onClick: () => new JournalBuilder({ journal: app.document }).render(true) });
   });
 }

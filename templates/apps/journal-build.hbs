@@ -2,7 +2,7 @@
   {{#if aiReady}}
   <section class="mta-panel mta-jbuild-all">
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active" data-action="buildAll" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Build everything</button>
+      <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> Build everything</button>
       <span class="mta-hint">Makes every ticked NPC and item and a map for every place without one, then stages the NPCs on their maps (hidden) and links it all. You confirm the cost first.</span>
     </div>
     {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> Give each new map a soundscape (music, ambience, effects)</label>{{/if}}
@@ -21,7 +21,7 @@
       {{/each}}
     </table>
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> Make ticked NPCs</button>
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> Make ticked NPCs</button>{{/if}}
       {{#if canPaint}}<label class="mta-check"><input type="checkbox" data-field="portrait" {{checked portrait}}/> With portraits</label>{{/if}}
     </div>
     <p class="mta-hint">Each NPC is a full character made by the AI (one to three minutes each), in an Actors folder named after this entry.</p>
@@ -40,7 +40,7 @@
       {{/each}}
     </table>
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> Make ticked items</button>
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> Make ticked items</button>{{/if}}
       {{#if canPaintItems}}<label class="mta-check"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> With pictures</label>{{/if}}
     </div>
     <p class="mta-hint">The AI chooses what each is (weapon, Wonder, gear, rote…) and builds its rules, in an Items folder named after this entry. An item whose owner has been made is also given to them.</p>
@@ -56,14 +56,14 @@
       </div>
       <textarea data-pdesc rows="2" placeholder="What it looks like from above: kind, size, layout, main areas, mood" {{#if ../busy}}disabled{{/if}}>{{description}}</textarea>
       <div class="mta-form-row">
-        <button type="button" class="mta-btn small" data-action="map" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Map it again{{else}}Map it{{/if}}</button>
+        {{#if @root.canMap}}<button type="button" class="mta-btn small mta-ai" data-action="map" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Map it again{{else}}Map it{{/if}}</button>{{/if}}
         {{#if scene}}{{#if npcs}}<button type="button" class="mta-btn small" data-action="tokens" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> Place its NPC tokens</button>{{/if}}{{/if}}
       </div>
     </div>
     {{else}}<p class="mta-hint">No places recorded for this entry yet.</p>{{/each}}
     <div class="mta-form-row">
       <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add a place</button>
-      <button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} {{#unless aiReady}}disabled{{/unless}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, where each NPC is found, and the notable items."><i class="fa-solid fa-magnifying-glass-location"></i> Find places and items with AI</button>
+      {{#if aiReady}}<button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, where each NPC is found, and the notable items."><i class="fa-solid fa-magnifying-glass-location"></i> Find places and items with AI</button>{{/if}}
       <label class="mta-check" data-tooltip="When a place's scene is built (or NPCs are made later), the NPCs found there get tokens in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the maps</label>
     </div>
   </section>

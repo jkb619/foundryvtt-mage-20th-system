@@ -1,6 +1,8 @@
 /**
  * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
  */
+import { aiReady } from "./module/ai/providers.mjs";
+import { imagesReady } from "./module/ai/images.mjs";
 import { MTA } from "./module/config.mjs";
 import { MageData, MortalData, SpiritData, CreatureData } from "./module/data/actor-models.mjs";
 import * as ItemModels from "./module/data/item-models.mjs";
@@ -280,14 +282,14 @@ Hooks.on("preUpdateScene", (scene, changes) => {
   }
 });
 
-/** Storyteller: Scene Builder button at the top of the Scenes sidebar. */
+/** Storyteller: Scene Builder button at the top of the Scenes sidebar (needs a text or picture AI key). */
 Hooks.on("renderSceneDirectory", (app, html) => {
-  if (!game.user.isGM) return;
+  if (!game.user.isGM || !(aiReady() || imagesReady())) return;
   const root = html instanceof HTMLElement ? html : html[0];
   if (root.querySelector(".mta-maptest-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "mta-maptest-btn";
+  btn.className = "mta-maptest-btn mta-ai";
   btn.innerHTML = `<i class="fa-solid fa-map"></i> Scene Builder`;
   btn.addEventListener("click", () => game.mta20.sceneBuilder());
   const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
@@ -309,7 +311,7 @@ Hooks.on("renderActorDirectory", (app, html) => {
 
 /** Journal Generator button in the Journal sidebar, for anyone who may create journal entries. */
 Hooks.on("renderJournalDirectory", (app, html) => {
-  if (!game.user.can("JOURNAL_CREATE")) return;
+  if (!game.user.can("JOURNAL_CREATE") || !aiReady()) return;
   const root = html instanceof HTMLElement ? html : html[0];
   if (root.querySelector(".mta-journalgen-btn")) return;
   const btn = document.createElement("button");

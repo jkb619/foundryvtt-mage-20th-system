@@ -34,7 +34,7 @@ function addButtons(root) {
       const b = document.createElement("button"); b.type = "button"; b.className = cls; b.dataset.tooltip = tip;
       b.innerHTML = `<i class="fa-solid ${icon}"></i> ${label}`; b.onclick = () => fn().catch(err => ui.notifications.error(err.message)); bar.append(b);
     };
-    mk("mta-recap-btn", "fa-scroll", "Recap", "Write this session's recap (journal entry with suggested experience)", sessionRecap);
+    mk("mta-recap-btn mta-ai", "fa-scroll", "Recap", "Write this session's recap (journal entry with suggested experience)", sessionRecap);
     mk("mta-previously-btn", "fa-backward", "Previously…", "Play “Previously on…” from the last recap for the table", previouslyOn);
   }, 0);
 }
@@ -222,8 +222,9 @@ function decorateRecapCard(message, html) {
     ui.notifications.info(`Experience awarded: ${done.join(", ") || "none"}.`);
   });
   card.append(box);
+  if (!aiReady()) return;
   const row = document.createElement("div"); row.className = "mta-card-buttons";
-  row.innerHTML = `<button type="button" class="mta-chat-btn"><i class="fa-solid fa-book-journal-whills"></i> Write character diaries</button>`;
+  row.innerHTML = `<button type="button" class="mta-chat-btn mta-ai"><i class="fa-solid fa-book-journal-whills"></i> Write character diaries</button>`;
   row.querySelector("button").addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation();
     import("./diaries.mjs").then(m => m.writeDiaries()).catch(err => ui.notifications.error(err.message)); });
   card.append(row);

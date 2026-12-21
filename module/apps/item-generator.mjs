@@ -165,7 +165,7 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
 /** Item Creator button in the Items sidebar, for anyone who may create items. */
 export function registerItemGenerator() {
   Hooks.on("renderItemDirectory", (app, html) => {
-    if (!game.user.can("ITEM_CREATE")) return;
+    if (!game.user.can("ITEM_CREATE") || !aiReady()) return;
     const root = html instanceof HTMLElement ? html : html[0];
     if (root.querySelector(".mta-itemgen-btn")) return;
     const btn = document.createElement("button");

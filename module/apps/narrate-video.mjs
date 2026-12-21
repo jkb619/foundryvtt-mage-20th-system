@@ -67,6 +67,7 @@ function decorate(message, html) {
       video?.src ? "Make another video of this passage (replaces this one on the card)" : "Make a short video of this passage, using the characters' portraits and the scene",
       () => makeVideo(message).catch(err => { busy.delete(message.id); rerender(message); ui.notifications.error(`Video failed: ${err.message}`); }));
     if (status) { b.disabled = true; b.classList.add("busy"); }
+    b.classList.add("mta-ai");
     row.append(b);
   }
   if (row.children.length) card.append(row);

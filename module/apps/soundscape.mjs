@@ -237,15 +237,15 @@ export function registerSoundscapes() {
 export async function soundscapeDialog(scene = canvas?.scene) {
   if (!scene || !game.user.isGM) return;
   const s = scene.getFlag("mta20", "soundscape");
-  const gen = (musicReady() || sfxReady()) && canUpload(), sy = syrinscapeReady();
+  const gen = aiReady() && (musicReady() || sfxReady()) && canUpload(), sy = aiReady() && syrinscapeReady();
   const { DialogV2 } = foundry.applications.api;
   const choice = await DialogV2.wait({
     window: { title: `Soundscape: ${scene.navName || scene.name}`, icon: "fa-solid fa-music" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
     content: `${s ? `<p>This scene has a ${s.kind === "syrinscape" ? "Syrinscape" : "generated"} soundscape.</p>` : `<p>No soundscape yet. The AI plans music, combat music, an ambience loop and a set of effects from this scene and its story.</p>`}
-      ${!gen && !sy ? `<p class="mta-warn">Choose a Music or Sound effects provider, or add your Syrinscape token, in Configure AI Assistant.</p>` : ""}`,
+      ${!gen && !sy ? `<p class="mta-warn">${aiReady() ? "Choose a Music or Sound effects provider, or add your Syrinscape token," : "Soundscapes are planned by the AI: set up a text provider, and a Music or Sound effects provider or your Syrinscape token,"} in Configure AI Assistant.</p>` : ""}`,
     buttons: [
-      ...(gen ? [{ action: "gen", label: s ? "Make a new one" : "Make it", icon: "fa-solid fa-wand-magic-sparkles", default: true }] : []),
-      ...(sy ? [{ action: "syr", label: "Use Syrinscape", icon: "fa-solid fa-headphones" }] : []),
+      ...(gen ? [{ action: "gen", label: s ? "Make a new one (AI)" : "Make it (AI)", icon: "fa-solid fa-wand-magic-sparkles", default: true }] : []),
+      ...(sy ? [{ action: "syr", label: "Use Syrinscape (AI picks)", icon: "fa-solid fa-headphones" }] : []),
       ...(s ? [{ action: "board", label: "Soundboard", icon: "fa-solid fa-table-cells" }, { action: "remove", label: "Remove", icon: "fa-solid fa-trash" }] : []),
       { action: "cancel", label: "Close", icon: "fa-solid fa-xmark" }]
   });

@@ -253,7 +253,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);
-    ui.notifications.info("AI Assistant settings saved in this browser.");
+    ui.notifications.info("AI Assistant settings saved in this browser."); for (const d of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) d?.render?.();   // AI buttons appear or go with the keys
     this.close();
   }
   /** Fetch the picture models for the chosen picture provider and remember them (with when). */

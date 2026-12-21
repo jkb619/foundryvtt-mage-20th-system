@@ -8,7 +8,7 @@
       <textarea data-field="description" rows="4" placeholder="{{#if isCreatureType}}e.g. A drowned thing that crawls out of the harbour on moonless nights, wearing the faces of sailors it has taken. A real threat for a starting cabal; salt and fire hurt it.{{else}}e.g. A retired stage magician in Chicago who stumbled into real magick during a séance gone wrong. Charming, guilty about a dead assistant, works luck and illusion through card tricks.{{/if}}">{{form.description}}</textarea>
     </label>
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Generating…{{else}}Generate with AI{{/if}}</button>
+      {{#if aiReady}}<button type="button" class="mta-btn active" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Generating…{{else}}Generate with AI{{/if}}</button>{{/if}}
       <button type="button" class="mta-btn" data-action="random" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-dice"></i> Roll Randomly (no AI)</button>
       {{#if canPaint}}<label class="mta-check" data-tooltip="After the AI writes the character, the picture model paints a portrait for the sheet and token."><input type="checkbox" data-field="portrait" {{checked form.portrait}}/> Paint a portrait</label>{{/if}}
       {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}

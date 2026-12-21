@@ -5,7 +5,9 @@
  *    vulgar casting botches, the Storyteller gets a whispered card with Roll Backlash.
  *  - Backlash cards (Storyteller): "Describe backlash" asks the AI for a backlash that echoes the magick that caused
  *    it, at the tier rolled (M20 pp. 548-551); it is posted as a narration card (Read aloud and Generate video work on
- *    it). "Paradox spirit" picks a fitting Paradox spirit from the compendiums (or the world), imports it and places
+ *    it). Its whispered rules card lists what the backlash does in game terms, each with a button that applies it to
+ *    the mage: roll the Burn, add a Paradox Flaw, Quiet or Paradox Realm to the sheet (as a Flaw item), add
+ *    permanent Paradox, or bring a Paradox spirit. "Paradox spirit" picks a fitting Paradox spirit from the compendiums (or the world), imports it and places
  *    its token, hidden, beside the mage, then opens its Talk window.
  *  - The Reality Ledger keeps a "Consensus watch": every witnessed vulgar casting (Sleepers present) is recorded as
  *    something the Technocracy may notice.
@@ -99,14 +101,15 @@ function onBacklash({ successes, botch }) {
 }
 
 function decorateBacklash(message, html) {
+  if (game.user.isGM && message.getFlag("mta20", "kind") === "paradox-rules") return decorateRules(message, html);
   if (!game.user.isGM || message.getFlag("mta20", "kind") !== "backlash") return;
   const card = html.querySelector(".mta-card"); if (!card || card.querySelector(".mta-paradox-ai")) return;
   const res = message.getFlag("mta20", "successes") ?? successesOf(message);
   if (!(res > 0)) return;
   const row = document.createElement("div");
   row.className = "mta-card-buttons mta-paradox-ai";
-  const add = (icon, label, tip, fn) => {
-    const b = document.createElement("button"); b.type = "button"; b.className = "mta-chat-btn"; b.dataset.tooltip = tip;
+  const add = (icon, label, tip, fn, ai = false) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = `mta-chat-btn${ai ? " mta-ai" : ""}`; b.dataset.tooltip = tip;
     b.innerHTML = `<i class="fa-solid ${icon}"></i> ${label}`;
     b.addEventListener("click", async ev => {
       ev.preventDefault(); ev.stopPropagation(); b.disabled = true; const old = b.innerHTML; b.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${label}`;
@@ -115,7 +118,7 @@ function decorateBacklash(message, html) {
     });
     row.append(b);
   };
-  if (aiReady()) add("fa-wand-magic-sparkles", "Describe backlash", "The AI writes a backlash that echoes the magick that caused it, at this tier", () => describeBacklash(message, res));
+  if (aiReady()) add("fa-wand-magic-sparkles", "Describe backlash", "The AI writes a backlash that echoes the magick that caused it, at this tier, with buttons to apply it to the mage", () => describeBacklash(message, res), true);
   if (res >= 11) add("fa-ghost", "Paradox spirit", "Pick a Paradox spirit that fits the magick and place it, hidden, beside the mage", () => summonSpirit(message));
   card.append(row);
 }
@@ -146,9 +149,101 @@ Reality punishes the mage for the magick they worked. Write the backlash so that
 - Match the tier exactly; never exceed it. Keep it plausible within the scene.
 - "story": two to four sentences of vivid, third-person past-tense prose for the table, naming the mage.
 - "rules": one short line for the Storyteller: the mechanical outcome at this tier (for example "Burn: 4 bashing, soakable" or "Paradox Flaw: every light within 10 yards flickers with her heartbeat until the next sunrise; −1 to Stealth").
-Return JSON: { "title": "...", "story": "...", "rules": "..." }`;
-const DESCRIBE_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "story", "rules"],
-  properties: { title: { type: "string" }, story: { type: "string" }, rules: { type: "string" } } };
+- "effects": the same outcome, one entry per mechanical part, so it can be applied to the character sheet:
+  - kind "burn": amount = dice of damage (one per success at the trivial and minor tiers), damage = "bashing", "lethal" or "aggravated".
+  - kind "flaw", "quiet" or "realm": name = a short name, detail = what it does in play and how long it lasts.
+  - kind "permanent_paradox": amount = permanent Paradox points.
+  - kind "spirit": a Paradox spirit comes for the mage; name = what it is like.
+  - kind "sign": an eerie sign with no game effect.
+  Unused fields: amount 0, damage "", name "", detail "".
+Return JSON: { "title": "...", "story": "...", "rules": "...", "effects": [{ "kind": "...", "amount": 0, "damage": "", "name": "", "detail": "" }] }`;
+const DESCRIBE_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "story", "rules", "effects"],
+  properties: { title: { type: "string" }, story: { type: "string" }, rules: { type: "string" },
+    effects: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "amount", "damage", "name", "detail"],
+      properties: { kind: { type: "string", enum: ["burn", "flaw", "quiet", "realm", "permanent_paradox", "spirit", "sign"] }, amount: { type: "integer" },
+        damage: { type: "string" }, name: { type: "string" }, detail: { type: "string" } } } } } };
+
+/** The effects the AI named, kept within the tier rolled (a trivial or minor Burn is at most one die per success). */
+function cleanEffects(list, successes) {
+  return (Array.isArray(list) ? list : []).map(e => {
+    const kind = String(e?.kind ?? "sign");
+    const out = { kind, amount: Math.max(0, Number(e?.amount) || 0), damage: ["bashing", "lethal", "aggravated"].includes(e?.damage) ? e.damage : "bashing",
+      name: String(e?.name ?? "").trim().slice(0, 80), detail: String(e?.detail ?? "").trim().slice(0, 400) };
+    if (kind === "burn") { out.amount = Math.max(1, Math.min(out.amount || successes, successes)); if (successes <= 10) out.damage = "bashing"; }
+    if (kind === "permanent_paradox") out.amount = Math.max(1, Math.min(out.amount || 1, 3));
+    return out;
+  }).filter(e => e.kind !== "sign" && (e.kind !== "permanent_paradox" || successes >= 16));
+}
+
+const EFFECT_ICON = { burn: "fa-fire", flaw: "fa-hand-sparkles", quiet: "fa-brain", realm: "fa-door-open", permanent_paradox: "fa-circle-radiation", spirit: "fa-ghost" };
+const effectLabel = e => ({
+  burn: `Roll Burn: ${e.amount} ${e.damage}`,
+  flaw: `Add Paradox Flaw${e.name ? `: ${e.name}` : ""}`,
+  quiet: `Add Quiet${e.name ? `: ${e.name}` : ""}`,
+  realm: `Add Paradox Realm${e.name ? `: ${e.name}` : ""}`,
+  permanent_paradox: `Add ${e.amount} permanent Paradox`,
+  spirit: "Bring a Paradox spirit"
+})[e.kind] ?? e.kind;
+
+/** Buttons on the whispered rules card: apply each effect to the mage (each once; a done one shows a check). */
+function decorateRules(message, html) {
+  const card = html.querySelector(".mta-card"); if (!card || card.querySelector(".mta-paradox-apply")) return;
+  const effects = message.getFlag("mta20", "effects") ?? [];
+  if (!effects.length) return;
+  const applied = message.getFlag("mta20", "applied") ?? [];
+  const row = document.createElement("div");
+  row.className = "mta-card-buttons mta-paradox-apply";
+  effects.forEach((e, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "mta-chat-btn";
+    const done = applied.includes(i);
+    b.innerHTML = `<i class="fa-solid ${done ? "fa-check" : EFFECT_ICON[e.kind] ?? "fa-bolt"}"></i> ${esc(effectLabel(e))}`;
+    if (e.detail) b.dataset.tooltip = esc(e.detail);
+    b.disabled = done && e.kind !== "burn";
+    b.addEventListener("click", async ev => {
+      ev.preventDefault(); ev.stopPropagation(); b.disabled = true;
+      try {
+        if (await applyEffect(message, e)) await message.setFlag("mta20", "applied", [...new Set([...(message.getFlag("mta20", "applied") ?? []), i])]);
+      } catch (err) { ui.notifications.error(err.message); b.disabled = false; }
+    });
+    row.append(b);
+  });
+  card.append(row);
+}
+
+/** Apply one effect to the mage. Returns true when it was done. */
+async function applyEffect(message, e) {
+  const actor = await fromUuid(message.getFlag("mta20", "actor") ?? "");
+  if (!actor) throw new Error("The mage this backlash belongs to is gone.");
+  if (e.kind === "burn") {
+    const { rollDamage } = await import("../dice/rolls.mjs");
+    await rollDamage({ actor, pool: e.amount, type: e.damage, label: "Paradox Burn", targets: [actor.uuid] });
+    return true;
+  }
+  if (e.kind === "flaw" || e.kind === "quiet" || e.kind === "realm") {
+    const what = { flaw: "Paradox Flaw", quiet: "Quiet", realm: "Paradox Realm" }[e.kind];
+    const title = message.getFlag("mta20", "title") || "Paradox backlash";
+    await actor.createEmbeddedDocuments("Item", [{ name: `${what}: ${e.name || title}`, type: "flaw", img: "systems/mta20/assets/icons/flaw.svg",
+      system: { value: 0, category: "paradox", detail: e.detail.slice(0, 120), source: title,
+        description: `<p>${esc(e.detail)}</p><p class="mta-ref"><em>From the Paradox backlash “${esc(title)}”. Remove it when it ends.</em></p>` } }]);
+    ui.notifications.info(`Added the ${what} to ${actor.name}'s sheet (Flaws).`);
+    return true;
+  }
+  if (e.kind === "permanent_paradox") {
+    const w = actor.system.wheel;
+    const paradox = Math.min(20, w.paradox + e.amount);
+    await actor.update({ "system.wheel.paradox": paradox, "system.wheel.permanent": Math.min(paradox, w.permanent + e.amount),
+      "system.wheel.quintessence": Math.min(w.quintessence, 20 - paradox) });
+    ui.notifications.info(`${actor.name} gains ${e.amount} permanent Paradox.`);
+    return true;
+  }
+  if (e.kind === "spirit") {
+    const backlash = game.messages.get(message.getFlag("mta20", "backlash"));
+    if (!backlash) throw new Error("The backlash roll is no longer in chat.");
+    await summonSpirit(backlash);
+    return true;
+  }
+  return false;
+}
 
 export async function describeBacklash(message, successes) {
   const actor = backlashActor(message);
@@ -170,7 +265,7 @@ export async function describeBacklash(message, successes) {
   await ChatMessage.implementation.create({
     speaker: { alias: "Paradox" }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
     content: `<div class="mta-card"><p><b>${esc(d.title || "Backlash")}:</b> ${esc(d.rules)}</p><p class="mta-note">${esc(tierOf(successes))}</p></div>`,
-    flags: { mta20: { kind: "paradox-rules" } }
+    flags: { mta20: { kind: "paradox-rules", effects: cleanEffects(d.effects, successes), actor: actor?.uuid ?? null, backlash: message.id, title: d.title || "Paradox backlash", applied: [] } }
   });
 }
 

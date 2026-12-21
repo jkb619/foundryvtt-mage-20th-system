@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { aiReady } from "../ai/providers.mjs";
 import { rollPool, render, messageOptions, poolBreakdown } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
 import { rangeContext } from "../zones/overlay.mjs";
@@ -357,7 +358,7 @@ export async function castMagick(actor, opts = {}) {
     arete: s.effectiveArete, areteLabel: s.technocratic ? "Enlightenment" : "Arete",
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
     extended: opts.extended ?? null, effect: opts.effect ?? "", toTray,
-    canTranslate: !!game.settings.get("mta20", "aiProvider")
+    canTranslate: aiReady()
   };
   const compute = f => {
     const lv = MTA.spheres.map(k => num(f[`sphere.${k}`]));

@@ -5,7 +5,7 @@
       <textarea data-field="description" rows="3" placeholder="e.g. Make the security guard forget he saw us, then slip through the locked fire door without leaving marks.">{{description}}</textarea>
     </label>
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active" data-action="translate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-language"></i> {{#if busy}}Translating…{{else}}Translate to Spheres{{/if}}</button>
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="translate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-language"></i> {{#if busy}}Translating…{{else}}Translate to Spheres{{/if}}</button>{{/if}}
       {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
     </div>
     {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}

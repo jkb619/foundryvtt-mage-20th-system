@@ -6,7 +6,7 @@
     <textarea data-field="description" rows="5" placeholder="{{example}}">{{form.description}}</textarea>
   </label>
   <div class="mta-form-row">
-    <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Writing…{{else}}Generate with AI{{/if}}</button>
+    {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Writing…{{else}}Generate with AI{{/if}}</button>{{/if}}
     {{#if canPaint}}<label class="mta-check" data-tooltip="The picture model paints a picture for the entry's first page."><input type="checkbox" data-field="picture" {{checked form.picture}}/> Add a picture</label>{{/if}}
     {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
   </div>

@@ -141,8 +141,8 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
         <select data-v="voice" data-tooltip="Voice">${p.voice ? "" : `<option value="">(no voice yet)</option>`}${opts}</select>
         <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="Speed"/>
         <a class="mta-voice-act" data-v="preview" data-tooltip="Preview (only you hear it)"><i class="fa-solid fa-volume-high"></i></a>
-        ${aiReady() ? `<a class="mta-voice-act" data-v="pick" data-tooltip="Pick a voice from the description"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
-        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act" data-v="design" data-tooltip="Design a new voice for this character (ElevenLabs)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
+        ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="Pick a voice from the description (AI)"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="Design a new voice for this character (ElevenLabs AI)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
       ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly">${esc(p.notes ?? "")}</textarea>
       ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes; they shape the suggested lines.</p>`}`}
@@ -215,7 +215,7 @@ export class VoiceCastApp extends ApplicationV2 {
           <option value="all" ${this.filter === "all" ? "selected" : ""}>Everyone</option>
           ${folders.map(f => `<option value="${f.id}" ${this.filter === f.id ? "selected" : ""}>Folder: ${esc(f.name)}</option>`).join("")}
         </select></label>
-        ${aiReady() ? `<button type="button" class="mta-btn" data-all ${missing && !this.working ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> Pick for everyone without a voice (${missing})</button>` : ""}
+        ${aiReady() ? `<button type="button" class="mta-btn mta-ai" data-all ${missing && !this.working ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> Pick for everyone without a voice (${missing})</button>` : ""}
       </div>
       <p class="mta-hint">${this.working || "Choose voices while you prepare, so they're ready at the table. Preview plays only for you."}</p>
       <ol class="mta-voice-cast-list">${actors.map(a => `<li data-actor="${a.id}"><img src="${esc(a.img)}" alt=""/><span class="name">${esc(a.name)}<small>${esc(a.system?.identity?.concept ?? a.type)}</small></span><div class="ed"></div></li>`).join("") || `<li class="empty">No characters here.</li>`}</ol>`;
@@ -252,10 +252,13 @@ export const voiceCast = () => game.user.isGM ? new VoiceCastApp().render({ forc
 export async function speakAs(actor, text, { token = null, table = true, chat = true } = {}) {
   const line = String(text ?? "").trim();
   if (!line) return;
-  const p = await profileFor(actor);
-  const { blob, ext } = await speak(line, { provider: p.provider, voice: p.voice, notes: p.notes, speed: p.speed });
-  const name = `${actor.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.${ext}`;
-  const src = await storeImage(blob, DIR, name);
+  let src = null;
+  if (anyVoiceReady()) {
+    const p = await profileFor(actor);
+    const { blob, ext } = await speak(line, { provider: p.provider, voice: p.voice, notes: p.notes, speed: p.speed });
+    const name = `${actor.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.${ext}`;
+    src = await storeImage(blob, DIR, name);
+  }
   if (chat) {
     const tok = token ?? actor.getActiveTokens?.()[0]?.document ?? null;
     await ChatMessage.implementation.create({
@@ -263,10 +266,10 @@ export async function speakAs(actor, text, { token = null, table = true, chat = 
       content: `<p>${foundry.utils.escapeHTML(line)}</p>`,
       style: CONST.CHAT_MESSAGE_STYLES.IC,
       whisper: table ? [] : ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
-      flags: { mta20: { kind: "npc-line", audio: { src } } }
+      flags: { mta20: { kind: "npc-line", ...(src ? { audio: { src } } : {}) } }
     });
   }
-  play(src, table);
+  if (src) play(src, table);
   return src;
 }
 
@@ -413,7 +416,7 @@ export function registerNpcVoice() {
     const root = html instanceof HTMLElement ? html : html[0];
     if (root.querySelector(".mta-voicecast-btn")) return;
     const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "mta-voicecast-btn";
+    btn.type = "button"; btn.className = "mta-voicecast-btn mta-ai";
     btn.innerHTML = `<i class="fa-solid fa-microphone-lines"></i> Cast voices`;
     btn.addEventListener("click", () => voiceCast());
     (root.querySelector(".mta-ledger-btn") ?? root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);

@@ -204,7 +204,7 @@ export class SeekingApp extends ApplicationV2 {
         ${mine && s.status === "active" && !waiting ? `<textarea name="answer" rows="3" placeholder="What does ${esc(actor?.name ?? "the mage")} do, say or choose?">${esc(this.draft)}</textarea><button type="button" data-sk="answer"><i class="fa-solid fa-feather"></i> Answer</button>` : ""}
         ${gm && s.status !== "done" ? `<details class="gm"><summary><i class="fa-solid fa-user-secret"></i> Storyteller</summary>
           <textarea name="note" rows="2" placeholder="Steer the Avatar's next turn (the player never sees this)"></textarea>
-          <div class="btns"><a data-sk="note"><i class="fa-solid fa-compass"></i> Add note</a><a data-sk="speak"><i class="fa-solid fa-pen"></i> Write the Avatar's next turn myself</a>${waiting && !working.has(this.journal.id) && aiReady() ? `<a data-sk="nudge"><i class="fa-solid fa-rotate"></i> Let the Avatar answer</a>` : ""}<a data-sk="end"><i class="fa-solid fa-flag-checkered"></i> End and judge</a></div></details>` : ""}
+          <div class="btns"><a data-sk="note"><i class="fa-solid fa-compass"></i> Add note</a><a data-sk="speak"><i class="fa-solid fa-pen"></i> Write the Avatar's next turn myself</a>${waiting && !working.has(this.journal.id) && aiReady() ? `<a data-sk="nudge" class="mta-ai"><i class="fa-solid fa-rotate"></i> Let the Avatar answer</a>` : ""}<a data-sk="end" ${aiReady() ? `class="mta-ai"` : ""}><i class="fa-solid fa-flag-checkered"></i> ${aiReady() ? "End and judge" : "End the dream"}</a></div></details>` : ""}
       </div>`;
     return el;
   }
@@ -244,6 +244,10 @@ async function judge(j) {
   const s = j.getFlag("mta20", "seeking");
   const actor = game.actors.get(s.actorId);
   await save(j, { status: "ending" });
+  if (!aiReady()) {
+    await save(j, { verdict: { passed: false, reasoning: "No AI is set up in this browser, so there is no AI judgement: decide yourself whether the mage came through.", insight: "", shared: false } });
+    return;
+  }
   const res = await generateStructured({ system: [JUDGE], name: "seeking_judge", schema: JUDGE_SCHEMA, maxTokens: 700, light: false,
     context: avatarOf(actor).text, prompt: `${s.theme ? `Theme: ${s.theme}\n\n` : ""}${transcript(s, { notes: false })}` });
   await save(j, { verdict: { passed: !!res.data?.passed, reasoning: res.data?.reasoning ?? "", insight: res.data?.insight ?? "", shared: false } });

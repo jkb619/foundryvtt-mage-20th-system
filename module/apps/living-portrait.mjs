@@ -45,7 +45,7 @@ export function mountLivingPortrait(actor, img, { button = true } = {}) {
   const may = actor.isOwner && videoReady() && canUpload();
   if (!button || !may) return;
   const b = document.createElement("a");
-  b.className = "mta-live-btn";
+  b.className = "mta-live-btn mta-ai mta-ai-icon";
   const working = busy.has(actor.id);
   b.innerHTML = working ? `<i class="fa-solid fa-spinner fa-spin"></i>` : `<i class="fa-solid fa-wand-magic-sparkles"></i>`;
   b.dataset.tooltip = working ? "Bringing the portrait to life…" : src ? "Living portrait: make a new one, or remove it" : "Bring this portrait to life (a short moving loop)";

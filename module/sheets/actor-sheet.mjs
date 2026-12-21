@@ -1,3 +1,5 @@
+import { aiReady } from "../ai/providers.mjs";
+import { anyVoiceReady } from "../ai/voice.mjs";
 import { MTA } from "../config.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
@@ -230,17 +232,17 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       header.insertBefore(btn, before);
     }
     // Storyteller: begin a Seeking (mages).
-    if (header && game.user.isGM && this.actor.type === "mage" && !header.querySelector("[data-action=seeking]")) {
+    if (header && game.user.isGM && this.actor.type === "mage" && aiReady() && !header.querySelector("[data-action=seeking]")) {
       const s = document.createElement("button");
-      s.type = "button"; s.className = "header-control icon fa-solid fa-eye"; s.dataset.action = "seeking";
-      s.dataset.tooltip = "Begin a Seeking: a dream-journey led by this mage's Avatar"; s.setAttribute("aria-label", "Begin a Seeking");
+      s.type = "button"; s.className = "header-control icon fa-solid fa-eye mta-ai mta-ai-icon"; s.dataset.action = "seeking";
+      s.dataset.tooltip = "Begin a Seeking: a dream-journey led by this mage's Avatar (AI)"; s.setAttribute("aria-label", "Begin a Seeking");
       header.insertBefore(s, header.querySelector("[data-action=exportPdf]"));
     }
     // Storyteller: talk as this character, in their voice.
-    if (header && game.user.isGM && !header.querySelector("[data-action=npcTalk]")) {
+    if (header && game.user.isGM && (aiReady() || anyVoiceReady()) && !header.querySelector("[data-action=npcTalk]")) {
       const t = document.createElement("button");
-      t.type = "button"; t.className = "header-control icon fa-solid fa-comment-dots"; t.dataset.action = "npcTalk";
-      t.dataset.tooltip = "Talk as this character (suggested lines, spoken in their voice)"; t.setAttribute("aria-label", "Talk as this character");
+      t.type = "button"; t.className = "header-control icon fa-solid fa-comment-dots mta-ai mta-ai-icon"; t.dataset.action = "npcTalk";
+      t.dataset.tooltip = "Talk as this character (AI-suggested lines, spoken in their voice)"; t.setAttribute("aria-label", "Talk as this character");
       header.insertBefore(t, header.querySelector("[data-action=exportPdf]"));
     }
     return frame;

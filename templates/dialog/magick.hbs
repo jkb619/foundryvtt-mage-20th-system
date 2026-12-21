@@ -6,7 +6,7 @@
     <div class="grow mta-improvised" data-improvised {{#if rote}}hidden{{/if}}>
       <label>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>
       <input type="hidden" name="effectTitle" value=""/>
-      {{#if canTranslate}}<button type="button" class="mta-btn small" data-translate data-tooltip="Ask the Effect Translator which Spheres, levels and style this takes; pick an option and it fills in this panel"><i class="fa-solid fa-language"></i> Translate</button>{{/if}}
+      {{#if canTranslate}}<button type="button" class="mta-btn small mta-ai" data-translate data-tooltip="Ask the Effect Translator which Spheres, levels and style this takes; pick an option and it fills in this panel"><i class="fa-solid fa-language"></i> Translate</button>{{/if}}
     </div>
   </div>
   <div class="mta-tr-picked" data-tr-picked hidden></div>
