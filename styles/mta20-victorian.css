@@ -1,0 +1,38 @@
+/*
+ * The Victorian Age look (System Settings → Era: Victorian Age), after the M20 Victorian Age book: purple damask with
+ * gold filigree, Goudy text, period display type. Only the theme variables change, so every window follows.
+ * Fonts (SIL Open Font License, licences in fonts/): Sorts Mill Goudy (text), IM Fell English SC (headings),
+ * Euphoria Script (titles).
+ */
+@font-face { font-family: "Sorts Mill Goudy"; src: url("../fonts/sorts-mill-goudy-latin-400-normal.woff2") format("woff2"); font-style: normal; }
+@font-face { font-family: "Sorts Mill Goudy"; src: url("../fonts/sorts-mill-goudy-latin-400-italic.woff2") format("woff2"); font-style: italic; }
+@font-face { font-family: "IM Fell English SC"; src: url("../fonts/im-fell-english-sc-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Euphoria Script"; src: url("../fonts/euphoria-script-latin-400-normal.woff2") format("woff2"); }
+
+body.mta20-victorian {
+  --mta-font-title: "IM Fell English SC", "Sorts Mill Goudy", serif;
+  --mta-font-head: "IM Fell English SC", "Sorts Mill Goudy", serif;
+  --mta-font-body: "Sorts Mill Goudy", "EB Garamond", "Georgia", serif;
+  --mta-font-hand: "IM Fell English", "Sorts Mill Goudy", serif;
+  /* Gold and cream on the purple: the book's cover and its parchment pages. */
+  --mta-ink: #f4e8cc;
+  --mta-dim: #d8c49b;
+  --mta-faint: #a28c60;
+  --mta-violet: #b08d3c;
+  --mta-violet-bright: #e3c46d;
+  --mta-silver: #f3e3b8;
+  --mta-line: rgba(196, 160, 82, 0.5);
+}
+body.mta20-victorian.mta20-ui {
+  --font-sans: "Sorts Mill Goudy", "Georgia", serif;
+  --font-body: "Sorts Mill Goudy", "Georgia", serif;
+  --font-primary: "Sorts Mill Goudy", "Georgia", serif;
+  --font-serif: "Sorts Mill Goudy", "Georgia", serif;
+}
+/* Euphoria Script only where it reads well: a character's name, in mixed case and a little larger. Every other title
+   (window titles, the pause banner, headings) uses IM Fell English SC, which holds up in capitals. */
+body.mta20-victorian .mta20 input.mta-name { font-family: "Euphoria Script", "IM Fell English SC", serif; text-transform: none; letter-spacing: 0.01em; font-size: 2.1em; }
+body.mta20-victorian .mta20 h2, body.mta20-victorian .mta20 h3, body.mta20-victorian .mta20 .mta-panel-title { letter-spacing: 0.06em; }
+body.mta20-victorian.mta20-ui #pause figcaption, body.mta20-victorian.mta20-ui #pause h3 { letter-spacing: 0.12em; }
+/* Gold filigree edge on windows. */
+body.mta20-victorian .application.mta20 { box-shadow: 0 0 0 1px #6b5122, 0 0 0 3px rgba(196, 160, 82, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6); }

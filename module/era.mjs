@@ -1,7 +1,8 @@
 /**
  * The world's era (System Settings → "Era"). Modern is M20 as written. Victorian Age (M20 Victorian Age, the
  * "Gaslit Mystery") keeps the same characters and Spheres but changes how magick is judged:
- *  - Coincidental / vulgar / vulgar witnessed become Elegant / Uncanny / Catastrophic (difficulty +3 / +3 / +5),
+ *  - Coincidental / vulgar / vulgar witnessed become Elegant / Uncanny / Catastrophic (difficulty +3 / +4 / +5;
+ *    the summary on p. 130 gives +4 for Uncanny, which p. 138 confirms; one line on p. 131 says +3),
  *    decided by the Territory, not by witnesses (pp. 130-131).
  *  - Paradox is called the Straits: Uncanny earns 1 even when it works, Catastrophic 2; an Elegant botch gives 1
  *    (pp. 131-133). A Flux State Territory doubles the Straits gained (p. 138).
@@ -26,6 +27,28 @@ export const TERRITORIES = {
   flux: { label: "Flux State", hint: "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (p. 138)." }
 };
 
+/**
+ * The setting brief every AI request gets in a Victorian world (added in ai/providers.mjs), so characters, stories,
+ * items, maps and the co-GM all stay in period.
+ */
+export const VICTORIAN_BRIEF = `# Setting: the Victorian Age (M20 Victorian Age, the "Gaslit Mystery")
+This world is set in the 19th century, roughly 1837-1901, not the present day. Everything you write must fit the period: gaslight, steam, telegraphs, railways, revolvers and muzzle-loaders, carriages, newspapers, séances and secret societies. No computers, telephones before the late 1870s, motorcars before the late 1880s, electricity in ordinary homes, or other modern things, unless they are the Order of Reason's secret marvels.
+Terms of the era:
+- Magick is Elegant (subtle, fits local beliefs), Uncanny (eerie and noticeable) or Catastrophic (world-shaking), judged by the Territory where it is cast (Heartland of Empire, the Occult Underworld, the Edges of Dominion, the Wild Lands, a Flux State), not by witnesses. Where a field uses the system's style keys, "coincidental" means Elegant and "vulgar" means Uncanny or Catastrophic.
+- Paradox is called the Straits; its backlashes favour environmental harm, madness (Quiet), disappearances and slow decline.
+- The Technocracy is the Order of Reason, its Conventions are Guilds (Guild of Analytical Reckoners, Society of Celestial Masters, Hippocratic Circle, Guild of Electrodyne Engineers, Void Seekers, Golden Guild, Invisible Exchequers, Lightkeepers, Brotherhood of Mechanicians, Skeleton Keys); its agents are Luminaries.
+- The Traditions use their era names: Ahl-i-Batin, Akashayana, Chakravanti, Chorus Celestial, Dream-Speakers, Order of Hermes, Sahajiya, Verbenae. Crafts include the Bata'a, Hollow Ones, Wulong, Comanche Puha, Kopa Loei, Ngoma, Sisters of Hippolyta, Taftani, Dalou'laoshi, Jidai and Zulu Mechanists.
+- Characters: the "computer" Ability key stands for Finance in this era. There are no Energy Weapons or Jetpack Abilities. Prefer period gear, weapons and drugs from the lists you are given.
+Write about every culture with respect and without slurs or caricature; keep stakes personal and supernatural rather than present-day politics.`;
+
+/** The system blocks for an AI request, with the era brief first in a Victorian world (stable, so prompt caching still works). */
+export const withEra = system => isVictorian() && Array.isArray(system) && !system.includes(VICTORIAN_BRIEF) ? [VICTORIAN_BRIEF, ...system] : system;
+
+/** Names that don't exist in the 1800s: left out of the generators' lists and random rolls in a Victorian world. */
+export const ANACHRONISMS = new Set(["cyberkinesis", "cyberpathy", "necronics", "u.s. government (project twilight)", "extraordinary citizens of the technocratic union",
+  "energy weapons", "jetpack", "computer"]);
+export const anachronism = name => isVictorian() && ANACHRONISMS.has(String(name ?? "").toLowerCase());
+
 /** The Territory of a scene (a scene flag), or "" when none is set. */
 export const victorianResonance = () => { try { return isVictorian() && game.settings.get("mta20", "victorianResonance"); } catch { return false; } };
 
@@ -33,7 +56,9 @@ export const sceneTerritory = (scene = canvas?.scene) => (isVictorian() && scene
 
 /** Words the Victorian era renames in the system's windows and chat cards. */
 const RENAME = [[/\bParadox\b/g, "Straits"], [/\bCoincidental\b/g, "Elegant"], [/\bcoincidental\b/g, "elegant"],
-  [/\bcoincidentally\b/g, "elegantly"], [/\bVulgar\b/g, "Uncanny"], [/\bvulgar\b/g, "uncanny"]];
+  [/\bcoincidentally\b/g, "elegantly"], [/\bVulgar\b/g, "Uncanny"], [/\bvulgar\b/g, "uncanny"],
+  [/\bTechnocratic Union\b/g, "Order of Reason"], [/\bTechnocracy\b/g, "Order of Reason"], [/\bTechnocrats\b/g, "Luminaries"], [/\bTechnocrat\b/g, "Luminary"]];
+const RENAME_TEST = /paradox|coincidental|vulgar|technocra/i;
 
 function relabel(root) {
   if (!root || !isVictorian()) return;
@@ -41,13 +66,13 @@ function relabel(root) {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.parentElement?.closest("textarea, script, style, .editor-content, .ProseMirror")) continue;
     let t = n.nodeValue;
-    if (!/paradox|coincidental|vulgar/i.test(t)) continue;
+    if (!RENAME_TEST.test(t)) continue;
     for (const [re, to] of RENAME) t = t.replace(re, to);
     n.nodeValue = t;
   }
   for (const el of root.querySelectorAll("[data-tooltip], [title], [placeholder]")) for (const a of ["data-tooltip", "title", "placeholder"]) {
     const v = el.getAttribute(a);
-    if (v && /paradox|coincidental|vulgar/i.test(v)) { let t = v; for (const [re, to] of RENAME) t = t.replace(re, to); el.setAttribute(a, t); }
+    if (v && RENAME_TEST.test(v)) { let t = v; for (const [re, to] of RENAME) t = t.replace(re, to); el.setAttribute(a, t); }
   }
 }
 
@@ -65,11 +90,18 @@ export function registerEra() {
   if (!isVictorian()) return;
   const st = MTA.castingStyles;
   st.coincidental.label = "Elegant"; st.coincidental.base = 3;
-  st.vulgar.label = "Uncanny"; st.vulgar.base = 3;
+  st.vulgar.label = "Uncanny"; st.vulgar.base = 4;
   st.witnessed.label = "Catastrophic"; st.witnessed.base = 5;
   MTA.abilityLabels.computer = "Finance";
   document.body.classList.add("mta20-victorian");
-  Hooks.on("renderApplicationV2", (app, el) => { if (el?.classList?.contains("mta20") || app.document?.documentName === "Actor") relabel(el); });
+  Hooks.on("renderApplicationV2", (app, el) => {
+    if (el?.classList?.contains("mta20") || app.document?.documentName === "Actor") relabel(el);
+    // The AI windows say which era they write for.
+    if (el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder")) {
+      const title = el.querySelector(".window-header .window-title");
+      if (title && !title.querySelector(".mta-era-badge")) title.insertAdjacentHTML("beforeend", ` <span class="mta-era-badge">Victorian Age</span>`);
+    }
+  });
   Hooks.on("renderChatMessageHTML", (msg, el) => { if (msg.getFlag?.("mta20", "kind")) relabel(el); });
   // The scene's Territory, in the Scene configuration (Basics tab).
   Hooks.on("renderSceneConfig", (app, html) => {

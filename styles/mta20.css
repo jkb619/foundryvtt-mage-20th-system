@@ -472,7 +472,7 @@
 .mta-ledger-table .mta-p { color: var(--mta-paradox); font-size: 16px; }
 .mta-ledger-table .nowrap { white-space: nowrap; }
 .mta-ledger-btn, .mta-maptest-btn, .mta-journalgen-btn, .mta-itemgen-btn {
-  margin: 4px 8px; font-family: "Cinzel", serif; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px;
+  margin: 4px 8px; font-family: var(--mta-font-head); letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px;
   color: #e2d6f5; background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; width: calc(100% - 16px);
 }
 .mta-ledger-btn:hover, .mta-maptest-btn:hover, .mta-journalgen-btn:hover, .mta-itemgen-btn:hover { box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); color: #fff; }
@@ -1135,3 +1135,5 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-sorc-dialog .mta-sorc-ritual-preview h3 small { font-size: 12px; opacity: .75; }
 .mta-ct-bits .mta-ct-hung { white-space: nowrap; color: #8fe6dc; border: 1px solid rgba(63, 154, 145, .6); border-radius: 8px; padding: 0 5px; background: rgba(63, 154, 145, .18); cursor: pointer; }
 .mta-ct-bits .mta-ct-hung:hover { background: rgba(63, 154, 145, .4); }
+.mta-era-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 8px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle;
+  color: #f3dfa2; background: rgba(138, 106, 42, .35); border: 1px solid #b08d3c; }

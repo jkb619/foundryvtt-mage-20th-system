@@ -7,6 +7,7 @@
  * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
  */
 import { addTextUsage } from "./session-usage.mjs";
+import { withEra } from "../era.mjs";
 const S = k => game.settings.get("mta20", k);
 
 export const PROVIDERS = {
@@ -77,6 +78,7 @@ function limitFor(maxTokens, timeoutMs) { return timeoutMs ?? (maxTokens >= 6000
 const minutes = ms => `${Math.round(ms / 60000)} minutes`;
 
 export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false, timeoutMs = null }) {
+  system = withEra(system);
   const limit = limitFor(maxTokens, timeoutMs);
   let cfg = aiConfig();
   // Light tasks (narration, map width, finding places, an Effect's first look) may use a cheaper model. A task that sends a
@@ -439,6 +441,7 @@ const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 :
  * @returns {Promise<{text, calls, raw, usage, cost, model}>}
  */
 export async function chatWithTools({ system, history, tools, maxTokens = 4000, signal = null }) {
+  system = withEra(system);
   const cfg = aiConfig();
   if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });

@@ -113,13 +113,13 @@ body.mta20-ui #sidebar-tabs [aria-pressed="true"] {
 }
 body.mta20-ui .directory .directory-header,
 body.mta20-ui .directory .header-actions,
-body.mta20-ui .directory .header-search { font-family: "Cinzel", serif; }
+body.mta20-ui .directory .header-search { font-family: var(--mta-font-head); }
 body.mta20-ui .directory .directory-list .directory-item:hover,
 body.mta20-ui .directory .directory-list .entry:hover { background: var(--sidebar-entry-hover-bg); }
 body.mta20-ui .directory .folder > .folder-header {
   background: linear-gradient(90deg, rgba(75, 37, 119, 0.85), rgba(43, 22, 69, 0.75)) !important;
   border-top: 1px solid rgba(195, 155, 255, 0.25); border-bottom: 1px solid rgba(0, 0, 0, 0.5);
-  font-family: "Cinzel", serif; letter-spacing: 0.04em; color: #f1e8ff; text-shadow: 0 1px 0 #000;
+  font-family: var(--mta-font-head); letter-spacing: 0.04em; color: #f1e8ff; text-shadow: 0 1px 0 #000;
 }
 body.mta20-ui .directory .entry-name,
 body.mta20-ui .directory .document-name { font-size: 15px; }
@@ -128,7 +128,7 @@ body.mta20-ui .directory .action-buttons button,
 body.mta20-ui .sidebar-tab .action-buttons button,
 body.mta20-ui .sidebar-tab button.create-entry,
 body.mta20-ui .directory-footer button {
-  font-family: "Cinzel", serif; letter-spacing: 0.03em; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--mta-font-head); letter-spacing: 0.03em; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; color: #e2d6f5;
 }
 body.mta20-ui .sidebar-tab button:hover:not(:disabled) { box-shadow: 0 0 10px rgba(155, 106, 214, 0.6); color: #fff; }
@@ -139,7 +139,7 @@ body.mta20-ui .sidebar-tab input[type="text"] { background: rgba(10, 5, 18, 0.6)
 body.mta20-ui #chat-message,
 body.mta20-ui .chat-form textarea {
   background: rgba(10, 5, 18, 0.75); color: #ede5f7; border: 1px solid rgba(155, 106, 214, 0.45);
-  font-family: "EB Garamond", serif; font-size: 15px; border-radius: 4px;
+  font-family: var(--mta-font-body); font-size: 15px; border-radius: 4px;
 }
 body.mta20-ui #chat-message:focus { border-color: #c39bff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.5); }
 body.mta20-ui .chat-message {
@@ -147,13 +147,13 @@ body.mta20-ui .chat-message {
   border: 1px solid #5a3a8a; border-radius: 4px; color: #ede5f7;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
-body.mta20-ui .chat-message .message-header { font-family: "Cinzel", serif; }
+body.mta20-ui .chat-message .message-header { font-family: var(--mta-font-head); }
 body.mta20-ui .chat-message .message-sender { color: #e2d6f5; font-weight: 600; letter-spacing: 0.02em; }
 body.mta20-ui .chat-message .message-metadata,
 body.mta20-ui .chat-message .message-timestamp { color: #9a88b5; }
 body.mta20-ui .chat-message.whisper { border-color: #8e6bc7; background: linear-gradient(180deg, rgba(58, 29, 94, 0.92), rgba(30, 15, 48, 0.92)); }
 body.mta20-ui .chat-message.blind { border-color: #a8384f; }
-body.mta20-ui .chat-message .dice-roll .dice-total { background: rgba(10, 5, 18, 0.7); border: 1px solid #7a52ad; color: #fff; font-family: "Cinzel", serif; }
+body.mta20-ui .chat-message .dice-roll .dice-total { background: rgba(10, 5, 18, 0.7); border: 1px solid #7a52ad; color: #fff; font-family: var(--mta-font-head); }
 body.mta20-ui .chat-message .dice-roll .dice-total.critical { color: #c39bff; }
 body.mta20-ui .chat-message .dice-roll .dice-total.fumble { color: #ff4f6d; }
 body.mta20-ui #chat-controls { color: #b9a9d0; }
@@ -182,7 +182,7 @@ body.mta20-ui #hotbar #action-bar .slot {
 body.mta20-ui #hotbar .slot:hover { border-color: #c39bff; box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.8), 0 0 10px rgba(155, 106, 214, 0.7); }
 body.mta20-ui #hotbar .slot.full,
 body.mta20-ui #hotbar .slot.active { border-color: #a77ae6; }
-body.mta20-ui #hotbar .slot .key { font-family: "Cinzel", serif; color: #c39bff; text-shadow: 0 1px 0 #000; }
+body.mta20-ui #hotbar .slot .key { font-family: var(--mta-font-head); color: #c39bff; text-shadow: 0 1px 0 #000; }
 body.mta20-ui #hotbar button,
 body.mta20-ui #hotbar .page-control,
 body.mta20-ui #hotbar #hotbar-controls-left button,
@@ -195,11 +195,11 @@ body.mta20-ui #players {
   box-shadow: 0 0 0 1px #000, 0 4px 12px rgba(0, 0, 0, 0.6);
 }
 body.mta20-ui #players .player-name,
-body.mta20-ui #players h3 { font-family: "Cinzel", serif; }
+body.mta20-ui #players h3 { font-family: var(--mta-font-head); }
 body.mta20-ui #scene-navigation .scene,
 body.mta20-ui #scene-navigation li {
   background: linear-gradient(180deg, rgba(43, 22, 69, 0.95), rgba(20, 10, 32, 0.95));
-  border: 1px solid #6c46a3; color: #e2d6f5; font-family: "Cinzel", serif; letter-spacing: 0.03em;
+  border: 1px solid #6c46a3; color: #e2d6f5; font-family: var(--mta-font-head); letter-spacing: 0.03em;
   box-shadow: 0 0 0 1px #000;
 }
 body.mta20-ui #scene-navigation .scene.active,
@@ -215,9 +215,9 @@ body.mta20-ui #combat .combatant.active {
   box-shadow: inset 3px 0 0 #c39bff;
 }
 body.mta20-ui .combat-tracker .token-initiative .initiative,
-body.mta20-ui #combat .token-initiative .initiative { font-family: "Cinzel", serif; color: #f1e8ff; }
+body.mta20-ui #combat .token-initiative .initiative { font-family: var(--mta-font-head); color: #f1e8ff; }
 body.mta20-ui .combat-tracker .encounter-title,
-body.mta20-ui #combat .encounter-title { font-family: "Cinzel", serif; letter-spacing: 0.06em; }
+body.mta20-ui #combat .encounter-title { font-family: var(--mta-font-head); letter-spacing: 0.06em; }
 
 /* ---------- Every other Foundry window ---------- */
 body.mta20-ui .application:not(.mta20) {
@@ -227,7 +227,7 @@ body.mta20-ui .application:not(.mta20) {
 }
 body.mta20-ui .application:not(.mta20) > .window-header {
   background: linear-gradient(180deg, #2b1645 0%, #170c26 100%); border-bottom: 1px solid #6c46a3;
-  color: #e2d6f5; font-family: "Cinzel", serif; letter-spacing: 0.06em;
+  color: #e2d6f5; font-family: var(--mta-font-head); letter-spacing: 0.06em;
 }
 body.mta20-ui .application:not(.mta20) > .window-header .window-title { text-shadow: 0 0 8px rgba(155, 106, 214, 0.8); }
 body.mta20-ui .application:not(.mta20) > .window-content { background: transparent; color: #ede5f7; }
@@ -240,16 +240,16 @@ body.mta20-ui .application:not(.mta20) nav.tabs [aria-pressed="true"],
 body.mta20-ui .application:not(.mta20) nav.tabs .active {
   color: #fff; text-shadow: 0 0 8px #c39bff; border-color: #c39bff;
 }
-body.mta20-ui .application:not(.mta20) nav.tabs { font-family: "Cinzel", serif; letter-spacing: 0.04em; }
+body.mta20-ui .application:not(.mta20) nav.tabs { font-family: var(--mta-font-head); letter-spacing: 0.04em; }
 
 /* Buttons and inputs in core windows */
 body.mta20-ui .application:not(.mta20) button:not(.header-control):not(.icon),
 body.mta20-ui .dialog button {
   background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; color: #e2d6f5;
-  font-family: "EB Garamond", serif; font-weight: 600; font-size: 15px; letter-spacing: 0.01em;
+  font-family: var(--mta-font-body); font-weight: 600; font-size: 15px; letter-spacing: 0.01em;
 }
 /* Cinzel's wide capitals only on the main submit buttons, where there is room. */
-body.mta20-ui .application:not(.mta20) .form-footer button { font-family: "Cinzel", serif; font-weight: 600; font-size: 13px; letter-spacing: 0.05em; }
+body.mta20-ui .application:not(.mta20) .form-footer button { font-family: var(--mta-font-head); font-weight: 600; font-size: 13px; letter-spacing: 0.05em; }
 body.mta20-ui .application:not(.mta20) button:not(.header-control):not(.icon):hover:not(:disabled) {
   background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.65);
 }
@@ -269,19 +269,19 @@ body.mta20-ui .application:not(.mta20) input[type="radio"],
 body.mta20-ui .application:not(.mta20) input[type="range"] { accent-color: #9b6ad6; }
 body.mta20-ui .application:not(.mta20) select option { background: #1c1029; color: #ede5f7; }
 body.mta20-ui .application:not(.mta20) fieldset { border-color: rgba(155, 106, 214, 0.45); }
-body.mta20-ui .application:not(.mta20) fieldset legend { font-family: "Cinzel", serif; color: #c39bff; }
+body.mta20-ui .application:not(.mta20) fieldset legend { font-family: var(--mta-font-head); color: #c39bff; }
 
 /* Journal pages read like the book */
 body.mta20-ui .journal-entry-page,
-body.mta20-ui .journal-page-content { font-family: "EB Garamond", serif; font-size: 16px; line-height: 1.5; color: #ede5f7; }
-body.mta20-ui .journal-entry-page h1, body.mta20-ui .journal-page-content h1 { font-family: "Cinzel Decorative", serif; color: #f6f0ff; text-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
+body.mta20-ui .journal-page-content { font-family: var(--mta-font-body); font-size: 16px; line-height: 1.5; color: #ede5f7; }
+body.mta20-ui .journal-entry-page h1, body.mta20-ui .journal-page-content h1 { font-family: var(--mta-font-title); color: #f6f0ff; text-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
 body.mta20-ui .journal-entry-page h2, body.mta20-ui .journal-page-content h2,
-body.mta20-ui .journal-entry-page h3, body.mta20-ui .journal-page-content h3 { font-family: "Cinzel", serif; color: #e2d6f5; border-bottom: 1px solid rgba(155, 106, 214, 0.4); }
+body.mta20-ui .journal-entry-page h3, body.mta20-ui .journal-page-content h3 { font-family: var(--mta-font-head); color: #e2d6f5; border-bottom: 1px solid rgba(155, 106, 214, 0.4); }
 body.mta20-ui .journal-entry-page blockquote, body.mta20-ui .journal-page-content blockquote {
-  font-family: "IM Fell English", serif; font-style: italic; border-left: 3px solid #9b6ad6; background: rgba(43, 22, 69, 0.45); color: #ede5f7;
+  font-family: var(--mta-font-hand); font-style: italic; border-left: 3px solid #9b6ad6; background: rgba(43, 22, 69, 0.45); color: #ede5f7;
 }
 body.mta20-ui .journal-sidebar .toc,
-body.mta20-ui .journal-entry .pages-list { font-family: "Cinzel", serif; }
+body.mta20-ui .journal-entry .pages-list { font-family: var(--mta-font-head); }
 body.mta20-ui a.content-link,
 body.mta20-ui a.inline-roll { background: var(--content-link-background); border: 1px solid var(--content-link-border-color); color: var(--content-link-text-color); }
 body.mta20-ui a.content-link i,
@@ -299,12 +299,12 @@ body.mta20-ui .context-menu li.context-item:hover { background: rgba(155, 106, 2
 body.mta20-ui #context-menu li.context-item i { color: #c39bff; }
 body.mta20-ui #tooltip,
 body.mta20-ui .locked-tooltip {
-  background: #1a0e28; border: 1px solid #7a52ad; color: #ede5f7; font-family: "EB Garamond", serif; font-size: 14px;
+  background: #1a0e28; border: 1px solid #7a52ad; color: #ede5f7; font-family: var(--mta-font-body); font-size: 14px;
   box-shadow: 0 0 10px rgba(120, 60, 200, 0.45);
 }
 body.mta20-ui #notifications .notification {
   background: linear-gradient(180deg, rgba(43, 22, 69, 0.96), rgba(20, 10, 32, 0.96)); border: 1px solid #7a52ad;
-  color: #ede5f7; font-family: "EB Garamond", serif; font-size: 15px; box-shadow: 0 0 12px rgba(120, 60, 200, 0.45);
+  color: #ede5f7; font-family: var(--mta-font-body); font-size: 15px; box-shadow: 0 0 12px rgba(120, 60, 200, 0.45);
 }
 body.mta20-ui #notifications .notification.warning { border-color: #ffb36b; box-shadow: 0 0 12px rgba(255, 179, 107, 0.4); }
 body.mta20-ui #notifications .notification.error { border-color: #ff4f6d; box-shadow: 0 0 12px rgba(255, 79, 109, 0.45); }
@@ -317,12 +317,12 @@ body.mta20-ui #pause {
 body.mta20-ui #pause img { content: url("../assets/glyphs/prime.svg"); filter: drop-shadow(0 0 14px #9b6ad6); }
 body.mta20-ui #pause figcaption,
 body.mta20-ui #pause h3 {
-  font-family: "Cinzel Decorative", serif; letter-spacing: 0.12em; color: #f6f0ff;
+  font-family: var(--mta-font-title); letter-spacing: 0.12em; color: #f6f0ff;
   text-shadow: 0 0 14px #9b6ad6, 0 2px 0 #000;
 }
 
 /* ---------- Loading bar ---------- */
-body.mta20-ui #loading { background: rgba(14, 8, 23, 0.9); border: 1px solid #6c46a3; color: #ede5f7; font-family: "Cinzel", serif; }
+body.mta20-ui #loading { background: rgba(14, 8, 23, 0.9); border: 1px solid #6c46a3; color: #ede5f7; font-family: var(--mta-font-head); }
 body.mta20-ui #loading #loading-bar { background: linear-gradient(90deg, #4b2577, #9b6ad6, #c39bff); box-shadow: 0 0 10px #9b6ad6; }
 
 /* Readable roll flavour and whisper lines */
@@ -330,8 +330,8 @@ body.mta20-ui .chat-message .flavor-text,
 body.mta20-ui .chat-message .whisper-to { color: #cdbbe8; font-style: italic; }
 
 /* Sidebar headings: keep Cinzel's wide capitals inside the narrow column */
-body.mta20-ui #sidebar h1.title { font-family: "Cinzel Decorative", serif; font-size: 18px; line-height: 1.2; white-space: normal; text-align: center; text-shadow: 0 0 10px rgba(155, 106, 214, 0.8); }
-body.mta20-ui #sidebar h4.divider { font-family: "Cinzel", serif; font-size: 11.5px; letter-spacing: 0.04em; white-space: normal; text-align: center; color: #c39bff; }
+body.mta20-ui #sidebar h1.title { font-family: var(--mta-font-title); font-size: 18px; line-height: 1.2; white-space: normal; text-align: center; text-shadow: 0 0 10px rgba(155, 106, 214, 0.8); }
+body.mta20-ui #sidebar h4.divider { font-family: var(--mta-font-head); font-size: 11.5px; letter-spacing: 0.04em; white-space: normal; text-align: center; color: #c39bff; }
 body.mta20-ui #sidebar h1, body.mta20-ui #sidebar h2, body.mta20-ui #sidebar h3 { overflow-wrap: anywhere; }
 
 /* ---------- Foundry's shared tool-button colours (sidebar tabs, chat controls, hotbar, token HUD) ---------- */

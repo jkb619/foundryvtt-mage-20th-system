@@ -9,9 +9,10 @@ export function victorianPages() {
   const magick = `<p>Turn this on with <b>System Settings → Era: Victorian Age</b>. Characters, Spheres and Arete work as in M20; what changes is how the world judges magick. In the 1800s the question isn't whether anyone saw it, but whether the <b>Territory</b> accepts it (M20 Victorian Age pp. 130-132).</p>
 ${table(["Kind", "What it looks like", "Difficulty", "Straits on a success", "Straits on a botch"], [
     ["<b>Elegant</b>", "Quiet and subtle; fits what the locals believe (mental nudges, luck, small healings, a wind whistled up)", "highest Sphere + 3", "none", "1"],
-    ["<b>Uncanny</b>", "Noticeable and eerie but not world-shaking (a visible ghost, an animal shape, fire in the palm)", "highest Sphere + 3", "1", "1 + highest Sphere"],
+    ["<b>Uncanny</b>", "Noticeable and eerie but not world-shaking (a visible ghost, an animal shape, fire in the palm)", "highest Sphere + 4", "1", "1 + highest Sphere"],
     ["<b>Catastrophic</b>", "Large, plainly unnatural, destructive (a storm from clear skies, raising the dead, stepping from England to France)", "highest Sphere + 5", "2", "2 + 2 × highest Sphere"]])}
 <p>In the Cast window the three choices are named Elegant, Uncanny and Catastrophic; the Storyteller decides which a given Effect is, by the Territory and the caster's practice.</p>
+<p><small>The book's summary (p. 130) and the Occult Underworld rule (p. 138) give Uncanny as highest Sphere + 4; one sentence on p. 131 says + 3. The system uses + 4.</small></p>
 <h2>The Straits (pp. 132-134)</h2>
 <p>The era's name for Paradox: the tension in Creation that snaps back on those who pull too hard. Points, the wheel and backlashes work as Paradox does in M20 (pp. 547-553), but backlashes lean toward <b>environmental punishments</b> (scalding steam, exploding guns, sudden storms, swarms) that last several turns, <b>madness</b> (Quiet), <b>mysterious disappearances</b> into Paradox Realms, and slow <b>physical decline</b>. Unbelief is weaker than in the modern age: the world still half-believes in wonders.</p>
 <h2>Quiet (p. 135)</h2>

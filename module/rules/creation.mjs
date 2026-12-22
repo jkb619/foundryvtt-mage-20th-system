@@ -11,6 +11,7 @@
  *   spirit{willpower,rage,gnosis,essence,charms[{name,description}]} }
  */
 import { MTA } from "../config.mjs";
+import { anachronism } from "../era.mjs";
 
 export const COSTS = { attribute: 5, ability: 2, background: 1, sphere: 7, arete: 4, willpower: 1, quintessence: 0.25, path: 7, ritual: 3 };
 
@@ -350,7 +351,7 @@ function weightedPick(keys, w) { const t = sum(keys.map(k => w[k] ?? 1)); let r 
 
 /** A random sorcerer's Numina: two Paths (3 and 2) or two phenomena; each Path's usual Ability set to its rating. */
 function pickSorcery(spec) {
-  const S = MTA.sorcerer;
+  const S = { ...MTA.sorcerer, pathNames: MTA.sorcerer.pathNames.filter(n => !anachronism(n)), phenomenonNames: MTA.sorcerer.phenomenonNames.filter(n => !anachronism(n)) };
   spec.casting.attribute = pick(["intelligence", "intelligence", "wits", "perception", "charisma", "manipulation", "stamina"]);
   if (Math.random() < 0.7) {
     const a = pick(S.pathNames); let b = pick(S.pathNames); while (b === a) b = pick(S.pathNames);
@@ -367,7 +368,7 @@ function pickSorcery(spec) {
   }
 }
 
-export function randomSpec(kind = "mage", { affiliation = "" } = {}) {
+export function randomSpec(kind = "mage", { affiliation = "", affinityList = null, technocratic } = {}) {
   if (kind === "spirit") {
     const spec = blankSpec("spirit");
     const s = spec.spirit;
@@ -393,7 +394,8 @@ export function randomSpec(kind = "mage", { affiliation = "" } = {}) {
   spec.backgrounds = Object.entries(bgs).map(([name, value]) => ({ name, value }));
   if (kind === "mage") {
     spec.affiliation = affiliation || pick(Object.keys(AFFINITY));
-    spec.technocratic = TECHNOCRACY.includes(spec.affiliation);
+    spec.technocratic = technocratic ?? TECHNOCRACY.includes(spec.affiliation);
+    if (affinityList?.length) spec.affinityList = affinityList;
     spec.arete = pick([1, 2, 2, 3]);
     spec.affinity = pick(affinityOptions(spec));
     spec.spheres[spec.affinity] = 1;

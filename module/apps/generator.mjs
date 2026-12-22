@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { isVictorian } from "../era.mjs";
 import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRating } from "../rules/creation.mjs";
 import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
@@ -29,7 +30,8 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   progress = new AiProgress(this);
 
   async _prepareContext() {
-    const affs = this.inputs.type === "technocrat" ? TECHNOCRACY : this.inputs.type === "mage" ? Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a))
+    const affs = isVictorian() && ["mage", "technocrat"].includes(this.inputs.type) ? (await victorianFactions(this.inputs.type)).map(a => a.name)
+      : this.inputs.type === "technocrat" ? TECHNOCRACY : this.inputs.type === "mage" ? Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a))
       : this.inputs.type === "sorcerer" ? (await listItems("society")).map(s => s.name).sort() : [];
     const r = this.result;
     let view = null;
@@ -55,7 +57,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       };
     }
     return {
-      form: this.inputs, types: TYPES, isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
+      form: this.inputs, types: typeLabels(), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
       aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
       busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step
@@ -76,9 +78,16 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     const kind = this.#kind();
     if (kind === "creature") { this.error = "Creatures are made by the AI: describe one and press Generate with AI."; return this.render(); }
     let aff = this.inputs.affiliation;
+    let affinityList = null, technocratic = undefined;
+    if (isVictorian() && ["mage", "technocrat"].includes(this.inputs.type)) {
+      // Victorian: a faction from the Victorian packs (Traditions and Crafts, or the Order of Reason's Guilds) with its own Affinity Spheres.
+      const l = await victorianFactions(this.inputs.type);
+      const e = (aff && l.find(x => x.name === aff)) || l[Math.floor(Math.random() * l.length)];
+      if (e) { aff = e.name; affinityList = e.affinityList?.length ? e.affinityList : null; technocratic = !!e.technocratic; }
+    }
     if (!aff && this.inputs.type === "technocrat") aff = TECHNOCRACY[Math.floor(Math.random() * TECHNOCRACY.length)];
     if (!aff && this.inputs.type === "mage") { const l = Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a)); aff = l[Math.floor(Math.random() * l.length)]; }
-    const spec = randomSpec(kind, { affiliation: aff });
+    const spec = randomSpec(kind, { affiliation: aff, affinityList, technocratic });
     if (kind === "sorcerer") { await fillSorcerer(spec); if (this.inputs.affiliation) spec.affiliation = this.inputs.affiliation; }
     spec.name ||= "Unnamed";
     this.error = "";
@@ -150,8 +159,23 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   }
 }
 
+/** The type labels, in the world's era (a Victorian Technocrat is an Order of Reason Luminary). */
+function typeLabels() {
+  return isVictorian() ? { ...TYPES, mage: "Mage (Traditions or Crafts)", technocrat: "Order of Reason Luminary" } : TYPES;
+}
+
+/** The Victorian factions for the generator: Traditions and Crafts for mages, the Order of Reason's Guilds for Luminaries. */
+async function victorianFactions(type) {
+  const all = (await listItems("affiliation")).filter(a => a.victorian);
+  return all.filter(a => type === "technocrat" ? a.category === "Order of Reason" && a.name !== "Order of Reason" : a.category !== "Order of Reason")
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 const KIND_OF = { technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit", creature: "creature" };
-const TYPE_LINE = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" };
+const TYPE_LINE_MODERN = { mage: "a Tradition or Disparate mage (M20 mage template)", technocrat: "a Technocratic Union agent (M20 mage template, Technocrat; use Enlightenment and Technocratic Sphere names in text)", sleeper: "a Sleeper using the Sleeper template", sorcerer: "a hedge sorcerer or psychic using the Sorcerer template", spirit: "a spirit (use the spirit fields)" };
+const TYPE_LINE = new Proxy(TYPE_LINE_MODERN, { get: (t, k) => !isVictorian() ? t[k]
+  : k === "technocrat" ? "an Order of Reason Luminary in the Victorian Age (M20 mage template; a Guild of the Order of Reason; Enlightenment = Arete)"
+  : k === "mage" ? "a Victorian-era mage of a Tradition (era name) or a Craft (M20 mage template)" : t[k] });
 
 /**
  * Generate a rules-checked character spec with the AI. Shared by the Character Generator and the Tarot.
@@ -365,6 +389,9 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   const s = (v) => String(v ?? "").trim();
   Object.assign(spec, { name: s(d.name), concept: s(d.concept), nature: s(d.nature), demeanor: s(d.demeanor), essence: s(d.essence), affiliation: s(form.affiliation || d.affiliation), sect: s(d.sect) });
   fixAffiliation(spec, lists);
+  // A faction from the compendium carries its own Affinity Spheres (the Victorian factions especially).
+  const affItem = (lists.affiliations ?? []).find(a => a.name.toLowerCase() === spec.affiliation.toLowerCase());
+  if (affItem?.affinityList?.length) spec.affinityList = affItem.affinityList;
   if (kind === "spirit") {
     const sp = d.spirit ?? {};
     spec.spirit = { willpower: sp.willpower, rage: sp.rage, gnosis: sp.gnosis, essence: sp.essence || (sp.willpower + sp.rage + sp.gnosis),
