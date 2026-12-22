@@ -22,12 +22,13 @@ export async function itemIndex() {
   const packs = game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))
     .sort((a, b) => packRank(a) - packRank(b));
   for (const pack of packs) {
-    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation"] });
+    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation", "system.path", "system.level", "system.ability", "system.paths"] });
     for (const e of idx) {
       const full = norm(e.name);
       const parts = e.name.includes("/") ? e.name.split("/").map(norm).filter(Boolean) : [];
       index.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, type: e.type, kind: e.system?.kind, style: e.system?.style, affiliation: e.system?.affiliation,
-        spheres: e.system?.spheres, full, parts, rank: packRank(pack) });
+        spheres: e.system?.spheres, path: e.system?.path, level: e.system?.level, ability: e.system?.ability, favoured: e.system?.paths,
+        full, parts, rank: packRank(pack) });
     }
   }
   // Only keep it once Foundry has finished loading, so an early call can't leave an empty index for the session.
@@ -102,6 +103,7 @@ export async function specToActorData(spec) {
   }
   if (spec.kind === "creature") return creatureActorData(spec);
   const isMage = spec.kind === "mage";
+  const isSorc = spec.kind === "sorcerer";
   const system = {
     identity: { concept: spec.concept, nature: spec.nature, demeanor: spec.demeanor, essence: spec.essence, affiliation: spec.affiliation, sect: spec.sect },
     attributes: Object.fromEntries(Object.entries(spec.attributes).map(([k, v]) => [k, { value: v, spec: spec.specs?.[k] ?? "" }])),
@@ -114,13 +116,32 @@ export async function specToActorData(spec) {
     spheres: Object.fromEntries(MTA.spheres.map(k => [k, { value: spec.spheres[k] ?? 0, spec: spec.specs?.[`sphere.${k}`] ?? "" }])),
     wheel: { quintessence: spec.quintessence, paradox: 0, permanent: 0 }, focus: spec.focus
   });
+  if (isSorc) Object.assign(system, {
+    style: spec.style || "hedge", quintessence: spec.quintessence ?? 0,
+    casting: { attribute: spec.casting?.attribute || "intelligence", affinity: spec.casting?.affinity || spec.paths?.[0]?.name || "" }
+  });
   const items = [];
   for (const s of spec.secondary) items.push({ name: s.name, type: "ability", system: { group: s.group, value: s.value, spec: s.spec ?? "" } });
   const withDetail = (d, e) => { if (e.detail) d.system.detail = e.detail; return d; };
   for (const b of spec.backgrounds) { const d = await itemData(b, { type: "background", system: { max: 5 } }); d.system.value = b.value; items.push(withDetail(d, b)); }
   for (const m of spec.merits) { const d = await itemData(m, { type: "merit" }); d.system.value = m.value; items.push(withDetail(d, m)); }
   for (const f of spec.flaws) { const d = await itemData(f, { type: "flaw" }); d.system.value = f.value; items.push(withDetail(d, f)); }
-  for (const p of spec.paths ?? []) {
+  if (isSorc) {
+    // Sorcerers: real Path, Psychic Phenomenon and Ritual items (a name the builder typed may be either kind of Numina).
+    for (const p of spec.paths ?? []) {
+      const isPhen = !(await findItem("path", p.name)) && !!(await findItem("phenomenon", p.name));
+      const d = await itemData({ ...p, type: isPhen ? "phenomenon" : "path" }, { type: isPhen ? "phenomenon" : "path", system: isPhen ? {} : { ability: p.ability || "occult" } });
+      d.system.value = p.value; if (p.ability && !isPhen) d.system.ability = p.ability;
+      if (!isPhen) d.system.affinity = d.name === system.casting.affinity;
+      items.push(withDetail(d, p));
+    }
+    for (const p of spec.phenomena ?? []) { const d = await itemData({ ...p, type: "phenomenon" }, { type: "phenomenon" }); d.system.value = p.value; items.push(withDetail(d, p)); }
+    for (const r of spec.rituals ?? []) {
+      const d = await itemData({ ...r, type: "ritual" }, { type: "ritual", system: { path: r.path, level: r.level, boost: "unique", successes: 1, effect: r.effect ?? "" } });
+      if (!d._stats) d.system.description = `<p>${foundry.utils.escapeHTML(r.effect ?? "")}</p><p class="mta-ref"><em>Created by the Character Generator; not from a compendium.</em></p>`;
+      items.push(d);
+    }
+  } else for (const p of spec.paths ?? []) {
     const d = await itemData(p, { type: "power", system: { kind: "path", pool: "Path rating" } });
     d.system.value = p.value; items.push(withDetail(d, p));
   }
@@ -145,7 +166,7 @@ export async function specToActorData(spec) {
     if (g.detail) d.system.detail = g.detail;
     items.push(d);
   }
-  return { name: spec.name || "New Character", type: isMage ? "mage" : "mortal", system, items };
+  return { name: spec.name || "New Character", type: isMage ? "mage" : isSorc ? "sorcerer" : "mortal", system, items };
 }
 
 /** A generated creature: the "creature" actor type, natural attacks as weapons, powers as rollable Power items. */
@@ -176,6 +197,49 @@ async function creatureActorData(spec) {
     },
     items
   };
+}
+
+/**
+ * Fill a random sorcerer from the compendium: real Path names' usual Abilities, its free rituals (one per Path dot,
+ * climbing the level ladder), and a society that favours its Paths or phenomena.
+ */
+export async function fillSorcerer(spec) {
+  if (spec.kind !== "sorcerer") return spec;
+  const idx = await itemIndex();
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  for (const p of spec.paths) {
+    const e = idx.find(x => x.type === "path" && x.name.toLowerCase() === p.name.toLowerCase());
+    if (e?.ability && !p.ability) p.ability = e.ability;
+  }
+  if (!spec.rituals?.length) {
+    // One free ritual per Path dot, each no higher than its Path; the level ladder counts all of the character's
+    // rituals (a level 3 needs a level 1 and a level 2 first, from any Path).
+    spec.rituals = [];
+    const rating = n => spec.paths.find(p => p.name.toLowerCase() === String(n ?? "").toLowerCase())?.value ?? 0;
+    const pool = idx.filter(x => x.type === "ritual" && rating(x.path) >= (x.level ?? 1) && !/^store spell/i.test(x.name));
+    const free = spec.paths.reduce((t, p) => t + p.value, 0);
+    while (spec.rituals.length < free) {
+      const have = new Set(spec.rituals.map(r => r.level));
+      const ok = pool.filter(x => !spec.rituals.some(r => r.name === x.name) && Array.from({ length: (x.level ?? 1) - 1 }, (_, i) => i + 1).every(l => have.has(l)));
+      if (!ok.length) break;
+      // Climb: prefer the lowest level the character doesn't have yet, then any.
+      const missing = ok.filter(x => !have.has(x.level ?? 1)).sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+      const r = missing.length ? pick(missing.filter(x => x.level === missing[0].level)) : pick(ok);
+      spec.rituals.push({ name: r.name, path: spec.paths.find(p => p.name.toLowerCase() === r.path.toLowerCase()).name, level: r.level ?? 1 });
+    }
+  }
+  if (!spec.affiliation) {
+    const names = [...spec.paths, ...(spec.phenomena ?? [])].map(p => p.name.toLowerCase());
+    const socs = idx.filter(x => x.type === "society");
+    const fits = [];
+    for (const s of socs) {
+      const doc = await fromUuid(s.uuid);
+      const fav = [...(doc?.system.paths ?? []), ...(doc?.system.phenomena ?? [])].map(n => n.toLowerCase());
+      if (!doc?.system.antagonist && names.some(n => fav.includes(n))) fits.push(doc.name);
+    }
+    spec.affiliation = fits.length ? pick(fits) : (spec.phenomena?.length ? "Lone Practitioners" : "");
+  }
+  return spec;
 }
 
 export async function createActorFromSpec(spec, { render = true } = {}) {

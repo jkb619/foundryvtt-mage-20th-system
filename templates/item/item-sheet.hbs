@@ -2,7 +2,7 @@
   <header class="mta-item-header">
     <img class="mta-item-portrait" src="{{item.img}}" alt="" data-action="editImage" data-edit="img"/>
     <div class="mta-item-title">
-      <div class="mta-kicker">{{typeLabel}}</div>
+      <div class="mta-kicker">{{#if is_sorcerer}}<span class="mta-sorc-badge">Sorcerer</span> {{/if}}{{typeLabel}}</div>
       <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
     </div>
     <div class="mta-item-actions">
@@ -107,6 +107,50 @@
       {{#if is_essence}}
         <label class="wide"><span>The Avatar seeks</span><input type="text" name="system.seeks" value="{{system.seeks}}"/></label>
       {{/if}}
+      {{#if is_path}}
+        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>Ability</span><input type="text" name="system.ability" value="{{system.ability}}" placeholder="e.g. occult, or a secondary Ability" data-tooltip="Rolled with the casting Attribute; caps this Path's rating"/></label>
+        <label><span>Practice</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
+        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.spells" {{checked system.spells}}/><span>Has spells (untick for ritual-only Paths)</span></label>
+        <label class="mta-check"><input type="checkbox" name="system.wpPerLevel" {{checked system.wpPerLevel}}/><span>1 Willpower per level (Maelstroms)</span></label>
+        <label class="wide"><span>General Aspects</span><input type="text" name="system.aspectsText" value="{{aspectsText}}" data-tooltip="Comma-separated: {{aspectKeys}}"/></label>
+        <label class="wide"><span>Price of Failure</span><textarea name="system.failure" rows="2">{{system.failure}}</textarea></label>
+      {{/if}}
+      {{#if is_ritual}}
+        <label><span>Path</span><input type="text" name="system.path" value="{{system.path}}"/></label>
+        <label><span>Level</span><input type="number" name="system.level" value="{{system.level}}" min="1" max="5"/></label>
+        <label><span>Casting time</span><input type="text" name="system.time" value="{{system.time}}" placeholder="10 minutes per level"/></label>
+        <label><span>Successes needed</span><input type="number" name="system.successes" value="{{system.successes}}" min="0"/></label>
+        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}" min="0" max="10" data-tooltip="0: the usual level + 4"/></label>
+        <label><span>Stronger than a spell by</span><select name="system.boost">{{selectOptions ritualBoosts selected=system.boost}}</select></label>
+        <label class="wide"><span>Effect in brief</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
+        {{#if (eq system.kind "potion")}}<label><span>Doses left</span><input type="number" name="system.uses" value="{{system.uses}}" min="0" max="99"/></label>{{/if}}
+        {{#if (eq system.kind "stored")}}
+        <label class="wide"><span>Stored spell</span><input type="text" value="{{#if system.stored.path}}{{system.stored.name}}: {{system.stored.path}} level {{system.stored.level}}, {{system.stored.successes}} successes{{else}}empty{{/if}}" disabled/></label>
+        <label class="wide"><span>Trigger</span><input type="text" name="system.stored.trigger" value="{{system.stored.trigger}}"/></label>
+        {{/if}}
+      {{/if}}
+      {{#if is_phenomenon}}
+        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.mental" {{checked system.mental}}/><span>Mental (Mind Shields can block it)</span></label>
+        <label class="wide"><span>On a botch</span><textarea name="system.botch" rows="2">{{system.botch}}</textarea></label>
+      {{/if}}
+      {{#if is_society}}
+        <label><span>Category</span><input type="text" name="system.category" value="{{system.category}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.antagonist" {{checked system.antagonist}}/><span>Antagonists only</span></label>
+        <label class="wide"><span>Favoured Paths</span><input type="text" name="system.pathsText" value="{{pathsText}}"/></label>
+        <label class="wide"><span>Favoured phenomena</span><input type="text" name="system.phenomenaText" value="{{phenomenaText}}"/></label>
+        <label class="wide"><span>Special rules</span><input type="text" name="system.special" value="{{system.special}}"/></label>
+      {{/if}}
+      {{#if is_tool}}
+        <label><span>Kind</span><select name="system.kind">{{selectOptions toolKinds selected=system.kind}}</select></label>
+        <label><span>Rating</span><input type="number" name="system.rating" value="{{system.rating}}" min="0" max="10"/></label>
+        <label><span>Bonus dice</span><input type="number" name="system.dice" value="{{system.dice}}"/></label>
+        <label><span>Difficulty change</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+        <label class="wide"><span>Effect in brief</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
+      {{/if}}
       {{#if showDetail}}<label class="wide"><span>Details</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
       <label class="wide"><span>Source</span><input type="text" name="system.source" value="{{system.source}}" placeholder="Book and page"/></label>
     </div>
@@ -122,6 +166,16 @@
       <h3 class="mta-panel-title">Description</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
+    {{#if sorcLevels.length}}
+    <div class="mta-ranks mta-sorc-levels">
+      {{#each sorcLevels}}<div class="mta-rank"><h4><span class="mta-rank-dots">{{dots}}</span></h4><p>{{text}}</p></div>{{/each}}
+    </div>
+    {{/if}}
+    {{#if sorcSpecial.length}}
+    <div class="mta-panel mta-sorc-special"><h3 class="mta-panel-title">This Path's own Aspects</h3>
+      {{#each sorcSpecial}}<p><b>{{name}}:</b> {{#each scale}}<span class="mta-sorc-step"><b>{{mtaInc @index}}</b> {{this}}</span>{{/each}}</p>{{/each}}
+    </div>
+    {{/if}}
     {{#if is_sphere}}
     <div class="mta-ranks">
       {{#each ranks}}

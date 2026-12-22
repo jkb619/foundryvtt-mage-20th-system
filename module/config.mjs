@@ -161,6 +161,73 @@ MTA.backlashSummary = (successes, botch) => {
   return "Discharge; an aggravated Burn and one of: 2 permanent Paradox, a drastic Flaw, a spirit, severe Quiet, a Paradox Realm.";
 };
 
+/* -------------------------------------------- */
+/*  Sorcerers (M20 Sorcerer)                     */
+/* -------------------------------------------- */
+
+/**
+ * Hedge magic and psychic phenomena for unAwakened sorcerers (M20 Sorcerer). Kept apart from mage magick: sorcerers
+ * have no Arete, Spheres or Paradox. Scales are summarised in our own words; numbers follow the book.
+ */
+MTA.sorcerer = {
+  /** The general Aspects (M20 Sorcerer pp. 13-14): what each dot buys. One success per dot. */
+  aspects: {
+    area: { label: "Area", scale: ["a foot across", "about 3 feet", "about 6 feet", "about 12 feet", "about 25 feet"] },
+    damage: { label: "Damage / Healing", scale: ["up to 2 dice", "up to 4 dice", "up to 6 dice", "up to 8 dice", "up to 10 dice"], note: "Lethal; 2 extra successes make it aggravated." },
+    distance: { label: "Distance", scale: ["a few feet", "about 20 feet", "up to 100 feet", "up to half a mile", "up to five miles"] },
+    duration: { label: "Duration", scale: ["a few minutes", "one scene", "a day or two", "a couple of weeks", "several months"] },
+    targets: { label: "Number of Targets", scale: ["one", "two", "up to 10", "up to 50", "hundreds"] },
+    metaphysical: { label: "Metaphysical Weight", scale: ["small animals, the least spirits", "large animals, weak spirits and ghosts", "people, most spirits and ghosts, minor angels and demons", "ghouls, Kinfolk, other sorcerers, powerful spirits", "vampires, werewolves, mages, fae, Incarnae and their like"] },
+    passengers: { label: "Passengers", scale: ["yourself, nothing else", "yourself and a little gear", "you and one person", "you and two people", "you and three people"] },
+    range: { label: "Range", scale: ["touch", "under 10 feet", "under 25 feet", "about 50 feet", "within 150 feet"] },
+    sympathy: { label: "Sympathetic Connection", scale: ["touching them", "their True Name", "part of their body", "a prized possession", "anything they own"] },
+    speed: { label: "Travel Speed", scale: ["about three times walking pace", "driving speed", "driving with no limits", "miles in seconds", "instant"] },
+    weight: { label: "Weight", scale: ["under an ounce", "a few pounds", "up to 100 pounds", "up to 1,000 pounds", "a car or an elephant"] }
+  },
+  /** Sleeper witnesses take successes away (M20 Sorcerer p. 15). 11-19 isn't printed: treated like 6-10. */
+  witnesses: [{ max: 0, loss: 0, label: "none" }, { max: 1, loss: 1, label: "1" }, { max: 5, loss: 2, label: "2-5" }, { max: 19, loss: 3, label: "6-19" },
+    { max: 100, loss: 4, label: "20-100" }, { max: Infinity, loss: 5, label: "more than 100" }],
+  /** Hedge magic: Path level + 4; psychic phenomena: level + 3; never below 3 (pp. 8, 12, 54). */
+  pathDifficulty: 4, psychicDifficulty: 3, floor: 3,
+  /** Character creation (p. 104): Attributes, Abilities (none above 3), Backgrounds, Numina, Willpower, freebies. */
+  creation: { attributes: [6, 4, 3], abilities: [11, 7, 4], abilityCap: 3, backgrounds: 5, numina: 5, willpower: 5, freebies: 21 },
+  /** Freebie point costs (p. 105). */
+  freebies: { attribute: 5, ability: 2, numina: 7, ritual: 3, background: 1, willpower: 1 },
+  /** Experience costs (p. 105). */
+  xp: { newAbility: 3, newNumina: 7, secondaryNumina: 21, willpower: 1, ability: 2, affinityPath: 6, attribute: 4, numina: 7, background: 3 },
+  /** Backgrounds a sorcerer may take (p. 104), plus Artifact (p. 106); by alignment, more. */
+  backgrounds: ["Allies", "Alternate Identity", "Arcane", "Cloaking", "Backup", "Blessing", "Certification", "Contacts", "Cult", "Demesne", "Destiny", "Fame",
+    "Familiar", "Companion", "Influence", "Library", "Mentor", "Past Lives", "Patron", "Rank", "Resources", "Spies", "Status", "Totem", "Artifact"],
+  backgroundsTradition: ["Chantry", "Node", "Retainers", "Sanctum"],
+  backgroundsTechnocracy: ["Construct", "Hypercram", "Enhancement", "Node", "Requisitions", "Laboratory", "Secret Weapons"],
+  styles: { hedge: "Hedge magic (Paths)", psychic: "Psychic phenomena", both: "Both (Secondary Numina)" },
+  /** How each Path or phenomenon looks on the map: the Sphere effects it borrows (first = lead). Unknown names: Prime. */
+  looks: {
+    "alchemy": ["matter", "life"], "conjuration": ["matter", "forces"], "conveyance": ["correspondence"], "divination": ["time", "correspondence"],
+    "ephemera": ["spirit"], "enchantment": ["prime", "matter"], "fascination": ["mind"], "fortune": ["entropy"], "healing": ["life"],
+    "hellfire": ["forces", "entropy"], "illusion": ["mind", "forces"], "maelstroms": ["forces", "mind"], "necromancy": ["spirit", "entropy"],
+    "necronics": ["forces", "spirit"], "oneiromancy": ["mind", "spirit"], "quintessence manipulation": ["prime"], "shadows": ["entropy", "forces"],
+    "shapeshifting": ["life"], "starlight": ["prime", "time"], "summoning, binding, and warding": ["spirit", "correspondence"], "weather control": ["forces"],
+    "animal psychics": ["life", "mind"], "anti-psychic": ["entropy", "mind"], "astral projection": ["mind", "spirit"], "biocontrol": ["life"],
+    "channeling": ["spirit"], "clairvoyance": ["correspondence"], "cyberkinesis": ["forces", "matter"], "cyberpathy": ["mind", "forces"],
+    "ectoplasmic generation": ["spirit", "matter"], "mind shields": ["mind"], "precognition": ["time"], "psychic healing": ["life"],
+    "psychic hypnosis": ["mind"], "psychic invisibility": ["mind", "entropy"], "psychic vampirism": ["prime", "entropy"], "psychokinesis": ["forces"],
+    "psychometry": ["time", "matter"], "psychoportation": ["correspondence"], "pyrokinesis": ["forces"], "shadow": ["entropy"], "synergy": ["mind", "correspondence"],
+    "telepathy": ["mind"]
+  },
+  pathNames: ["Alchemy", "Conjuration", "Conveyance", "Divination", "Enchantment", "Ephemera", "Fascination", "Fortune", "Healing", "Hellfire", "Illusion",
+    "Maelstroms", "Necromancy", "Necronics", "Oneiromancy", "Quintessence Manipulation", "Shadows", "Shapeshifting", "Starlight", "Summoning, Binding, and Warding", "Weather Control"],
+  /** Each Path's usual Ability (the compendium's choice; a sorcerer may use another). */
+  pathAbility: { Alchemy: "esoterica", Conjuration: "occult", Conveyance: "occult", Divination: "occult", Enchantment: "craft", Ephemera: "cosmology",
+    Fascination: "subterfuge", Fortune: "occult", Healing: "medicine", Hellfire: "occult", Illusion: "art", Maelstroms: "art", Necromancy: "occult",
+    Necronics: "technology", "Quintessence Manipulation": "meditation", Shadows: "occult", Shapeshifting: "occult", Starlight: "cosmology",
+    "Summoning, Binding, and Warding": "occult", "Weather Control": "occult" },
+  phenomenonNames: ["Animal Psychics", "Anti-Psychic", "Astral Projection", "Biocontrol", "Channeling", "Clairvoyance", "Cyberkinesis", "Cyberpathy", "Ectoplasmic Generation",
+    "Mind Shields", "Precognition", "Psychic Healing", "Psychic Hypnosis", "Psychic Invisibility", "Psychic Vampirism", "Psychokinesis", "Psychometry", "Psychoportation",
+    "Pyrokinesis", "Shadow", "Synergy", "Telepathy"],
+  ritualBoosts: { rank: "Cast as if the Path were one rank higher", successes: "Bonus successes equal to the Path's Ability", unique: "A unique effect" }
+};
+
 MTA.label = (group, key) => {
   if (group === "attribute") return MTA.attributeLabels[key] ?? key;
   if (group === "ability") return MTA.abilityLabels[key] ?? key;

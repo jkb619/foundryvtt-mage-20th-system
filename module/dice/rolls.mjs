@@ -961,7 +961,7 @@ async function onChatButton(event, message) {
     case "rollRequest":
       // A roll the Storyteller (or the co-GM) asked for: opens the usual roll window, filled in.
       if (!actor?.isOwner) return ui.notifications.warn(`Only ${actor?.name ?? "the character"}'s player can make this roll.`);
-      return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), needed: num(b.needed, 1), hint: b.hint ?? "", queue: event.shiftKey });
+      return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), needed: num(b.needed, 1), dice: num(b.dice, 0), hint: b.hint ?? "", queue: event.shiftKey });
     case "recast": {
       if (!actor?.isOwner) return ui.notifications.warn("Only the caster's owner can cast this again.");
       if (b.rote) {

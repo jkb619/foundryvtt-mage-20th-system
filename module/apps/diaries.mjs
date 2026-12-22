@@ -19,7 +19,7 @@ const FOLDER = "Diaries";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
 const owners = actor => game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER"));
-const pcs = () => game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal"].includes(a.type));
+const pcs = () => game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal", "sorcerer"].includes(a.type));
 
 /** What this character's players saw in chat between from and to: public lines and whispers to them. */
 function seenBy(actor, from, to) {

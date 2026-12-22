@@ -18,7 +18,7 @@ const busy = new Set();
 
 /** Placeholder art: the compendium's badges and icons, the system's type icons, Foundry's default icons. */
 export const isPlaceholder = img => !img || /icons\/svg\/|systems\/mta20\/assets\/icons\/|modules\/mta-compendium\/assets\/(tokens|icons)\/|mystery-man/i.test(img);
-const canPaint = doc => doc?.isOwner && imagesReady() && canUpload() && (doc.documentName === "Item" || ["mage", "mortal", "creature", "spirit"].includes(doc.type));
+const canPaint = doc => doc?.isOwner && imagesReady() && canUpload() && (doc.documentName === "Item" || ["mage", "mortal", "sorcerer", "creature", "spirit"].includes(doc.type));
 
 export function registerPaintArt() {
   const option = (docOf) => ({
@@ -75,7 +75,7 @@ export async function paint(doc) {
 
 async function paintActorNow(actor) {
   const s = actor.system ?? {}, id = s.identity ?? {};
-  const kind = actor.type === "creature" ? "creature" : actor.type === "spirit" ? "spirit" : actor.type === "mortal" ? "sleeper" : "mage";
+  const kind = actor.type === "creature" ? "creature" : actor.type === "spirit" ? "spirit" : actor.type === "mortal" || actor.type === "sorcerer" ? "sleeper" : "mage";
   const bio = plain(s.biography);
   const spec = { kind, concept: id.concept || actor.name, affiliation: id.affiliation || "", appearance: lookIn(bio), biography: bio.slice(0, 700) };
   const { src } = await paintPortrait(spec);

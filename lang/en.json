@@ -2,9 +2,10 @@
   "TYPES": {
     "Actor": {
       "mage": "Mage",
-      "mortal": "Mortal / Sorcerer / Agent",
+      "mortal": "Mortal / Agent",
       "spirit": "Spirit",
-      "creature": "Creature"
+      "creature": "Creature",
+      "sorcerer": "Sorcerer (hedge mage or psychic)"
     },
     "Item": {
       "ability": "Secondary Ability",
@@ -16,7 +17,7 @@
       "armor": "Armor",
       "wonder": "Wonder / Device",
       "sphere": "Sphere (reference)",
-      "power": "Power / Charm / Path",
+      "power": "Power / Charm",
       "gear": "Equipment",
       "affiliation": "Affiliation",
       "sect": "Sect / Methodology",
@@ -25,7 +26,12 @@
       "concept": "Concept",
       "paradigm": "Paradigm",
       "practice": "Practice",
-      "instrument": "Instrument"
+      "instrument": "Instrument",
+      "path": "Sorcerer Path",
+      "ritual": "Sorcerer Ritual",
+      "phenomenon": "Sorcerer Psychic Phenomenon",
+      "society": "Sorcerer Society",
+      "tool": "Sorcerer Tool / Artifact"
     }
   }
 }

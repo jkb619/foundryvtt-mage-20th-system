@@ -103,10 +103,10 @@
       </div>
       <div class="mta-panel"><h3 class="mta-panel-title">Quintessence</h3><input type="number" data-bind="quintessence" value="{{spec.quintessence}}" min="0" max="20"/> <span class="mta-hint">Starts equal to your Avatar ({{avatar}}); each 4 points beyond cost 1 freebie.</span></div>
       {{else}}
-      <h2 class="mta-step-title">Paths &amp; Numina <small>{{template.paths}} dots (Storyteller option); 7 freebies per extra dot</small></h2>
+      <h2 class="mta-step-title">Numina <small>{{template.paths}} dots of hedge-magic Paths or psychic phenomena (M20 Sorcerer); 7 freebies per extra dot; one free ritual per Path dot, added on the sheet</small></h2>
       <div class="mta-panel">
         {{#each spec.paths}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "paths." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="paths" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="Path or Numina, e.g. Divination, Psychometry"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
+        <div class="mta-add-row"><input type="text" data-name placeholder="Path or phenomenon, e.g. Divination, Psychometry"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
         <p class="mta-hint">Hedge-magic Paths and psychic Numina (Storyteller option, after M20 Gods &amp; Monsters p. 54). Drag them from the Paths, Numina and Charms pack.</p>
       </div>
       {{/if}}

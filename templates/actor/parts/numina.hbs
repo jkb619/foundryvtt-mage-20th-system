@@ -1,0 +1,147 @@
+<section class="tab mta-numina {{tabs.numina.cssClass}}" data-group="primary" data-tab="numina">
+  <div class="mta-panel mta-sorc-casting">
+    <h3 class="mta-panel-title"><span class="mta-sorc-badge">Sorcerer</span> Numina
+      <a class="mta-ref-link" data-reference="sorcerer" data-tooltip="Sorcerer rules: Path magic, Aspects, psychic phenomena"><i class="fa-solid fa-book-open"></i></a></h3>
+    <div class="mta-form-row">
+      <label>Style
+        <select name="system.style">{{selectOptions sorc.styles selected=system.style}}</select>
+      </label>
+      {{#if sorc.hedge}}
+      <label data-tooltip="Used for every spell and ritual (M20 Sorcerer p. 12)">Casting Attribute
+        <select name="system.casting.attribute">{{selectOptions sorc.attributes selected=system.casting.attribute}}</select>
+      </label>
+      <label data-tooltip="Cheaper to raise (current × 6 XP)">Affinity Path
+        <select name="system.casting.affinity"><option value="">—</option>{{selectOptions sorc.pathNames selected=system.casting.affinity}}</select>
+      </label>
+      {{/if}}
+      <label data-tooltip="Only for hanging spells and Quintessence Manipulation (2 points per −1 difficulty)">Quintessence <input type="number" name="system.quintessence" value="{{system.quintessence}}" min="0" max="20"/></label>
+    </div>
+    <p class="mta-hint">No Arete, Spheres or Paradox: every spell, ritual or power costs 1 Willpower ({{system.willpower.value}} left). Sleeper witnesses cost successes.</p>
+  </div>
+
+  {{#if sorc.hedge}}
+  <div class="mta-panel mta-item-list mta-sorc-paths">
+    <h3 class="mta-panel-title">Paths <a class="mta-add-head" data-action="itemCreate" data-type="path" data-tooltip="Add a Path"><i class="fa-solid fa-plus"></i></a></h3>
+    {{#each sorc.paths}}
+    <div class="mta-sorc-path" data-item-id="{{item.id}}">
+      <div class="mta-sorc-path-row">
+        <img src="{{item.img}}" alt="" class="mta-item-img"/>
+        <span class="mta-item-main">
+          <a class="mta-item-name" data-action="sorcCast" data-tooltip-html="{{tip}}" data-tooltip-direction="RIGHT">{{item.name}}</a>
+          <span class="mta-item-detail">{{abilityLabel}} ({{abilityValue}}){{#if item.system.practice}} · {{item.system.practice}}{{/if}}{{#if affinity}} · <b>Affinity</b>{{/if}}{{#if item.system.spec}} · {{item.system.spec}}{{/if}}</span>
+          {{#if capped}}<span class="mta-warn mta-sorc-cap">Rated above its Ability ({{abilityValue}}): it can only be used at {{abilityValue}}.</span>{{/if}}
+        </span>
+        {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
+        <span class="mta-item-ctls">
+          {{#if item.system.spells}}<a data-action="sorcCast" data-tooltip="Cast a spell"><i class="fa-solid fa-wand-sparkles"></i></a>{{/if}}
+          <a data-action="sorcNewRitual" data-tooltip="Create a ritual from a description (AI)"><i class="fa-solid fa-scroll"></i></a>
+          <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
+          <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
+          <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+        </span>
+      </div>
+      {{#if known.length}}
+      <ol class="mta-sorc-rituals mta-sorc-known">
+        {{#each known}}
+        <li class="mta-item" data-spell-id="{{id}}">
+          <span class="mta-sorc-ritual-level" data-tooltip="Spell level (its highest Aspect)">{{level}}</span>
+          <a class="mta-item-name" data-action="sorcKnown" data-tooltip="{{aspects}}{{#if intent}}: {{intent}}{{/if}}"><i class="fa-solid fa-bookmark"></i> {{name}}</a>
+          <span class="mta-item-detail">{{aspects}}</span>
+          <span class="mta-item-ctls">
+            <a data-action="sorcKnown" data-tooltip="Cast it"><i class="fa-solid fa-wand-sparkles"></i></a>
+            <a data-action="sorcForget" data-tooltip="Forget this spell"><i class="fa-solid fa-trash"></i></a>
+          </span>
+        </li>
+        {{/each}}
+      </ol>
+      {{/if}}
+      {{#if rituals.length}}
+      <ol class="mta-sorc-rituals">
+        {{#each rituals}}
+        <li class="mta-item" data-item-id="{{id}}">
+          <span class="mta-sorc-ritual-level" data-tooltip="Ritual level">{{system.level}}</span>
+          <a class="mta-item-name" data-action="sorcRitual" data-tooltip-html="{{tip}}" data-tooltip-direction="RIGHT">{{name}}</a>
+          <span class="mta-item-detail">{{system.effect}}</span>
+          <span class="mta-item-ctls">
+            <a data-action="sorcRitual" data-tooltip="Perform"><i class="fa-solid fa-hourglass-half"></i></a>
+            <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
+            <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+          </span>
+        </li>
+        {{/each}}
+      </ol>
+      {{/if}}
+    </div>
+    {{else}}<p class="mta-empty">No Paths yet. Drag them from the "Sorcerer: Paths and Rituals" compendium, or press +.</p>{{/each}}
+    {{#if sorc.loose.length}}
+    <p class="mta-hint">Rituals whose Path isn't on this sheet:</p>
+    <ol class="mta-sorc-rituals">{{#each sorc.loose}}<li class="mta-item" data-item-id="{{id}}"><span class="mta-sorc-ritual-level">{{system.level}}</span><a class="mta-item-name" data-action="itemEdit">{{name}}</a><span class="mta-item-detail">{{system.path}}</span>
+      <span class="mta-item-ctls"><a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a></span></li>{{/each}}</ol>
+    {{/if}}
+    <p class="mta-ritual-add"><a data-action="itemCreate" data-type="ritual"><i class="fa-solid fa-plus"></i> Add a ritual</a></p>
+  </div>
+
+  {{#if sorc.hung.length}}
+  <div class="mta-panel mta-sorc-hung">
+    <h3 class="mta-panel-title">Hung spells <span class="mta-hint">(+{{sorc.hungPenalty}} difficulty to all rolls)</span></h3>
+    <ol class="mta-items">
+      {{#each sorc.hung}}
+      <li class="mta-item" data-hung="{{id}}">
+        <span class="mta-item-main"><b>{{name}}</b><span class="mta-item-detail">{{path}} · level {{level}} · {{successes}} successes{{#if note}} · {{note}}{{/if}}</span></span>
+        <span class="mta-item-ctls">
+          <a data-action="sorcRelease" data-tooltip="Release it now (one turn)"><i class="fa-solid fa-bolt"></i></a>
+          <a data-action="sorcDrop" data-tooltip="Let it go unused"><i class="fa-solid fa-xmark"></i></a>
+        </span>
+      </li>
+      {{/each}}
+    </ol>
+  </div>
+  {{/if}}
+  {{/if}}
+
+  {{#if sorc.psychic}}
+  <div class="mta-panel mta-item-list mta-sorc-phenomena">
+    <h3 class="mta-panel-title">Psychic phenomena <span class="mta-hint">(up to {{sorc.psyCap}} dots each: half of Willpower {{system.willpower.max}})</span>
+      <a class="mta-add-head" data-action="itemCreate" data-type="phenomenon" data-tooltip="Add a phenomenon"><i class="fa-solid fa-plus"></i></a></h3>
+    {{#each sorc.phenomena}}
+    <div class="mta-sorc-path-row" data-item-id="{{item.id}}">
+      <img src="{{item.img}}" alt="" class="mta-item-img"/>
+      <span class="mta-item-main">
+        <a class="mta-item-name" data-action="sorcPsychic" data-tooltip-html="{{tip}}" data-tooltip-direction="RIGHT">{{item.name}}</a>
+        {{#if over}}<span class="mta-warn mta-sorc-cap">Above half Willpower: usable at {{../sorc.psyCap}} at most.</span>{{/if}}
+      </span>
+      {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
+      <span class="mta-item-ctls">
+        <a data-action="sorcPsychic" data-tooltip="Use"><i class="fa-solid fa-eye"></i></a>
+        <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
+        <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+      </span>
+    </div>
+    {{else}}<p class="mta-empty">No phenomena yet. Drag them from the "Sorcerer: Psychic Phenomena" compendium, or press +.</p>{{/each}}
+  </div>
+  {{/if}}
+
+  {{#if items.made.length}}
+  <div class="mta-panel mta-item-list mta-sorc-made">
+    <h3 class="mta-panel-title">Stored spells and preparations</h3>
+    <ol class="mta-items">
+      {{#each items.made}}
+      <li class="mta-item" data-item-id="{{id}}">
+        <img src="{{img}}" alt="" class="mta-item-img"/>
+        <span class="mta-item-main"><a class="mta-item-name" data-action="itemEdit">{{name}}</a>
+          <span class="mta-item-detail">{{#if (eq system.kind "stored")}}{{#if system.stored.path}}{{system.stored.name}} ({{system.stored.path}} {{system.stored.level}}, {{system.stored.successes}} successes){{#if system.stored.trigger}} · trigger: {{system.stored.trigger}}{{/if}}{{else}}empty{{/if}}{{else}}{{system.effect}}{{#if (eq system.kind "potion")}} · {{system.uses}} dose(s){{/if}}{{/if}}</span></span>
+        <span class="mta-item-ctls">
+          {{#if (eq system.kind "stored")}}{{#if system.stored.path}}<a data-action="sorcReleaseStored" data-tooltip="Perform the trigger: release the spell"><i class="fa-solid fa-bolt"></i></a>{{/if}}{{/if}}
+          {{#if (eq system.kind "potion")}}<a data-action="sorcUseDose" data-tooltip="Use a dose"><i class="fa-solid fa-flask"></i></a>{{/if}}
+          <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
+          <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+        </span>
+      </li>
+      {{/each}}
+    </ol>
+  </div>
+  {{/if}}
+
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Tools and Artifacts" type="tool" list=items.tools cols="gear"}}
+</section>

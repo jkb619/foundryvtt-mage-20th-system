@@ -24,6 +24,8 @@ export function registerCombatTracker() {
   // Things the tracker doesn't redraw for by itself: a fighter's sheet changing, a turn plan or reserved defence.
   Hooks.on("updateActor", actor => { if (game.combat?.combatants.some(c => c.actor === actor || c.actorId === actor.id)) rerender(); });
   Hooks.on("mta20TurnPlan", rerender);
+  // Objects holding a stored spell are items: redraw when one changes.
+  for (const h of ["createItem", "updateItem", "deleteItem"]) Hooks.on(h, item => { if (item.type === "tool" && item.parent && game.combat?.combatants.some(c => c.actor === item.parent)) rerender(); });
 }
 
 /** Redraw every combat tracker (the sidebar and any pop-out), at most once per frame. */
@@ -59,6 +61,12 @@ function decorate(root, app) {
     if (!details) return;
     const bits = bitsFor(c);
     if (bits.length) li.querySelector(".token-name")?.insertAdjacentHTML("beforeend", `<div class="mta-ct-bits">${bits.join("")}</div>`);
+    li.querySelectorAll("[data-ct-hung], [data-ct-stored]").forEach(el => el.addEventListener("click", async ev => {
+      ev.preventDefault(); ev.stopPropagation();
+      const { releaseHung, releaseStored } = await import("../dice/sorcery.mjs");
+      if (el.dataset.ctHung) return releaseHung(a, el.dataset.ctHung);
+      return releaseStored(a, a.items.get(el.dataset.ctStored));
+    }));
   });
   root.querySelector(".mta-ct-plan")?.remove();
   const cur = combat.started ? combat.combatant : null;
@@ -78,6 +86,12 @@ function bitsFor(c) {
     bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="Health${h.penalty < 0 && !out ? `: wound penalty ${h.penalty}` : ""}"><i class="fa-solid fa-heart-pulse"></i> ${esc(h.status ?? "")}${h.penalty < 0 && !out ? ` <b>${h.penalty}</b>` : ""}</span>`);
   }
   if (s.willpower) bits.push(`<span data-tooltip="Willpower"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
+  // Sorcerers: hung spells and objects holding a stored spell, each released with one click (one action, this turn).
+  for (const h of a.type === "sorcerer" ? s.hung ?? [] : [])
+    bits.push(`<a class="mta-ct-hung" data-ct-hung="${esc(h.id)}" data-tooltip="Hung spell: ${esc(h.path)} level ${h.level}, ${h.successes} successes${h.note ? ` · ${esc(h.note)}` : ""}. Click to release it now: it takes effect this turn instead of ${Math.max(1, h.level)} turn${h.level > 1 ? "s" : ""} of casting."><i class="fa-solid fa-bolt"></i> ${esc(h.name)}</a>`);
+  for (const it of a.items.filter(i => i.type === "tool" && i.system.stored?.path))
+    bits.push(`<a class="mta-ct-hung" data-ct-stored="${it.id}" data-tooltip="Stored in ${esc(it.name)}: ${esc(it.system.stored.name)} (${esc(it.system.stored.path)} level ${it.system.stored.level}). Click to perform the trigger${it.system.stored.trigger ? ` (${esc(it.system.stored.trigger)})` : ""} and release it."><i class="fa-solid fa-gem"></i> ${esc(it.system.stored.name)}</a>`);
+  if (a.type === "sorcerer" && (s.hung?.length ?? 0) >= 2) bits.push(`<span class="hurt" data-tooltip="Every two hung spells add +1 difficulty to all of this sorcerer's rolls">+${Math.floor(s.hung.length / 2)} diff</span>`);
   if (a.type === "mage" && s.wheel) bits.push(`<span class="px ${s.wheel.paradox >= 10 ? "high" : s.wheel.paradox >= 5 ? "mid" : ""}" data-tooltip="Paradox"><i class="fa-solid fa-burst"></i> ${s.wheel.paradox}</span>`);
   const def = a.flags?.mta20?.defence ?? {};
   const held = (def.reserved ?? []).map(r => `${Turn.DEFENCES[r.type]?.label ?? r.type} ${r.dice}`);

@@ -19,8 +19,10 @@ const IMAGE_DIR = "mta20-items";
 
 export const ITEM_KINDS = {
   auto: "Let the AI choose", weapon: "Weapon", armor: "Armour", wonder: "Wonder (Talisman, Device, Fetish…)", gear: "Gear (mundane item)",
-  rote: "Rote", power: "Power (Charm, Path, Numina, Ritual)", merit: "Merit", flaw: "Flaw", background: "Background"
+  rote: "Rote", power: "Power (Spirit Charm or creature power)", merit: "Merit", flaw: "Flaw", background: "Background",
+  ritual: "Sorcerer: ritual", path: "Sorcerer: hedge-magic Path", phenomenon: "Sorcerer: psychic phenomenon", tool: "Sorcerer: Tool, Artifact, potion or creation"
 };
+const SORC_TYPES = ["ritual", "path", "phenomenon", "tool"];
 
 const TASK = `# Task: one item for the Storyteller
 Make the item described. First choose its type:
@@ -29,7 +31,13 @@ Make the item described. First choose its type:
 - wonder: an enchanted or Enlightened object that holds magick: Talisman (casts Effects, has Arete), Artifact (permanent Effect, no Arete), Charm or Fetish (one Effect or a bound spirit), Periapt (stores Quintessence), Matrix, Grimoire, Technocratic Device or Invention. Fill wonder.
 - gear: a mundane thing with no rules of its own (a phone, a car, a lockpick set, a ledger). Fill gear.
 - rote: a learned magickal procedure rather than an object. Fill rote.
-- power: a Spirit Charm, Sorcerous Path, Ritual or Numina. Fill power.
+- power: a Spirit Charm or a creature's power. Fill power.
+- Sorcerer items (M20 Sorcerer; unAwakened hedge magicians and psychics, no Arete, Spheres or Paradox):
+  ritual: a named working of one hedge-magic Path, level 1-5, 10 minutes per level unless stated; boost "rank" (as if the Path were one rank higher), "successes" (bonus successes equal to the Path's Ability) or "unique" (an effect the Path's spells can't do; successes = successes it needs). path must be an installed Path when one fits. Fill ritual.
+  path: a whole hedge-magic Path: its usual Ability, a practice, the general Aspects it uses (keys only), what each of its five levels allows, and its Price of Failure on a botch. spells false for a Path that works only through rituals. Fill path.
+  phenomenon: a psychic power: what each of five levels allows, its botch, and mental true if Mind Shields can block it. Fill phenomenon.
+  tool: a sorcerer's Tool of the Trade (a small helpful object, rating 1-3, bonus dice or a difficulty change), an Artifact (rating = Artifact Background dots), a potion or powder from Alchemy (uses = doses) or an Enchantment creation. Fill tool.
+  Choose a Sorcerer type only when the description is about sorcerers, hedge magic, psychics, a ritual, potion or charm a sorcerer would make; mages' items stay wonders and rotes.
 - merit, flaw, background: a trait rather than an object. Fill trait.
 Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
@@ -53,7 +61,11 @@ export const ITEM_SCHEMA = obj({
   gear: obj({ quantity: I }),
   rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar", "either"]), successes: S, instruments: S, practice: S }),
   power: obj({ kind: enm(Object.keys(MTA.powerKinds)), value: I, cost: S, pool: S, difficulty: I }),
-  trait: obj({ value: I, category: enm(Object.keys(MTA.meritCategories)) })
+  trait: obj({ value: I, category: enm(Object.keys(MTA.meritCategories)) }),
+  ritual: obj({ path: S, level: I, time: S, boost: enm(["rank", "successes", "unique"]), successes: I, difficulty: I, effect: S }),
+  path: obj({ ability: S, practice: S, aspects: { type: "array", items: enm(Object.keys(MTA.sorcerer.aspects)) }, levels: { type: "array", items: S }, failure: S, spells: B, wp_per_level: B }),
+  phenomenon: obj({ levels: { type: "array", items: S }, botch: S, mental: B }),
+  tool: obj({ kind: enm(["tool", "artifact", "lesser", "potion", "creation"]), rating: I, effect: S, dice: I, difficulty: I, uses: I })
 });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
@@ -66,6 +78,8 @@ export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
   const description = paras(d.description);
   const base = { name: d.name || ITEM_KINDS[type], type: type === "trait" ? "merit" : type, img: `systems/mta20/assets/icons/${type}.svg`, system: { description, source } };
   const w = d.weapon ?? {}, a = d.armor ?? {}, x = d.wonder ?? {}, r = d.rote ?? {}, p = d.power ?? {}, t = d.trait ?? {};
+  const ri = d.ritual ?? {}, pa = d.path ?? {}, ph = d.phenomenon ?? {}, to = d.tool ?? {};
+  const five = l => (l ?? []).slice(0, 5).map(v => String(v ?? ""));
   switch (type) {
     case "weapon": Object.assign(base.system, { kind: w.kind || "melee", attribute: w.attribute || "dexterity", ability: w.ability || "melee", difficulty: clamp(w.difficulty || 6, 2, 10),
       damage: { base: clamp(w.damage, 0, 30), strength: !!w.adds_strength, type: w.damage_type || "lethal" }, range: clamp(w.range, 0, 2000), rate: clamp(w.rate, 0, 30), clip: clamp(w.clip, 0, 500), ammo: clamp(w.clip, 0, 500), conceal: w.conceal ?? "" }); break;
@@ -81,6 +95,14 @@ export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
     case "power": Object.assign(base.system, { kind: p.kind || "power", value: clamp(p.value, 0, 10), cost: p.cost ?? "", pool: p.pool ?? "", difficulty: clamp(p.difficulty || 6, 0, 10) }); break;
     case "merit": case "flaw": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), category: t.category || "other" }); break;
     case "background": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), max: 5 }); break;
+    case "ritual": { const level = clamp(ri.level || 1, 1, 5);
+      Object.assign(base.system, { path: ri.path ?? "", level, time: ri.time || `${level * 10} minutes`, boost: ["rank", "successes", "unique"].includes(ri.boost) ? ri.boost : "unique",
+        successes: clamp(ri.successes || 1, 0, 30), difficulty: clamp(ri.difficulty, 0, 10), effect: ri.effect ?? "" }); break; }
+    case "path": Object.assign(base.system, { value: 1, ability: String(pa.ability || "occult").toLowerCase().replace(/\s+/g, "") in MTA.abilityLabels ? String(pa.ability).toLowerCase().replace(/\s+/g, "") : (pa.ability || "occult"),
+      practice: pa.practice ?? "", aspects: (pa.aspects ?? []).filter(k => k in MTA.sorcerer.aspects), levels: five(pa.levels), failure: pa.failure ?? "", spells: pa.spells !== false, wpPerLevel: !!pa.wp_per_level }); break;
+    case "phenomenon": Object.assign(base.system, { value: 1, levels: five(ph.levels), botch: ph.botch ?? "", mental: !!ph.mental }); break;
+    case "tool": Object.assign(base.system, { kind: ["tool", "artifact", "lesser", "potion", "creation"].includes(to.kind) ? to.kind : "tool", rating: clamp(to.rating, 0, 10), effect: to.effect ?? "",
+      dice: clamp(to.dice, -10, 10), difficulty: clamp(to.difficulty, -5, 5), uses: to.kind === "potion" ? clamp(to.uses || 1, 1, 99) : 0 }); break;
   }
   return base;
 }
@@ -97,8 +119,15 @@ export async function itemFolder(name = ITEM_FOLDER) {
 export async function aiItem({ description, type = "auto", context: extra = "", picture = false, signal = null, onStep = () => {} }) {
   onStep("Searching your PDF library…");
   const lib = await libraryContext(description.slice(0, 600)).catch(() => "");
+  // Sorcerer items name a real Path where one fits: list the installed ones.
+  let paths = "";
+  if (type === "auto" || SORC_TYPES.includes(type)) {
+    const { listItems } = await import("../rules/spec-actor.mjs");
+    const names = (await listItems("path")).map(p => p.name).sort();
+    if (names.length) paths = `Installed hedge-magic Paths: ${names.join("; ")}`;
+  }
   onStep(`Waiting for ${aiConfig().model}…`);
-  const res = await generateStructured({ system: [SHARED_RULES, TASK], context: [extra, lib].filter(Boolean).join("\n\n"),
+  const res = await generateStructured({ system: [SHARED_RULES, TASK], context: [extra, paths, lib].filter(Boolean).join("\n\n"),
     prompt: `${type !== "auto" ? `Type: ${type}.\n` : ""}Description from the Storyteller:\n${description}`, schema: ITEM_SCHEMA, name: "item", maxTokens: 4000, signal });
   if (type !== "auto") res.data.type = type;
   const data = itemFromAnswer(res.data);
@@ -149,7 +178,7 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.render();
     try {
       const { data, res } = await aiItem({ description: desc, type: this.inputs.type, picture: this.inputs.picture, signal: P.signal, onStep: t => P.set(t) });
-      data.folder = (await itemFolder(data.type === "rote" ? "Rotes" : ITEM_FOLDER))?.id ?? null;
+      data.folder = (await itemFolder(data.type === "rote" ? "Rotes" : SORC_TYPES.includes(data.type) ? "Sorcerer Items" : ITEM_FOLDER))?.id ?? null;
       const item = await Item.implementation.create(data);
       this.created = { uuid: item.uuid, name: item.name, kind: game.i18n.localize(CONFIG.Item.typeLabels?.[item.type] ?? item.type), usage: usageText(res) };
       item.sheet?.render(true);

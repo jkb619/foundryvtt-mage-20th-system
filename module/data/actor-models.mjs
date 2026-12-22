@@ -109,6 +109,23 @@ export class MortalData extends CharacterData {
 }
 
 /**
+ * A sorcerer (M20 Sorcerer): an unAwakened hedge magician or psychic. Attributes and Abilities like any character,
+ * Numina as Path / Ritual / Phenomenon items; no Arete, Spheres or Paradox. The casting Attribute is used for every
+ * spell and ritual; the Affinity Path is cheaper to raise. Hung spells wait to be released in one turn.
+ */
+export class SorcererData extends CharacterData {
+  static defineSchema() {
+    return {
+      ...characterSchema(),
+      casting: new F.SchemaField({ attribute: str("intelligence"), affinity: str() }),
+      style: str("hedge"),
+      quintessence: int(0, 0, 20),
+      hung: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), path: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str() }))
+    };
+  }
+}
+
+/**
  * A creature or monster: a zombie, a ghoul, a beast, a Nephandic horror. Full Attributes and Abilities like a mortal,
  * plus a threat scale and its weaknesses; powers are Power items, natural attacks are weapons. Never a Sleeper witness.
  */

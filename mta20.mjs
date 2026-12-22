@@ -4,7 +4,7 @@
 import { aiReady } from "./module/ai/providers.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
 import { MTA } from "./module/config.mjs";
-import { MageData, MortalData, SpiritData, CreatureData } from "./module/data/actor-models.mjs";
+import { MageData, MortalData, SpiritData, CreatureData, SorcererData } from "./module/data/actor-models.mjs";
 import * as ItemModels from "./module/data/item-models.mjs";
 import { MtaActor, MtaItem, MtaCombat } from "./module/documents/documents.mjs";
 import { MtaActorSheet } from "./module/sheets/actor-sheet.mjs";
@@ -80,8 +80,9 @@ Hooks.once("init", () => {
   CONFIG.Combat.documentClass = MtaCombat;
   CONFIG.Combat.initiative = { formula: "1d10 + @initiative.rating", decimals: 0 };
 
-  Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData, creature: CreatureData });
+  Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData, creature: CreatureData, sorcerer: SorcererData });
   Object.assign(CONFIG.Item.dataModels, {
+    path: ItemModels.PathData, ritual: ItemModels.RitualData, phenomenon: ItemModels.PhenomenonData, society: ItemModels.SocietyData, tool: ItemModels.ToolData,
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
     wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData,
@@ -91,12 +92,13 @@ Hooks.once("init", () => {
   CONFIG.Actor.trackableAttributes = {
     mage: { bar: ["health", "willpower"], value: ["arete", "wheel.quintessence", "wheel.paradox"] },
     mortal: { bar: ["health", "willpower"], value: [] },
+    sorcerer: { bar: ["health", "willpower"], value: ["quintessence"] },
     creature: { bar: ["health", "willpower"], value: [] },
     spirit: { bar: ["essence", "willpower", "rage", "gnosis"], value: [] }
   };
 
   const DSC = foundry.applications.apps.DocumentSheetConfig;
-  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature"], makeDefault: true, label: "Mage: The Ascension Sheet" });
+  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature", "sorcerer"], makeDefault: true, label: "Mage: The Ascension Sheet" });
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
 
   registerSettings();
@@ -212,6 +214,11 @@ function registerSettings() {
     hint: "M20: one point per successful vulgar Effect. Revised option (M20 p. 550): one point per dot of the highest Sphere, plus one with witnesses.",
     scope: "world", config: true, type: String, default: "m20",
     choices: { m20: "M20 standard (1 point)", revised: "Revised option (highest Sphere)" }
+  });
+  game.settings.register("mta20", "sorcSimplifiedAspects", {
+    name: "Sorcerers: Simplified Aspects",
+    hint: "Optional rule (M20 Sorcerer p. 14): each Aspect of a spell costs a single success and works at the sorcerer's Path rating, so the difficulty is the main cost.",
+    scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register("mta20", "autoParadox", {
     name: "Apply Paradox automatically",

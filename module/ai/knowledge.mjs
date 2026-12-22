@@ -49,9 +49,9 @@ Build one complete, rules-legal starting character from the user's description. 
 ## Creation rules by template
 - Mage (M20): Attributes start at 1 with 7/5/3 points by category priority; Abilities 13/9/5 points, none above 3 before freebies; Backgrounds 7 points; Spheres 6 dots with at least one dot in the affiliation's affinity Sphere; Arete starts at 1 (maximum 3 at creation); no Sphere may exceed Arete; Willpower 5; Quintessence equals the Avatar (Genius) Background rating; 15 freebie points.
 - Sleeper (Storyteller option, 20th-anniversary mortal template): Attributes 6/4/3, Abilities 11/7/4 (max 3 before freebies), Backgrounds 5, Willpower 3, 21 freebie points, no Arete or Spheres.
-- Sorcerer or psychic (Storyteller option): as Sleeper, plus 5 dots of sorcerous Paths or Numina (each 1-5); extra Path dots cost 7 freebies.
+- Sorcerer or psychic (M20 Sorcerer pp. 103-106): unAwakened, no Arete, Spheres, Paradox or Avatar. Attributes 6/4/3, Abilities 11/7/4 (max 3 before freebies), Backgrounds 5, Willpower 5, 21 freebies. 5 dots of Numina: EITHER hedge-magic Paths OR psychic phenomena, not both at creation. Each Path dot gives one free ritual of that Path, of a level no higher than the Path's rating; a ritual of level N needs one of each lower level first. Extra Numina dots cost 7 freebies, extra rituals 3. A Path can't be used above its Ability (set the Path's Ability at least as high). Phenomena are capped at half Willpower. Choose a casting Attribute (used for every spell) and an Affinity Path (cheaper to raise).
 - Spirit: Willpower, Rage and Gnosis each 1-10; Essence normally equals their sum; give 3-6 fitting Charms. Leave the character fields at minimal values.
-- Freebie costs: Attribute ${COSTS.attribute}/dot, Ability ${COSTS.ability}, Background ${COSTS.background}, Sphere ${COSTS.sphere}, Arete ${COSTS.arete}, Willpower ${COSTS.willpower}, Quintessence 1 per 4 points, Paths ${COSTS.path}. Merits cost their points; Flaws give up to 7 extra freebies in total.
+- Freebie costs: Attribute ${COSTS.attribute}/dot, Ability ${COSTS.ability}, Background ${COSTS.background}, Sphere ${COSTS.sphere}, Arete ${COSTS.arete}, Willpower ${COSTS.willpower}, Quintessence 1 per 4 points, Numina ${COSTS.path}, rituals ${COSTS.ritual}. Merits cost their points; Flaws give up to 7 extra freebies in total.
 - Affinity Spheres: ${Object.entries(AFFINITY).map(([a, s]) => `${a}: ${s ? s.join("/") : "any"}`).join("; ")}.
 - Use the exact names from the lists supplied for Backgrounds, Merits, Flaws, Paths and Numina, weapons, armor, Wonders, Charms, Archetypes, Essences, affiliations and sects.
 - Spend the budget fully but never exceed it. A validator will check your numbers and trim any overspend, so stay inside the rules.
@@ -62,7 +62,7 @@ Build one complete, rules-legal starting character from the user's description. 
 - Merits and Flaws: pick one to three Merits and one to three Flaws from the lists that fit the concept, unless the Storyteller's description rules them out. Merits cost their points in freebies; Flaws grant freebies up to 7 in total. Each gets a detail sentence on how it shows up for this character.
 - Equipment, from the lists only: give at least one weapon (a knife, staff, bat or pistol is fine) unless the description rules it out, and armor when the character would plausibly wear any (a biker jacket, leather duster or reinforced clothing counts for street-level characters; flak or Kevlar vests for operatives, police and soldiers). Give a Wonder only if the character has the Wonder Background, matching its rating. Each piece gets a short detail (how they carry it, where it came from). other_gear holds up to four signature mundane belongings with a short detail each.
 - Focus (mages): pick the practice from the Practices list and three to six instruments from the Instruments list where they fit; the paradigm may be a name from the Paradigms list followed by a sentence in the character's own voice.
-- Sorcerers: Paths and Numina come only from the Paths and Numina list, each with a detail on how the character works it.
+- Sorcerers: Paths, psychic phenomena and rituals come only from the lists (rituals with their Path and level as listed), each Path and phenomenon with a detail on how the character works it. affiliation is a society from the Societies list (one whose favoured Paths or phenomena fit), sect a lodge or group inside it, or "". Fill the sorcerer fields; mages and others leave them empty.
 - Rotes: prefer rotes from the rote list and use their exact names; set from_compendium true for those and leave description, successes and instruments "". Invent a rote only when nothing on the list fits; its Spheres must be within the character's ratings, and write description = what the Effect does in play and how it looks (two or three sentences), successes = what one, two, three or more successes achieve, instruments = the tools the character uses.
 - Appearance: one or two sentences on how the character looks, for a painted portrait: apparent age, build, face, hair, skin, clothing, and one telling detail (for a spirit, its form). No names of real people.
 - Write an original biography of two or three short paragraphs and a sentence or two of Storyteller notes (hooks, secrets). Unused numeric fields are 0, unused text fields "".`;
@@ -108,6 +108,11 @@ export function generateSchema(lists = {}) {
     merits: arr(obj({ name: pick(lists.merits), value: int, detail: str })), flaws: arr(obj({ name: pick(lists.flaws), value: int, detail: str })),
     spheres: sphereObj, arete: int, willpower: int, quintessence: int,
     paths: arr(obj({ name: pick(lists.paths), value: int, detail: str })),
+    ...(lists.sorcerer ? {
+      phenomena: arr(obj({ name: pick(lists.phenomena), value: int, detail: str })),
+      rituals: arr(obj({ name: pick(lists.rituals), path: pick(lists.paths), level: int })),
+      casting_attribute: { type: "string", enum: Object.values(MTA.attributes).flat() }, affinity_path: str
+    } : {}),
     rotes: arr(obj({ name: str, from_compendium: bool, spheres: sphereObj, style: { type: "string", enum: ["coincidental", "vulgar"] }, description: str, successes: str, instruments: str })),
     weapons: arr(obj({ name: pick(lists.weapons), detail: str })),
     armor: arr(obj({ name: pick(lists.armor), detail: str })),

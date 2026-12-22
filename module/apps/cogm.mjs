@@ -9,7 +9,7 @@
  * The conversation is kept per world (a flag on the Storyteller's user), pictures and long results trimmed.
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
-import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE } from "./cogm-bridge.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -22,6 +22,7 @@ const SYSTEM = `You are the co-GM (co-Storyteller) for a Mage: The Ascension 20t
 How to work:
 - Look before you answer: use the tools (scene, map, characters, chat, combat, journals, rules) instead of guessing.
 - The system does all dice maths. You choose difficulties (M20: 3 easy, 6 standard, 8 hard, 9 very hard) and say why in a few words. Name the traits to roll.
+- Circumstances usually change the difficulty (+1 to +3, M20 p. 387). Use bonus or penalty dice (dice, with dice_reason) only for what the rules give as dice: good or poor tools, teamwork, aiming, a specific injury or advantage. Never count one circumstance as both. Wound penalties are applied by the system; don't add them.
 - For rules, use lookup_rule and cite the page it gives (Mage Reference page, or book and page).
 - To speak to the table use narrate, npc_say and request_roll. While "Drafts first" is on these create drafts the Storyteller approves; tell them briefly what you drafted. Never speak for player characters.
 - Narration: a few vivid sentences in the World of Darkness's tone, second person or present tense, no rules talk.
@@ -124,6 +125,7 @@ const LEVEL_RULES = {
 - Combat: NPC turns as at level 2 (after a hit, let the target defend, then roll_damage); players act on their own turns.
 - Play NPCs true to their agendas in the story bible, reveal secrets only when earned, keep threads moving, and give every player a moment.
 - Memory: after anything important (a discovery, a deal, a death, a new thread, a scene change), add one line to the Session log with update_story_notes, and keep Current situation up to date (replace). Read the bible before big decisions.
+- An empty world (no story journals and no maps) has no adventure yet: create one with create_adventure before starting, from the Storyteller's idea if they gave one, otherwise invented around the player characters. It runs in the background; wait for the [Table update] that it's ready, then prepare the story bible from it (replace every section), change_scene to its first map, and start the session.
 - Never act or speak for player characters, never decide what they feel or do, and don't over-narrate: a few vivid sentences, then hand it back.
 The Storyteller may still approve each step (Drafts first) and can step in at any time.`
 };
@@ -131,7 +133,8 @@ The Storyteller may still approve each step (Drafts first) and can step in at an
 function sceneLine() {
   const sc = canvas?.scene;
   const bible = bibleText(8000);
-  return `${LEVEL_RULES[cogmLevel()]}${bible ? `\n\nStory bible (yours to keep up to date):\n${bible}` : cogmLevel() >= 3 ? "\n\nThe story bible is empty: offer to prepare it (from the journals and the scene) before running the game." : ""}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
+  const empty = cogmLevel() >= 3 && worldIsEmpty() ? (adventureRunning() ? "\nAn adventure is being created right now; wait for the [Table update] that it's ready." : "\nThis world has no adventure yet (no story journals or maps): create one with create_adventure first.") : "";
+  return `${LEVEL_RULES[cogmLevel()]}${empty}${bible ? `\n\nStory bible (yours to keep up to date):\n${bible}` : cogmLevel() >= 3 ? "\n\nThe story bible is empty: offer to prepare it (from the journals and the scene) before running the game." : ""}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
 }
 
 /**
@@ -230,7 +233,23 @@ function onTurn(combat, changes) {
   scheduleListen();
 }
 
+/** The adventure create_adventure was building is ready (or failed): tell the co-GM, who carries on at level 3. */
+function onAdventure(r) {
+  if (game.user !== game.users.activeGM) return;
+  const s = load();
+  if (!r.ok) {
+    s.history.push({ role: "note", text: `Creating the adventure failed: ${r.error}`, error: true }); save(); refresh();
+    if (cogmLevel() >= 3) { listenQueue.push(`Creating the adventure failed: ${r.error}. Tell the Storyteller.`); scheduleListen(); }
+    return;
+  }
+  ui.notifications.info(`Co-GM: the adventure "${r.journal}" is ready.`);
+  const what = `The adventure "${r.journal}" is ready after ${r.minutes} minutes: maps ${r.maps.length ? r.maps.join(", ") : "none"}, ${r.npcs} NPCs, ${r.items} items${r.failed.length ? `; not built: ${r.failed.join("; ")}` : ""}.`;
+  if (cogmLevel() >= 3) { listenQueue.push(`${what} Next: read it (read_journal "${r.journal}"), prepare the story bible from it (replace every section), change_scene to its first map, and start the session for the players.`); scheduleListen(); }
+  else { s.history.push({ role: "note", text: what }); save(); refresh(); }
+}
+
 export function registerCogm() {
+  Hooks.on("mta20CogmAdventure", r => { try { onAdventure(r); } catch (err) { console.warn("mta20 | co-GM", err); } });
   Hooks.on("updateCombat", (c, ch) => { try { onTurn(c, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
   game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
@@ -360,8 +379,9 @@ export class CogmWindow extends ApplicationV2 {
         <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
         <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">NPCs' next move</button>
         ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">Run this NPC's turn</button>` : ""}
+        ${cogmLevel() >= 3 ? `<button type="button" data-q="Create a new adventure for this group with create_adventure. If I've given you an idea in this conversation, use it; otherwise invent one around the player characters. Tell me in two sentences what you're making.">Create an adventure</button>` : ""}
         ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">Prepare the story bible</button>
-        <button type="button" data-q="Start the session: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">Start the session</button>` : ""}
+        <button type="button" data-q="Start the session. If this world has no adventure yet, create one first and wait until it's ready. Otherwise: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">Start the session</button>` : ""}
       </div>
       <form class="cg-input"><textarea name="q" rows="2" placeholder="Ask the co-GM" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
         <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="Send (Enter; Shift+Enter for a new line)"><i class="fa-solid fa-paper-plane"></i></button></form>`;
@@ -376,10 +396,17 @@ export class CogmWindow extends ApplicationV2 {
     let body;
     if (d.tool === "narrate") body = editing ? `<textarea data-edit="text" rows="4">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
     else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">“${esc(a.text)}”</div>`;
-    else if (d.tool === "request_roll") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label><textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>`
-      : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+    else if (d.tool === "request_roll" || d.tool === "roll_for_npc") {
+      const n = Number(a.dice) || 0;
+      const diceText = n ? `, ${n > 0 ? "+" : "−"}${Math.abs(n)} ${Math.abs(n) === 1 ? "die" : "dice"}${a.dice_reason ? ` (${esc(a.dice_reason)})` : ""}` : "";
+      body = editing
+        ? `<div class="cg-edit-row"><label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>
+            <label>Dice ± <input type="number" data-edit="dice" min="-10" max="10" value="${esc(n)}"/></label></div>
+           <input type="text" data-edit="dice_reason" placeholder="Why the dice (shown on the card)" value="${esc(a.dice_reason ?? "")}"/>
+           ${d.tool === "request_roll" ? `<textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>` : ""}`
+        : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${diceText}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+    }
     else if (d.tool === "whisper_player") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
-    else if (d.tool === "roll_for_npc") body = editing ? `<label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>` : (a.reason ? `<div><em>${esc(a.reason)}</em></div>` : "");
     else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
         <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "Post" : "Do it"}</button>
@@ -452,6 +479,8 @@ export class CogmWindow extends ApplicationV2 {
     const edits = {};
     card.querySelectorAll("[data-edit]").forEach(i => { edits[i.dataset.edit] = i.type === "number" ? Number(i.value) : i.value; });
     Object.assign(d.args, edits);
+    // The draft's title follows the edits (difficulty, dice).
+    if ("difficulty" in edits || "dice" in edits) d.title = d.title.replace(/( [+−]\d+ di(?:e|ce))?, difficulty \d+/, `${Number(d.args.dice) ? ` ${d.args.dice > 0 ? "+" : "−"}${Math.abs(d.args.dice)} ${Math.abs(d.args.dice) === 1 ? "die" : "dice"}` : ""}, difficulty ${d.args.difficulty}`);
     return edits;
   }
 

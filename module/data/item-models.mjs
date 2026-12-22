@@ -160,3 +160,71 @@ export class FocusData extends foundry.abstract.TypeDataModel {
 export class EssenceData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), seeks: str() }; }
 }
+
+/* -------------------------------------------- */
+/*  Sorcerers (M20 Sorcerer)                     */
+/* -------------------------------------------- */
+
+const list = () => new F.ArrayField(new F.StringField({ required: true, blank: true }));
+
+/**
+ * A hedge-magic Path (M20 Sorcerer ch. 1). Rolled as the sorcerer's casting Attribute + this Path's Ability at the
+ * spell's level + 4; the Ability caps the rating. `aspects`: the general Aspects it uses (MTA.sorcerer.aspects keys);
+ * `special`: its own Aspects, each with a five-step scale; `levels`: what each dot allows; `failure`: its botch result.
+ */
+export class PathData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      value: int(0, 0, 10), spec: str(),
+      ability: str("occult"), practice: str(), affinity: bool(false),
+      aspects: list(),
+      special: new F.ArrayField(new F.SchemaField({ name: str(), scale: list() })),
+      levels: list(),
+      failure: str(),
+      spells: bool(true),        // false: ritual-only (Alchemy recipes, Enchantment, Summoning)
+      wpPerLevel: bool(false),   // Maelstroms: 1 Willpower per level
+      // Known spells: a saved set of Aspects and a description, cast again with one click.
+      known: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), intent: str(), dots: new F.ObjectField() }))
+    };
+  }
+}
+
+/** A ritual of a Path: 10 minutes per level, stronger than a spell of its level in one of three ways (M20 Sorcerer p. 14). */
+export class RitualData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      path: str(), level: int(1, 1, 5), time: str(),
+      boost: str("unique"),      // rank | successes | unique (MTA.sorcerer.ritualBoosts)
+      difficulty: int(0, 0, 10), // 0: the usual level + 4
+      successes: int(1, 0, 30),
+      effect: str()
+    };
+  }
+}
+
+/** A psychic phenomenon (M20 Sorcerer ch. 2): 1 Willpower, roll Willpower at level + 3; capped at half Willpower. */
+export class PhenomenonData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return { ...base(), value: int(0, 0, 10), spec: str(), levels: list(), botch: str(), mental: bool(false) };
+  }
+}
+
+/** A sorcerous society (M20 Sorcerer ch. 3). Dropping it on a sorcerer sets the affiliation and the Affinity Path choices. */
+export class SocietyData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return { ...base(), category: str("Society"), paths: list(), phenomena: list(), attributes: list(), special: str(), antagonist: bool(false), altNames: str() };
+  }
+}
+
+/** A sorcerer's Tool of the Trade or Artifact (M20 Sorcerer pp. 106, 108-110). */
+export class ToolData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return { ...base(), kind: str("tool"), rating: int(0, 0, 10), effect: str(), dice: int(0, -10, 10), difficulty: int(0, -5, 5), cost: str(),
+      // Potions and powders (Alchemy): doses left; 0 for a lasting creation (Enchantment).
+      uses: int(0, 0, 99),
+      // Store Spell: the spell held in this object until someone performs the trigger (M20 Sorcerer p. 14).
+      stored: new F.SchemaField({ path: str(), name: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str(), trigger: str(), by: str() }) };
+  }
+}

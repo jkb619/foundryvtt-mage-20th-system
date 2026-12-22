@@ -76,14 +76,14 @@ function call(tool, args = {}, timeoutMs = 60000) {
 /*  The tools                                   */
 /* -------------------------------------------- */
 
-const server = new McpServer({ name: "mta20-cogm", version: "0.3.0" }, {
+const server = new McpServer({ name: "mta20-cogm", version: "0.4.0" }, {
   instructions: `You are a co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition game in Foundry VTT, helping the human Storyteller.
 You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller).
 The Storyteller sets your control level in Foundry. At level 2 (Hands on the map) or 3 (Game master) you can also act on the map: move_token, show_token, roll_for_npc, npc_attack, set_lighting, set_ambience, start_combat, next_turn, end_combat. At level 1 those are refused: suggest them instead. Never move or act for player characters.
-At level 3 (Game master) you run the game: when a player acts, ask for a roll if it's uncertain (request_roll) and narrate the outcome when it comes back; answer private questions with whisper_player; after a hit, roll_damage; change_scene to move on. The story bible (read_story_notes, update_story_notes) is your memory: read it first, log important events, keep Current situation current.
+At level 3 (Game master) you run the game: when a player acts, ask for a roll if it's uncertain (request_roll) and narrate the outcome when it comes back; answer private questions with whisper_player; after a hit, roll_damage; change_scene to move on. If the world has no adventure yet (no story journals or maps), create one with create_adventure first. The story bible (read_story_notes, update_story_notes) is your memory: read it first, log important events, keep Current situation current.
 - On an NPC's turn: combat_status and describe_scene, move it if needed (melee needs it next to the target), attack or act, narrate briefly, and always finish with next_turn, even when the NPC only waits or talks.
 - Look before you speak: check the scene and recent chat first.
-- The system does the dice maths. You choose difficulties (M20: 6 is standard, 3 easy to 9 very hard) and say why.
+- The system does the dice maths. You choose difficulties (M20: 6 is standard, 3 easy to 9 very hard) and say why. Circumstances usually change the difficulty; use bonus or penalty dice (dice, dice_reason) only for what the rules give as dice (tools, teamwork, aiming, a specific injury). Never count one twice; wound penalties are automatic.
 - Use lookup_rule for rules; cite the Mage Reference page or the book and page it returns.
 - Advice, rulings and secrets for the Storyteller go in whisper_storyteller, never in public narration.
 - The Storyteller may have "Drafts first" on: then narrate, npc_say and request_roll return drafted: true and wait in their Co-GM window until they post, edit or discard them. Tell them what you drafted.
@@ -138,17 +138,17 @@ tool("npc_say", "A non-player character speaks a line: posted in chat as that ch
 tool("request_roll", "Ask a player to roll: posts a card with a Roll button that opens the roll for that character, filled in. The result arrives in chat.",
   { character: z.string().describe("The player character who rolls."), traits: z.array(z.string()).min(1).max(2).describe("One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']."),
     difficulty: z.number().int().min(2).max(10).describe("Difficulty (M20: 6 standard)."), successes_needed: z.number().int().min(1).max(20).optional(),
-    reason: z.string().optional().describe("What the roll is for, shown to the player.") }, { annotations: talk });
+    reason: z.string().optional().describe("What the roll is for, shown to the player."), dice: z.number().int().min(-10).max(10).optional().describe("Bonus (+) or penalty (-) dice, e.g. +2 good tools, -2 injured hand. Most circumstances change the difficulty instead; wound penalties are automatic."), dice_reason: z.string().optional().describe("Why, shown on the card.") }, { annotations: talk });
 tool("move_token", "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or 'next to <token name>'. It won't pass through walls; for a long way round, move in steps. (Control level 2+.)",
   { name: z.string().describe("The token to move."), to: z.string().describe("A cell like F4, a zone name, or 'next to Pip'.") }, { annotations: act });
 tool("show_token", "Reveal a hidden token to the players (visible true), or hide one (visible false). (Control level 2+.)",
   { name: z.string(), visible: z.boolean() }, { annotations: act });
 tool("roll_for_npc", "A non-player character rolls one or two traits at a difficulty, rolled with the system's dice and shown in chat. (Control level 2+.)",
   { name: z.string().describe("The NPC."), traits: z.array(z.string()).min(1).max(2), difficulty: z.number().int().min(2).max(10),
-    successes_needed: z.number().int().min(1).max(20).optional(), reason: z.string().optional() }, { annotations: act });
+    successes_needed: z.number().int().min(1).max(20).optional(), reason: z.string().optional(), dice: z.number().int().min(-10).max(10).optional().describe("Bonus (+) or penalty (-) dice, e.g. +2 good tools, -2 injured hand. Most circumstances change the difficulty instead; wound penalties are automatic."), dice_reason: z.string().optional().describe("Why, shown on the card.") }, { annotations: act });
 tool("npc_attack", "A non-player character attacks a target with one of its weapons or natural attacks, rolled with the system's attack rules; the chat card offers the target's defences and the damage roll. (Control level 2+.)",
   { attacker: z.string(), target: z.string(), attack: z.string().optional().describe("Weapon or natural attack (default: its first)."),
-    called_shot: z.number().int().min(0).max(3).optional(), cover: z.number().int().min(0).max(3).optional() }, { annotations: act });
+    called_shot: z.number().int().min(0).max(3).optional(), cover: z.number().int().min(0).max(3).optional(), dice: z.number().int().min(-10).max(10).optional().describe("Bonus (+) or penalty (-) attack dice.") }, { annotations: act });
 tool("set_lighting", "Set the scene's darkness, 0 (bright) to 1 (pitch dark). (Control level 2+.)", { darkness: z.number().min(0).max(1) }, { annotations: act });
 tool("set_ambience", "Turn the scene's background ambience on or off. (Control level 2+.)", { on: z.boolean() }, { annotations: act });
 tool("start_combat", "Start a fight on the current scene with the named tokens (default: every visible token); NPCs roll initiative. (Control level 2+.)",
@@ -161,6 +161,8 @@ tool("update_story_notes", "Write in the story bible, the GM's memory between tu
 tool("whisper_player", "A private message to one player: what only their character notices or knows.", { player: z.string().describe("The player's or their character's name."), text: z.string() }, { annotations: talk });
 tool("roll_damage", "Roll damage for a non-player character's latest hit, after the target had its chance to defend. (Control level 2+.)", { attacker: z.string() }, { annotations: act });
 tool("change_scene", "Move the game to another existing scene; everyone's view follows. (Control level 3.)", { name: z.string() }, { annotations: act });
+tool("create_adventure", "Create a whole new adventure: writes the story (journal entry), then builds its NPCs (with portraits), items and battle maps with the NPCs placed on them. Runs 10 to 20 minutes in the background; check back with search_journals or table_status. Use it when the world has no adventure yet, or when the Storyteller asks. (Control level 3.)",
+  { idea: z.string().optional().describe("The Storyteller's idea; leave empty to invent one around the player characters."), tone: z.string().optional() }, { annotations: act });
 tool("whisper_storyteller", "A private note to the human Storyteller: advice, a ruling, a reminder, a suggested twist. Players never see it.",
   { text: z.string() }, { annotations: talk });
 

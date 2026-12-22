@@ -31,7 +31,7 @@ export function registerExperience() {
 
 /** Whether this character pays for raises with experience. */
 export function paysXp(actor) {
-  if (!actor || !["mage", "mortal", "creature"].includes(actor.type) || !xpOf(actor)) return false;
+  if (!actor || !["mage", "mortal", "creature", "sorcerer"].includes(actor.type) || !xpOf(actor)) return false;
   const f = actor.getFlag?.("mta20", "xpSpend");
   return f ?? (xpOf(actor).total ?? 0) > 0;
 }

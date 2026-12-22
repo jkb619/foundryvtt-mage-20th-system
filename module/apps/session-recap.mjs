@@ -75,7 +75,7 @@ function fit(lines, budget = 45000) {
   return text.length <= budget ? text : `[earlier part of the session omitted]\n${text.slice(-budget)}`;
 }
 
-const pcs = () => game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal"].includes(a.type));
+const pcs = () => game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal", "sorcerer"].includes(a.type));
 
 /* -------------------------------------------- */
 /*  Writing the recap                           */

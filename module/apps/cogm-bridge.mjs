@@ -368,15 +368,16 @@ export const TOOLS = {
 
   /** Ask a player to roll: a card in chat with a button that opens the roll for that character, filled in. */
   async request_roll(args) {
-    const { actor, chosen, diff, need, label, owners, reason } = prepareRoll(args);
+    const { actor, chosen, diff, need, label, owners, reason, bonus, bonusText } = prepareRoll(args);
     await ChatMessage.implementation.create({
       speaker: { alias: "Storyteller" },
       content: `<div class="mta-card mta-roll-request"><p><b>${esc(actor.name)}</b>, roll <b>${esc(label)}</b> at difficulty <b>${diff}</b>${need > 1 ? `, ${need} successes needed` : ""}.</p>`
+        + `${bonusText ? `<p class="mta-roll-dice"><b>${esc(bonusText)}</b></p>` : ""}`
         + `${reason ? `<p><em>${esc(reason)}</em></p>` : ""}`
-        + `<button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-first="${chosen[0]?.key ?? ""}" data-second="${chosen[1]?.key ?? ""}" data-difficulty="${diff}" data-needed="${need}" data-hint="${esc(reason)}"><i class="fa-solid fa-dice-d10"></i> Roll</button></div>`,
+        + `<button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-first="${chosen[0]?.key ?? ""}" data-second="${chosen[1]?.key ?? ""}" data-difficulty="${diff}" data-needed="${need}" data-dice="${bonus}" data-hint="${esc([reason, bonusText].filter(Boolean).join(" · "))}"><i class="fa-solid fa-dice-d10"></i> Roll</button></div>`,
       flags: { mta20: { kind: "rollRequest", cogm: true } }
     });
-    return { requested: true, roll: label, difficulty: diff, successesNeeded: need, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
+    return { requested: true, roll: label, difficulty: diff, successesNeeded: need, bonusDice: bonus, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
       note: "When the player rolls, the result appears in chat." };
   },
 
@@ -456,7 +457,7 @@ export class CogmSetup extends ApplicationV2 {
 /* -------------------------------------------- */
 
 /** A roll request's character, traits and numbers, checked (throws a clear error when something is wrong). */
-export function prepareRoll({ character, traits = [], difficulty = 6, successes_needed = 1, reason = "" }) {
+export function prepareRoll({ character, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "" }) {
   const { actor } = findActor(character);
   const tc = traitChoices(actor);
   const choices = [...tc.attrs, ...tc.abil, ...tc.other];
@@ -469,7 +470,9 @@ export function prepareRoll({ character, traits = [], difficulty = 6, successes_
   const chosen = list.map(t => { const c = pick(t); if (!c) throw new Error(`${actor.name} has no trait called "${t}".`); return c; });
   const diff = Math.min(Math.max(Number(difficulty) || 6, 2), 10);
   const need = Math.min(Math.max(Number(successes_needed) || 1, 1), 20);
+  const bonus = Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10);
   return { actor, chosen, diff, need, label: chosen.map(c => `${c.label} (${c.value})`).join(" + "),
+    bonus, bonusText: bonus ? `${bonus > 0 ? "+" : "−"}${Math.abs(bonus)} ${Math.abs(bonus) === 1 ? "die" : "dice"}${dice_reason ? `: ${dice_reason}` : ""}` : "",
     owners: game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER")), reason: String(reason ?? "") };
 }
 
@@ -481,7 +484,7 @@ const CHECKS = {
     if (!String(text ?? "").trim()) throw new Error("Nothing to say.");
     return `${actor.name} says`;
   },
-  request_roll: args => { const r = prepareRoll(args); return `Roll for ${r.actor.name}: ${r.label}, difficulty ${r.diff}`; }
+  request_roll: args => { const r = prepareRoll(args); return `Roll for ${r.actor.name}: ${r.label}${r.bonus ? ` ${r.bonus > 0 ? "+" : "−"}${Math.abs(r.bonus)} ${Math.abs(r.bonus) === 1 ? "die" : "dice"}` : ""}, difficulty ${r.diff}`; }
 };
 
 /* -------------------------------------------- */
@@ -564,7 +567,7 @@ export const TOOL_DEFS = [
   { name: "lookup_rule", description: "Look up a rule: the Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references.", parameters: obj({ question: str("What to look up, e.g. 'cover modifiers'.") }, ["question"]) },
   { name: "narrate", description: "Narration for the table, posted in chat as the Narrator (a draft for the Storyteller to approve while Drafts first is on).", parameters: obj({ text: str("A few vivid sentences. Blank lines separate paragraphs."), read_aloud: bool("Also speak it aloud."), storyteller_only: bool("Whisper it to the Storyteller instead.") }, ["text"]) },
   { name: "npc_say", description: "A non-player character speaks a line, in chat as that character and in its own voice when it has one (a draft while Drafts first is on). Never for player characters.", parameters: obj({ name: str("The NPC's name or token name."), text: str("What they say."), voice: bool("Speak aloud (default true).") }, ["name", "text"]) },
-  { name: "request_roll", description: "Ask a player to roll: a chat card with a Roll button that opens the roll for that character, filled in (a draft while Drafts first is on).", parameters: obj({ character: str("The player character who rolls."), traits: { type: "array", items: { type: "string" }, description: "One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']." }, difficulty: int("Difficulty (M20: 6 standard).", 2, 10), successes_needed: int("Successes needed (default 1).", 1, 20), reason: str("What the roll is for, shown to the player.") }, ["character", "traits", "difficulty"]) }
+  { name: "request_roll", description: "Ask a player to roll: a chat card with a Roll button that opens the roll for that character, filled in (a draft while Drafts first is on).", parameters: obj({ character: str("The player character who rolls."), traits: { type: "array", items: { type: "string" }, description: "One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']." }, difficulty: int("Difficulty (M20: 6 standard).", 2, 10), successes_needed: int("Successes needed (default 1).", 1, 20), reason: str("What the roll is for, shown to the player."), dice: int("Bonus (+) or penalty (−) dice for this roll, e.g. +2 for good tools or teamwork, −2 for an injured hand. Most circumstances change the difficulty instead; don't count one twice. Wound penalties are applied by the system.", -10, 10), dice_reason: str("Why, shown on the card (e.g. 'good tools').") }, ["character", "traits", "difficulty"]) }
 ];
 
 /* -------------------------------------------- */
@@ -587,7 +590,7 @@ export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1))
 /** Tools that change the scene: only from level 2. */
 export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "roll_damage", "set_lighting", "set_ambience", "start_combat", "next_turn", "end_combat"]);
 /** Tools only the Game master level may use. */
-export const GM_TOOLS = new Set(["change_scene"]);
+export const GM_TOOLS = new Set(["change_scene", "create_adventure"]);
 const minLevel = name => (GM_TOOLS.has(name) ? 3 : MAP_TOOLS.has(name) ? 2 : 1);
 /** The tool definitions this level may use. */
 export const toolDefsFor = level => TOOL_DEFS.filter(t => minLevel(t.name) <= level);
@@ -691,25 +694,26 @@ Object.assign(TOOLS, {
   },
 
   /** A non-player character rolls traits (Perception + Alertness, Willpower...): rolled now, shown in chat. */
-  async roll_for_npc({ name, traits = [], difficulty = 6, successes_needed = 1, reason = "" }) {
+  async roll_for_npc({ name, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "" }) {
     const { actor } = findActor(name);
     if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`);
-    const r0 = prepareRoll({ character: actor.name, traits, difficulty, successes_needed, reason });
+    const r0 = prepareRoll({ character: actor.name, traits, difficulty, successes_needed, reason, dice, dice_reason });
     const parts = r0.chosen.map(c => { const t = resolveTrait(actor, c.key); return { label: t.label || c.label, value: t.value ?? c.value }; });
     const penalty = actor.system.woundPenalty ?? 0;
-    const pool = Math.max(0, parts.reduce((n, p) => n + p.value, 0) + penalty);
-    const r = await rollPool({ actor, title: reason || r0.label, subtitle: `${r0.label}${penalty ? ` · wounds ${penalty}` : ""}`, kind: "standard",
-      pool, difficulty: r0.diff, needed: r0.need, parts: [...parts, ...(penalty ? [{ label: "wounds", value: penalty }] : [])], flags: { cogm: true } });
-    return { rolled: actor.name, roll: r0.label, pool, difficulty: r0.diff, successes: r.successes, outcome: r.outcome };
+    const pool = Math.max(0, parts.reduce((n, p) => n + p.value, 0) + penalty + r0.bonus);
+    const r = await rollPool({ actor, title: reason || r0.label, subtitle: `${r0.label}${r0.bonusText ? ` · ${r0.bonusText}` : ""}${penalty ? ` · wounds ${penalty}` : ""}`, kind: "standard",
+      pool, difficulty: r0.diff, needed: r0.need, flags: { cogm: true },
+      parts: [...parts, ...(r0.bonus ? [{ label: dice_reason || (r0.bonus > 0 ? "bonus" : "penalty"), value: r0.bonus }] : []), ...(penalty ? [{ label: "wounds", value: penalty }] : [])] });
+    return { rolled: actor.name, roll: r0.label, pool, bonusDice: r0.bonus, difficulty: r0.diff, successes: r.successes, outcome: r.outcome };
   },
 
   /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */
-  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0 }) {
+  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, dice = 0 }) {
     const atk = findToken(attacker);
     npcOnly(atk, "attacking");
     const tgt = findToken(target);
     const a = pickAttack(atk.actor, attack);
-    const r = await rollAttack(atk.actor, a.weapon, { direct: true, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0 } });
+    const r = await rollAttack(atk.actor, a.weapon, { direct: true, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10) } });
     if (!r) throw new Error("The attack wasn't rolled.");
     return { attacker: atk.name, target: tgt.name, attack: a.name, successes: r.successes, outcome: r.outcome,
       note: r.outcome === "success" ? "Hit: the chat card offers the target's defences and the damage roll." : "Missed." };
@@ -770,8 +774,8 @@ Object.assign(TOOLS, {
 Object.assign(CHECKS, {
   move_token: ({ name, to }) => { const doc = findToken(name); npcOnly(doc, "moving them"); const { label } = destination(doc, to); return `Move ${doc.name} from ${cell(doc)} to ${label}`; },
   show_token: ({ name, visible = true }) => `${visible ? "Reveal" : "Hide"} ${findToken(name).name}`,
-  roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return `${actor.name} rolls ${r.label}, difficulty ${r.diff}`; },
-  npc_attack: ({ attacker, target, attack }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); const tgt = findToken(target); return `${atk.name} attacks ${tgt.name} (${pickAttack(atk.actor, attack).name})`; },
+  roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return `${actor.name} rolls ${r.label}${r.bonus ? ` ${r.bonus > 0 ? "+" : "−"}${Math.abs(r.bonus)} ${Math.abs(r.bonus) === 1 ? "die" : "dice"}` : ""}, difficulty ${r.diff}`; },
+  npc_attack: ({ attacker, target, attack, dice = 0 }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return `${atk.name} attacks ${tgt.name} (${pickAttack(atk.actor, attack).name}${b ? `, ${b > 0 ? "+" : "−"}${Math.abs(b)} ${Math.abs(b) === 1 ? "die" : "dice"}` : ""})`; },
   set_lighting: ({ darkness }) => { const v = Number(darkness); if (!(v >= 0 && v <= 1)) throw new Error("Darkness is a number from 0 to 1."); return `Darkness ${Math.round(v * 100)}%`; },
   set_ambience: ({ on }) => `Ambience ${on ? "on" : "off"}`,
   start_combat: ({ tokens = [] } = {}) => { if (tokens.length) tokens.forEach(findToken); return `Start combat${tokens.length ? `: ${tokens.join(", ")}` : " with every visible token"}`; },
@@ -787,8 +791,8 @@ const ACTION_NAMES = { move_token: "move tokens", show_token: "reveal or hide to
 TOOL_DEFS.push(
   { name: "move_token", description: "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or \"next to <token name>\". It won't pass through walls; for a long way round, move in steps. (Level 2+.)", parameters: obj({ name: str("The token to move."), to: str("A cell like F4, a zone name, or 'next to Pip'.") }, ["name", "to"]) },
   { name: "show_token", description: "Reveal a hidden token to the players (visible true), or hide one (visible false). (Level 2+.)", parameters: obj({ name: str("Token name."), visible: bool("True to reveal, false to hide.") }, ["name", "visible"]) },
-  { name: "roll_for_npc", description: "A non-player character rolls one or two traits at a difficulty, rolled and shown in chat (Perception + Alertness to notice, Willpower to resist...). (Level 2+.)", parameters: obj({ name: str("The NPC."), traits: { type: "array", items: { type: "string" }, description: "One or two traits." }, difficulty: int("Difficulty.", 2, 10), successes_needed: int("Successes needed.", 1, 20), reason: str("What the roll is for.") }, ["name", "traits", "difficulty"]) },
-  { name: "npc_attack", description: "A non-player character attacks a target with one of its weapons or natural attacks (Bite, Claw...), rolled with the system's attack rules; the chat card then offers the target's defences and the damage roll. Melee needs the attacker next to the target. (Level 2+.)", parameters: obj({ attacker: str("The attacking NPC's token."), target: str("The target's token."), attack: str("Weapon or natural attack name (default: its first)."), called_shot: int("Called shot: 0 none, 1 medium, 2 small, 3 precise target.", 0, 3), cover: int("Target's cover for ranged attacks: 0-3.", 0, 3) }, ["attacker", "target"]) },
+  { name: "roll_for_npc", description: "A non-player character rolls one or two traits at a difficulty, rolled and shown in chat (Perception + Alertness to notice, Willpower to resist...). (Level 2+.)", parameters: obj({ name: str("The NPC."), traits: { type: "array", items: { type: "string" }, description: "One or two traits." }, difficulty: int("Difficulty.", 2, 10), successes_needed: int("Successes needed.", 1, 20), reason: str("What the roll is for."), dice: int("Bonus (+) or penalty (−) dice for this roll, e.g. +2 for good tools or teamwork, −2 for an injured hand. Most circumstances change the difficulty instead; don't count one twice. Wound penalties are applied by the system.", -10, 10), dice_reason: str("Why, shown on the card (e.g. 'good tools').") }, ["name", "traits", "difficulty"]) },
+  { name: "npc_attack", description: "A non-player character attacks a target with one of its weapons or natural attacks (Bite, Claw...), rolled with the system's attack rules; the chat card then offers the target's defences and the damage roll. Melee needs the attacker next to the target. (Level 2+.)", parameters: obj({ attacker: str("The attacking NPC's token."), target: str("The target's token."), attack: str("Weapon or natural attack name (default: its first)."), called_shot: int("Called shot: 0 none, 1 medium, 2 small, 3 precise target.", 0, 3), cover: int("Target's cover for ranged attacks: 0-3.", 0, 3), dice: int("Bonus (+) or penalty (−) attack dice (e.g. +1 for a good position). Cover and called shots are set above.", -10, 10) }, ["attacker", "target"]) },
   { name: "set_lighting", description: "Set the scene's darkness, 0 (bright) to 1 (pitch dark), to fit the mood. (Level 2+.)", parameters: obj({ darkness: { type: "number", description: "0 to 1.", minimum: 0, maximum: 1 } }, ["darkness"]) },
   { name: "set_ambience", description: "Turn the scene's background ambience on or off. (Level 2+.)", parameters: obj({ on: bool("On or off.") }, ["on"]) },
   { name: "start_combat", description: "Start a fight on the current scene with the named tokens (default: every visible token). NPCs roll initiative; players roll their own. (Level 2+.)", parameters: obj({ tokens: { type: "array", items: { type: "string" }, description: "Token names (optional)." } }) },
@@ -917,3 +921,71 @@ TOOL_DEFS.push(
   { name: "roll_damage", description: "Roll damage for a non-player character's latest hit (after the target had its chance to defend). (Level 2+.)", parameters: obj({ attacker: str("The NPC whose hit it is.") }, ["attacker"]) },
   { name: "change_scene", description: "Move the game to another existing scene; everyone's view follows. (Level 3.)", parameters: obj({ name: str("The scene's name.") }, ["name"]) }
 );
+
+/* -------------------------------------------- */
+/*  A whole adventure (level 3)                 */
+/* -------------------------------------------- */
+
+let adventureJob = null;
+/** True while create_adventure is writing and building. */
+export const adventureRunning = () => !!adventureJob;
+
+/** Is there anything to play yet? No story journals and no maps means the Game master should create an adventure. */
+export function worldIsEmpty() {
+  const own = j => j.getFlag("mta20", "storyBible") || j.getFlag("mta20", "improvLog");
+  const stories = game.journal.filter(j => !own(j) && j.pages.size > 0);
+  const maps = game.scenes.filter(s => s.background?.src || s.levels?.contents?.some?.(l => l.background?.src));
+  return !stories.length && !maps.length;
+}
+
+/** The player characters, for an adventure built around them. */
+function partyLine() {
+  return game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal", "sorcerer"].includes(a.type))
+    .map(a => `${a.name}${[a.system.identity?.concept, a.system.identity?.affiliation].filter(Boolean).length ? ` (${[a.system.identity?.concept, a.system.identity?.affiliation].filter(Boolean).join(", ")})` : ""}`).join("; ");
+}
+
+Object.assign(TOOLS, {
+  /**
+   * Write a story with the Journal Generator, then Build everything (NPCs, items, maps with the NPCs on them).
+   * Runs in the background (10–20 minutes) and announces itself when ready (hook mta20CogmAdventure).
+   */
+  async create_adventure({ idea = "", tone = "" } = {}) {
+    if (adventureJob) throw new Error("An adventure is already being created; wait for it to finish.");
+    const party = partyLine();
+    const description = [
+      String(idea ?? "").trim() || "Invent a fresh Mage: The Ascension adventure: an opening situation, a mystery or threat, and the places it leads to.",
+      tone ? `Tone: ${tone}.` : "",
+      party ? `The player characters: ${party}. Give each of them a reason to be involved.` : "",
+      "Include two to four named NPCs, one to three notable items, and one to three places that need battle maps."
+    ].filter(Boolean).join("\n");
+    const started = Date.now();
+    adventureJob = (async () => {
+      const { writeJournal } = await import("./journal-generator.mjs");
+      const { JournalBuilder } = await import("./journal-build.mjs");
+      ui.notifications.info("Co-GM: writing a new adventure. Building its NPCs, items and maps follows; it takes a while.");
+      const journal = await writeJournal({ kind: "story", description });
+      const builder = new JournalBuilder({ journal });
+      await builder.render(true);
+      const r = await builder.buildAll({ confirm: false });
+      return { journal, r };
+    })();
+    adventureJob
+      .then(({ journal, r }) => Hooks.callAll("mta20CogmAdventure", { ok: true, journal: journal.name, uuid: journal.uuid, maps: r?.maps ?? [], npcs: r?.npcs ?? 0, items: r?.items ?? 0,
+        failed: r?.failed ?? [], minutes: Math.round((Date.now() - started) / 60000) }))
+      .catch(err => { console.error("mta20 | create adventure", err); Hooks.callAll("mta20CogmAdventure", { ok: false, error: err.message }); })
+      .finally(() => { adventureJob = null; });
+    return { started: true, building: description,
+      note: "Writing the story, then building its NPCs, items and maps (the builder window shows the progress). It takes about 10 to 20 minutes and roughly $0.50 to $2. A [Table update] arrives when it's ready: until then, tell the Storyteller and wait." };
+  }
+});
+Object.assign(CHECKS, {
+  create_adventure: ({ idea = "" } = {}) => {
+    if (adventureJob) throw new Error("An adventure is already being created.");
+    const t = String(idea ?? "").trim();
+    return `Create an adventure${t ? `: ${t.length > 90 ? t.slice(0, 89) + "…" : t}` : " around the player characters"} (about 10–20 minutes, roughly $0.50–$2)`;
+  }
+});
+TALK.add("create_adventure");
+Object.assign(ACTION_NAMES, { create_adventure: "create adventures" });
+TOOL_DEFS.push({ name: "create_adventure", description: "Create a whole new adventure: writes the story (journal entry), then builds its NPCs (with portraits), items and battle maps, with the NPCs placed on them. Takes 10 to 20 minutes in the background; a [Table update] says when it's ready. Use it when the world has no adventure yet, or when the Storyteller asks. (Level 3.)",
+  parameters: obj({ idea: str("The Storyteller's idea, if any; otherwise leave empty and one is invented around the player characters."), tone: str("Optional tone, e.g. 'creeping horror', 'heist', 'investigation'.") }) });

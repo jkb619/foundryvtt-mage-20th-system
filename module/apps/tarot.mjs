@@ -633,6 +633,8 @@ function actorTypeFromCards(drawn, readingKey) {
   const top = Object.entries(counts).filter(([s]) => s !== "Major").sort((a, b) => b[1] - a[1])[0]?.[0];
   if (top === "Pattern") return "technocrat";
   const courts = drawn.filter(d => d.card.rank).length;
+  // A hedge-magic or psychic omen with no court cards: the Magician, the Hermit, the High Priestess or the Moon.
+  if (!courts && drawn.some(d => d.card.suit === "Major" && /magician|hermit|priestess|moon/i.test(d.card.name ?? ""))) return "sorcerer";
   return courts || readingKey === "character" ? "mage" : "sleeper";
 }
 

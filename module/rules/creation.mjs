@@ -12,7 +12,7 @@
  */
 import { MTA } from "../config.mjs";
 
-export const COSTS = { attribute: 5, ability: 2, background: 1, sphere: 7, arete: 4, willpower: 1, quintessence: 0.25, path: 7 };
+export const COSTS = { attribute: 5, ability: 2, background: 1, sphere: 7, arete: 4, willpower: 1, quintessence: 0.25, path: 7, ritual: 3 };
 
 /** Creation templates. "mage" is M20 RAW; the other two are labelled Storyteller options in the UI. */
 export const TEMPLATES = {
@@ -20,8 +20,8 @@ export const TEMPLATES = {
     willpower: 5, freebies: 15, flawMax: 7, ref: "M20 pp. 250-257" },
   sleeper: { label: "Sleeper (WoD 20th mortal template, Storyteller option)", attr: [6, 4, 3], abil: [11, 7, 4], abilCap: 3,
     backgrounds: 5, spheres: 0, arete: 0, areteMax: 0, willpower: 3, freebies: 21, flawMax: 7, ref: "Storyteller option based on the 20th-anniversary mortal rules" },
-  sorcerer: { label: "Sorcerer / Psychic (Storyteller option)", attr: [6, 4, 3], abil: [11, 7, 4], abilCap: 3, backgrounds: 5,
-    spheres: 0, arete: 0, areteMax: 0, willpower: 3, freebies: 21, flawMax: 7, paths: 5, ref: "Storyteller option; hedge magic per M20 Gods & Monsters p. 54 (Paths duplicate Common Magickal Effects, M20 pp. 508-510)" }
+  sorcerer: { label: "Sorcerer or psychic (M20 Sorcerer)", attr: [6, 4, 3], abil: [11, 7, 4], abilCap: 3, backgrounds: 5,
+    spheres: 0, arete: 0, areteMax: 0, willpower: 5, freebies: 21, flawMax: 7, paths: 5, ref: "M20 Sorcerer pp. 103-106" }
 };
 
 /** Affinity Spheres by affiliation (M20 pp. 249-250). */
@@ -53,6 +53,8 @@ export function blankSpec(kind = "mage") {
     attributes: Object.fromEntries(ALL_ATTRS.map(k => [k, 1])), abilities: Object.fromEntries(ALL_ABILS.map(k => [k, 0])), specs: {},
     secondary: [], backgrounds: [], merits: [], flaws: [], spheres: Object.fromEntries(MTA.spheres.map(k => [k, 0])),
     arete: kind === "mage" ? 1 : 0, willpower: TEMPLATES[kind]?.willpower ?? 5, quintessence: 0, paths: [], rotes: [], gear: [],
+    // Sorcerers (M20 Sorcerer): Paths [{name,value,ability?,detail}], phenomena [{name,value,detail}], rituals [{name,path,level,effect?}].
+    phenomena: [], rituals: [], style: "hedge", casting: { attribute: "intelligence", affinity: "" },
     focus: { paradigm: "", practice: "", instruments: "" }, biography: "", notes: "",
     spirit: { willpower: 4, rage: 3, gnosis: 4, essence: 11, charms: [] }
   };
@@ -140,10 +142,23 @@ export function analyze(spec) {
     if (spec.quintessence > 20) errors.push("Quintessence cannot exceed 20.");
   }
   if (spec.kind === "sorcerer") {
-    const pTotal = sum(spec.paths.map(p => p.value));
-    add(`Paths / Numina beyond ${T.paths} (${Math.max(0, pTotal - T.paths)})`, Math.max(0, pTotal - T.paths) * COSTS.path);
-    for (const p of spec.paths) if (p.value > 5) errors.push(`${p.name}: Paths run 1-5.`);
-    if (pTotal < T.paths) warnings.push(`${T.paths - pTotal} unspent Path dot(s).`);
+    const phen = spec.phenomena ?? [], rits = spec.rituals ?? [];
+    const pTotal = sum(spec.paths.map(p => p.value)) + sum(phen.map(p => p.value));
+    add(`Numina beyond ${T.paths} (${Math.max(0, pTotal - T.paths)})`, Math.max(0, pTotal - T.paths) * COSTS.path);
+    for (const p of [...spec.paths, ...phen]) if (p.value > 5) errors.push(`${p.name}: Numina run 1-5.`);
+    if (pTotal < T.paths) warnings.push(`${T.paths - pTotal} unspent Numina dot(s).`);
+    if (spec.paths.length && phen.length) warnings.push("Hedge magic and psychic phenomena together are learned with experience, not at creation (M20 Sorcerer p. 104).");
+    for (const p of phen) if (p.value > Math.floor(spec.willpower / 2)) warnings.push(`${p.name} ${p.value} is above half Willpower (${Math.floor(spec.willpower / 2)}): only usable at that level.`);
+    // Each Path dot gives one ritual of a level up to that Path's rating; a ritual needs one of each lower level first (p. 104).
+    const free = sum(spec.paths.map(p => p.value));
+    add(`Rituals beyond ${free} (${Math.max(0, rits.length - free)})`, Math.max(0, rits.length - free) * COSTS.ritual);
+    if (rits.length < free) warnings.push(`${free - rits.length} free ritual(s) not chosen yet (one per Path dot).`);
+    const rating = n => spec.paths.find(p => p.name.toLowerCase() === String(n ?? "").toLowerCase())?.value ?? 0;
+    for (const r of rits) {
+      if (!rating(r.path)) errors.push(`${r.name}: its Path (${r.path || "?"}) isn't on the character.`);
+      else if (r.level > rating(r.path)) errors.push(`${r.name} is level ${r.level}, above ${r.path} ${rating(r.path)}.`);
+      for (let l = 1; l < r.level; l++) if (!rits.some(x => x.level === l)) { warnings.push(`${r.name} (level ${r.level}) needs a level ${l} ritual first (p. 104).`); break; }
+    }
   }
 
   // Willpower
@@ -228,7 +243,16 @@ export function repair(input) {
     spec.arete = 0;
     for (const k of MTA.spheres) spec.spheres[k] = 0;
   }
-  if (spec.kind === "sorcerer") spec.paths = spec.paths.filter(p => p.name).map(p => ({ ...p, value: clamp(p.value, 1, 5) }));
+  if (spec.kind === "sorcerer") {
+    spec.paths = spec.paths.filter(p => p.name).map(p => ({ ...p, value: clamp(p.value, 1, 5) }));
+    spec.phenomena = (spec.phenomena ?? []).filter(p => p.name).map(p => ({ ...p, value: clamp(p.value, 1, 5) }));
+    const rating = n => spec.paths.find(p => p.name.toLowerCase() === String(n ?? "").toLowerCase())?.value ?? 0;
+    const before = (spec.rituals ?? []).length;
+    spec.rituals = (spec.rituals ?? []).filter(r => r.name && rating(r.path) >= (r.level = clamp(r.level, 1, 5)));
+    if (spec.rituals.length < before) note(`Dropped ${before - spec.rituals.length} ritual(s) above their Path's rating.`);
+    spec.style = spec.paths.length && spec.phenomena.length ? "both" : spec.phenomena.length ? "psychic" : "hedge";
+    if (spec.casting && spec.paths.length && !rating(spec.casting.affinity)) spec.casting.affinity = [...spec.paths].sort((a, b) => b.value - a.value)[0].name;
+  }
   if (spec.willpower < T.willpower) { spec.willpower = T.willpower; note(`Willpower raised to the base of ${T.willpower}.`); }
   // Flaws beyond the cap give nothing; drop the smallest extras.
   while (sum(spec.flaws.map(f => f.value)) > T.flawMax) {
@@ -293,8 +317,14 @@ function trimOne(spec, T) {
     }
   }
   if (spec.kind === "sorcerer") {
-    const pTotal = sum(spec.paths.map(p => p.value));
-    if (pTotal > T.paths) { const p = [...spec.paths].sort((a, b) => b.value - a.value)[0]; p.value--; return true; }
+    const free = sum(spec.paths.map(p => p.value));
+    if ((spec.rituals ?? []).length > free) { spec.rituals.sort((a, b) => a.level - b.level).pop(); return true; }
+    const all = [...spec.paths, ...(spec.phenomena ?? [])];
+    if (sum(all.map(p => p.value)) > T.paths) {
+      const p = [...all].sort((a, b) => b.value - a.value)[0]; p.value--;
+      if (spec.paths.includes(p)) spec.rituals = (spec.rituals ?? []).filter(r => r.path !== p.name || r.level <= p.value);
+      return true;
+    }
   }
   // Merits carry story, so they go last.
   if (spec.merits.length) { const m = [...spec.merits].sort((x, y) => y.value - x.value)[0]; spec.merits.splice(spec.merits.indexOf(m), 1); return true; }
@@ -318,6 +348,25 @@ function spread(target, keys, points, cap, start = 0, weights = null) {
 }
 function weightedPick(keys, w) { const t = sum(keys.map(k => w[k] ?? 1)); let r = Math.random() * t; for (const k of keys) { r -= (w[k] ?? 1); if (r <= 0) return k; } return keys.at(-1); }
 
+/** A random sorcerer's Numina: two Paths (3 and 2) or two phenomena; each Path's usual Ability set to its rating. */
+function pickSorcery(spec) {
+  const S = MTA.sorcerer;
+  spec.casting.attribute = pick(["intelligence", "intelligence", "wits", "perception", "charisma", "manipulation", "stamina"]);
+  if (Math.random() < 0.7) {
+    const a = pick(S.pathNames); let b = pick(S.pathNames); while (b === a) b = pick(S.pathNames);
+    spec.paths = [{ name: a, value: 3 }, { name: b, value: 2 }];
+    spec.casting.affinity = a; spec.style = "hedge";
+    for (const p of spec.paths) {
+      const k = S.pathAbility[p.name];
+      if (k && k in spec.abilities) { spec.abilities[k] = Math.max(spec.abilities[k], p.value); p.ability = k; }
+      else if (p.name === "Oneiromancy") { spec.secondary.push({ name: "Lucid Dreaming", group: "skill", value: p.value }); p.ability = "Lucid Dreaming"; }
+    }
+  } else {
+    const a = pick(S.phenomenonNames); let b = pick(S.phenomenonNames); while (b === a) b = pick(S.phenomenonNames);
+    spec.phenomena = [{ name: a, value: 3 }, { name: b, value: 2 }]; spec.style = "psychic"; spec.willpower = 6;
+  }
+}
+
 export function randomSpec(kind = "mage", { affiliation = "" } = {}) {
   if (kind === "spirit") {
     const spec = blankSpec("spirit");
@@ -331,8 +380,13 @@ export function randomSpec(kind = "mage", { affiliation = "" } = {}) {
   const T = TEMPLATES[kind];
   const groups = shuffle(Object.keys(ATTR_GROUPS));
   groups.forEach((g, i) => spread(spec.attributes, ATTR_GROUPS[g], T.attr[i], 4, 1));
+  // Sorcerers pick their Numina first, so each Path's Ability can be raised to its rating (a Path can't be used above it).
+  if (kind === "sorcerer") pickSorcery(spec);
   const ag = shuffle(Object.keys(ABIL_GROUPS));
-  ag.forEach((g, i) => spread(spec.abilities, ABIL_GROUPS[g], T.abil[i], 3, 0));
+  ag.forEach((g, i) => {
+    const seeded = sum(ABIL_GROUPS[g].map(k => spec.abilities[k] ?? 0)) + sum(spec.secondary.filter(x => x.group === g).map(x => x.value));
+    spread(spec.abilities, ABIL_GROUPS[g], Math.max(0, T.abil[i] - seeded), 3, 0);
+  });
   const bgPool = kind === "mage" ? ["Avatar", "Avatar", "Mentor", "Resources", "Allies", "Contacts", "Library", "Node", "Dream", "Arcane"] : ["Resources", "Allies", "Contacts", "Mentor", "Influence", "Fame", "Retainers"];
   const bgs = {};
   spread(bgs, bgPool.filter((v, i, a) => a.indexOf(v) === i), T.backgrounds, 4, 0);
@@ -347,7 +401,6 @@ export function randomSpec(kind = "mage", { affiliation = "" } = {}) {
     spread(spec.spheres, MTA.spheres, T.spheres - 1, spec.arete, 0, w);
     spec.quintessence = avatarRating(spec);
   }
-  if (kind === "sorcerer") spec.paths = [{ name: pick(["Fortune", "Divination", "Healing", "Conveyance", "Enchantment", "Summoning, Binding and Warding"]), value: 3 }, { name: pick(["Shadows", "Weather Control", "Alchemy", "Hellfire", "Ephemera"]), value: 2 }];
   // Spend freebies at random on sensible things, then repair to guarantee the budget.
   let free = T.freebies - (spec.arete - (T.arete || 0)) * COSTS.arete;
   let guard = 40;

@@ -61,7 +61,19 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (item.type === "sphere") {
       ctx.ranks = await Promise.all((s.ranks ?? []).map(async r => ({ ...r, enriched: await TE.enrichHTML(r.html, { relativeTo: item }) })));
     }
-    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"]) ctx[`is_${t}`] = item.type === t;
+    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool"]) ctx[`is_${t}`] = item.type === t;
+    // Sorcerer items (M20 Sorcerer): their own badge, dot scales and the Path's own Aspects.
+    ctx.is_sorcerer = ["path", "ritual", "phenomenon", "society", "tool"].includes(item.type);
+    if (ctx.is_sorcerer) {
+      ctx.ritualBoosts = MTA.sorcerer.ritualBoosts;
+      ctx.toolKinds = { tool: "Tool of the Trade", artifact: "Artifact", lesser: "Lesser tool", potion: "Potion or powder (Alchemy)", creation: "Creation (Enchantment)", stored: "Object holding a stored spell" };
+      ctx.aspectKeys = Object.keys(MTA.sorcerer.aspects).join(", ");
+      ctx.aspectsText = (s.aspects ?? []).join(", ");
+      ctx.pathsText = (s.paths ?? []).join(", ");
+      ctx.phenomenaText = (s.phenomena ?? []).join(", ");
+      ctx.sorcLevels = (s.levels ?? []).map((text, i) => ({ dots: "●".repeat(i + 1), text })).filter(l => l.text);
+      ctx.sorcSpecial = s.special ?? [];
+    }
     if (item.type === "affiliation") {
       ctx.affinityChoices = MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], on: s.affinity.includes(k) }));
       ctx.categoryOptions = { "Traditions": "Traditions", "Technocratic Union": "Technocratic Union", "Disparates": "Disparates", "Nephandi": "Nephandi", "Marauders": "Marauders" };
@@ -83,6 +95,11 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (flags) {
       data.system.affinity = MTA.spheres.filter(k => flags[k]);
       delete data.system.affinityFlags;
+    }
+    // Sorcerer items: comma-separated lists into arrays.
+    const toList = v => String(v ?? "").split(",").map(x => x.trim()).filter(Boolean);
+    for (const [field, key] of [["aspectsText", "aspects"], ["pathsText", "paths"], ["phenomenaText", "phenomena"]]) {
+      if (data.system && field in data.system) { data.system[key] = toList(data.system[field]); delete data.system[field]; }
     }
     return data;
   }

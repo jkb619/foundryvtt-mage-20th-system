@@ -312,23 +312,30 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Make everything still missing, in order: NPCs, items, maps (which stage the NPCs), links. */
-  static async #onBuildAll() {
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+  static async #onBuildAll() { return this.buildAll(); }
+
+  /**
+   * Make everything still missing, in order: NPCs, items, maps (which stage the NPCs), links.
+   * @param {{confirm?: boolean}} o  confirm: ask with the cost first (the window's button); the co-GM passes false.
+   * @returns {Promise<{maps: string[], failed: string[], npcs: number, items: number}|null>}
+   */
+  async buildAll({ confirm = true } = {}) {
+    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; this.render(); return null; }
     const pl = this.#plan();
-    if (!pl.npcs.length && !pl.items.length && !pl.maps.length) { this.note = "Everything ticked is already made."; return this.render(); }
-    if (pl.maps.length && !pl.paint) { this.error = "Maps need a picture provider (Configure AI Assistant → Pictures)."; return this.render(); }
+    if (!pl.npcs.length && !pl.items.length && !pl.maps.length) { this.note = "Everything ticked is already made."; this.render(); return { maps: [], failed: [], npcs: 0, items: 0 }; }
+    if (pl.maps.length && !pl.paint) { this.error = "Maps need a picture provider (Configure AI Assistant → Pictures)."; this.render(); return null; }
     const { DialogV2 } = foundry.applications.api;
     const list = (label, a, f) => a.length ? `<li><b>${a.length} ${label}:</b> ${a.map(f).map(esc).join(", ")}</li>` : "";
-    const ok = await DialogV2.confirm({ window: { title: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"],
+    const ok = !confirm || await DialogV2.confirm({ window: { title: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"],
       content: `<p>This makes, one after another:</p><ul>${list("NPCs", pl.npcs, r => r.name)}${list("items", pl.items, r => r.name)}${list("maps", pl.maps, p => p.name)}</ul>
         <p>NPCs go on their maps as hidden tokens, and every name in the entry is linked.${pl.scapes ? ` Each new map also gets a soundscape (music, ambience, effects).` : ""}</p>
         <p class="mta-hint">Roughly ${pl.pics} picture${pl.pics === 1 ? "" : "s"} and ${pl.asks} AI requests: about <b>$${pl.cost.toFixed(2)}</b> at typical prices (the cost panel shows the real figure). It takes a few minutes per NPC and per map; you can cancel between steps.</p>`,
       yes: { label: "Build everything", icon: "fa-solid fa-wand-magic-sparkles" }, no: { label: "Cancel" } });
-    if (!ok) return;
+    if (!ok) return null;
     if (pl.npcs.length) await JournalBuilder.#onNpcs.call(this);
-    if (this.progress.signal?.aborted) return;
+    if (this.progress.signal?.aborted) return null;
     if (pl.items.length) await JournalBuilder.#onItems.call(this);
-    if (this.progress.signal?.aborted) return;
+    if (this.progress.signal?.aborted) return null;
     const built = [], failed = [];
     if (pl.maps.length) {
       this.busy = true; this.error = ""; this.note = "";
@@ -363,6 +370,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     if (failed.length) this.error = `${this.error ? this.error + " " : ""}Maps not built: ${failed.join("; ")}.`;
     ui.notifications.info(`Build everything finished for ${this.journal.name}.`);
     this.render();
+    return { maps: built, failed, ...made };
   }
   static async #onOpen(event, target) {
     const doc = await fromUuid(target.dataset.uuid);

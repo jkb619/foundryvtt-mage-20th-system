@@ -1103,3 +1103,35 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-cogm .cg-levels button.active { opacity: 1; border-color: #c9a8ff; background: rgba(160, 120, 255, .25); }
 .mta-cogm .cg-allbar { align-self: stretch; }
 .mta-cogm .cg-allbar button { width: 100%; font-size: 12px; }
+.mta-cogm .cg-edit-row { display: flex; gap: 10px; }
+.mta-cogm .cg-edit-row input { width: 4em; }
+.mta-cogm .cg-draft input[type=text] { width: 100%; margin: 2px 0; }
+.mta-roll-request .mta-roll-dice { margin: 2px 0; }
+
+/* Sorcerers (M20 Sorcerer): teal, to keep them apart from mages at a glance. */
+.mta-sorc-badge { display: inline-block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 0 6px; border-radius: 8px; background: rgba(63, 154, 145, .3); color: #bfeee8; border: 1px solid #3f9a91; vertical-align: middle; }
+.mta20 .mta-numina .mta-panel-title { display: flex; align-items: center; gap: 6px; }
+.mta20 .mta-numina .mta-ref-link { margin-left: auto; cursor: pointer; font-size: 12px; }
+.mta20 .mta-sorc-path { border-bottom: 1px solid rgba(63, 154, 145, .25); padding: 4px 0; }
+.mta20 .mta-sorc-path-row { display: flex; align-items: center; gap: 8px; }
+.mta20 .mta-sorc-path-row .mta-item-main { flex: 1; display: flex; flex-direction: column; }
+.mta20 .mta-sorc-cap { font-size: 11px; }
+.mta20 .mta-sorc-rituals { list-style: none; margin: 2px 0 4px 40px; padding: 0; }
+.mta20 .mta-sorc-rituals .mta-item { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.mta20 .mta-sorc-rituals .mta-item-detail { flex: 1; font-size: 11px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mta20 .mta-sorc-ritual-level { display: inline-block; min-width: 1.4em; text-align: center; border-radius: 50%; background: rgba(63, 154, 145, .3); font-size: 11px; }
+.mta20 .mta-ritual-add { font-size: 12px; margin: 4px 0 0; }
+.mta20 .mta-ritual-add a { cursor: pointer; }
+.mta-sorc-dialog .mta-aspect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.mta-sorc-dialog .mta-aspect { display: flex; flex-direction: column; font-size: 12px; }
+.mta-sorc-dialog .mta-aspect select { width: 100%; }
+.mta-sorc-dialog .mta-sorc-summary { border-top: 1px solid rgba(63, 154, 145, .4); margin-top: 6px; padding-top: 4px; }
+.mta20 .mta-sorc-step { display: inline-block; margin-right: 8px; }
+.mta-sorc-dialog .mta-sorc-describe textarea { width: 100%; resize: vertical; font-family: inherit; }
+.mta-sorc-dialog .mta-sorc-describe button[data-suggest] { margin-top: 4px; width: auto; }
+.mta-sorc-dialog .mta-sorc-why { margin: 4px 0; padding-left: 18px; font-size: 12px; }
+.mta20 .mta-sorc-known .mta-item-name i { color: #6fd3c8; font-size: 11px; margin-right: 2px; }
+.mta-sorc-dialog .mta-sorc-describe button[data-save-spell] { margin-top: 4px; }
+.mta-sorc-dialog .mta-sorc-ritual-preview h3 small { font-size: 12px; opacity: .75; }
+.mta-ct-bits .mta-ct-hung { white-space: nowrap; color: #8fe6dc; border: 1px solid rgba(63, 154, 145, .6); border-radius: 8px; padding: 0 5px; background: rgba(63, 154, 145, .18); cursor: pointer; }
+.mta-ct-bits .mta-ct-hung:hover { background: rgba(63, 154, 145, .4); }

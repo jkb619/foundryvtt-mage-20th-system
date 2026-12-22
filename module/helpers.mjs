@@ -44,6 +44,7 @@ export function registerHelpers() {
   Handlebars.registerHelper("mtaBaseName", p => decodeURIComponent(String(p ?? "").split("/").pop()));
   Handlebars.registerHelper("mtaOr", (...args) => args.slice(0, -1).some(Boolean));
   Handlebars.registerHelper("mtaGt", (a, b) => a > b);
+  Handlebars.registerHelper("mtaInc", (n) => Number(n) + 1);
   // A speciality's marker: ★ when it counts (4+ dots: a 10 is two successes when it fits), ◇ while it is only flavour.
   Handlebars.registerHelper("mtaSpecFlag", (spec, value) => {
     if (!String(spec ?? "").trim()) return "";
@@ -62,7 +63,7 @@ export async function preloadTemplates() {
   const root = "systems/mta20/templates";
   const parts = [
     "actor/parts/header.hbs", "actor/parts/tabs.hbs", "actor/parts/traits.hbs", "actor/parts/magick.hbs",
-    "actor/parts/combat.hbs", "actor/parts/advantages.hbs", "actor/parts/bio.hbs", "actor/parts/spirit.hbs",
+    "actor/parts/combat.hbs", "actor/parts/advantages.hbs", "actor/parts/bio.hbs", "actor/parts/spirit.hbs", "actor/parts/numina.hbs",
     "actor/parts/item-list.hbs", "actor/parts/turn.hbs", "actor/parts/health.hbs", "apps/welcome-content.hbs"
   ];
   return foundry.applications.handlebars.loadTemplates(parts.map(p => `${root}/${p}`));

@@ -78,6 +78,65 @@ export async function applyIdentityItem(actor, item) {
   return null;
 }
 
+/** Sheet parts and tabs each actor type leaves out. */
+function sheetSkips(t) {
+  if (t === "spirit") return ["traits", "magick", "numina"];
+  if (t === "sorcerer") return ["magick", "spirit"];
+  if (t === "mortal" || t === "creature") return ["magick", "spirit", "numina"];
+  return ["spirit", "numina"];
+}
+
+/** Hover help for a Path or phenomenon: its five dots, the ones this character knows marked (like the Sphere hovers). */
+function numinaTip(item, rating, extra = []) {
+  const e = foundry.utils.escapeHTML;
+  const levels = item.system.levels ?? [];
+  return `<div class="mta-sphere-tip"><b>${e(item.name)}</b> <small>(${rating ? `you have ${rating}` : "not known"})</small>${
+    levels.length ? `<ol>${levels.map((t, i) => `<li class="${i < rating ? "known" : ""}"><b>${"\u25CF".repeat(i + 1)}</b> ${e(t)}</li>`).join("")}</ol>` : ""}${
+    extra.filter(Boolean).map(x => `<p>${x}</p>`).join("")}<small>Each dot includes the ones below it.</small></div>`;
+}
+
+/** The Numina tab: Paths with their rituals, psychic phenomena, hung spells (M20 Sorcerer). */
+function sorcererContext(actor) {
+  const s = actor.system;
+  const S = MTA.sorcerer;
+  const items = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+  const abilityOf = key => {
+    const k = String(key ?? "").toLowerCase().replace(/\s+/g, "");
+    if (s.abilities?.[k]) return { label: MTA.abilityLabels[k] ?? key, value: s.abilities[k].value };
+    const sec = actor.items.find(i => i.type === "ability" && i.name.toLowerCase().replace(/\s+/g, "") === k);
+    return { label: sec?.name ?? key ?? "—", value: sec?.system.value ?? 0 };
+  };
+  const rituals = items("ritual").sort((a, b) => a.system.level - b.system.level || a.name.localeCompare(b.name));
+  const paths = items("path").map(p => {
+    const ab = abilityOf(p.system.ability);
+    const e = foundry.utils.escapeHTML;
+    return { item: p, abilityLabel: ab.label, abilityValue: ab.value, capped: p.system.value > ab.value, affinity: s.casting.affinity === p.name,
+      tip: numinaTip(p, Math.min(p.system.value, ab.value), [
+        `<b>Roll:</b> ${e(MTA.attributeLabels[s.casting.attribute] ?? s.casting.attribute)} + ${e(ab.label)} at the spell's level + 4; 1 Willpower${p.system.wpPerLevel ? " per level" : ""}.`,
+        p.system.spells ? "" : "Works through rituals only.",
+        p.system.failure ? `<b>Price of Failure:</b> ${e(p.system.failure)}` : ""]),
+      known: (p.system.known ?? []).map(k => ({ id: k.id, name: k.name, intent: k.intent,
+        level: Math.max(0, ...Object.values(k.dots ?? {}).map(Number)),
+        aspects: Object.entries(k.dots ?? {}).map(([a, v]) => `${S.aspects[a]?.label ?? (p.system.special?.[Number(a.replace("special", ""))]?.name ?? a)} ${v}`).join(", ") })),
+      rituals: rituals.filter(r => r.system.path.toLowerCase() === p.name.toLowerCase()).map(r => {
+        const tip = `<div class="mta-sphere-tip"><b>${e(r.name)}</b> <small>(level ${r.system.level})</small><p>${e(r.system.effect || "")}</p><p><small>${e(r.system.time || `${r.system.level * 10} minutes`)} · ${e(S.ritualBoosts[r.system.boost] ?? "")}${r.system.successes > 1 ? ` · ${r.system.successes} successes` : ""}</small></p></div>`;
+        return { id: r.id, name: r.name, img: r.img, system: r.system, tip };
+      }) };
+  });
+  const named = new Set(paths.map(p => p.item.name.toLowerCase()));
+  const psyCap = Math.floor((s.willpower?.max ?? 0) / 2);
+  return {
+    styles: S.styles, hedge: s.style !== "psychic", psychic: s.style !== "hedge",
+    attributes: Object.fromEntries(Object.entries(MTA.attributeLabels)),
+    pathNames: Object.fromEntries(paths.map(p => [p.item.name, p.item.name])),
+    paths, loose: rituals.filter(r => !named.has(r.system.path.toLowerCase())),
+    phenomena: items("phenomenon").map(p => ({ item: p, over: p.system.value > psyCap,
+      tip: numinaTip(p, Math.min(p.system.value, psyCap), [`<b>Use:</b> 1 Willpower; roll Willpower (${s.willpower?.max ?? 0}) at the level + 3.`,
+        p.system.botch ? `<b>Botch:</b> ${foundry.utils.escapeHTML(p.system.botch)}` : ""]) })), psyCap,
+    hung: s.hung ?? [], hungPenalty: Math.floor((s.hung?.length ?? 0) / 2)
+  };
+}
+
 export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-sheet", "actor"],
@@ -102,6 +161,16 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       improvCast: MtaActorSheet.#onImprovCast,
       improvForget: MtaActorSheet.#onImprovForget,
       improvAll: () => game.mta20.improvised(),
+      sorcCast: MtaActorSheet.#onSorcCast,
+      sorcRitual: MtaActorSheet.#onSorcRitual,
+      sorcPsychic: MtaActorSheet.#onSorcPsychic,
+      sorcRelease: MtaActorSheet.#onSorcRelease,
+      sorcDrop: MtaActorSheet.#onSorcDrop,
+      sorcKnown: MtaActorSheet.#onSorcKnown,
+      sorcForget: MtaActorSheet.#onSorcForget,
+      sorcNewRitual: MtaActorSheet.#onSorcNewRitual,
+      sorcReleaseStored: MtaActorSheet.#onSorcReleaseStored,
+      sorcUseDose: MtaActorSheet.#onSorcUseDose,
       resonance: MtaActorSheet.#onResonance,
       npcTalk: MtaActorSheet.#onNpcTalk,
       seeking: MtaActorSheet.#onSeeking,
@@ -117,6 +186,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     tabs: { template: `${T}/parts/tabs.hbs` },
     traits: { template: `${T}/parts/traits.hbs`, scrollable: [""] },
     magick: { template: `${T}/parts/magick.hbs`, scrollable: [""] },
+    numina: { template: `${T}/parts/numina.hbs`, scrollable: [""] },
     combat: { template: `${T}/parts/combat.hbs`, scrollable: [""] },
     advantages: { template: `${T}/parts/advantages.hbs`, scrollable: [""] },
     spirit: { template: `${T}/parts/spirit.hbs`, scrollable: [""] },
@@ -129,6 +199,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         { id: "traits", label: "Traits", icon: "fa-solid fa-user" },
         { id: "spirit", label: "Spirit", icon: "fa-solid fa-ghost" },
         { id: "magick", label: "Magick", icon: "fa-solid fa-wand-sparkles" },
+        { id: "numina", label: "Numina", icon: "fa-solid fa-hand-sparkles" },
         { id: "combat", label: "Combat", icon: "fa-solid fa-khanda" },
         { id: "advantages", label: "Advantages", icon: "fa-solid fa-gem" },
         { id: "bio", label: "Chronicle", icon: "fa-solid fa-book-open" }
@@ -142,15 +213,13 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   _configureRenderOptions(options) {
     super._configureRenderOptions(options);
     const t = this.actor.type;
-    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" || t === "creature" ? ["magick", "spirit"] : ["spirit"];
-    options.parts = options.parts.filter(p => !skip.includes(p));
+    options.parts = options.parts.filter(p => !sheetSkips(t).includes(p));
   }
 
   _getTabsConfig(group) {
     const cfg = foundry.utils.deepClone(super._getTabsConfig(group));
     const t = this.actor.type;
-    const skip = t === "spirit" ? ["traits", "magick"] : t === "mortal" || t === "creature" ? ["magick", "spirit"] : ["spirit"];
-    cfg.tabs = cfg.tabs.filter(x => !skip.includes(x.id));
+    cfg.tabs = cfg.tabs.filter(x => !sheetSkips(t).includes(x.id));
     if (t === "spirit") cfg.initial = "spirit";
     if (t === "mortal") cfg.tabs.find(x => x.id === "advantages").label = "Advantages & Powers";
     if (t === "creature") cfg.tabs.find(x => x.id === "advantages").label = "Powers & Weaknesses";
@@ -163,7 +232,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const actor = this.actor;
     const s = actor.system;
     Object.assign(ctx, {
-      actor, system: s, type: actor.type, isMage: actor.type === "mage", isMortal: actor.type === "mortal",
+      actor, system: s, type: actor.type, isMage: actor.type === "mage", isMortal: actor.type === "mortal", isSorcerer: actor.type === "sorcerer",
       isSpirit: actor.type === "spirit", isCreature: actor.type === "creature", scales: MTA.creatureScales, editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM,
       config: MTA
     });
@@ -198,10 +267,12 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       }));
     }
     const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+    if (actor.type === "sorcerer") ctx.sorc = sorcererContext(actor);
     ctx.items = {
       rotes: byType("rote"), weapons: byType("weapon"), armor: byType("armor"), wonders: byType("wonder"),
       backgrounds: byType("background"), merits: byType("merit"), flaws: byType("flaw"), powers: byType("power"),
-      gear: byType("gear"), spheres: byType("sphere")
+      gear: byType("gear"), spheres: byType("sphere"), tools: byType("tool").filter(t => !["stored", "potion", "creation"].includes(t.system.kind)),
+      made: byType("tool").filter(t => ["stored", "potion", "creation"].includes(t.system.kind))
     };
     ctx.armorTotal = ctx.items.armor.filter(a => a.system.equipped).reduce((t, a) => t + a.system.rating, 0);
     ctx.armorPenalty = ctx.items.armor.filter(a => a.system.equipped).reduce((t, a) => t + a.system.penalty, 0);
@@ -427,6 +498,55 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use({ queue: event.shiftKey }); }
   static #onImprovCast(event, target) {
     return game.mta20.rolls.castImprovised(this.actor, target.closest("[data-improv-id]")?.dataset.improvId, { queue: event.shiftKey });
+  }
+  static async #onSorcCast(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (!item) return;
+    const { castPath } = await import("../dice/sorcery.mjs");
+    return castPath(this.actor, item);
+  }
+  static async #onSorcRitual(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (!item) return;
+    const { castRitual } = await import("../dice/sorcery.mjs");
+    return castRitual(this.actor, item);
+  }
+  static async #onSorcPsychic(event, target) {
+    const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    if (!item) return;
+    const { usePhenomenon } = await import("../dice/sorcery.mjs");
+    return usePhenomenon(this.actor, item);
+  }
+  static async #onSorcRelease(event, target) {
+    const { releaseHung } = await import("../dice/sorcery.mjs");
+    return releaseHung(this.actor, target.closest("[data-hung]")?.dataset.hung);
+  }
+  static async #onSorcKnown(event, target) {
+    const path = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    const { castKnown } = await import("../dice/sorcery.mjs");
+    if (path) return castKnown(this.actor, path, target.closest("[data-spell-id]")?.dataset.spellId);
+  }
+  static async #onSorcForget(event, target) {
+    const path = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    const { forgetKnown } = await import("../dice/sorcery.mjs");
+    if (path) return forgetKnown(path, target.closest("[data-spell-id]")?.dataset.spellId);
+  }
+  static async #onSorcReleaseStored(event, target) {
+    const { releaseStored } = await import("../dice/sorcery.mjs");
+    return releaseStored(this.actor, this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId));
+  }
+  static async #onSorcUseDose(event, target) {
+    const { useDose } = await import("../dice/sorcery.mjs");
+    return useDose(this.actor, this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId));
+  }
+  static async #onSorcNewRitual(event, target) {
+    const path = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
+    const { createRitual } = await import("../dice/sorcery.mjs");
+    if (path) return createRitual(this.actor, path);
+  }
+  static async #onSorcDrop(event, target) {
+    const id = target.closest("[data-hung]")?.dataset.hung;
+    return this.actor.update({ "system.hung": (this.actor.system.hung ?? []).filter(h => h.id !== id) });
   }
   static #onImprovForget(event, target) {
     return game.mta20.rolls.forgetImprovised(this.actor, target.closest("[data-improv-id]")?.dataset.improvId);

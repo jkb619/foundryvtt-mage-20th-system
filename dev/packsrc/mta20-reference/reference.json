@@ -476,6 +476,186 @@
     "compendiumSource": null,
     "duplicateSource": null
    }
+  },
+  {
+   "_id": "mta20RefPage0014",
+   "name": "Sorcerer: hedge magic and psychics",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p><b>Sorcerers are not mages.</b> They are unAwakened people who work magic through study and practice (<b>hedge magic</b>: Paths and their rituals) or through an inborn gift (<b>psychic phenomena</b>). Together these are called <b>Numina</b>. A sorcerer has no Arete, no Spheres, no Avatar and <b>no Paradox</b>. An Awakened mage can't learn hedge magic, and a hedge magician who Awakens loses their Paths (M20 Sorcerer pp. 6, 11-12).</p>\n<h2>Casting a Path spell (p. 12)</h2>\n<ul><li><b>Cost:</b> 1 Willpower every spell or ritual (Maelstroms: 1 per level).</li>\n<li><b>Roll:</b> the sorcerer's <b>casting Attribute</b> (chosen once, used for everything) + the <b>Path's Ability</b> (chosen with the Path, from its practice).</li>\n<li><b>Difficulty:</b> the spell's level + 4 (so 5 to 9), never below 3.</li>\n<li><b>Level and successes:</b> pick a dot in each Aspect you need (no higher than your Path rating). The spell's level is its highest Aspect; it costs <b>1 success per Aspect dot</b>, all paid at once. Too few successes and it fails.</li>\n<li><b>Limits:</b> a Path's rating can't exceed its Ability. Specialties apply to Paths at 4+.</li>\n<li><b>Time:</b> a spell takes 1 turn per level; a ritual 10 minutes per level.</li>\n<li><b>Botch:</b> the Path's own <em>Price of Failure</em>.</li></ul>\n<h2>Rituals (p. 14)</h2>\n<p>Rituals take longer and do more than a spell of their level, in one of three ways: as if the Path were one rank higher; with bonus successes equal to the Path's Ability (if the roll gets at least one success); or with a unique effect. Each Path with rituals also has <b>Store Spell</b> (level 5), bought for each Path separately: a spell kept in an object, released by a trigger. Alchemy, Enchantment and Summoning, Binding, and Warding work only through rituals.</p>\n<h2>Psychic phenomena, in brief (pp. 53-54)</h2>\n<p>1 Willpower; roll <b>Willpower</b> at the level used + 3; one success usually does it. Each phenomenon is capped at half Willpower (rounded down). No rituals, no Aspects. See <em>Sorcerer psychic phenomena</em>.</p>\n<p><em>In the system: a Sorcerer character has a Numina tab. Press a Path to cast, a ritual to perform it, a phenomenon to use it.</em></p>"
+   },
+   "sort": 1400000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0015",
+   "name": "Sorcerer aspects",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>Each dot in an Aspect costs one success; the spell's level is its highest Aspect (M20 Sorcerer pp. 13-14). A Path also has Aspects of its own, shown on the Path.</p>\n<table><thead><tr><th>Aspect</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody><tr><td><b>Area</b></td><td>a foot across</td><td>about 3 feet</td><td>about 6 feet</td><td>about 12 feet</td><td>about 25 feet</td></tr><tr><td><b>Damage / Healing</b><br><small>Lethal; 2 extra successes make it aggravated.</small></td><td>up to 2 dice</td><td>up to 4 dice</td><td>up to 6 dice</td><td>up to 8 dice</td><td>up to 10 dice</td></tr><tr><td><b>Distance</b></td><td>a few feet</td><td>about 20 feet</td><td>up to 100 feet</td><td>up to half a mile</td><td>up to five miles</td></tr><tr><td><b>Duration</b></td><td>a few minutes</td><td>one scene</td><td>a day or two</td><td>a couple of weeks</td><td>several months</td></tr><tr><td><b>Number of Targets</b></td><td>one</td><td>two</td><td>up to 10</td><td>up to 50</td><td>hundreds</td></tr><tr><td><b>Metaphysical Weight</b></td><td>small animals, the least spirits</td><td>large animals, weak spirits and ghosts</td><td>people, most spirits and ghosts, minor angels and demons</td><td>ghouls, Kinfolk, other sorcerers, powerful spirits</td><td>vampires, werewolves, mages, fae, Incarnae and their like</td></tr><tr><td><b>Passengers</b></td><td>yourself, nothing else</td><td>yourself and a little gear</td><td>you and one person</td><td>you and two people</td><td>you and three people</td></tr><tr><td><b>Range</b></td><td>touch</td><td>under 10 feet</td><td>under 25 feet</td><td>about 50 feet</td><td>within 150 feet</td></tr><tr><td><b>Sympathetic Connection</b></td><td>touching them</td><td>their True Name</td><td>part of their body</td><td>a prized possession</td><td>anything they own</td></tr><tr><td><b>Travel Speed</b></td><td>about three times walking pace</td><td>driving speed</td><td>driving with no limits</td><td>miles in seconds</td><td>instant</td></tr><tr><td><b>Weight</b></td><td>under an ounce</td><td>a few pounds</td><td>up to 100 pounds</td><td>up to 1,000 pounds</td><td>a car or an elephant</td></tr></tbody></table>\n<h2>Simplified Aspects (optional, p. 14)</h2>\n<p>Each Aspect included costs a single success and works at the caster's Path rating, so the difficulty does most of the work. Turn it on in System Settings: <em>Sorcerers: Simplified Aspects</em>.</p>"
+   },
+   "sort": 1500000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0016",
+   "name": "Sorcerer complications",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<h2>Sleeper witnesses (p. 15)</h2>\n<p>Hedge magic works poorly in front of the unAwakened: each crowd takes successes away.</p>\n<table><thead><tr><th>Witnesses</th><th>Successes lost</th></tr></thead><tbody><tr><td>1</td><td>1</td></tr><tr><td>2-5</td><td>2</td></tr><tr><td>6-19</td><td>3</td></tr><tr><td>20-100</td><td>4</td></tr><tr><td>more than 100</td><td>5</td></tr></tbody></table>\n<p><small>The book skips 11 to 19 witnesses; this system treats them like 6 to 10.</small></p>\n<h2>Fast casting (p. 15)</h2><p>+1 difficulty for each turn shaved off the casting time.</p>\n<h2>Hanging spells (p. 15)</h2><p>Prepare a spell or ritual almost to completion: 1 extra Willpower and 1 Quintessence or a dram of suitable Tass; roll now and note the result. Release it later in a single turn. Every two spells hung add +1 difficulty to all your rolls.</p>\n<h2>Quintessence and Tass (p. 15)</h2><p>2 points lower the difficulty by 1. Raw Quintessence only with the Quintessence Manipulation Path; otherwise it must be Tass of a fitting Resonance.</p>\n<h2>Countermagic and unweaving (pp. 14-15)</h2><p><b>Countermagic:</b> when targeted, roll your Affinity Path's pool at difficulty 8; each success cancels one of the caster's. <b>Unweaving</b> an existing spell needs the same Path (or a fitting one), difficulty 8, and more successes than the caster; it can be extended. Against other kinds of supernatural power (vampire blood magic, spirit Charms, fae magic, psychic phenomena) you need Lore 2 and 3 XP first.</p>\n<h2>Extended rolls (pp. 15-16)</h2><p>The usual extended-action rules (M20 pp. 389-390); each roll after the first takes one turn.</p>\n<h2>Teamwork and Greater Rituals (p. 16)</h2><p>A leader who can cast it alone; assistants who share the leader's practice or Path Ability roll first: each success −1 difficulty for the leader, each botch +2. Each extra participant adds a turn (or 10 minutes). <b>Greater Rituals</b> are the only way to combine Paths: one caster per Path, everyone must succeed.</p>\n<h2>The difficulty floor (p. 8)</h2><p>Hedge magic and psychic phenomena never bring any difficulty below 3.</p>"
+   },
+   "sort": 1600000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0017",
+   "name": "Sorcerer psychic phenomena",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>Psychic powers are innate, not studied (M20 Sorcerer pp. 53-54).</p>\n<ul><li><b>Use:</b> spend 1 Willpower; roll your Willpower rating at the level used + 3. One success usually does it.</li>\n<li><b>Cap:</b> no phenomenon above half your Willpower, rounded down (Willpower 10 for level 5).</li>\n<li><b>Botch:</b> the phenomenon's own mishap, and usually a headache for days.</li>\n<li>No rituals or Aspects; no teamwork except Synergy. Anti-Psychic can't be combined with other phenomena.</li>\n<li>Sometimes the Storyteller triggers a power (a vision, a flash from an object): no Willpower then.</li>\n<li>Psychics can't incur Paradox.</li></ul>"
+   },
+   "sort": 1700000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0018",
+   "name": "Sorcerer creation and experience",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<h2>Creating a sorcerer (pp. 103-106)</h2>\n<table><thead><tr><th>Step</th><th>Sorcerer</th></tr></thead><tbody><tr><td>Concept</td><td>Concept, Affiliation (a sorcerous society), Nature, Demeanor, Essence</td></tr><tr><td>Attributes</td><td>6 / 4 / 3</td></tr><tr><td>Abilities</td><td>11 / 7 / 4, none above 3</td></tr><tr><td>Backgrounds</td><td>5 dots (no Avatar; the new Artifact Background)</td></tr><tr><td>Numina</td><td>5 dots, all hedge magic or all psychic. One ritual per Path dot bought, with a ritual of every lower level first</td></tr><tr><td>Willpower</td><td>5</td></tr><tr><td>Freebie points</td><td>21</td></tr><tr><td>Paradox</td><td>none</td></tr></tbody></table>\n<h2>Freebie costs (p. 105)</h2>\n<table><thead><tr><th>Trait</th><th>Cost</th></tr></thead><tbody><tr><td>Attribute</td><td>5 per dot</td></tr><tr><td>Ability</td><td>2 per dot</td></tr><tr><td>Path or phenomenon</td><td>7 per dot</td></tr><tr><td>Ritual</td><td>3 each</td></tr><tr><td>Background</td><td>1 per dot</td></tr><tr><td>Willpower</td><td>1 per dot</td></tr></tbody></table>\n<h2>Experience costs (p. 105)</h2>\n<table><thead><tr><th>Trait</th><th>Cost</th></tr></thead><tbody><tr><td>New Ability</td><td>3</td></tr><tr><td>New Path or phenomenon</td><td>7</td></tr><tr><td>Secondary Numina (the other style)</td><td>21</td></tr><tr><td>Attribute</td><td>current × 4</td></tr><tr><td>Ability</td><td>current × 2</td></tr><tr><td>Path or phenomenon</td><td>current × 7</td></tr><tr><td>Affinity Path</td><td>current × 6</td></tr><tr><td>New ritual</td><td>its level</td></tr><tr><td>Background</td><td>current × 3</td></tr><tr><td>Willpower</td><td>current rating</td></tr></tbody></table>"
+   },
+   "sort": 1800000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
   }
  ],
  "_stats": {
