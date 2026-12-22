@@ -15,6 +15,7 @@ import { aiConfig, AiError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { videoConfig } from "./video.mjs";
 import { voiceKey } from "./voice.mjs";
+import { eraMusic, eraSfx } from "../era.mjs";
 
 export const MUSIC_PROVIDERS = {
   elevenlabs: { label: "ElevenLabs Music", models: { music_v1: "music_v1", music_v2: "music_v2", music_v2_5: "music_v2_5" }, model: "music_v1" },
@@ -72,6 +73,7 @@ function findAudio(obj, depth = 0) {
 /** Make an instrumental track. @returns {Promise<Blob>} */
 export async function generateMusic({ prompt, seconds = 120, signal = null }) {
   const c = musicConfig();
+  prompt = eraMusic(prompt);
   if (!c.def || !c.apiKey) throw new AiError("Music needs a provider and its key: Configure AI Assistant → Music.", { kind: "config" });
   if (c.provider === "elevenlabs") {
     const res = await post("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
@@ -93,6 +95,7 @@ export async function generateMusic({ prompt, seconds = 120, signal = null }) {
 /** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
 export async function generateSfx({ prompt, seconds = 5, loop = false, signal = null }) {
   const c = sfxConfig();
+  prompt = eraSfx(prompt);
   if (!c.def || !c.apiKey) throw new AiError("Sound effects need a provider and its key: Configure AI Assistant → Sound effects.", { kind: "config" });
   const res = await post("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
     { text: prompt, duration_seconds: Math.max(0.5, Math.min(30, seconds)), loop, prompt_influence: 0.4, model_id: "eleven_text_to_sound_v2" }, "ElevenLabs Sound Effects", signal);

@@ -5,6 +5,7 @@
  */
 import { generateImages, imagesReady, shrinkImage, imageFileName, canUpload, storeImage } from "./images.mjs";
 import { frameActor } from "../documents/token-rings.mjs";
+import { eraArt } from "../era.mjs";
 
 const SOCKET = "system.mta20";
 export const PORTRAIT_DIR = "mta20-portraits";
@@ -22,7 +23,7 @@ export function portraitPrompt(spec) {
     : spec.kind === "spirit"
     ? `a spirit of the Umbra${spec.concept ? `, ${spec.concept}` : ""}, an otherworldly, non-human being`
     : [spec.concept || "a person", spec.affiliation && `of the ${spec.affiliation}`, spec.kind === "sleeper" ? "(an ordinary mortal)" : ""].filter(Boolean).join(" ");
-  return `Character portrait for a modern urban gothic tabletop RPG (World of Darkness, present day). `
+  return `Character portrait for a ${eraArt()}. `
     + `Head and shoulders, face centred in the frame and looking toward the viewer, the whole head inside the picture with a little space around it, `
     + `plain dark softly lit background. Painterly, realistic, moody lighting. No text, no letters, no border, no frame, one figure only. `
     + `Subject: ${who}.${look ? ` Appearance: ${look}` : ""}`.slice(0, 1800);

@@ -5,6 +5,7 @@
  * system's book typefaces; original layout, no art from the books.
  */
 import { MTA } from "../config.mjs";
+import { eraHtml } from "../era.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const abs = src => { try { return new URL(src, window.location.href).href; } catch { return ""; } };
@@ -272,6 +273,7 @@ table.stats td { border-bottom: 0.4pt dotted #888; padding: 2pt 0; }
 
 /** Build the page in a hidden frame and open the print dialog ("Save as PDF" makes the file). */
 async function printHtml(title, body) {
+  body = eraHtml(body);
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   document.body.append(frame);

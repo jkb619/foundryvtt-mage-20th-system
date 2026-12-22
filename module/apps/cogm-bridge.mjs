@@ -9,6 +9,7 @@
  * connects, and only the active GM when several are logged in.
  */
 import { MTA } from "../config.mjs";
+import { isVictorian, VICTORIAN_BRIEF, sceneTerritory, TERRITORIES } from "../era.mjs";
 import { traitChoices, resolveTrait, rollAttack, powerAsWeapon, rollDamage } from "../dice/rolls.mjs";
 import { rollPool } from "../dice/pool.mjs";
 import { zonesOf, tokenZone, zoneSpot } from "../zones/zones.mjs";
@@ -182,6 +183,8 @@ export const TOOLS = {
     const c = game.combat;
     return {
       world: game.world.title, system: `mta20 ${game.system.version}`,
+      // The era: a Victorian world carries its setting brief, which everything the co-GM writes must follow.
+      era: isVictorian() ? { name: "Victorian Age (M20 Victorian Age)", brief: VICTORIAN_BRIEF } : "Modern (M20)",
       scene: canvas.scene ? { name: canvas.scene.name, active: canvas.scene.active } : null,
       activeScene: game.scenes.active?.name ?? null,
       users: game.users.filter(u => u.active).map(u => ({ name: u.name, role: u.isGM ? "Storyteller" : "player", character: u.character?.name ?? null })),
@@ -203,6 +206,7 @@ export const TOOLS = {
     const amb = sc.getFlag("mta20", "ambience");
     return {
       name: sc.name, active: sc.active,
+      ...(isVictorian() ? { territory: sceneTerritory(sc) ? { name: TERRITORIES[sceneTerritory(sc)].label, rules: TERRITORIES[sceneTerritory(sc)].hint } : "not set (treat as the Heartland of Empire)" } : {}),
       grid: { size: sc.grid.size, columns: Math.round(sc.dimensions.sceneWidth / sc.grid.size), rows: Math.round(sc.dimensions.sceneHeight / sc.grid.size),
         units: `${sc.grid.distance} ${sc.grid.units} per square`, cells: "Columns are letters from the left (A, B, ...), rows numbers from the top." },
       lighting: { darkness: sc.environment?.darknessLevel ?? null, globalLight: !!sc.environment?.globalLight?.enabled, lights: sc.lights.size },
@@ -559,8 +563,8 @@ const bool = description => ({ type: "boolean", description });
 
 /** The co-GM's tools as JSON-schema function definitions (the same as the MCP server's). */
 export const TOOL_DEFS = [
-  { name: "table_status", description: "Overview of the table: world, current scene, who is online, combat, and each player character's health, Willpower, Arete, Quintessence and Paradox.", parameters: obj() },
-  { name: "describe_scene", description: "The scene the Storyteller is viewing: grid, lighting, zones (with notes and who is in each), every token (cell like C4, zone, hidden or not, hostile/friendly, health), and map notes.", parameters: obj() },
+  { name: "table_status", description: "Overview of the table: world, era (Modern, or the Victorian Age with its setting brief), current scene, who is online, combat, and each player character's health, Willpower, Arete, Quintessence and Paradox.", parameters: obj() },
+  { name: "describe_scene", description: "The scene the Storyteller is viewing: its Territory in a Victorian world, grid, lighting, zones (with notes and who is in each), every token (cell like C4, zone, hidden or not, hostile/friendly, health), and map notes.", parameters: obj() },
   { name: "view_map", description: "A picture of the Storyteller's current view of the map, tokens included. Use it to see the layout and what things look like.", parameters: obj({ width: int("Picture width in pixels (default 1280).", 320, 1920) }) },
   { name: "get_character", description: "A character's sheet in brief: Attributes, Abilities, Spheres, Arete, Willpower, health, backgrounds, rotes, focus, resonance, description and Storyteller notes.", parameters: obj({ name: str("Character or token name (part of the name is enough).") }, ["name"]) },
   { name: "read_chat", description: "Recent chat messages, newest last, with roll results (successes, outcome) summarised.", parameters: obj({ limit: int("How many (default 20).", 1, 100) }) },

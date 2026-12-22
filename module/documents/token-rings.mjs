@@ -17,6 +17,18 @@ export function registerTokenRingSettings() {
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register("mta20", "tokenFramesApplied", { scope: "world", config: false, type: Boolean, default: false });
+  // A new picture chosen by hand (file picker, drag and drop) gets its framed token too, unless the token already
+  // shows a picture of its own that someone chose on purpose. Done once, by the user who changed the picture.
+  Hooks.on("preUpdateActor", (actor, changes, options) => { if ("img" in changes) options.mtaOldImg = actor.img; });
+  Hooks.on("updateActor", (actor, changes, options, userId) => {
+    if (userId !== game.user.id || !("img" in changes)) return;
+    try { if (!game.settings.get("mta20", "tokenRings")) return; } catch { return; }
+    if (!FRAME_COLORS[actor.type] || !framable(actor.img)) return;
+    const tok = actor.prototypeToken.texture.src;
+    const old = options.mtaOldImg;
+    const ours = !tok || isFramed(tok) || tok === old || tok === actor.img || /mystery-man|icons\/svg\//i.test(tok);
+    if (ours) frameActor(actor).catch(err => console.warn(`mta20 | token frame for ${actor.name}`, err));
+  });
 }
 
 const mix = (hex, to, k) => {

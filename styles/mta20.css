@@ -942,6 +942,8 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-rule-card li { margin-bottom: 8px; }
 .mta-rule-card .src { display: block; font-size: 12px; }
 .mta-rule-card .src .mta-chat-btn { display: block; margin: 3px 0 0; padding: 0 6px; line-height: 20px; font-size: 11px; width: 100%; }
+.mta-rule-card .mta-rule-btns { display: flex; gap: 4px; }
+.mta-rule-card .mta-rule-btns .mta-chat-btn { flex: 1; }
 .mta-rule-card p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.4; }
 .mta-rule-card mark { background: rgba(227, 196, 109, 0.3); color: inherit; padding: 0 1px; }
 .mta-pdf-page .window-content { padding: 0; }

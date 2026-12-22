@@ -11,6 +11,7 @@ import { libraryContext } from "../ai/retrieval.mjs";
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { eraArt } from "../era.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -134,7 +135,7 @@ export async function aiItem({ description, type = "auto", context: extra = "", 
   if (picture && imagesReady() && canUpload() && res.data.image_prompt) {
     onStep("Painting a picture…");
     try {
-      const { images } = await generateImages({ prompt: `Painted item illustration for a modern urban gothic tabletop RPG (World of Darkness), the object alone, centred on a plain dark background, no text, no letters. ${res.data.image_prompt}`, n: 1, aspect: "1:1", signal });
+      const { images } = await generateImages({ prompt: `Painted item illustration for a ${eraArt()}, the object alone, centred on a plain dark background, no text, no letters. ${res.data.image_prompt}`, n: 1, aspect: "1:1", signal });
       if (images[0]) data.img = await storeImage(await shrinkImage(images[0].src, { square: 400 }), IMAGE_DIR, imageFileName(data.name));
     } catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | item picture", err); }
   }

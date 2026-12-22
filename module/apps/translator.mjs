@@ -5,6 +5,10 @@ import { SHARED_RULES, TRANSLATE_INSTRUCTIONS, TRANSLATE_SCHEMA, PLAN_INSTRUCTIO
 import { roteIndex, libraryPassages, formatPassages, spherePassages } from "../ai/retrieval.mjs";
 import { magickDifficulty, paradoxGained, castMagick } from "../dice/rolls.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { isVictorian, sceneTerritory, TERRITORIES } from "../era.mjs";
+
+/** What each style is called in this world's era. */
+const styleNames = () => isVictorian() ? { coincidental: "Elegant", vulgar: "Uncanny", witnessed: "Catastrophic" } : { coincidental: "Coincidental", vulgar: "Vulgar", witnessed: "Vulgar, witnessed" };
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -86,7 +90,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   static #onUseCast() {
     const r = this.result;
     if (!r || !this.pick) return;
-    const style = this.styleChoice ?? (r.style === "vulgar" ? (this.witnesses ? "witnessed" : "vulgar") : "coincidental");
+    const style = this.styleChoice ?? this.#defaultStyle(r);
     this.pick.onUse({ title: r.title, spheres: this.#levels(), style, summary: r.summary, successes: r.successes || r.suggested_successes || "" });
     this.close();
   }
@@ -112,11 +116,11 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
       for (const x of r.spheres ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
       const highest = Math.max(0, ...Object.values(levels));
-      const style = this.styleChoice ?? (r.style === "vulgar" ? (this.witnesses ? "witnessed" : "vulgar") : "coincidental");
+      const style = this.styleChoice ?? this.#defaultStyle(r);
       const d = magickDifficulty({ highest, style, mods: 0, quintessence: 0 });
       const lacking = actor ? MTA.spheres.filter(k => levels[k] > actor.system.spheres[k].value) : [];
       view = {
-        ...r, levels, highest, style, difficulty: d.diff, extra: Math.max(0, d.diff - 10),
+        ...r, levels, highest, style, styleLabel: styleNames()[style].replace(", witnessed", ""), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyStyle: styleNames().coincidental.toLowerCase(), difficulty: d.diff, extra: Math.max(0, d.diff - 10),
         sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && MTA.sphereTechLabels[x.sphere]) || MTA.sphereLabels[x.sphere],
           known: actor ? actor.system.spheres[x.sphere]?.value ?? 0 : null, short: actor ? (actor.system.spheres[x.sphere]?.value ?? 0) < x.rank : false })),
         formula: (r.spheres ?? []).map(x => `${MTA.sphereLabels[x.sphere]} ${x.rank}`).join(" + "),
@@ -139,7 +143,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     return {
       description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", "No caster (general ruling)"], ...mages.map(a => [a.id, a.name])]),
       actor, aiReady: aiReady(), picking: !!this.pick, busy: this.busy, step: this.progress.step, error: this.error, view, usage: this.usage, similar: this.similar, witnesses: this.witnesses,
-      styles: { coincidental: "Coincidental", vulgar: "Vulgar", witnessed: "Vulgar, witnessed" }
+      styles: styleNames(), victorian: isVictorian()
     };
   }
 
@@ -171,7 +175,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const context = [caster, examples, lib].filter(Boolean).join("\n\n");
       // From Cast Magick: the caster's Spheres are a hard limit, so the answer and alternatives must fit them.
       const limit = this.pick && a ? `\n\nThis translation is for ${a.name} to cast now. Their Spheres are a hard limit: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}. Prefer a main answer within those ranks (a lesser version of the Effect if need be), and give only alternatives they can cast with them. If nothing within their Spheres can achieve the Effect, give the honest answer and say so plainly in feasibility_note.` : "";
-      const prompt = `The player describes this magickal Effect:\n${this.description}${limit}`;
+      const prompt = `The player describes this magickal Effect:\n${this.description}${limit}${this.#eraNote()}`;
       P.set(`Waiting for ${aiConfig().model}… usually under a minute.`);
       const res = await generateStructured({ system: [SHARED_RULES, TRANSLATE_INSTRUCTIONS], context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
       this.result = res.data;
@@ -190,6 +194,25 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static #onStyle(event, target) { this.styleChoice = target.dataset.style; this.render(); }
 
+  /**
+   * The style the answer is cast in unless the user picks one. Modern: vulgar becomes witnessed when the Cast window
+   * says there are witnesses. Victorian: witnesses don't matter; the AI starts style_reason with "Catastrophic:" when
+   * the Territory makes it so (M20 Victorian Age pp. 130-131, 137-139).
+   */
+  #defaultStyle(r) {
+    if (r?.style !== "vulgar") return "coincidental";
+    if (isVictorian()) return /^\s*catastrophic\b/i.test(r.style_reason ?? "") ? "witnessed" : "vulgar";
+    return this.witnesses ? "witnessed" : "vulgar";
+  }
+
+  /** In a Victorian world: judge by the scene's Territory, and say when it would be Catastrophic. */
+  #eraNote() {
+    if (!isVictorian()) return "";
+    const t = TERRITORIES[sceneTerritory()];
+    const where = t?.hint ? `This scene's Territory is ${t.label}: ${t.hint}` : "No Territory is set for this scene; assume the Heartland of Empire unless the description says otherwise.";
+    return `\n\nVictorian Age: judge the style by the Territory, not by witnesses. ${where} Use "coincidental" for Elegant and "vulgar" for Uncanny or Catastrophic; if the Effect as described would be Catastrophic, begin style_reason with "Catastrophic:". Write "Elegant", "Uncanny", "Catastrophic" and "the Straits" in your text, never "coincidental", "vulgar" or "Paradox".`;
+  }
+
   #levels() {
     const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
     for (const x of this.result?.spheres ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
@@ -199,7 +222,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onCast() {
     const a = this.actor;
     if (!a) return ui.notifications.warn("Choose a caster first.");
-    const style = this.styleChoice ?? (this.result.style === "vulgar" ? "vulgar" : "coincidental");
+    const style = this.styleChoice ?? this.#defaultStyle(this.result);
     return castMagick(a, { preset: { spheres: this.#levels(), style }, effect: this.result.title });
   }
 
@@ -221,7 +244,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     const style = alt.style === "vulgar" || alt.style === "coincidental" ? alt.style : r.style;
     const name = alt.name || `${r.title} (${alt.spheres})`;
-    const desc = `<p>${esc(alt.note)}</p><p><b>Spheres:</b> ${esc(alt.spheres)} · ${style === "vulgar" ? "vulgar" : "coincidental"}</p>`
+    const desc = `<p>${esc(alt.note)}</p><p><b>Spheres:</b> ${esc(alt.spheres)} · ${styleNames()[style === "vulgar" ? "vulgar" : "coincidental"].toLowerCase()}</p>`
       + `<p class="mta-ref"><em>An alternative to “${esc(r.title)}” from the Effect Translator, for: “${esc(this.description)}”</em></p>`;
     return { name, type: "rote", img: "systems/mta20/assets/icons/rote.svg", system: { spheres: levels, style, instruments: r.focus_suggestions ?? "", description: desc } };
   }
@@ -247,8 +270,8 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const esc = foundry.utils.escapeHTML;
     const desc = `<p>${esc(r.summary)}</p>` +
       (r.spheres ?? []).map(x => `<p><b>${MTA.sphereLabels[x.sphere]} ${x.rank}:</b> ${esc(x.purpose)}</p>`).join("") +
-      `<p><b>${r.style === "vulgar" ? "Vulgar" : "Coincidental"}:</b> ${esc(r.style_reason)}</p>` +
-      (r.coincidental_version ? `<p><b>To make it coincidental:</b> ${esc(r.coincidental_version)}</p>` : "") +
+      `<p><b>${styleNames()[this.#defaultStyle(r)].replace(", witnessed", "")}:</b> ${esc(String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""))}</p>` +
+      (r.coincidental_version ? `<p><b>To make it ${styleNames().coincidental.toLowerCase()}:</b> ${esc(r.coincidental_version)}</p>` : "") +
       (r.duration_and_range ? `<p><b>Duration and range:</b> ${esc(r.duration_and_range)}</p>` : "") +
       (r.quintessence_needed ? `<p><b>Quintessence:</b> ${esc(r.quintessence_note)}</p>` : "") +
       (r.rules_notes ? `<p><em>${esc(r.rules_notes)}</em></p>` : "") +

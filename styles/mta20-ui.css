@@ -400,3 +400,5 @@ body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-hea
 @media (prefers-reduced-motion: reduce) { .camera-view.mta-cam-paradox-high { animation: none; } }
 /* A player's character in place of a switched-off camera (living portrait loop or picture). */
 .camera-view .video-container .mta-cam-portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; z-index: 1; }
+/* The name, controls and notices stay above the character portrait. */
+.camera-view:has(.mta-cam-portrait) :is(.bottom, .control-bar, .notification-bar) { z-index: 3; }

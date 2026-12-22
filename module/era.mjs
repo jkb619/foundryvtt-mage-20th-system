@@ -41,8 +41,34 @@ Terms of the era:
 - Characters: the "computer" Ability key stands for Finance in this era. There are no Energy Weapons or Jetpack Abilities. Prefer period gear, weapons and drugs from the lists you are given.
 Write about every culture with respect and without slurs or caricature; keep stakes personal and supernatural rather than present-day politics.`;
 
-/** The system blocks for an AI request, with the era brief first in a Victorian world (stable, so prompt caching still works). */
-export const withEra = system => isVictorian() && Array.isArray(system) && !system.includes(VICTORIAN_BRIEF) ? [VICTORIAN_BRIEF, ...system] : system;
+/** Fixed prompt wording that names the modern setting, and what it says in a Victorian world. */
+const MODERN_WORDING = [
+  [/\(modern World of Darkness\)/g, "(World of Darkness in the Victorian Age, the 19th century)"],
+  [/World of Darkness: modern, gritty, uncanny/g, "World of Darkness in the Victorian Age: gaslit, foggy, uncanny"],
+  [/World of Darkness mood: modern, gritty, moody light/g, "World of Darkness mood: the Victorian Age, gaslit, foggy, moody light, period costume and places"],
+  [/modern urban gothic tabletop RPG \(World of Darkness(?:, present day)?\)/g, "gothic tabletop RPG set in the Victorian Age (World of Darkness, 19th century)"]
+];
+const eraWording = t => typeof t === "string" ? MODERN_WORDING.reduce((s, [re, to]) => s.replace(re, to), t) : t;
+
+/**
+ * The system blocks for an AI request: in a Victorian world the era brief comes first and fixed wording that names the
+ * modern setting is changed to the Victorian one (the same text each time, so prompt caching still works).
+ */
+export const withEra = system => isVictorian() && Array.isArray(system) && !system.includes(VICTORIAN_BRIEF) ? [VICTORIAN_BRIEF, ...system.map(eraWording)] : system;
+
+/** How a picture prompt names the game: "modern urban gothic ..." or its Victorian equivalent. */
+export const eraArt = () => isVictorian() ? "gothic tabletop RPG set in the Victorian Age (World of Darkness, 19th century)" : "modern urban gothic tabletop RPG (World of Darkness, present day)";
+
+const ERA_VISUAL = "Setting: the Victorian era, the 19th century (about 1837-1901). Period clothing, hairstyles, buildings, furniture, lighting (gaslight, oil lamps, candles) and objects only; nothing modern (no cars, telephones, electric street lights, plastic, modern clothes or modern guns).";
+const ERA_MUSIC = "Setting: the Victorian era, the 19th century. Period instruments only (strings, piano, harmonium, church organ, brass band, music box, folk instruments of the place); no synthesisers, electric guitars, drum kits or drum machines.";
+const ERA_SFX = "Victorian era, 19th century: period sounds only, nothing modern (no cars, sirens, phones, electric hum).";
+const withLine = (p, line, max) => { p = String(p ?? ""); if (!isVictorian() || p.includes(line)) return p; return `${p.slice(0, max - line.length - 1)}\n${line}`; };
+/** A picture or video prompt with the period line added in a Victorian world (kept under the providers' length limits). */
+export const eraVisual = (p, max = 2000) => withLine(eraWording(p), ERA_VISUAL, max);
+/** A music prompt with the period line added in a Victorian world. */
+export const eraMusic = p => withLine(p, ERA_MUSIC, 2000);
+/** A sound-effect prompt with the period line added in a Victorian world. */
+export const eraSfx = p => withLine(p, ERA_SFX, 450);
 
 /** Names that don't exist in the 1800s: left out of the generators' lists and random rolls in a Victorian world. */
 export const ANACHRONISMS = new Set(["cyberkinesis", "cyberpathy", "necronics", "u.s. government (project twilight)", "extraordinary citizens of the technocratic union",
@@ -59,6 +85,10 @@ const RENAME = [[/\bParadox\b/g, "Straits"], [/\bCoincidental\b/g, "Elegant"], [
   [/\bcoincidentally\b/g, "elegantly"], [/\bVulgar\b/g, "Uncanny"], [/\bvulgar\b/g, "uncanny"],
   [/\bTechnocratic Union\b/g, "Order of Reason"], [/\bTechnocracy\b/g, "Order of Reason"], [/\bTechnocrats\b/g, "Luminaries"], [/\bTechnocrat\b/g, "Luminary"]];
 const RENAME_TEST = /paradox|coincidental|vulgar|technocra/i;
+const rename = t => RENAME_TEST.test(t) ? RENAME.reduce((s, [re, to]) => s.replace(re, to), t) : t;
+
+/** An HTML string with the era's words in its text (not in tags or attributes): for pages built outside Foundry's windows, such as the printed sheet. */
+export const eraHtml = html => isVictorian() ? String(html).replace(/>([^<]+)</g, (m, t) => `>${rename(t)}<`) : html;
 
 function relabel(root) {
   if (!root || !isVictorian()) return;
@@ -97,12 +127,13 @@ export function registerEra() {
   Hooks.on("renderApplicationV2", (app, el) => {
     if (el?.classList?.contains("mta20") || app.document?.documentName === "Actor") relabel(el);
     // The AI windows say which era they write for.
-    if (el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder")) {
+    if (el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder, .mta-translator, .mta-scape, .mta-scape-menu, .mta-seeking, .mta-sorc-ai")) {
       const title = el.querySelector(".window-header .window-title");
       if (title && !title.querySelector(".mta-era-badge")) title.insertAdjacentHTML("beforeend", ` <span class="mta-era-badge">Victorian Age</span>`);
     }
   });
-  Hooks.on("renderChatMessageHTML", (msg, el) => { if (msg.getFlag?.("mta20", "kind")) relabel(el); });
+  // System cards (flagged, or built with the system's classes); players' own words are left alone.
+  Hooks.on("renderChatMessageHTML", (msg, el) => { if (msg.getFlag?.("mta20", "kind") || el?.querySelector?.(".message-content [class*='mta-'], .message-content .mta20")) relabel(el); });
   // The scene's Territory, in the Scene configuration (Basics tab).
   Hooks.on("renderSceneConfig", (app, html) => {
     if (!game.user.isGM) return;

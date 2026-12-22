@@ -7,6 +7,7 @@
 import { MTA } from "../config.mjs";
 import { rollPool } from "./pool.mjs";
 import { aiReady, generateStructured, usageText } from "../ai/providers.mjs";
+import { isVictorian } from "../era.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -410,9 +411,9 @@ export async function createRitual(actor, path) {
   const levels = [`<option value="0">Let the AI choose (up to ${Math.max(1, rating)})</option>`, ...[1, 2, 3, 4, 5].map(l => `<option value="${l}">${l}${l > rating ? " (above your rating)" : ""}</option>`)].join("");
   const boosts = `<option value="">Let the AI choose</option>${Object.entries(S().ritualBoosts).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}`;
   const ask = await DialogV2.wait({
-    window: { title: `${path.name}: create a ritual`, icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 560 }, rejectClose: false,
+    window: { title: `${path.name}: create a ritual`, icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog", "mta-sorc-ai"], position: { width: 560 }, rejectClose: false,
     content: `<form class="mta-roll-form"><p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> <b>${esc(path.name)} ${rating}</b> · a new ritual from a description</p>
-      <label>What should the ritual do?<textarea name="desc" rows="4" placeholder="e.g. a slow-burning curse on a rival's car that makes it fail at the worst moment"></textarea></label>
+      <label>What should the ritual do?<textarea name="desc" rows="4" placeholder="e.g. ${isVictorian() ? "a slow-burning curse on a rival's carriage that makes it fail at the worst moment" : "a slow-burning curse on a rival's car that makes it fail at the worst moment"}"></textarea></label>
       <div class="mta-form-row"><label>Level <select name="level">${levels}</select></label><label>Stronger than a spell by <select name="boost">${boosts}</select></label></div>
       <p class="mta-hint">The AI writes it to the M20 Sorcerer ritual rules, using this Path's levels and sample rituals. You can edit it before adding it.</p></form>`,
     buttons: [{ action: "make", label: "Create", icon: "fa-solid fa-wand-magic-sparkles", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },

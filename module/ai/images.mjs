@@ -8,6 +8,7 @@
  */
 import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
 import { addImageUsage } from "./session-usage.mjs";
+import { eraVisual } from "../era.mjs";
 
 export const IMAGE_PROVIDERS = {
   grok: { label: "xAI (Grok)", url: PROVIDERS.grok.url, model: "grok-imagine-image" },
@@ -99,6 +100,7 @@ const b64 = (data, mime = "image/png") => `data:${mime};base64,${data}`;
  */
 export async function generateImages({ model = imageModel(), prompt, n = 1, aspect = "16:9", signal = null }) {
   const cfg = imageConfig();
+  prompt = eraVisual(prompt);
   if (!cfg.def || !cfg.apiKey) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
   let images = [], cost = null;
   if (cfg.provider === "grok") {

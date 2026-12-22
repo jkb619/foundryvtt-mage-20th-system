@@ -11,6 +11,7 @@
  */
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { paintPortrait, applyPortrait } from "../ai/portrait.mjs";
+import { eraArt } from "../era.mjs";
 
 const IMAGE_DIR = "mta20-items";
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
@@ -90,7 +91,7 @@ function lookIn(text) {
 async function paintItemNow(item) {
   const what = plain(item.system?.description).slice(0, 500);
   const symbolic = ["merit", "flaw", "background", "power", "ability", "rote", "sphere"].includes(item.type);
-  const prompt = `Painted ${symbolic ? "symbolic emblem" : "item illustration"} for a modern urban gothic tabletop RPG (World of Darkness), ${symbolic ? "an evocative symbol" : "the object alone"}, centred on a plain dark background, no text, no letters. `
+  const prompt = `Painted ${symbolic ? "symbolic emblem" : "item illustration"} for a ${eraArt()}, ${symbolic ? "an evocative symbol" : "the object alone"}, centred on a plain dark background, no text, no letters. `
     + `${item.name} (${item.type}${item.system?.kind ? `, ${item.system.kind}` : ""}).${what ? ` ${what}` : ""}`;
   const { images } = await generateImages({ prompt: prompt.slice(0, 1800), n: 1, aspect: "1:1" });
   if (!images[0]) throw new Error("No picture came back.");

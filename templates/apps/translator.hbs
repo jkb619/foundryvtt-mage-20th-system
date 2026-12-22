@@ -2,7 +2,7 @@
   <div class="mta-tr-body">
     <div class="mta-form-row"><label class="grow">Caster <select data-field="actor">{{selectOptions mages selected=actorId}}</select></label></div>
     <label class="mta-stack"><span>What does the mage want to do?</span>
-      <textarea data-field="description" rows="3" placeholder="e.g. Make the security guard forget he saw us, then slip through the locked fire door without leaving marks.">{{description}}</textarea>
+      <textarea data-field="description" rows="3" placeholder="e.g. {{#if victorian}}Make the night porter forget he saw us, then slip through the locked servants' door without leaving marks.{{else}}Make the security guard forget he saw us, then slip through the locked fire door without leaving marks.{{/if}}">{{description}}</textarea>
     </label>
     <div class="mta-form-row">
       {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="translate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-language"></i> {{#if busy}}Translating…{{else}}Translate to Spheres{{/if}}</button>{{/if}}
@@ -24,8 +24,8 @@
       <div class="mta-tr-style">
         {{#each styles}}<a class="mta-btn small {{#if (mtaEq @key ../view.style)}}active{{/if}}" data-action="style" data-style="{{@key}}">{{this}}</a>{{/each}}
       </div>
-      <p><b>{{#if (mtaEq view.style "coincidental")}}Coincidental{{else}}Vulgar{{/if}} as described:</b> {{view.style_reason}}</p>
-      {{#if view.coincidental_version}}<p><b>To make it coincidental:</b> {{view.coincidental_version}}</p>{{/if}}
+      <p><b>{{view.styleLabel}} as described:</b> {{view.reason}}</p>
+      {{#if view.coincidental_version}}<p><b>To make it {{view.easyStyle}}:</b> {{view.coincidental_version}}</p>{{/if}}
       <div class="mta-magick-summary">
         <div><span>Highest</span><b>{{view.highest}}</b></div>
         <div class="final"><span>Difficulty</span><b>{{view.difficulty}}</b>{{#if view.extra}}<small>+{{view.extra}} successes</small>{{/if}}</div>

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "mta20-cogm",
   "display_name": "Mage: The Ascension Co-GM (Foundry VTT)",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Lets Claude help you run Mage: The Ascension 20th in Foundry VTT: see the table, narrate, voice NPCs, ask for rolls, whisper advice.",
   "long_description": "Connects Claude to the mta20 game system in Foundry VTT. As a co-GM it can read the current scene, the map, character sheets, chat, combat, journals and the rules reference, and it can post narration, speak as NPCs, ask players for rolls and whisper advice to the Storyteller. The Storyteller picks its control level in Foundry: 1 Co-GM (look and talk), 2 Hands on the map (also moves tokens, rolls and attacks for NPCs, sets light and sound, runs combat turns), 3 Game master (runs the game: answers players, asks for rolls, narrates outcomes, plays NPCs, changes scenes, keeps a story bible). With Drafts first on, everything waits for the Storyteller's approval. In Foundry, as the Storyteller, turn on System Settings → Co-GM bridge.",
   "author": {

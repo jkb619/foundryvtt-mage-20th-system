@@ -4,7 +4,10 @@
  * (styles/mta20-ui.css, styles/mta20-victorian.css). Here: small markers on each player's frame for their character:
  * health for everyone (like the combat tracker's wound badge), Willpower and a Paradox / Straits glow for the
  * Storyteller and the character's owner. Each player can turn the markers off (System Settings).
+ * Double-click a frame (or its crosshair button) to find that player's character on the map: the view pans to the
+ * token and pings it for everyone.
  */
+import { crossfadeLoop } from "./living-portrait.mjs";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
 
@@ -23,6 +26,31 @@ export function registerCameraFrames() {
   Hooks.on("updateActor", actor => { if (game.users.some(u => u.active && u.character?.id === actor.id)) queue(); });
   Hooks.on("updateUser", () => queue());
   Hooks.on("openDetachedWindow", () => queue());
+  // A camera sent to its own window goes back to the dock when that window is closed, and after a reload (when the
+  // window is gone): otherwise Foundry keeps it "popped out" as a floating panel over the dock.
+  Hooks.on("closeDetachedWindow", () => setTimeout(() => redock(), 300));
+  Hooks.once("ready", () => redock(true));
+}
+
+const DETACHED_KEY = "mta20.cameraDetached";
+const ours = () => { try { return new Set(JSON.parse(localStorage.getItem(DETACHED_KEY) ?? "[]")); } catch { return new Set(); } };
+const saveOurs = set => localStorage.setItem(DETACHED_KEY, JSON.stringify([...set]));
+
+/** Put back in the dock every camera this system moved to a window whose window is no longer open. */
+async function redock(all = false) {
+  const set = ours();
+  if (!set.size || !game.webrtc?.settings) return;
+  let changed = false;
+  for (const id of [...set]) {
+    const app = popoutFor(id);
+    if (!all && app?.window?.windowId) continue;
+    set.delete(id); changed = true;
+    try { await game.webrtc.settings.set("client", `users.${id}.popout`, false); } catch {}
+    try { await app?.close(); } catch {}
+  }
+  if (!changed) return;
+  saveOurs(set);
+  try { await ui.webrtc?.render(); } catch {}
 }
 
 let pending = false;
@@ -64,6 +92,7 @@ async function detachCamera(userId) {
   const app = await popOut(userId);
   if (!app) return ui.notifications.warn("That camera couldn't be popped out.");
   if (app.window?.windowId) return app.window?.host?.focus?.();
+  const set = ours(); set.add(userId); saveOurs(set);
   await app.detachWindow();
 }
 
@@ -85,8 +114,43 @@ function addButtons(view) {
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); fn(); });
     bar.append(b);
   };
+  mk("fa-location-crosshairs", "Find this character on the map (or double-click the frame)", () => pingCharacter(userId), "find");
   mk("fa-up-right-from-square", "Open this camera in its own window (drag it to another monitor)", () => detachCamera(userId), "one");
+  view.addEventListener("dblclick", ev => { if (ev.target.closest?.(".control-bar, button, input")) return; ev.preventDefault(); pingCharacter(userId); });
   if (userId === game.user.id) mk("fa-table-cells-large", "Every webcam in its own window (drag them to another monitor)", () => detachAll(), "all");
+}
+
+/**
+ * Pan to the player's character token on the current scene and ping it (everyone sees the ping, as with Foundry's
+ * own). A hidden token is found only by the Storyteller.
+ */
+export function pingCharacter(userId) {
+  const user = game.users.get(userId);
+  const actor = user?.character;
+  if (!actor) return ui.notifications.info(`${user?.name ?? "That player"} has no character assigned.`);
+  const tok = canvas?.ready ? canvas.tokens.placeables.find(t => t.actor?.id === actor.id && (game.user.isGM || !t.document.hidden)) : null;
+  if (!tok) return ui.notifications.info(`${actor.name} isn't on this map.`);
+  const { x, y } = tok.center;
+  canvas.animatePan({ x, y, duration: 500 });
+  canvas.ping({ x, y }, { style: CONFIG.Canvas.pings.types?.PULSE ?? "pulse" });
+}
+
+/** The name a frame shows for a character: a quoted nickname ("Pip"), else the first name after any title (Dr., Lady…). */
+const TITLES = /^(dr|doctor|mr|mrs|ms|miss|mx|sir|dame|lady|lord|prof|professor|rev|reverend|father|sister|brother|capt|captain|col|colonel|sgt|agent|madame|mme|herr|frau)\.?$/i;
+export function frameName(name) {
+  const n = String(name ?? "").trim();
+  const nick = n.match(/["“”']([^"“”']{2,24})["“”']/);
+  if (nick) return nick[1];
+  const words = n.split(/\s+/).filter(Boolean);
+  return words.find(w => !TITLES.test(w)) ?? words[0] ?? n;
+}
+
+/** Foundry labels a frame with the first word of the character's name ("Dr."): use frameName instead. */
+function fixName(view, actor) {
+  const first = String(actor.name).trim().split(/\s+/)[0];
+  const want = frameName(actor.name);
+  if (first === want) return;
+  for (const el of view.querySelectorAll(".player-name strong, .player-name span")) if (el.textContent.trim() === first) el.textContent = want;
 }
 
 function decorate() {
@@ -96,6 +160,7 @@ function decorate() {
     view.querySelector(".mta-cam-marks")?.remove();
     view.classList.remove("mta-cam-paradox", "mta-cam-paradox-high");
     const actor = game.users.get(view.dataset.user)?.character;
+    if (actor) fixName(view, actor);
     if (!actor || !S("cameraMarkers", true)) continue;
     const s = actor.system ?? {};
     const mine = game.user.isGM || actor.isOwner;
@@ -124,14 +189,16 @@ function portrait(view) {
   const camOn = !!view.querySelector("video.user-camera:not([hidden])");
   const want = !camOn && actor && S("cameraPortraits", true);
   const cur = box.querySelector(".mta-cam-portrait");
-  if (!want) { cur?.remove(); return; }
+  const clear = () => box.querySelectorAll(".mta-cam-portrait").forEach(e => e.remove());
+  if (!want) { clear(); return; }
   const still = view.ownerDocument.defaultView.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   const loop = !still && actor.getFlag("mta20", "livePortrait")?.src;
   const src = loop || actor.img;
   if (cur?.dataset.src === src) return;
-  cur?.remove();
-  const el = view.ownerDocument.createElement(loop ? "video" : "img");
-  el.className = "mta-cam-portrait"; el.dataset.src = src; el.src = src; el.alt = actor.name;
-  if (loop) Object.assign(el, { autoplay: true, loop: true, muted: true, playsInline: true });
+  clear();
+  // The still picture underneath; a loop plays over it as two cross-fading copies, so it never jumps when it restarts.
+  const el = view.ownerDocument.createElement("img");
+  el.className = "mta-cam-portrait"; el.dataset.src = src; el.src = actor.img; el.alt = actor.name;
   box.append(el);
+  if (loop) crossfadeLoop(el, loop, 0.8, "mta-cam-portrait-live");
 }

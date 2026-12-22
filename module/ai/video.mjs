@@ -15,6 +15,7 @@
 import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addVideoUsage } from "./session-usage.mjs";
+import { eraVisual } from "../era.mjs";
 
 export const VIDEO_PROVIDERS = {
   grok: { label: "xAI (Grok Imagine)", url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine" },
@@ -254,6 +255,7 @@ async function videoBlob(cfg, part, signal) {
  */
 export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null }) {
   const base = videoConfig(provider);
+  prompt = eraVisual(prompt, 4000);
   // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers
   // (the smallest sizes differ: 360p at Google, 480p at xAI).
   const sizes = base.provider === "grok" ? ["480p", "720p", "1080p"] : ["360p", "720p", "1080p"];

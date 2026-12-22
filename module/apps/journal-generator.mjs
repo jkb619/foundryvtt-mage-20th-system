@@ -10,6 +10,7 @@ import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, sto
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { JournalBuilder } from "./journal-build.mjs";
+import { eraArt } from "../era.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -111,7 +112,7 @@ export async function writeJournal({ kind = "story", description, picture = true
   if (picture && imagesReady() && canUpload() && d.image_prompt) {
     onStep("Painting a picture…");
     try {
-      const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a modern urban gothic tabletop RPG (World of Darkness, present day), no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal });
+      const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a ${eraArt()}, no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal });
       if (images[0]) image = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(d.title || "journal"));
     } catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | journal picture", err); }
   }
@@ -173,7 +174,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
       if (this.inputs.picture && imagesReady() && canUpload() && d.image_prompt) {
         P.set("Painting a picture…");
         try {
-          const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a modern urban gothic tabletop RPG (World of Darkness, present day), no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal: P.signal });
+          const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a ${eraArt()}, no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal: P.signal });
           if (images[0]) image = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(d.title || "journal"));
         } catch (err) {
           if (err?.kind === "cancelled") throw err;

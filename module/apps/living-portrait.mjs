@@ -12,12 +12,12 @@ import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImag
 import { storeImage, canUpload } from "../ai/images.mjs";
 
 const DIR = "mta20-portraits";
-const SECONDS = 4;
+const SECONDS = 6;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const lowRes = () => videoConfig().provider === "grok" ? "480p" : "360p";
 const busy = new Set();
 
-const PROMPT = `Bring this portrait to life as a short, seamless loop. The same person (or creature) in exactly the same pose, framing and lighting, with only subtle natural motion: slow breathing, one natural blink, a small shift of the eyes, hair and clothing stirring slightly, the light flickering softly. The camera does not move. No talking, no gestures, no new objects or people, no text. The last frame matches the first.`;
+const PROMPT = `Bring this portrait to life as a seamless loop. The same person (or creature) in exactly the same pose, framing and lighting, with natural, unhurried motion: slow breathing, one natural blink, a glance to one side and back, a slight turn of the head and back, hair and clothing stirring, the light flickering softly. The camera does not move. No talking, no gestures, no new objects or people, no text. Every movement returns to where it started: in the last second the figure settles back into exactly the starting pose and expression, so the last frame matches the first and the clip loops without a jump.`;
 
 export function registerLivingPortraits() {
   game.settings.register("mta20", "livingPortraits", {
@@ -72,12 +72,15 @@ function tokenButton(actor, holder, src) {
 
 /**
  * Two copies of the clip, stacked: shortly before one ends, the other starts from the beginning and fades in, so the
- * loop never jumps even when the clip's last frame differs from its first.
+ * loop never jumps even when the clip's last frame differs from its first. Each loop starts at a random point, so
+ * several portraits on screen don't all restart at the same moment. Used by sheets, the Talk window and webcam frames.
  */
-function crossfadeLoop(img, src, fade = 0.6) {
+export function crossfadeLoop(img, src, fade = 0.8, extraClass = "mta-live-portrait") {
+  const doc = img.ownerDocument ?? document;
+  const raf = doc.defaultView?.requestAnimationFrame?.bind(doc.defaultView) ?? requestAnimationFrame;
   const mk = () => {
-    const v = document.createElement("video");
-    v.className = `${img.className} mta-live-portrait`;
+    const v = doc.createElement("video");
+    v.className = `${img.className} ${extraClass}`;
     Object.assign(v, { src, muted: true, playsInline: true, preload: "auto" });
     v.setAttribute("aria-hidden", "true");
     v.style.transition = `opacity ${fade}s linear`;
@@ -88,23 +91,25 @@ function crossfadeLoop(img, src, fade = 0.6) {
   img.after(a, b);
   let cur = a, next = b, handing = false;
   const watch = () => {
-    if (!cur.isConnected) return;
+    if (!cur.isConnected) { cur.pause(); next.pause(); return; }
     if (!handing && cur.duration && cur.currentTime >= cur.duration - fade) {
       handing = true;
       next.currentTime = 0; next.play?.().catch(() => {});
       next.style.opacity = "1"; cur.style.opacity = "0";
       const done = cur; setTimeout(() => { done.pause(); [cur, next] = [next, done]; handing = false; }, fade * 1000);
     }
-    requestAnimationFrame(watch);
+    raf(watch);
   };
+  a.addEventListener("loadedmetadata", () => { if (a.duration > fade * 3) a.currentTime = Math.random() * (a.duration - fade * 2); }, { once: true });
   a.play?.().catch(() => {});
-  requestAnimationFrame(watch);
+  raf(watch);
 }
 
 const rerender = actor => { actor.sheet?.rendered && actor.sheet.render(); for (const a of foundry.applications.instances.values()) if (a.actor === actor && a.rendered) a.render(); };
 
 export async function bringToLife(actor) {
   if (!actor.img || DEFAULT_IMG.test(actor.img)) throw new Error(`${actor.name} has no portrait picture to bring to life yet.`);
+  if (!videoReady()) throw new Error("Living portraits need a Video provider and key: Game Settings → Configure AI Assistant → Video.");
   const cfg = videoConfig(), res = lowRes();
   const cost = videoCost(cfg, { seconds: SECONDS, resolution: res });
   const has = !!livePortrait(actor);

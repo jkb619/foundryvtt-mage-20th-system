@@ -35,15 +35,53 @@ export const tokenAnimated = actor => !!actor?.getFlag?.("mta20", "livePortrait"
 const motionOk = () => { try { return game.settings.get("mta20", "livingTokens") && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches; } catch { return false; } };
 function refreshAll() { for (const t of canvas?.tokens?.placeables ?? []) t.renderFlags?.set({ refresh: true }) ?? sync(t); }
 
-/** The shared video texture for a clip. */
+const FADE = 0.8;   // seconds of cross-fade where the loop restarts
+
+/**
+ * The shared picture for a clip: two copies of the video, drawn together onto one small canvas that the tokens show.
+ * Shortly before the playing copy ends, the other starts from the beginning and fades in over it, so the loop never
+ * jumps. The first copy starts at a random point, so different characters' tokens don't all restart at once.
+ * (The videos are drawn by hand: PIXI's own video handling misbehaves with a second, paused copy.)
+ */
 function clip(src) {
   let c = videos.get(src);
   if (!c) {
-    const video = document.createElement("video");
-    Object.assign(video, { src, muted: true, loop: true, playsInline: true, autoplay: true, crossOrigin: "anonymous", preload: "auto" });
-    video.play?.().catch(() => {});
-    const texture = PIXI.Texture.from(video, { resourceOptions: { autoPlay: true, updateFPS: 24 } });
-    c = { video, texture, users: 0 };
+    const mk = () => {
+      const video = document.createElement("video");
+      Object.assign(video, { src, muted: true, loop: false, playsInline: true, autoplay: false, crossOrigin: "anonymous", preload: "auto" });
+      return video;
+    };
+    const copies = [mk(), mk()];
+    const canvasEl = document.createElement("canvas");
+    canvasEl.width = 9; canvasEl.height = 16;
+    const g = canvasEl.getContext("2d");
+    const texture = PIXI.Texture.from(canvasEl);
+    c = { copies, canvasEl, texture, cur: 0, users: 0, live: true, sized: false };
+    copies[0].addEventListener("loadedmetadata", () => {
+      canvasEl.width = copies[0].videoWidth || 9; canvasEl.height = copies[0].videoHeight || 16;
+      texture.baseTexture.setRealSize(canvasEl.width, canvasEl.height); c.sized = true;
+      if (copies[0].duration > FADE * 3) copies[0].currentTime = Math.random() * (copies[0].duration - FADE * 2);
+      for (const t of canvas?.tokens?.placeables ?? []) if (t._mtaLive?.src === src) t.renderFlags?.set({ refresh: true });
+    }, { once: true });
+    copies[0].play?.().catch(() => {});
+    let fading = null, last = 0;
+    const tick = now => {
+      if (!c.live) return;
+      requestAnimationFrame(tick);
+      if (now - last < 1000 / 24) return;   // 24 frames a second is plenty for a portrait
+      last = now;
+      const cur = copies[c.cur], next = copies[1 - c.cur];
+      if (!fading && cur.duration && cur.currentTime >= cur.duration - FADE) {
+        next.currentTime = 0; next.play?.().catch(() => {});
+        fading = now;
+      }
+      const mix = fading ? Math.min(1, (now - fading) / (FADE * 1000)) : 0;
+      if (cur.readyState >= 2) { g.globalAlpha = 1; g.drawImage(cur, 0, 0, canvasEl.width, canvasEl.height); }
+      if (mix > 0 && next.readyState >= 2) { g.globalAlpha = mix; g.drawImage(next, 0, 0, canvasEl.width, canvasEl.height); }
+      texture.baseTexture.update();
+      if (mix >= 1) { cur.pause(); c.cur = 1 - c.cur; fading = null; }
+    };
+    requestAnimationFrame(tick);
     videos.set(src, c);
   }
   return c;
@@ -52,7 +90,8 @@ function release(src) {
   const c = videos.get(src); if (!c) return;
   if (--c.users > 0) return;
   videos.delete(src);
-  c.video.pause(); c.video.removeAttribute("src"); c.video.load();
+  c.live = false;
+  for (const video of c.copies) { video.pause(); video.removeAttribute("src"); video.load(); }
   c.texture.destroy(true);
 }
 
