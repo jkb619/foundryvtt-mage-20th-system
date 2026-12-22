@@ -229,7 +229,8 @@ export async function rollTrait(actor, preset = {}) {
     num(form.dice) ? { label: preset.diceLabel ?? "bonus", value: num(form.dice) } : null, pen ? { label: "wounds", value: pen } : null].filter(Boolean);
   const exec = ({ pool = full, willpower = !!form.willpower, note = preset.note ?? "" } = {}) => rollPool({
     actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.max(0, Math.min(full, pool)), difficulty: num(form.difficulty, 6),
-    specialty: !!form.specialty, willpower, penalty: pen, parts, needed: Math.max(1, num(form.needed, 1))
+    specialty: !!form.specialty, willpower, penalty: pen, parts, needed: Math.max(1, num(form.needed, 1)),
+    whisper: preset.secret ? [...new Set([game.user.id, ...game.users.filter(u => u.isGM).map(u => u.id)])] : undefined
   });
   if (toTray) return Turn.add(actor, { label: title, detail: `${full} dice · difficulty ${num(form.difficulty, 6)}`, full, willpower: !!form.willpower, exec });
   if (cap > 0) return exec({ pool: cap, willpower: preset.forceWillpower || !!form.willpower });
@@ -961,7 +962,7 @@ async function onChatButton(event, message) {
     case "rollRequest":
       // A roll the Storyteller (or the co-GM) asked for: opens the usual roll window, filled in.
       if (!actor?.isOwner) return ui.notifications.warn(`Only ${actor?.name ?? "the character"}'s player can make this roll.`);
-      return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), needed: num(b.needed, 1), dice: num(b.dice, 0), hint: b.hint ?? "", queue: event.shiftKey });
+      return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), needed: num(b.needed, 1), dice: num(b.dice, 0), hint: b.hint ?? "", secret: b.secret === "1", queue: event.shiftKey });
     case "recast": {
       if (!actor?.isOwner) return ui.notifications.warn("Only the caster's owner can cast this again.");
       if (b.rote) {

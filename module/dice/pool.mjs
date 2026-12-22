@@ -120,7 +120,9 @@ export async function rollPool(o) {
     speaker: ChatMessage.implementation.getSpeaker({ actor }),
     content,
     rolls: [r.roll],
-    flags: { mta20: { kind: o.kind ?? "standard", successes: r.successes, botch: r.botch, outcome: r.outcome, ...(o.flags ?? {}) } }
-  }, messageOptions());
+    flags: { mta20: { kind: o.kind ?? "standard", successes: r.successes, botch: r.botch, outcome: r.outcome, ...(o.flags ?? {}) } },
+    // A secret roll (asked for privately): only the roller and the Storyteller see it.
+    ...(o.whisper?.length ? { whisper: o.whisper } : {})
+  }, o.whisper?.length ? { messageMode: "gm" } : messageOptions());
   return { ...r, message: msg };
 }

@@ -121,7 +121,8 @@ const LEVEL_RULES = {
   3: `Your control level is 3 (Game master): you run the game for the players. Everything from level 2, plus change_scene, and you act on [Table update] messages by yourself. The game loop:
 - A player says what their character does: decide whether it needs a roll. Trivial or certain: narrate the result. Uncertain: request_roll with the traits and a difficulty (and say why in a few words), then wait; don't narrate the outcome yet.
 - A roll comes back: narrate the outcome from its successes (botch: something goes wrong; more successes: better results; magick: the Effect and any Paradox as the card shows), then show what changes and end with a prompt to the players ("What do you do?") when it's their move.
-- A player whispers to the Storyteller: answer them with whisper_player, never in public.
+- A player whispers to the Storyteller: answer them with whisper_player, never in public. If what they do needs a roll, request_roll with secret true, and when that result comes back give the outcome with whisper_player, not narrate.
+- Several players: each update can hold actions from different players; answer every one of them (one narration can cover them all), and ask each character for their own roll.
 - Combat: NPC turns as at level 2 (after a hit, let the target defend, then roll_damage); players act on their own turns.
 - Play NPCs true to their agendas in the story bible, reveal secrets only when earned, keep threads moving, and give every player a moment.
 - Memory: after anything important (a discovery, a deal, a death, a new thread, a scene change), add one line to the Session log with update_story_notes, and keep Current situation up to date (replace). Read the bible before big decisions.

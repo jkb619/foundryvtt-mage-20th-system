@@ -369,15 +369,18 @@ export const TOOLS = {
   /** Ask a player to roll: a card in chat with a button that opens the roll for that character, filled in. */
   async request_roll(args) {
     const { actor, chosen, diff, need, label, owners, reason, bonus, bonusText } = prepareRoll(args);
+    // A secret roll (mind reading, a private search): the card and the result go only to the player and the Storyteller.
+    const secret = !!args.secret;
+    const whisper = secret ? [...new Set([...owners.map(u => u.id), ...game.users.filter(u => u.isGM).map(u => u.id)])] : [];
     await ChatMessage.implementation.create({
-      speaker: { alias: "Storyteller" },
-      content: `<div class="mta-card mta-roll-request"><p><b>${esc(actor.name)}</b>, roll <b>${esc(label)}</b> at difficulty <b>${diff}</b>${need > 1 ? `, ${need} successes needed` : ""}.</p>`
+      speaker: { alias: "Storyteller" }, whisper,
+      content: `<div class="mta-card mta-roll-request">${secret ? `<p class="mta-hint"><i class="fa-solid fa-user-secret"></i> Private: only you and the Storyteller see this roll.</p>` : ""}<p><b>${esc(actor.name)}</b>, roll <b>${esc(label)}</b> at difficulty <b>${diff}</b>${need > 1 ? `, ${need} successes needed` : ""}.</p>`
         + `${bonusText ? `<p class="mta-roll-dice"><b>${esc(bonusText)}</b></p>` : ""}`
         + `${reason ? `<p><em>${esc(reason)}</em></p>` : ""}`
-        + `<button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-first="${chosen[0]?.key ?? ""}" data-second="${chosen[1]?.key ?? ""}" data-difficulty="${diff}" data-needed="${need}" data-dice="${bonus}" data-hint="${esc([reason, bonusText].filter(Boolean).join(" · "))}"><i class="fa-solid fa-dice-d10"></i> Roll</button></div>`,
+        + `<button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-first="${chosen[0]?.key ?? ""}" data-second="${chosen[1]?.key ?? ""}" data-difficulty="${diff}" data-needed="${need}" data-dice="${bonus}"${secret ? ` data-secret="1"` : ""} data-hint="${esc([reason, bonusText].filter(Boolean).join(" · "))}"><i class="fa-solid fa-dice-d10"></i> Roll</button></div>`,
       flags: { mta20: { kind: "rollRequest", cogm: true } }
     });
-    return { requested: true, roll: label, difficulty: diff, successesNeeded: need, bonusDice: bonus, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
+    return { requested: true, secret, roll: label, difficulty: diff, successesNeeded: need, bonusDice: bonus, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
       note: "When the player rolls, the result appears in chat." };
   },
 
@@ -567,7 +570,7 @@ export const TOOL_DEFS = [
   { name: "lookup_rule", description: "Look up a rule: the Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references.", parameters: obj({ question: str("What to look up, e.g. 'cover modifiers'.") }, ["question"]) },
   { name: "narrate", description: "Narration for the table, posted in chat as the Narrator (a draft for the Storyteller to approve while Drafts first is on).", parameters: obj({ text: str("A few vivid sentences. Blank lines separate paragraphs."), read_aloud: bool("Also speak it aloud."), storyteller_only: bool("Whisper it to the Storyteller instead.") }, ["text"]) },
   { name: "npc_say", description: "A non-player character speaks a line, in chat as that character and in its own voice when it has one (a draft while Drafts first is on). Never for player characters.", parameters: obj({ name: str("The NPC's name or token name."), text: str("What they say."), voice: bool("Speak aloud (default true).") }, ["name", "text"]) },
-  { name: "request_roll", description: "Ask a player to roll: a chat card with a Roll button that opens the roll for that character, filled in (a draft while Drafts first is on).", parameters: obj({ character: str("The player character who rolls."), traits: { type: "array", items: { type: "string" }, description: "One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']." }, difficulty: int("Difficulty (M20: 6 standard).", 2, 10), successes_needed: int("Successes needed (default 1).", 1, 20), reason: str("What the roll is for, shown to the player."), dice: int("Bonus (+) or penalty (−) dice for this roll, e.g. +2 for good tools or teamwork, −2 for an injured hand. Most circumstances change the difficulty instead; don't count one twice. Wound penalties are applied by the system.", -10, 10), dice_reason: str("Why, shown on the card (e.g. 'good tools').") }, ["character", "traits", "difficulty"]) }
+  { name: "request_roll", description: "Ask a player to roll: a chat card with a Roll button that opens the roll for that character, filled in (a draft while Drafts first is on).", parameters: obj({ character: str("The player character who rolls."), traits: { type: "array", items: { type: "string" }, description: "One or two traits, e.g. ['Perception', 'Alertness'] or ['Arete']." }, difficulty: int("Difficulty (M20: 6 standard).", 2, 10), successes_needed: int("Successes needed (default 1).", 1, 20), reason: str("What the roll is for, shown to the player."), dice: int("Bonus (+) or penalty (−) dice for this roll, e.g. +2 for good tools or teamwork, −2 for an injured hand. Most circumstances change the difficulty instead; don't count one twice. Wound penalties are applied by the system.", -10, 10), dice_reason: str("Why, shown on the card (e.g. 'good tools')."), secret: { type: "boolean", description: "True for a roll the rest of the table shouldn't see (reading a mind, a private search, a secret action): the card and the result go only to that player and the Storyteller." } }, ["character", "traits", "difficulty"]) }
 ];
 
 /* -------------------------------------------- */
