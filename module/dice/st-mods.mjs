@@ -135,7 +135,37 @@ export function openStorytellerMods() {
   return new StorytellerModsApp().render({ force: true });
 }
 
+/** The scene's own roll modifiers, in the Scene configuration (Environment tab): the same scene-wide modifiers as the window. */
+function sceneConfigBox(app, root) {
+  const scene = app.document;
+  root.querySelector(".mta-scene-mods")?.remove();
+  const box = document.createElement("fieldset");
+  box.className = "mta-scene-mods";
+  const mods = sceneMods(scene);
+  box.innerHTML = `<legend>Roll modifiers (Mage)</legend>
+    <p class="hint">Bonuses and penalties on everyone's rolls in this scene (high gravity, choking smoke, a hallowed place). They show in each roll window as a Storyteller line. Weather and darkness above are added by themselves.</p>
+    ${mods.length ? `<ul class="mta-st-list">${mods.map(m => `<li><b>${esc(m.label)}</b> ${fmt(m)} <small>${m.who === "pcs" ? "player characters" : "everyone"}</small> <a data-mod="${m.id}" data-tooltip="Remove"><i class="fa-solid fa-xmark"></i></a></li>`).join("")}</ul>` : `<p class="hint">None yet.</p>`}
+    <div class="form-fields mta-scene-mod-add"><input type="text" data-f="label" placeholder="e.g. High gravity"><input type="number" data-f="value" value="-1" style="max-width:4em">
+      <select data-f="kind"><option value="dice">dice</option><option value="diff">difficulty</option></select>
+      <select data-f="who"><option value="all">everyone</option><option value="pcs">player characters</option></select>
+      <button type="button" data-add><i class="fa-solid fa-plus"></i> Add</button></div>`;
+  // These edit the scene straight away; they never submit the configuration form.
+  box.addEventListener("change", ev => ev.stopPropagation());
+  box.querySelectorAll("a[data-mod]").forEach(a => a.addEventListener("click", async ev => { ev.preventDefault(); await scene.setFlag("mta20", KEY, sceneMods(scene).filter(m => m.id !== a.dataset.mod)); sceneConfigBox(app, root); }));
+  box.querySelector("[data-add]").addEventListener("click", async ev => {
+    ev.preventDefault();
+    const g = k => box.querySelector(`[data-f=${k}]`).value;
+    const value = Number(g("value")) || 0;
+    if (!g("label").trim() || !value) return ui.notifications.warn("Give the modifier a name and an amount (negative for a penalty).");
+    await scene.setFlag("mta20", KEY, [...sceneMods(scene), { id: foundry.utils.randomID(8), label: g("label").trim().slice(0, 80), kind: g("kind"), value, duration: "scene", sceneId: scene.id, who: g("who") }]);
+    sceneConfigBox(app, root);
+  });
+  const tab = root.querySelector(".tab[data-tab=environment]") ?? root.querySelector(".tab[data-tab=basics]") ?? root.querySelector("form");
+  tab?.append(box);
+}
+
 export function registerStorytellerMods() {
+  Hooks.on("renderSceneConfig", (app, html) => { if (game.user.isGM) sceneConfigBox(app, html instanceof HTMLElement ? html : html[0]); });
   Hooks.on("getSceneControlButtons", controls => {
     const tokens = controls.tokens ?? (Array.isArray(controls) ? controls.find(c => c.name === "token" || c.name === "tokens") : null);
     if (!tokens?.tools || !game.user.isGM) return;
@@ -144,6 +174,9 @@ export function registerStorytellerMods() {
     const hz = { name: "mtaHazard", order: 96, title: "Hazard: fall, fire, electricity, ramming (Mage)", icon: "fa-solid fa-fire", button: true,
       onChange: () => import("./combat-extras.mjs").then(m => m.openHazard()) };
     if (Array.isArray(tokens.tools)) tokens.tools.push(hz); else tokens.tools.mtaHazard = hz;
+    const gd = { name: "mtaGroupDamage", order: 97, title: "Damage the selected tokens (Mage)", icon: "fa-solid fa-burst", button: true,
+      onChange: () => import("./combat-extras.mjs").then(m => m.openGroupDamage()) };
+    if (Array.isArray(tokens.tools)) tokens.tools.push(gd); else tokens.tools.mtaGroupDamage = gd;
   });
   Hooks.on("chatMessage", (log, message) => {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();

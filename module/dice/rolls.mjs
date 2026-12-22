@@ -267,6 +267,7 @@ export async function rollTrait(actor, preset = {}) {
   const exec = ({ pool = full, willpower = !!form.willpower, note = preset.note ?? "" } = {}) => useUpStorytellerMods(actor, cond.stIds).then(() => rollPool({
     actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.max(0, Math.min(full, pool)), difficulty: diffFinal,
     specialty: !!form.specialty, willpower, penalty: pen, parts, needed: Math.max(1, num(form.needed, 1)),
+    flags: { conds: cond.list, baseDiff: num(form.difficulty, 6), diff: diffFinal },
     whisper: preset.secret ? [...new Set([game.user.id, ...game.users.filter(u => u.isGM).map(u => u.id)])] : undefined
   })).then(async r => {
     // Destiny, Past Lives, Dream (M20 pp. 311, 319).
@@ -458,6 +459,7 @@ async function resistMind(b) {
   if (!r) return;
   const hits = num(b.successes), blocked = r.botch || r.outcome !== "success" ? 0 : r.successes, left = Math.max(0, hits - blocked);
   await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: target }),
+    flags: { mta20: { kind: "defence", exchange: b.attack, defence: { type: "Willpower", who: target.name, hits, blocked, left, magick: true, botch: !!r.botch } } },
     content: `<div class="mta-card mta-roll mta-defence-result ${left ? "success" : "failure"}"><ul class="mta-card-lines"><li><b>${foundry.utils.escapeHTML(b.label)}</b>: ${hits} − resisted ${blocked} = <b>${left}</b></li>
       <li class="${left ? "mta-paradox" : "mta-good"}">${left ? `The Effect still takes hold on ${foundry.utils.escapeHTML(target.name)} with ${left} success${left > 1 ? "es" : ""}.` : `${foundry.utils.escapeHTML(target.name)} throws it off.`}</li></ul></div>` }, messageOptions());
 }
@@ -1099,7 +1101,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
   const r = await rollPool({
     actor, title: `${weapon.name}`, subtitle: `${attr.label} + ${abilUsed.label}${notes.length ? " · " + notes.join(", ") : ""}${note ? " · " + note : ""}`,
     kind: "attack", pool: Math.max(0, pool), difficulty: diff, specialty: !!form.specialty, willpower, parts, needed: Math.max(1, num(form.needed, 1)),
-    flags: { weapon: weapon.uuid, targets }
+    flags: { weapon: weapon.uuid, targets, conds: cond.list, baseDiff: diff - cond.diff, diff }
   });
   if (boost) await clearBoost(actor, "boostAttack");
   await useUpStorytellerMods(actor, cond.stIds);
@@ -1148,8 +1150,13 @@ function defenceButtons(targets, allowed, data, weaponKind = "") {
     if (!actor) continue;
     // Blinded (M20 p. 416): no dodge, block or parry.
     if (actor.statuses?.has?.("blind") || doc?.hasStatusEffect?.("blind")) { if (allowed.some(a => a !== "countermagick")) continue; }
-    for (const d of Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres
-      || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0))) out.push({
+    const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres
+      || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0));
+    // Nothing reserved in a fight: the target can still abort its declared action to dodge (M20 p. 411).
+    if (!offered.length && allowed.includes("dodge") && game.combat?.started && actor.type !== "spirit")
+      out.push({ action: "defend", label: `${doc.name ?? actor.name}: Abort to dodge`, icon: "fa-solid fa-person-running", cls: "mta-defend",
+        tooltip: "Nothing reserved: drop the declared action and dodge, for a point of Willpower or a Willpower roll (M20 p. 411)", data: { ...data, target: uuid, type: "dodge", wkind: weaponKind } });
+    for (const d of offered) out.push({
       action: "defend", label: `${doc.name ?? actor.name}: ${d.label} (${d.dice})`, icon: d.icon, cls: "mta-defend",
       tooltip: d.type === "block" && weaponKind === "melee"
         ? (doRating(actor) ? "Do's hardened defence: an unarmed Do practitioner can block lethal Brawl and Melee blows (M20 p. 427)"
@@ -1485,7 +1492,7 @@ async function onDefend(b, attacker) {
     speaker: ChatMessage.implementation.getSpeaker({ actor: attacker ?? defender }),
     content: `<div class="mta-card mta-roll mta-defence-result ${left ? "success" : "failure"}"><header class="mta-card-head">${attacker?.img ? `<img src="${attacker.img}" alt=""/>` : ""}<div><h3>${title}</h3><div class="mta-card-sub">After the defence</div></div></header>`
       + `<ul class="mta-card-lines">${lines.join("")}</ul>${buttons.length ? `<div class="mta-card-buttons">${buttonsHtml(buttons)}</div>` : ""}<div class="mta-extra"></div></div>`,
-    flags: { mta20: { kind: "defence", successes: left, attack: b.attack, exchange: b.attack } }
+    flags: { mta20: { kind: "defence", successes: left, attack: b.attack, exchange: b.attack, defence: { type: label, who: name, hits: attackHits, blocked, left, magick, botch: !!r.botch } } }
   }, messageOptions());
 }
 

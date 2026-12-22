@@ -1191,3 +1191,11 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 #mta-st-mods .mta-st-list li { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid rgba(91, 63, 134, 0.4); }
 #mta-st-mods .mta-st-list li small { color: var(--mta-dim, #b9a9cf); flex: 1; }
 #mta-st-mods .mta-st-list a { cursor: pointer; }
+
+/* Scene configuration: the scene's roll modifiers */
+.mta-scene-mods { margin-top: 8px; }
+.mta-scene-mods .mta-st-list { list-style: none; margin: 4px 0; padding: 0; }
+.mta-scene-mods .mta-st-list li { display: flex; gap: 6px; align-items: baseline; }
+.mta-scene-mods .mta-st-list li small { flex: 1; opacity: .75; }
+.mta-scene-mods .mta-st-list a { cursor: pointer; }
+.mta-scene-mods .mta-scene-mod-add { gap: 4px; }

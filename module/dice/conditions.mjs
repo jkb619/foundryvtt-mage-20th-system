@@ -178,7 +178,7 @@ export function mountConditions(el, rows, onChange, { attack = false } = {}) {
 
 /** Add up the ticked conditions from the form values. */
 export function readConditions(f) {
-  const out = { dice: 0, diff: 0, wounds: 0, notes: [], parts: [], stIds: [] };
+  const out = { dice: 0, diff: 0, wounds: 0, notes: [], parts: [], stIds: [], list: [] };
   const idx = new Set(Object.keys(f).map(k => k.match(/^cond\.(\d+)\./)?.[1]).filter(Boolean));
   for (const i of idx) {
     if (!f[`cond.${i}.on`]) continue;
@@ -186,6 +186,7 @@ export function readConditions(f) {
     const v = Number(f[`cond.${i}.value`]) || 0;
     if (!v) continue;
     const label = String(f[`cond.${i}.label`] ?? "condition");
+    out.list.push({ label: label.replace(/^Storyteller:\s*/, ""), kind: f[`cond.${i}.kind`] === "dice" ? "dice" : "diff", value: v });
     if (f[`cond.${i}.kind`] === "dice") {
       out.dice += v;
       if (f[`cond.${i}.wounds`]) out.wounds += v;

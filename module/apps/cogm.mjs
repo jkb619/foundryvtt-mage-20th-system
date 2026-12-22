@@ -49,6 +49,7 @@ const ACTIVITY = {
   npc_attack: a => ["fa-crosshairs", `${a.attacker ?? "NPC"} attacks ${a.target ?? ""}`],
   set_lighting: () => ["fa-lightbulb", "Lighting"],
   set_ambience: () => ["fa-music", "Ambience"],
+  set_roll_modifiers: a => ["fa-scale-unbalanced", (a.modifiers ?? []).length ? `Roll modifiers: ${(a.modifiers ?? []).map(m => m.label).join(", ")}` : "Clear roll modifiers"],
   start_combat: () => ["fa-swords", "Start combat"],
   next_turn: () => ["fa-forward-step", "Next turn"],
   end_combat: () => ["fa-flag-checkered", "End combat"],

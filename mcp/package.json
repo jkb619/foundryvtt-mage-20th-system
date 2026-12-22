@@ -1,6 +1,6 @@
 {
   "name": "mta20-cogm-mcp",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Co-GM MCP server for the Mage: The Ascension 20th (mta20) Foundry VTT system",
   "main": "server.mjs",
   "scripts": {

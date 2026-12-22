@@ -73,11 +73,12 @@ The picture has a lettered grid drawn over it: columns A, B, C… from left to r
 2. List which zones touch (a character can walk from one to the other in a few steps).
 3. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the cell they sit in, with a hex colour that matches the picture.
 4. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
+4b. roll_modifiers: only if the place itself makes most actions here harder or easier (thick smoke, deep water, ice, crushing heat, a holy hush), up to three, each with a short label, kind "diff" (outside conditions: +1 to +3 difficulty) or "dice" (conditions that wear a body down: -1 to -3 dice), and who: "all". Darkness and weather are handled separately: leave them out. Most places need none: give an empty list.
 5. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
 6. Write notes for each zone: one short phrase on what is there (cover, exits, hazards).
 7. Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet.`;
 const ZONE_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["zones", "adjacent", "lights", "darkness", "mood_prompt", "width_feet"],
+  type: "object", additionalProperties: false, required: ["zones", "adjacent", "lights", "darkness", "roll_modifiers", "mood_prompt", "width_feet"],
   properties: {
     zones: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "cells", "notes"],
       properties: { name: { type: "string" }, cells: { type: "array", items: { type: "string" } }, notes: { type: "string" } } } },
@@ -85,6 +86,7 @@ const ZONE_SCHEMA = {
     lights: { type: "array", items: { type: "object", additionalProperties: false, required: ["cell", "kind", "color"],
       properties: { cell: { type: "string" }, kind: { type: "string", enum: LIGHT_KINDS }, color: { type: "string" } } } },
     darkness: { type: "number" },
+    roll_modifiers: { type: "array", items: { type: "object", additionalProperties: false, required: ["label", "kind", "value", "who"], properties: { label: { type: "string" }, kind: { type: "string", enum: ["dice", "diff"] }, value: { type: "integer" }, who: { type: "string", enum: ["all", "pcs"] } } } },
     mood_prompt: { type: "string" },
     width_feet: { type: "number" }
   }
@@ -96,15 +98,24 @@ Open ground outside the buildings (streets, yards, parking) is cut into several 
 1. For every numbered area: a short evocative name (for example "Reading room", "Front steps", "Back alley"); one short phrase of notes (cover, exits, hazards); and playable false only for areas that are not part of play (empty void outside a building, solid roofs, unreachable pockets).
 2. List the visible light sources (lamps, neon signs, fires, candles, streetlights, moonlight through windows, screens, magical glows) by the grid cell they sit in, with a hex colour that matches the picture.
 3. Give a darkness level from 0 (bright daylight) to 1 (pitch dark) that suits the picture.
+3b. roll_modifiers: only if the place itself makes most actions here harder or easier (thick smoke, deep water, ice, crushing heat, a holy hush), up to three, each with a short label, kind "diff" (outside conditions: +1 to +3 difficulty) or "dice" (conditions that wear a body down: -1 to -3 dice), and who: "all". Darkness and weather are handled separately: leave them out. Most places need none: give an empty list.
 4. Write mood_prompt: a prompt for a cinematic eye-level picture of the same place, as a character standing in it would see it, matching the map's style and lighting; no text, no visible faces in close-up; under 80 words.
 5. Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet.`;
+/** The AI's roll modifiers for a new scene, cleaned up (at most three, -3 to +3). */
+function sceneModsFrom(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 3).map(m => ({ id: foundry.utils.randomID(8), label: String(m.label ?? "").trim().slice(0, 60),
+    kind: m.kind === "dice" ? "dice" : "diff", value: Math.max(-3, Math.min(3, Math.round(Number(m.value) || 0))), duration: "scene", who: m.who === "pcs" ? "pcs" : "all" }))
+    .filter(m => m.label && m.value);
+}
+
 const ROOM_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["rooms", "lights", "darkness", "mood_prompt", "width_feet"],
+  type: "object", additionalProperties: false, required: ["rooms", "lights", "darkness", "roll_modifiers", "mood_prompt", "width_feet"],
   properties: {
     rooms: { type: "array", items: { type: "object", additionalProperties: false, required: ["number", "name", "notes", "playable"],
       properties: { number: { type: "integer" }, name: { type: "string" }, notes: { type: "string" }, playable: { type: "boolean" } } } },
     lights: ZONE_SCHEMA.properties.lights,
     darkness: { type: "number" },
+    roll_modifiers: ZONE_SCHEMA.properties.roll_modifiers,
     mood_prompt: { type: "string" },
     width_feet: { type: "number" }
   }
@@ -730,7 +741,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
         grid: { ...mapGrid(this.grid), ...gridForWidth(g.width, res.data?.width_feet) }, environment: { darknessLevel: plan.darkness }, tokenVision: false,
-        flags: { mta20: { zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null, plannedFeet: this.planned?.width ?? null,
+        flags: { mta20: { stMods: sceneModsFrom(res.data?.roll_modifiers), zones: plan.regions.length > 0, fit: true, mood: mood ? { src: mood } : null, builder: { prompt: this.prompt, model: this.model, moodPrompt: plan.moodPrompt, aligned: true, widthFeet: Math.round(Number(res.data?.width_feet) || 0) || null, plannedFeet: this.planned?.width ?? null,
           wallColor: walls ? (r.wallColor ?? (this.wallKey ? this.wallColor : null)) : null, neckPx: walls?.neckPx ?? null, thickness: walls?.thickness ?? null, wallMode: walls?.mode ?? null } } }
       };
       // Zones, lights and walls go in with the scene itself, so Foundry draws the scene once, whole. Adding Regions one

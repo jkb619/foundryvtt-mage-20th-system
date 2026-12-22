@@ -79,7 +79,7 @@ function call(tool, args = {}, timeoutMs = 60000) {
 const server = new McpServer({ name: "mta20-cogm", version: "0.4.2" }, {
   instructions: `You are a co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition game in Foundry VTT, helping the human Storyteller.
 You can see the table (table_status, describe_scene, view_map, get_character, read_chat, combat_status, journals, lookup_rule) and talk (narrate, npc_say, request_roll, whisper_storyteller).
-The Storyteller sets your control level in Foundry. At level 2 (Hands on the map) or 3 (Game master) you can also act on the map: move_token, show_token, roll_for_npc, npc_attack, set_lighting, set_ambience, start_combat, next_turn, end_combat. At level 1 those are refused: suggest them instead. Never move or act for player characters.
+The Storyteller sets your control level in Foundry. At level 2 (Hands on the map) or 3 (Game master) you can also act on the map: move_token, show_token, roll_for_npc, npc_attack, set_lighting, set_ambience, set_roll_modifiers, start_combat, next_turn, end_combat. At level 1 those are refused: suggest them instead. Never move or act for player characters.
 At level 3 (Game master) you run the game: when a player acts, ask for a roll if it's uncertain (request_roll) and narrate the outcome when it comes back; answer private questions with whisper_player (and request_roll with secret true for a private action); after a hit, roll_damage; change_scene to move on. If the world has no adventure yet (no story journals or maps), create one with create_adventure first. The story bible (read_story_notes, update_story_notes) is your memory: read it first, log important events, keep Current situation current.
 - On an NPC's turn: combat_status and describe_scene, move it if needed (melee needs it next to the target), attack or act, narrate briefly, and always finish with next_turn, even when the NPC only waits or talks.
 - Look before you speak: check the scene and recent chat first.
@@ -153,6 +153,9 @@ tool("npc_attack", "A non-player character attacks a target with one of its weap
     called_shot: z.number().int().min(0).max(3).optional(), cover: z.number().int().min(0).max(3).optional(), dice: z.number().int().min(-10).max(10).optional().describe("Bonus (+) or penalty (-) attack dice.") }, { annotations: act });
 tool("set_lighting", "Set the scene's darkness, 0 (bright) to 1 (pitch dark). (Control level 2+.)", { darkness: z.number().min(0).max(1) }, { annotations: act });
 tool("set_ambience", "Turn the scene's background ambience on or off. (Control level 2+.)", { on: z.boolean() }, { annotations: act });
+tool("set_roll_modifiers", "Set the current scene's roll modifiers: bonuses or penalties on everyone's rolls because of the place or situation (choking smoke: +1 difficulty; icy floor: +1 difficulty; crushing gravity: -1 die). Outside conditions raise the difficulty, conditions that wear the body down take dice (M20 p. 387). Darkness and weather are added by themselves. An empty list clears them. (Control level 2+.)",
+  { modifiers: z.array(z.object({ label: z.string(), value: z.number().int().min(-3).max(3).describe("+1 to +3 difficulty, or -1 to -3 dice (positive dice for a bonus)."),
+      kind: z.enum(["dice", "diff"]), who: z.enum(["all", "pcs"]) })).max(4), replace: z.boolean().describe("Replace (true) or add to (false) the scene's modifiers.") }, { annotations: act });
 tool("start_combat", "Start a fight on the current scene with the named tokens (default: every visible token); NPCs roll initiative. (Control level 2+.)",
   { tokens: z.array(z.string()).optional() }, { annotations: act });
 tool("next_turn", "Advance the fight to the next combatant. (Control level 2+.)", {}, { annotations: act });

@@ -36,6 +36,21 @@ const WHERE = {
   "weapon-length": "Attack window: 'Opponent's weapon is longer' (−1 die)"
 };
 
+/** How each supplement's PDF is recognised in the AI library (M20 core is always shown). */
+const BOOK_PDF = { "M20 Sorcerer": /sorcerer/i, "M20 Victorian Age": /victorian/i, "Book of Secrets": /book.?of.?secrets/i,
+  "How Do You DO That?": /how.?do.?you.?do.?that/i, "Gods & Monsters": /gods.?(and|&|_).?monsters/i };
+
+/** The supplements whose PDF is in the AI Assistant's library (Storyteller only; null if the library can't be read). */
+async function ownedBooks() {
+  try {
+    const { libraryStatus } = await import("../ai/retrieval.mjs");
+    const st = await libraryStatus();
+    if (!st?.folder || st.missing) return new Set();
+    const names = st.pdfs.map(f => decodeURIComponent(f.split("/").pop()).replace(/_/g, " "));
+    return new Set(Object.entries(BOOK_PDF).filter(([, re]) => names.some(n => re.test(n))).map(([b]) => b));
+  } catch { return null; }
+}
+
 const BOOK_ORDER = ["M20 core", "M20 Sorcerer", "M20 Victorian Age", "Book of Secrets", "How Do You DO That?", "Gods & Monsters"];
 
 /** Is this optional rule in play? */
@@ -71,7 +86,14 @@ export class OptionalRulesApp extends ApplicationV2 {
     const gm = this.editable;
     const filter = this._filter ?? "";
     const showAll = gm || this._showAll;
-    const rules = OPTIONAL_RULES.filter(r => showAll || ruleOn(r.id));
+    // A supplement's optional rules appear once its PDF is in the AI library (core always; rules already on stay).
+    const owned = gm ? await ownedBooks() : null;
+    // Victorian Age's rules are for Victorian-era worlds only.
+    const victorian = game.settings.get("mta20", "era") === "victorian";
+    const eraOk = r => r.book !== "M20 Victorian Age" || victorian;
+    const hasBook = r => ruleOn(r.id) || (eraOk(r) && (r.book === "M20 core" || !owned || owned.has(r.book)));
+    const missing = owned ? Object.keys(BOOK_PDF).filter(b => !owned.has(b) && (b !== "M20 Victorian Age" || victorian)) : [];
+    const rules = OPTIONAL_RULES.filter(r => (showAll || ruleOn(r.id)) && hasBook(r));
     const byBook = BOOK_ORDER.map(book => ({ book, rules: rules.filter(r => r.book === book) })).filter(g => g.rules.length);
     const row = r => {
       const on = ruleOn(r.id), auto = AUTOMATED.has(r.id);
@@ -89,9 +111,11 @@ export class OptionalRulesApp extends ApplicationV2 {
       <p class="mta-hint">${gm
         ? `Every optional rule in the Mage 20th books, off until you turn it on. <b>System applies it</b>: the dice windows and cards change. <b>By hand</b>: it is listed as a rule in play (players see the list with <b>/optional</b>) and you apply it. ${count} in play.`
         : `The optional rules this chronicle uses (${count}). Open a rule to see how it works.`}</p>
+      ${gm && !victorian ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-hourglass"></i> The Victorian Age's optional rules appear in worlds set to the Victorian era (System Settings → Era).</p>` : ""}
+      ${missing.length ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-book"></i> Not shown: the optional rules of ${missing.map(esc).join(", ")}. Each book's rules appear here once its PDF is in your library (Configure AI Assistant → PDF library).</p>` : ""}
       <div class="mta-or-tools"><input type="search" name="_filter" placeholder="Find a rule…" value="${esc(filter)}">
         ${gm ? `<button type="button" data-action="all" data-value="off" class="mta-btn small">All off</button>` : `<label class="mta-check"><input type="checkbox" name="_showAll" ${this._showAll ? "checked" : ""}><span>Show every optional rule</span></label>`}</div>
-      <div class="mta-or-list">${byBook.map(g => `<h3>${esc(g.book)} <small>(${g.rules.length})</small></h3>${g.rules.map(row).join("")}`).join("") || `<p class="mta-hint">No optional rules are in play.</p>`}</div>
+      <div class="mta-or-list">${byBook.map(g => `<section class="mta-or-book"><h3>${esc(g.book)} <small>(<span data-count>${g.rules.length}</span>)</small></h3>${g.rules.map(row).join("")}</section>`).join("") || `<p class="mta-hint">No optional rules are in play.</p>`}</div>
       ${gm ? `<footer class="form-footer"><button type="submit" class="mta-btn"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>` : ""}`;
     return div;
   }
@@ -106,6 +130,11 @@ export class OptionalRulesApp extends ApplicationV2 {
       const q = (search.value || "").toLowerCase().trim();
       this._filter = search.value;
       for (const d of el.querySelectorAll(".mta-or-rule")) d.hidden = !!q && !d.dataset.text.includes(q);
+      // A book with nothing left to show is hidden; the others count what's shown.
+      for (const sec of el.querySelectorAll(".mta-or-book")) {
+        const shown = sec.querySelectorAll(".mta-or-rule:not([hidden])").length;
+        sec.hidden = !shown; const c = sec.querySelector("[data-count]"); if (c) c.textContent = shown;
+      }
     };
     search?.addEventListener("input", apply);
     apply();

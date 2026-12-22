@@ -183,11 +183,37 @@ export async function openHazard() {
 }
 
 /* -------------------------------------------- */
+/*  Damage a group                              */
+/* -------------------------------------------- */
+
+/** The Storyteller deals the same damage to every selected token (or the targeted ones), each soaking for itself. */
+export async function openGroupDamage() {
+  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can deal damage this way.");
+  let toks = canvas.tokens?.controlled.filter(t => t.actor) ?? [];
+  let from = "selected";
+  if (!toks.length) { toks = [...game.user.targets].filter(t => t.actor); from = "targeted"; }
+  if (!toks.length) return ui.notifications.warn("Select (or target) the tokens that take the damage first.");
+  const victims = toks.map(t => t.actor);
+  const names = toks.map(t => t.name);
+  const content = `<form class="mta-roll-form"><p class="mta-hint">${victims.length} ${from} token${victims.length > 1 ? "s" : ""}: ${esc(names.slice(0, 8).join(", "))}${names.length > 8 ? "…" : ""}</p>
+    <div class="mta-form-row"><label>Damage <input type="number" name="amount" value="3" min="1" max="40"></label>
+    <label>Type <select name="type"><option value="bashing">Bashing</option><option value="lethal" selected>Lethal</option><option value="aggravated">Aggravated</option><option value="psychic">Psychic (soaked with Willpower)</option></select></label></div>
+    <div class="mta-form-row"><label class="mta-check"><input type="checkbox" name="soak" checked><span>Each rolls a soak</span></label>
+    <label class="grow">Source <input type="text" name="source" placeholder="e.g. the blast"></label></div></form>`;
+  const f = await foundry.applications.api.DialogV2.prompt({ window: { title: "Damage the selected tokens", icon: "fa-solid fa-burst" }, classes: ["mta20", "mta-dialog"], content,
+    ok: { label: "Apply to all", icon: "fa-solid fa-heart-crack", callback: (_e, b) => new foundry.applications.ux.FormDataExtended(b.form).object }, rejectClose: false });
+  if (!f || !num(f.amount)) return;
+  const psychic = f.type === "psychic";
+  for (const v of victims) await R().soakAndApply(v, num(f.amount), psychic ? "bashing" : f.type, { soak: !!f.soak, source: f.source || "", psychic });
+}
+
+/* -------------------------------------------- */
 
 export function registerCombatExtras() {
   Hooks.on("chatMessage", (log, message) => {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
     if (/^\/hazard\b/i.test(text)) { openHazard(); return false; }
+    if (/^\/damage\b/i.test(text)) { openGroupDamage(); return false; }
     if (/^\/maneuver\b/i.test(text)) { const a = myActor(); if (a) openManeuver(a); else ui.notifications.warn("Select a token first."); return false; }
     if (/^\/quiet\b/i.test(text)) { const a = myActor(); if (a) R().pushBackQuiet(a); else ui.notifications.warn("Select the mage's token first."); return false; }
     if (/^\/ambush\b/i.test(text)) { const a = myActor(); if (a) rollAmbush(a); else ui.notifications.warn("Select the ambusher's token first."); return false; }

@@ -21,6 +21,7 @@ You turn the mechanical record of one dice roll, or one exchange of blows or spe
 - Never mention dice, successes, difficulty, pools, health levels or other game terms. Paradox and magick may show as their effects: coincidental magick looks like luck or skill; vulgar magick is plainly impossible and reality pushes back.
 - When the record names a target, say by name who was attacked, hit or missed (never "something", "whatever it caught" or "its prey" for a known target). If no target is given, keep the target vague rather than inventing one.
 - Use the scene and the characters' concepts for colour, but invent nothing that changes the outcome or the situation.
+- When the record lists conditions (a blizzard, smoke, wounds, high gravity), let them colour the passage. When it says a condition decided the outcome, make that condition the visible cause: the shot that would have landed is torn off course by the blizzard; the climb that should have been easy fails on the ice. When a roll succeeds despite conditions, show the struggle.
 - One roll: two or three sentences. A combat exchange: one paragraph of four to seven sentences, like a passage from a novel.
 Return JSON: { "prose": "..." } with plain text only (no markdown).`;
 
@@ -108,6 +109,42 @@ export function cardText(message) {
   return `${who ? `[${who}] ` : ""}${[...new Set(kept)].join(" | ")}`;
 }
 
+/**
+ * What the roll's conditions did (M20 p. 387), as a line for the narrator. A difficulty change can be judged exactly from
+ * the dice that were rolled; lost dice only by the odds (each die at the old difficulty).
+ */
+export function conditionNote(message) {
+  const f = message.flags?.mta20 ?? {};
+  // A defence: whether it alone turned the attack aside, or only blunted it.
+  const d = f.defence;
+  if (d && d.hits > 0) {
+    const act = d.magick ? (d.type === "Willpower" ? "will" : "countermagick") : d.type.toLowerCase();
+    if (d.left <= 0 && d.blocked > 0) return `Only ${d.who}'s ${act} stopped this: without it, the ${d.magick ? "Effect" : "attack"} would have struck home. Make the ${act} the reason it failed.`;
+    if (d.left > 0 && d.blocked > 0) return `${d.who}'s ${act} took some of the force out of it, but not all: it still lands, weaker.`;
+    if (d.botch) return `${d.who}'s ${act} went badly wrong.`;
+    return `${d.who}'s ${act} failed to stop it.`;
+  }
+  const conds = (f.conds ?? []).filter(c => c.value);
+  if (!conds.length) return "";
+  const fmt = c => `${c.label} (${c.value > 0 ? "+" : ""}${c.value} ${c.kind === "dice" ? "dice" : "difficulty"})`;
+  const bad = conds.filter(c => (c.kind === "dice" ? c.value < 0 : c.value > 0)), good = conds.filter(c => !bad.includes(c));
+  const faces = (message.rolls?.[0]?.dice?.[0]?.results ?? []).map(r => r.result);
+  const succ = Number(f.successes) || 0, need = Math.max(1, Number(f.needed) || 1);
+  const base = Math.min(10, Math.max(2, Number(f.baseDiff) || 6)), now = Math.min(10, Math.max(2, Number(f.diff) || base));
+  // Successes the same dice would have scored at the difficulty before the conditions.
+  const atBase = succ + faces.filter(v => v >= Math.min(base, now) && v < Math.max(base, now)).length * (base < now ? 1 : base > now ? -1 : 0);
+  const lost = -conds.filter(c => c.kind === "dice").reduce((t, c) => t + c.value, 0);       // net dice taken away (negative: dice added)
+  const perDie = (11 - base) / 10;
+  const without = atBase + lost * perDie;
+  const parts = [`Conditions on this roll: ${conds.map(fmt).join(", ")}.`];
+  if (f.outcome !== "success" && !f.botch && bad.length) {
+    if (atBase >= need && base < now) parts.push(`Without ${bad.map(c => c.label).join(" and ")}, the same dice would have succeeded: the conditions caused this failure.`);
+    else if (without >= need) parts.push(`It missed by ${need - succ}; without ${bad.map(c => c.label).join(" and ")} it would very likely have succeeded: make them the reason it failed.`);
+  } else if (f.outcome === "success" && bad.length) parts.push(`It succeeded despite ${bad.map(c => c.label).join(" and ")}: show the effort it took.`);
+  if (f.outcome === "success" && good.length && without < need) parts.push(`Without ${good.map(c => c.label).join(" and ")} it would probably have failed: credit them.`);
+  return parts.join(" ");
+}
+
 /** The actors an attack or spell card was aimed at (the tokens targeted when it was rolled). */
 export function targetsOf(message) {
   const list = message.flags?.mta20?.targets ?? [];
@@ -163,7 +200,7 @@ export async function narrate(message) {
     : [message];
   const actors = actorsIn(messages);
   const gmOnly = S("proseAudience") !== "table" || secret(messages, actors);
-  const record = messages.map(cardText).join("\n");
+  const record = messages.map(m => [cardText(m), conditionNote(m)].filter(Boolean).join("\n  ")).join("\n");
   const placeholder = await ChatMessage.implementation.create({
     speaker: { alias: "Narrator" },
     content: `<div class="mta-card mta-prose pending"><p><em>…</em></p></div>`,

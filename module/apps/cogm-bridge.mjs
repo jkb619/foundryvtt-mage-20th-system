@@ -595,7 +595,7 @@ export const LEVELS = {
 };
 export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1)) || 1));
 /** Tools that change the scene: only from level 2. */
-export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "roll_damage", "set_lighting", "set_ambience", "start_combat", "next_turn", "end_combat"]);
+export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "roll_damage", "set_lighting", "set_ambience", "set_roll_modifiers", "start_combat", "next_turn", "end_combat"]);
 /** Tools only the Game master level may use. */
 export const GM_TOOLS = new Set(["change_scene", "create_adventure"]);
 const minLevel = name => (GM_TOOLS.has(name) ? 3 : MAP_TOOLS.has(name) ? 2 : 1);
@@ -737,6 +737,17 @@ Object.assign(TOOLS, {
   },
 
   /** The scene's background ambience on or off. */
+  /** The current scene's roll modifiers (M20 p. 387): replaced, or added to; an empty list clears them. */
+  async set_roll_modifiers({ modifiers = [], replace = true }) {
+    const sc = canvas.scene;
+    if (!sc) throw new Error("No scene is open.");
+    const clean = (Array.isArray(modifiers) ? modifiers : []).slice(0, 4).map(m => ({ id: foundry.utils.randomID(8), label: String(m.label ?? "").trim().slice(0, 60),
+      kind: m.kind === "dice" ? "dice" : "diff", value: Math.max(-3, Math.min(3, Math.round(Number(m.value) || 0))), duration: "scene", who: m.who === "pcs" ? "pcs" : "all" })).filter(m => m.label && m.value);
+    const list = replace ? clean : [...(sc.getFlag("mta20", "stMods") ?? []), ...clean];
+    await sc.setFlag("mta20", "stMods", list);
+    return { scene: sc.name, modifiers: list.map(m => `${m.label} ${m.value > 0 ? "+" : ""}${m.value} ${m.kind === "dice" ? "dice" : "difficulty"}`) };
+  },
+
   async set_ambience({ on }) {
     const sc = canvas.scene;
     if (!sc) throw new Error("No scene is open.");
@@ -785,6 +796,8 @@ Object.assign(CHECKS, {
   npc_attack: ({ attacker, target, attack, dice = 0 }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return `${atk.name} attacks ${tgt.name} (${pickAttack(atk.actor, attack).name}${b ? `, ${b > 0 ? "+" : "−"}${Math.abs(b)} ${Math.abs(b) === 1 ? "die" : "dice"}` : ""})`; },
   set_lighting: ({ darkness }) => { const v = Number(darkness); if (!(v >= 0 && v <= 1)) throw new Error("Darkness is a number from 0 to 1."); return `Darkness ${Math.round(v * 100)}%`; },
   set_ambience: ({ on }) => `Ambience ${on ? "on" : "off"}`,
+  set_roll_modifiers: ({ modifiers = [], replace = true }) => (Array.isArray(modifiers) && modifiers.length
+    ? `${replace ? "Set" : "Add"} roll modifiers: ${modifiers.map(m => `${m.label} ${Number(m.value) > 0 ? "+" : ""}${m.value} ${m.kind === "dice" ? "dice" : "difficulty"}`).join(", ")}` : "Clear the scene's roll modifiers"),
   start_combat: ({ tokens = [] } = {}) => { if (tokens.length) tokens.forEach(findToken); return `Start combat${tokens.length ? `: ${tokens.join(", ")}` : " with every visible token"}`; },
   next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return "Next turn"; },
   end_combat: () => { if (!game.combat && !fightDrafted()) throw new Error("No fight is running."); return "End the fight"; }
@@ -793,7 +806,7 @@ for (const k of MAP_TOOLS) TALK.add(k);
 /** A fight that is itself still a waiting draft counts as running, for the steps drafted after it. */
 const fightDrafted = () => draftList().some(d => d.status === "pending" && d.tool === "start_combat");
 const ACTION_NAMES = { move_token: "move tokens", show_token: "reveal or hide tokens", roll_for_npc: "roll for NPCs", npc_attack: "attack with NPCs",
-  set_lighting: "change the lighting", set_ambience: "change the ambience", start_combat: "start fights", next_turn: "run combat turns", end_combat: "end fights" };
+  set_lighting: "change the lighting", set_ambience: "change the ambience", set_roll_modifiers: "set roll modifiers for the scene", start_combat: "start fights", next_turn: "run combat turns", end_combat: "end fights" };
 
 TOOL_DEFS.push(
   { name: "move_token", description: "Move a non-player token: to a cell (like F4, as in describe_scene), a zone's name, or \"next to <token name>\". It won't pass through walls; for a long way round, move in steps. (Level 2+.)", parameters: obj({ name: str("The token to move."), to: str("A cell like F4, a zone name, or 'next to Pip'.") }, ["name", "to"]) },
@@ -802,6 +815,9 @@ TOOL_DEFS.push(
   { name: "npc_attack", description: "A non-player character attacks a target with one of its weapons or natural attacks (Bite, Claw...), rolled with the system's attack rules; the chat card then offers the target's defences and the damage roll. Melee needs the attacker next to the target. (Level 2+.)", parameters: obj({ attacker: str("The attacking NPC's token."), target: str("The target's token."), attack: str("Weapon or natural attack name (default: its first)."), called_shot: int("Called shot: 0 none, 1 medium, 2 small, 3 precise target.", 0, 3), cover: int("Target's cover for ranged attacks: 0-3.", 0, 3), dice: int("Bonus (+) or penalty (−) attack dice (e.g. +1 for a good position). Cover and called shots are set above.", -10, 10) }, ["attacker", "target"]) },
   { name: "set_lighting", description: "Set the scene's darkness, 0 (bright) to 1 (pitch dark), to fit the mood. (Level 2+.)", parameters: obj({ darkness: { type: "number", description: "0 to 1.", minimum: 0, maximum: 1 } }, ["darkness"]) },
   { name: "set_ambience", description: "Turn the scene's background ambience on or off. (Level 2+.)", parameters: obj({ on: bool("On or off.") }, ["on"]) },
+  { name: "set_roll_modifiers", description: "Set the current scene's roll modifiers: bonuses or penalties on everyone's rolls because of the place or situation (choking smoke: +1 difficulty; icy floor: +1 difficulty; crushing gravity: -1 die). Outside conditions raise the difficulty, conditions that wear the body down take dice (M20 p. 387). Darkness and weather are added by themselves. An empty list clears them. (Level 2+.)",
+    parameters: obj({ modifiers: { type: "array", description: "Up to four.", items: obj({ label: str("Short name, e.g. 'Choking smoke'."), value: int("Amount: +1 to +3 difficulty, or -1 to -3 dice (positive dice for a bonus).", -3, 3), kind: { type: "string", enum: ["dice", "diff"], description: "dice: the dice pool; diff: the difficulty." }, who: { type: "string", enum: ["all", "pcs"], description: "Everyone, or only player characters." } }, ["label", "value", "kind", "who"]) },
+      replace: bool("Replace the scene's modifiers (true) or add to them (false).") }, ["modifiers", "replace"]) },
   { name: "start_combat", description: "Start a fight on the current scene with the named tokens (default: every visible token). NPCs roll initiative; players roll their own. (Level 2+.)", parameters: obj({ tokens: { type: "array", items: { type: "string" }, description: "Token names (optional)." } }) },
   { name: "next_turn", description: "Advance the fight to the next combatant. (Level 2+.)", parameters: obj() },
   { name: "end_combat", description: "End the current fight. (Level 2+.)", parameters: obj() }

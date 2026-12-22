@@ -357,6 +357,15 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   _onRender(context, options) {
     super._onRender(context, options);
+    // A long name shrinks to fit the header instead of being cut off (down to 60% of the normal size).
+    const nameInput = this.element.querySelector("input.mta-name");
+    if (nameInput) {
+      fitName(nameInput);
+      nameInput.addEventListener("input", () => fitName(nameInput));
+      this._nameObserver?.disconnect();
+      this._nameObserver = new ResizeObserver(() => fitName(nameInput));
+      this._nameObserver.observe(nameInput);
+    }
     // Living portrait: the loop over the portrait, and the Bring to life button (owner or Storyteller).
     const pimg = this.element.querySelector("img.mta-portrait");
     if (pimg) import("../apps/living-portrait.mjs").then(m => m.mountLivingPortrait(this.actor, pimg));
@@ -609,4 +618,19 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (op === "essence-") return this.actor.update({ "system.essence.value": Math.max(0, this.actor.system.essence.value - 1) });
     if (op === "essence+") return this.actor.update({ "system.essence.value": Math.min(this.actor.system.essence.max, this.actor.system.essence.value + 1) });
   }
+}
+
+/** Shrink an input's font until its text fits its width (never below 60% of the stylesheet's size). */
+function fitName(input) {
+  input.style.fontSize = "";
+  const cs = getComputedStyle(input);
+  const base = parseFloat(cs.fontSize);
+  const width = input.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (!base || width <= 0) return;
+  const ctx = (fitName.c ??= document.createElement("canvas").getContext("2d"));
+  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+  const spacing = (parseFloat(cs.letterSpacing) || 0) * input.value.length;
+  const text = cs.textTransform === "uppercase" ? input.value.toUpperCase() : input.value;
+  const need = ctx.measureText(text).width + spacing;
+  if (need > width) input.style.fontSize = `${Math.max(base * 0.6, Math.floor(base * width / need))}px`;
 }
