@@ -140,6 +140,60 @@ MTA.magickModifiers = [
   { id: "backTime", label: "Turning time backwards", value: 3 }
 ];
 
+/* Charts of M20 p. 504: what an Effect needs, and what a roll's successes reach. */
+/** Magickal Feats: suggested base successes (the examples are short reminders, not the book's). */
+MTA.magickFeats = [
+  { n: 1, label: "Simple feat", hint: "a small trick on yourself: sharpen a sense, light a candle" },
+  { n: 2, label: "Standard feat", hint: "heal yourself, a small fire, nudge someone's mood" },
+  { n: 3, label: "Difficult feat", hint: "a fireball, a big change to yourself, touch another mind" },
+  { n: 4, label: "Impressive feat", hint: "regrow a limb, a firestorm, reshape or command someone else" },
+  { n: 5, label: "Mighty feat (5 to 10)", hint: "simple life, knock down walls, sway a crowd" },
+  { n: 10, label: "Outlandish feat (10 to 20)", hint: "complex life, level a building, call things from beyond" },
+  { n: 20, label: "Godlike feat (20+)", hint: "remake your own Pattern, burn a city, hordes and armies" }
+];
+/** Correspondence Sphere Ranges: successes for a distance, or for the sympathetic link it works through. */
+MTA.correspondenceRanges = [
+  { n: 1, range: "line of sight", link: "a body sample" },
+  { n: 2, range: "a very familiar place", link: "a close possession or companion" },
+  { n: 3, range: "a familiar place", link: "a possession or casual friend" },
+  { n: 4, range: "a place visited once", link: "a casual acquaintance, or an object used once" },
+  { n: 5, range: "a described place", link: "something or someone briefly touched or met" },
+  { n: 6, range: "anywhere on Earth", link: "no connection" }
+];
+/** Teleportation Locations. */
+MTA.teleportDestinations = [
+  { n: 1, label: "within sight" }, { n: 2, label: "a very familiar place (home, Sanctum)" }, { n: 3, label: "a familiar place, or one just seen" },
+  { n: 4, label: "a place visited briefly" }, { n: 5, label: "a place only heard of or seen described" }, { n: 6, label: "totally blind" }
+];
+/** Time: how far an Effect looks or reaches through time (not how long it lasts). */
+MTA.timeSpans = [
+  { n: 1, label: "within a year" }, { n: 2, label: "five years" }, { n: 3, label: "20 years" }, { n: 4, label: "50 years" },
+  { n: 5, label: "100 years" }, { n: 6, label: "500 years" }, { n: 10, label: "1,000 years or more" }
+];
+/** The Gauntlet: its difficulty by place, and the successes a crossing needs. */
+MTA.gauntletAreas = [
+  { diff: 3, n: 1, label: "Node" }, { diff: 5, n: 2, label: "deep wilderness" }, { diff: 6, n: 3, label: "rural countryside" },
+  { diff: 7, n: 4, label: "most urban areas" }, { diff: 8, n: 5, label: "downtown" }, { diff: 9, n: 5, label: "a Technocracy lab" }
+];
+/** Successes a Gauntlet crossing needs, from its rating. */
+MTA.gauntletNeed = rating => rating <= 3 ? 1 : rating <= 5 ? 2 : rating <= 6 ? 3 : rating <= 7 ? 4 : 5;
+/** Base Damage or Duration: what a roll's successes give (one or the other, not both). */
+MTA.damageOrDuration = n => n <= 0 ? null : {
+  damage: n === 1 ? 0 : n === 2 ? 2 : n * 2,
+  duration: ["one turn", "one scene", "one day", "one story", "six months"][n - 1] ?? "the Storyteller's call (longer still)"
+};
+
+/* Combat chart modifiers (M20 pp. 419-421, 446). */
+/** Cover: the target's (harder to hit) and the shooter's own (harder to shoot from). */
+MTA.targetCover = [
+  { id: "none", diff: 0, label: "In the open" }, { id: "flat", diff: 1, label: "Lying flat (+1)" }, { id: "moving", diff: 1, label: "Moving (+1)" },
+  { id: "wall", diff: 2, label: "Behind a wall (+2)" }, { id: "head", diff: 3, label: "Only head exposed (+3)" }
+];
+MTA.shooterCover = [
+  { id: "none", diff: 0, label: "Standing in the open" }, { id: "flat", diff: 0, label: "Lying flat (no penalty)" }, { id: "moving", diff: 1, label: "Moving while firing (+1)" },
+  { id: "wall", diff: 1, label: "Firing from behind a wall (+1)" }, { id: "head", diff: 2, label: "Only your head exposed (+2)" }
+];
+
 MTA.wonderKinds = {
   talisman: "Talisman", artifact: "Artifact", charm: "Charm", fetish: "Fetish", periapt: "Periapt",
   matrix: "Matrix", grimoire: "Grimoire", device: "Device", invention: "Invention", other: "Other"

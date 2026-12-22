@@ -75,12 +75,34 @@
     <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
     <label class="mta-check"><input type="checkbox" name="specialty"/><span>Sphere specialty applies</span></label>
   </div>
+  <fieldset class="mta-fieldset mta-needs">
+    <legend>Successes needed <small>(M20 charts, p. 504)</small> <a data-reference="successes" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <div class="mta-form-row">
+      <label class="grow">What kind of feat?
+        <select name="need.feat">{{#each needs.feats}}<option value="{{n}}" {{#if (mtaEq n ../needs.feat)}}selected{{/if}} data-tooltip="{{hint}}">{{label}}: {{n}} — {{hint}}</option>{{/each}}</select>
+      </label>
+    </div>
+    <div class="mta-form-row" data-need="correspondence" hidden>
+      <label class="grow">Correspondence: how far, or through what link?
+        <select name="need.corr"><option value="0">— Not a reach across distance —</option>
+          <optgroup label="Reach or sense: range, or the link used">{{#each needs.ranges}}<option value="{{n}}">{{n}}: {{range}}, or through {{link}}</option>{{/each}}</optgroup>
+          <optgroup label="Teleport to">{{#each needs.teleport}}<option value="t{{n}}">{{n}}: {{label}}</option>{{/each}}</optgroup>
+        </select>
+      </label>
+    </div>
+    <div class="mta-form-row" data-need="time" hidden>
+      <label class="grow">Time: how far through time?
+        <select name="need.time"><option value="0">— Not reaching through time —</option>{{#each needs.time}}<option value="{{n}}">{{n}}: {{label}}</option>{{/each}}</select>
+      </label>
+    </div>
+    <p class="mta-note">Needed: <b data-preview="needN">1</b> <small data-preview="needWhy"></small></p>
+    <p class="mta-hint">Fewer successes than this: the Effect is partial, or takes longer (an extended casting), at the Storyteller's call. Three or more over: an extraordinary success.</p>
+  </fieldset>
   {{#if divide}}
   <fieldset class="mta-fieldset mta-divide">
     <legend>Dividing successes <small>(optional rule, M20 p. 538)</small></legend>
-    <p class="mta-hint">Plan ahead here (the roll then needs all of it), or leave the extras at 0 and spend spare successes on the roll card.</p>
+    <p class="mta-hint">The base is the "Successes needed" above. Plan extras here (the roll then needs all of it), or leave them at 0 and spend spare successes on the roll card. Area Effects (a blast, a broadcast) reach everyone in them without buying targets.</p>
     <div class="mta-form-row">
-      <label>Base successes <input type="number" name="div.base" value="1" min="1" max="20" data-tooltip="What the Effect needs at all: about 1 on yourself, 2 on someone else, 5 or more for big changes"/></label>
       <label>Extra targets <input type="number" name="div.targets" value="0" min="0" max="20"/></label>
       <label>Damage <input type="number" name="div.damage" value="0" min="0" max="40" step="2"/> <small>health levels</small></label>
     </div>

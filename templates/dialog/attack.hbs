@@ -12,8 +12,11 @@
       <select name="called"><option value="0">None</option><option value="1">Medium target (+1 diff, +1 damage)</option><option value="2">Small target (+2 diff, +2 damage)</option><option value="3">Precise target (+3 diff, +3 damage)</option></select>
     </label>
     {{#if ranged}}
-    <label>Target cover
-      <select name="cover"><option value="0">None</option><option value="1">Lying flat / moving (+1)</option><option value="2">Behind wall (+2)</option><option value="3">Only head exposed (+3)</option></select>
+    <label data-tooltip="Cover and Concealment chart (M20 p. 419): how hard the target is to hit">Target
+      <select name="coverId">{{#each targetCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
+    </label>
+    <label data-tooltip="Cover and Concealment chart (M20 p. 419): firing from cover, or on the move, is harder too">You
+      <select name="shooterId">{{#each shooterCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
     {{/if}}
   </div>

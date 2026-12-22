@@ -21,10 +21,19 @@ export const CONDITION_CATALOGUE = [
   { id: "dim", label: "Poor light (dusk, smoke, fog)", kind: "diff", value: 1, page: "M20 pp. 387, 417" },
   { id: "dark", label: "Darkness (anything needing sight)", kind: "diff", value: 2, page: "M20 p. 416" },
   { id: "blind", label: "Blinded (anything needing sight; no dodge, block or parry)", kind: "diff", value: 2, page: "M20 p. 416" },
-  { id: "opponents", label: "Several opponents in close combat (+1 each, max +4)", kind: "diff", value: 1, page: "M20 p. 417", attack: true },
-  { id: "shield", label: "Target behind a shield (close combat)", kind: "diff", value: 1, page: "M20 p. 416", attack: true },
-  { id: "flank", label: "Attacking from the flank", kind: "diff", value: -1, page: "M20 p. 421", attack: true },
-  { id: "rear", label: "Attacking from behind", kind: "diff", value: -2, page: "M20 p. 421", attack: true },
+  { id: "opponents", label: "Fighting two opponents at close range", kind: "diff", value: 2, page: "M20 p. 417", attack: "melee" },
+  { id: "opponents3", label: "Fighting three opponents at close range", kind: "diff", value: 3, page: "M20 p. 417", attack: "melee" },
+  { id: "opponents4", label: "Fighting four or more opponents (the most it gets)", kind: "diff", value: 4, page: "M20 p. 417", attack: "melee",
+    hint: "+1 per attacker, at most +4, on attack and defence rolls. A mage with an active Correspondence 1, Mind 1 or Time 2 sense ignores it." },
+  { id: "shield", label: "Target behind a shield", kind: "diff", value: 1, page: "M20 p. 416", attack: "melee" },
+  { id: "flank", label: "Attacking from the flank", kind: "diff", value: -1, page: "M20 p. 421", attack: "melee" },
+  { id: "rear", label: "Attacking from behind", kind: "diff", value: -2, page: "M20 p. 421", attack: "melee" },
+  { id: "tDown", label: "Target knocked down or held", kind: "diff", value: -2, page: "M20 p. 416", attack: "both" },
+  { id: "tStun", label: "Target stunned", kind: "diff", value: -2, page: "M20 p. 417", attack: "both" },
+  { id: "tStill", label: "Target can't move at all (the Storyteller may call it a hit)", kind: "diff", value: -2, page: "M20 p. 416", attack: "both" },
+  { id: "rough1", label: "Rough conditions", kind: "diff", value: 1, page: "M20 p. 446", attack: "both" },
+  { id: "rough2", label: "Very rough conditions", kind: "diff", value: 2, page: "M20 p. 446", attack: "both" },
+  { id: "rough3", label: "Brutal conditions", kind: "diff", value: 3, page: "M20 p. 446", attack: "both" },
   { id: "pressure", label: "Hurried, distracted or under pressure", kind: "diff", value: 1, page: "M20 p. 387" },
   { id: "favour", label: "Favourable circumstances (good tools, time, help)", kind: "diff", value: -1, page: "M20 p. 387" },
   { id: "favour2", label: "Very favourable circumstances (ideal tools, perfect conditions)", kind: "diff", value: -2, page: "M20 p. 387" },
@@ -33,7 +42,7 @@ export const CONDITION_CATALOGUE = [
   { id: "tired", label: "Exhausted, hungry or sleepless", kind: "dice", value: -1, page: "M20 pp. 387, 474" },
   { id: "cold", label: "Freezing cold or heatstroke", kind: "dice", value: -2, page: "M20 p. 474" },
   { id: "drunk", label: "Drunk, drugged or poisoned", kind: "dice", value: -2, page: "M20 p. 387" },
-  { id: "reload", label: "Reloading and firing in the same turn", kind: "dice", value: -2, page: "M20 p. 419", attack: true },
+  { id: "reload", label: "Reloading and firing in the same turn", kind: "dice", value: -2, page: "M20 p. 419", attack: "ranged" },
   { id: "confident", label: "Confident, inspired or well prepared", kind: "dice", value: 1, page: "M20 p. 387" },
   { id: "focused", label: "Calm, rested and fully focused", kind: "dice", value: 2, page: "M20 p. 387" }
 ];
@@ -130,15 +139,18 @@ function rowHtml(c, i, gm) {
  * @param {HTMLElement} el      the window
  * @param {object[]} rows       the automatic conditions
  * @param {Function} onChange   called after any change
- * @param {boolean} attack      offer the attack-only conditions too
+ * @param {boolean|string} attack  an attack: "melee" or "ranged" (or true) puts the combat chart's modifiers first
  */
 export function mountConditions(el, rows, onChange, { attack = false } = {}) {
   const box = el.querySelector("[data-conditions]");
   if (!box) return;
   const gm = game.user.isGM;
   let n = rows.length;
-  const options = CONDITION_CATALOGUE.filter(c => attack || !c.attack)
-    .map(c => `<option value="${c.id}">${esc(c.label)} (${fmt(c)})</option>`).join("");
+  const opt = c => `<option value="${c.id}"${c.hint ? ` title="${esc(c.hint)}"` : ""}>${esc(c.label)} (${fmt(c)})</option>`;
+  const fits = c => attack === true || c.attack === "both" || c.attack === attack;
+  const combat = attack ? CONDITION_CATALOGUE.filter(c => c.attack && fits(c)) : [];
+  const options = (combat.length ? `<optgroup label="${attack === "ranged" ? "Ranged" : attack === "melee" ? "Close" : "Combat"} combat chart (M20 pp. 416-421, 446)">${combat.map(opt).join("")}</optgroup><optgroup label="Other conditions">` : "")
+    + CONDITION_CATALOGUE.filter(c => !c.attack).map(opt).join("") + (combat.length ? "</optgroup>" : "");
   box.innerHTML = `<div class="mta-cond-head"><b>Conditions, penalties and bonuses</b> <small>each can change the dice pool or the difficulty (switch it per line). M20's guide: outside conditions raise the difficulty, inside ones take dice (p. 387)</small></div>
     <div class="mta-cond-list">${rows.map((c, i) => rowHtml(c, i, gm)).join("") || `<p class="mta-hint mta-cond-none">None found. Add any that apply.</p>`}</div>
     <div class="mta-cond-add"><select data-cond-pick><option value="">Add a condition, penalty or bonus…</option>${options}<option value="custom">Custom…</option></select></div>

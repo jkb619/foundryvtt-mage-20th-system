@@ -391,13 +391,44 @@ const DIV_DURATIONS = ["One turn (no extra)", "One scene (+1)", "One day (+2)", 
 const DIV_INTERVAL = ["", "scene", "day", "story", "six months"];
 /** What a split costs: 1 per extra target, 1 per 2 health levels, 1 per duration step. */
 export function divideCost({ targets = 0, damage = 0, duration = 0 }) { return Math.max(0, targets) + Math.ceil(Math.max(0, damage) / 2) + Math.max(0, Math.min(4, duration)); }
-/** The planner's values from the Cast Magick form. */
-function divPlan(f) {
-  const p = { base: Math.max(1, num(f["div.base"], 1)), targets: Math.max(0, num(f["div.targets"])), damage: Math.max(0, num(f["div.damage"])),
+/** The planner's values from the Cast Magick form; the base comes from the Successes needed box. */
+function divPlan(f, base = 1) {
+  const p = { base: Math.max(1, base), targets: Math.max(0, num(f["div.targets"])), damage: Math.max(0, num(f["div.damage"])),
     type: f["div.type"] || "lethal", duration: Math.max(0, Math.min(4, num(f["div.duration"]))) };
   p.damage += p.damage % 2;   // damage comes in pairs of health levels
   p.needed = p.base + divideCost(p);
   return p;
+}
+/**
+ * What an Effect needs, from the M20 charts (p. 504): the feat's base, and the reach of Correspondence, Time
+ * and a Gauntlet crossing. The Effect needs the largest of these.
+ */
+export function successesNeeded(f, lv) {
+  const has = k => (lv[MTA.spheres.indexOf(k)] ?? 0) > 0;
+  const why = [];
+  const feat = MTA.magickFeats.find(x => x.n === num(f["need.feat"], 1)) ?? MTA.magickFeats[0];
+  let n = feat.n; why.push(`${feat.label.replace(/ \(.*/, "").toLowerCase()} ${feat.n}`);
+  const corr = String(f["need.corr"] ?? "0");
+  if (has("correspondence") && corr !== "0") {
+    const tp = corr.startsWith("t"), k = num(tp ? corr.slice(1) : corr);
+    const row = tp ? MTA.teleportDestinations.find(x => x.n === k) : MTA.correspondenceRanges.find(x => x.n === k);
+    if (row) { n = Math.max(n, k); why.push(tp ? `teleport ${row.label} ${k}` : `reach ${row.range} ${k}`); }
+  }
+  const time = num(f["need.time"]);
+  if (has("time") && time) { const row = MTA.timeSpans.find(x => x.n === time); n = Math.max(n, time); why.push(`${row?.label ?? "through time"} ${time}`); }
+  if (f.gauntlet) { const g = MTA.gauntletNeed(num(f.gauntletRating, 6)); n = Math.max(n, g); why.push(`Gauntlet ${num(f.gauntletRating, 6)}: ${g}`); }
+  return { n, why: why.join(" · ") };
+}
+/** What a successful roll's successes reach on the charts, for the card. */
+function chartReach(successes, lv, { divide = false } = {}) {
+  const has = k => (lv[MTA.spheres.indexOf(k)] ?? 0) > 0;
+  const out = [];
+  // Forces adds one automatic success to damage (M20 p. 504), not to duration.
+  const dd = MTA.damageOrDuration(successes), dmg = MTA.damageOrDuration(successes + (has("forces") ? 1 : 0))?.damage ?? 0;
+  if (dd && !divide) out.push(`<b>Damage or duration</b> (one, not both): ${dmg ? `${dmg} health levels${has("forces") ? " (with Forces' extra success)" : ""}` : "no damage"}, or it lasts ${dd.duration}`);
+  if (has("correspondence")) { const r = MTA.correspondenceRanges[Math.min(6, successes) - 1]; if (r) out.push(`<b>Correspondence reaches</b> ${r.range}, or works through ${r.link}`); }
+  if (has("time")) { const t = [...MTA.timeSpans].reverse().find(x => successes >= x.n); if (t) out.push(`<b>Time reaches</b> ${t.label}`); }
+  return out;
 }
 /** A split in words, for the card. */
 function divideText({ targets = 0, damage = 0, type = "lethal", duration = 0 }) {
@@ -645,6 +676,8 @@ export async function castMagick(actor, opts = {}) {
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
     extended: opts.extended ?? null, effect: opts.effect ?? "", toTray,
     divide: !opts.extended && setting("dividingSuccesses"), divDurations: DIV_DURATIONS,
+    needs: { feats: MTA.magickFeats, ranges: MTA.correspondenceRanges, teleport: MTA.teleportDestinations, time: MTA.timeSpans,
+      feat: game.user.targets.size ? 2 : 1 },
     targetWp: (() => { const t = [...game.user.targets][0]?.actor; return t ? Math.max(4, t.system?.willpower?.max ?? t.system?.willpower?.value ?? 0) : 0; })(),
     gauntlet: canvas.scene?.getFlag?.("mta20", "gauntlet") ?? 6,
     sanctum: actor.items.find(i => i.type === "background" && /sanctum|laboratory/i.test(i.name))?.system.value ?? 0,
@@ -675,7 +708,8 @@ export async function castMagick(actor, opts = {}) {
       md.base = altBase;
       md.diff = Math.max(3, altBase + md.capped - q - Math.max(0, Math.min(3, boost)), altBase - 3);
     }
-    return { highest, lv, mods, q, fast, boost, stc, div: data.divide ? divPlan(f) : null, ...md };
+    const need = successesNeeded(f, lv);
+    return { highest, lv, mods, q, fast, boost, stc, need, div: data.divide ? divPlan(f, need.n) : null, ...md };
   };
   const form = await formDialog({
     title: `${actor.name}: Cast Magick`, template: "dialog/magick.hbs", data, label: toTray ? "Add to turn" : "Cast",
@@ -692,6 +726,10 @@ export async function castMagick(actor, opts = {}) {
         set("diff", c.diff + (c.diff > 10 ? ` (+${c.diff - 10} successes needed)` : ""));
         set("paradoxOk", paradoxGained({ style: f.style, highest: c.highest, outcome: "success" }));
         set("paradoxBotch", paradoxGained({ style: f.style, highest: c.highest, outcome: "botch" }));
+        // The chart rows for the Spheres in use (Correspondence, Time).
+        for (const row of el.querySelectorAll("[data-need]")) row.hidden = !(c.lv[MTA.spheres.indexOf(row.dataset.need)] > 0);
+        set("needN", c.need.n + (c.diff > 10 ? ` (+${c.diff - 10} for difficulty)` : ""));
+        set("needWhy", c.need.why ? `(${c.need.why})` : "");
         if (c.div) {
           set("divNeeded", c.div.needed + (c.diff > 10 ? ` (+${c.diff - 10} for difficulty)` : ""));
           set("divNote", c.div.needed > c.div.base ? `(${divideText(c.div)})` : "(spare successes can be spent after the roll)");
@@ -850,6 +888,13 @@ export async function castMagick(actor, opts = {}) {
     lines.push(`<li class="mta-note" data-divide-line><b>Dividing successes:</b> base ${c.div.base}${c.div.needed > c.div.base ? ` + ${c.div.needed - c.div.base} planned` : ""} · ${divideText(c.div)}${spare ? ` · ${spare} spare` : ""}</li>`);
     if (r.outcome === "success") buttons.push(...divideButtons({ actor, plan: c.div, spare, title, targets: [...game.user.targets].map(t => t.document.uuid) }));
     if (r.outcome === "success" && c.div.damage && c.div.duration) lines.push(`<li class="mta-note">Time-release: apply the damage again each ${DIV_INTERVAL[c.div.duration]}. Countermagick can end it (M20 pp. 545-546).</li>`);
+  }
+  // The charts (M20 p. 504): what was needed, and what the successes reach.
+  if (!ext && r.outcome === "success") {
+    const got = r.successes, need = c.div?.needed ?? c.need.n;
+    const why = c.need.why + (c.div && c.div.needed > c.div.base ? ` + ${c.div.needed - c.div.base} planned` : "");
+    lines.push(`<li class="mta-note"><b>Needed</b> ${need} (${foundry.utils.escapeHTML(why)}): ${got >= need + 3 ? `<b>extraordinary success</b>, ${got - need} over: a bonus at the Storyteller's call (M20 p. 503)` : got >= need ? "met" : `short by ${need - got}: a partial Effect, or keep working at it (Storyteller's call)`}</li>`);
+    for (const l of chartReach(got, c.lv, { divide: !!c.div })) lines.push(`<li class="mta-note">${l}</li>`);
   }
   if (roteItem?.system.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${roteItem.system.successes}</li>`);
   else if (!roteItem && picked?.successes) lines.push(`<li class="mta-note"><b>Successes:</b> ${foundry.utils.escapeHTML(picked.successes)}</li>`);
@@ -1035,7 +1080,8 @@ export async function rollAttack(actor, weapon, opts = {}) {
     weaponLength: ruleOn("weapon-length") && ["melee", "brawl"].includes(w.kind),
     ammo: w.kind === "ranged" && w.clip > 0 ? { left: w.ammo, clip: w.clip, empty: w.ammo <= 0 } : null,
     canPushPain: penalty < 0 && !painPushed(actor) && (actor.system.willpower?.value ?? 0) > 0,
-    ambush: actor.getFlag?.("mta20", "ambushDice") ?? 0
+    ambush: actor.getFlag?.("mta20", "ambushDice") ?? 0,
+    targetCover: MTA.targetCover, shooterCover: MTA.shooterCover
   };
   const form = opts.form
     ? { difficulty: w.difficulty, dice: 0, needed: 1, called: 0, cover: 0, mode: "single", aimTurns: 1, range: data.rangeSel ?? "normal",
@@ -1046,7 +1092,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
         const el = dialog.element;
         const update = () => showConditionTotal(el, readConditions(new (FDE())(el.querySelector("form")).object));
         mountConditions(el, autoConditions(actor, { attack: true, dex: (w.attribute || "dexterity") === "dexterity",
-          targets: opts.targets ?? [...game.user.targets].map(t => t.document) }), update, { attack: true });
+          targets: opts.targets ?? [...game.user.targets].map(t => t.document) }), update, { attack: w.kind === "ranged" ? "ranged" : "melee" });
         el.addEventListener("change", update); el.addEventListener("input", update); update();
       } });
   if (!form) return null;
@@ -1084,9 +1130,14 @@ export async function rollAttack(actor, weapon, opts = {}) {
   if (form.mode === "burst") { pool += 3; diff += 1; notes.push("three-round burst"); parts.push({ label: "burst", value: 3 }); }
   if (form.mode === "auto") { pool += 10; diff += 2; notes.push("full auto"); parts.push({ label: "full auto", value: 10 }); }
   if (form.mode === "spray") { pool += 10; diff += 2; notes.push("strafing (split successes between targets)"); parts.push({ label: "strafing", value: 10 }); }
-  if (form.range === "short") { diff = 4; notes.push("point blank"); }
-  if (form.range === "long") { diff = Math.max(diff, 8); notes.push("long range"); }
-  if (num(form.cover)) { diff += num(form.cover); notes.push("target in cover"); }
+  // Range (M20 p. 446): 6 within the weapon's range, 4 point blank, 8 out to twice the range; a shift, so other modifiers still count.
+  if (form.range === "short") { diff -= 2; notes.push("point blank −2"); }
+  if (form.range === "long") { diff += 2; notes.push("long range +2"); }
+  // Cover and Concealment (M20 p. 419): the target's cover, and the shooter's own position.
+  const tc = MTA.targetCover.find(x => x.id === form.coverId), sc = MTA.shooterCover.find(x => x.id === form.shooterId);
+  if (tc?.diff) { diff += tc.diff; notes.push(`target ${tc.label.replace(/ \(.*/, "").toLowerCase()} +${tc.diff}`); }
+  else if (num(form.cover)) { diff += num(form.cover); notes.push(`target in cover +${num(form.cover)}`); }
+  if (sc?.diff) { diff += sc.diff; notes.push(`${sc.label.replace(/ \(.*/, "").toLowerCase()} +${sc.diff}`); }
   const called = num(form.called);
   if (called) { diff += called; notes.push(`called shot +${called}`); }
   // Magick enhances violence (M20 p. 414): the waiting bonus from an Effect.
