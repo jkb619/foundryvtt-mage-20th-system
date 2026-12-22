@@ -161,6 +161,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       setDots: MtaActorSheet.#onSetDots,
       roll: MtaActorSheet.#onRoll,
       cast: MtaActorSheet.#onCast,
+      maneuver: function () { return import("../dice/combat-extras.mjs").then(m => m.openManeuver(this.actor)); },
+      ambush: function () { return import("../dice/combat-extras.mjs").then(m => m.rollAmbush(this.actor)); },
       backlash: MtaActorSheet.#onBacklash,
       wheel: MtaActorSheet.#onWheel,
       willpower: MtaActorSheet.#onWillpower,

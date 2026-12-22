@@ -934,6 +934,41 @@ TOOL_DEFS.push(
 /* -------------------------------------------- */
 
 let adventureJob = null;
+/** The major factions: the nine Traditions, the five Conventions, the Nephandi and the Marauders. */
+const FAMOUS = /^(Akashayana|Akashic|Celestial Chorus|Cult of Ecstasy|Dreamspeakers|Euthanatos|Order of Hermes|Society of Ether|Verbena|Virtual Adepts|Iteration X|New World Order|Progenitors|Syndicate|Void Engineers|Nephandi|Marauders)$/i;
+/** How often the suggested faction is a major one; the rest of the time it is a lesser-known group (all of them together). */
+const MAJOR_SHARE = 0.55;
+
+/**
+ * A faction to suggest for an adventure: a major faction most of the time, otherwise a lesser-known group (a sect or Craft
+ * from the compendium, or a splinter group, secret society or offshoot from a Book Guide passage), all lesser groups
+ * together only slightly less likely than the major ones. Recent picks are skipped.
+ */
+export async function pickGroupSeed() {
+  const used = game.settings.get("mta20", "cogmSeedsUsed") ?? [];
+  const pool = [];
+  const pack = game.packs.get("mta-compendium.m20-spheres");
+  if (pack) {
+    const idx = await pack.getIndex({ fields: ["type", "system.description"] });
+    for (const e of idx) if (e.type === "sect" || e.type === "affiliation") pool.push({ key: `item:${e.type}:${e.name}`, major: e.type === "affiliation" && FAMOUS.test(e.name),
+      text: `the ${e.name} (${e.type === "sect" ? "a sect" : FAMOUS.test(e.name) ? "a major faction" : "a Craft or lesser faction"}; see the compendium entry). ${String(e.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 500)}` });
+  }
+  try {
+    const { journalPassages } = await import("./rule-lookup.mjs");
+    const hits = await journalPassages("splinter sect offshoot secret society cabal cult heretics extremists faction order brotherhood hidden group", 40);
+    for (const h of hits.filter(h => /guide/i.test(h.journal) || /book/i.test(h.journal))) pool.push({ key: `guide:${h.uuid}`,
+      text: `the group described in this passage (${h.journal} › ${h.page}): ${String(h.text).slice(0, 700)}` });
+  } catch { /* no journals */ }
+  const fresh = pool.filter(p => !used.includes(p.key));
+  const from = fresh.length ? fresh : pool;
+  const major = from.filter(p => p.major), minor = from.filter(p => !p.major);
+  const side = (Math.random() < MAJOR_SHARE && major.length) || !minor.length ? major : minor;
+  const pick = side[Math.floor(Math.random() * side.length)];
+  if (!pick) return null;
+  await game.settings.set("mta20", "cogmSeedsUsed", [...used, pick.key].slice(-30));
+  return pick.text;
+}
+
 /** True while create_adventure is writing and building. */
 export const adventureRunning = () => !!adventureJob;
 
@@ -959,8 +994,11 @@ Object.assign(TOOLS, {
   async create_adventure({ idea = "", tone = "" } = {}) {
     if (adventureJob) throw new Error("An adventure is already being created; wait for it to finish.");
     const party = partyLine();
+    // With no idea from the Storyteller, build it around a lesser-known group from the books.
+    const seed = String(idea ?? "").trim() ? null : await pickGroupSeed().catch(() => null);
     const description = [
       String(idea ?? "").trim() || "Invent a fresh Mage: The Ascension adventure: an opening situation, a mystery or threat, and the places it leads to.",
+      seed ? `A suggested faction to feature (bring in others too if they fit the story better): ${seed}` : "",
       tone ? `Tone: ${tone}.` : "",
       party ? `The player characters: ${party}. Give each of them a reason to be involved.` : "",
       "Include two to four named NPCs, one to three notable items, and one to three places that need battle maps."

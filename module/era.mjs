@@ -115,7 +115,7 @@ export function registerEra() {
   game.settings.register("mta20", "victorianResonance", {
     name: "Victorian Age: Resonance instead of the Straits (optional)",
     hint: "Optional rule (M20 Victorian Age p. 133): a successful Uncanny or Catastrophic casting gives the caster a dot of Resonance, which fades within a day, instead of Straits points. Botches still give the Straits.",
-    scope: "world", config: true, type: Boolean, default: false
+    scope: "world", config: false, type: Boolean, default: false
   });
   if (!isVictorian()) return;
   const st = MTA.castingStyles;

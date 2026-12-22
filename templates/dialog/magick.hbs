@@ -36,18 +36,69 @@
     {{#if resonance.length}}
     <p class="mta-hint mta-res-reminder"><b>Your Resonance:</b> {{#each resonance}}{{name}} <small>({{kind}}{{#if dots}} {{dots}}{{/if}})</small>{{#unless @last}}, {{/unless}}{{/each}}. If one fits or fights this Effect, tick a Resonance box above.</p>
     {{/if}}
-    <label>Other modifier <input type="number" name="modifier" value="0" min="-6" max="6"/></label>
+    <label>Other modifier <input type="number" name="modifier" value="{{modifierRetry}}" min="-6" max="6"/>{{#if modifierRetry}} <small>(+{{modifierRetry}} for trying again)</small>{{/if}}</label>
+  </fieldset>
+  <div class="mta-conditions mta-st-only" data-conditions></div>
+  <fieldset class="mta-fieldset mta-target">
+    <legend>Target and place <small>(M20 pp. 503-544)</small></legend>
+    <div class="mta-form-row checks">
+      <label class="mta-check" data-tooltip="Bolts, blades, thrown objects: the target may dodge (Dexterity + Athletics) as well as counter (M20 p. 544)"><input type="checkbox" name="physical"/><span>A physical attack (can be dodged)</span></label>
+      <label class="mta-check" data-tooltip="An Effect that reads or bends a mind: the difficulty is the target's Willpower (at least 4), not the usual base (M20 p. 519). The target may resist with Willpower."><input type="checkbox" name="mindWp" {{#unless targetWp}}disabled{{/unless}}/><span>Against a mind: target's Willpower{{#if targetWp}} ({{targetWp}}){{else}} (target a token){{/if}}</span></label>
+      <label class="mta-check" data-tooltip="+3 for a drastic command, or against a mage or Night-Folk"><input type="checkbox" name="drastic"/><span>Drastic, or an Awakened mind (+3)</span></label>
+    </div>
+    <div class="mta-form-row checks">
+      <label class="mta-check" data-tooltip="Spirit Effects that reach across the Gauntlet use its rating as the difficulty (M20 p. 504): Node 3, wilderness 5, countryside 6, city 7, downtown 8, Technocracy lab 9"><input type="checkbox" name="gauntlet"/><span>Across the Gauntlet</span></label>
+      <label>Rating <input type="number" name="gauntletRating" value="{{gauntlet}}" min="3" max="10"/></label>
+      {{#if sanctum}}<label class="mta-check" data-tooltip="Inside the Sanctum, Effects that fit the mage's paradigm are coincidental; rituals there are easier (M20 p. 323)"><input type="checkbox" name="sanctum"/><span>In my Sanctum ({{sanctum}}: rituals −{{sanctumBonus}})</span></label>{{/if}}
+    </div>
+  </fieldset>
+  <fieldset class="mta-fieldset mta-violence">
+    <legend>Magick and violence <small>(M20 pp. 413-415)</small> <a data-reference="casting in brief" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <div class="mta-form-row checks">
+      <label class="mta-check" data-tooltip="Improvising magick mid-fight: +1 difficulty (counts toward the ±3 cap). Not for prepared rituals, nor for mages who focus through martial arts or a weapon."><input type="checkbox" name="fastCast" {{#if fastCast}}checked{{/if}}/><span>Fast-casting in a fight (+1)</span></label>
+      <label class="mta-check" data-tooltip="Your practice focuses magick through martial arts or a weapon: no fast-casting penalty."><input type="checkbox" name="violencePractice" {{#if doFocus}}checked{{/if}}/><span>Focused through martial arts or a weapon{{#if doFocus}} (Do){{/if}}</span></label>
+    </div>
+    {{#if boostMagick}}
+    <label class="mta-check mta-good" data-tooltip="Violence enhances magick: each success of the focusing act lowers this casting's difficulty by 1, up to 3, outside the ±3 cap; never below 3."><input type="checkbox" name="useBoost" checked/><span>Violence enhances magick: −{{boostMagick.n}} from {{boostMagick.from}}</span></label>
+    {{/if}}
+    {{#if weapons.length}}
+    <div class="mta-form-row">
+      <label class="grow" data-tooltip="Violence as a focus: the attack IS the casting. One action, two rolls: Arete for the magick, then the attack to hit. A failed casting means a gun won't fire (a blow can still land); a botch spoils the attack.">Cast through an attack
+        <select name="focusWeapon"><option value="">— No —</option>{{#each weapons}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
+      </label>
+    </div>
+    {{/if}}
+    <label class="mta-check" data-tooltip="Magick enhances violence: after a successful casting, your next attack gets −1 difficulty per success, up to −3. Coincidental if it could pass for luck or skill."><input type="checkbox" name="enhanceAttack"/><span>This Effect enhances my next roll (an attack or an Ability)</span></label>
   </fieldset>
   <div class="mta-form-row">
     <label>Quintessence to spend <input type="number" name="quintessence" value="0" min="0" max="{{quintessence}}"/> <small>(have {{quintessence}}, up to {{avatar}} per turn)</small></label>
     <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
     <label class="mta-check"><input type="checkbox" name="specialty"/><span>Sphere specialty applies</span></label>
   </div>
+  {{#if divide}}
+  <fieldset class="mta-fieldset mta-divide">
+    <legend>Dividing successes <small>(optional rule, M20 p. 538)</small></legend>
+    <p class="mta-hint">Plan ahead here (the roll then needs all of it), or leave the extras at 0 and spend spare successes on the roll card.</p>
+    <div class="mta-form-row">
+      <label>Base successes <input type="number" name="div.base" value="1" min="1" max="20" data-tooltip="What the Effect needs at all: about 1 on yourself, 2 on someone else, 5 or more for big changes"/></label>
+      <label>Extra targets <input type="number" name="div.targets" value="0" min="0" max="20"/></label>
+      <label>Damage <input type="number" name="div.damage" value="0" min="0" max="40" step="2"/> <small>health levels</small></label>
+    </div>
+    <div class="mta-form-row">
+      <label>Damage type <select name="div.type"><option value="lethal">Lethal</option><option value="bashing">Bashing</option><option value="aggravated">Aggravated</option></select></label>
+      <label>Duration <select name="div.duration">{{#each divDurations}}<option value="{{@index}}">{{this}}</option>{{/each}}</select></label>
+    </div>
+    <p class="mta-note">Successes needed: <b data-preview="divNeeded">1</b> <small data-preview="divNote"></small></p>
+  </fieldset>
+  {{/if}}
   {{#if extended}}
   <p class="mta-note">Extended ritual in progress: {{extended.total}} / {{extended.target}} successes after {{extended.rolls}} rolls.</p>
   {{else}}
   <div class="mta-form-row">
     <label class="mta-check"><input type="checkbox" name="extended"/><span>Extended ritual</span></label>
+    <label data-tooltip="Lesser assistants: +1 die each, at most 5; they can't cancel a botch (M20 p. 542)">Assistants <input type="number" name="assist" value="0" min="0" max="10"/></label>
+    <label data-tooltip="A Cult Background: +1 die per dot, at most 5 (M20 p. 542)">Cult dice <input type="number" name="cult" value="0" min="0" max="5"/></label>
+    <label data-tooltip="Equal collaborators roll their own Arete; add their successes here (M20 p. 542)">Collaborators' successes <input type="number" name="collab" value="0" min="0" max="50"/></label>
     <label>Successes needed <input type="number" name="target" value="3" min="1" max="50"/></label>
   </div>
   {{/if}}

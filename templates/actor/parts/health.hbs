@@ -13,5 +13,7 @@
     <a data-action="damage" data-op="heal" data-tooltip="Heal 1 (least serious first)"><i class="fa-solid fa-hand-holding-medical"></i></a>
     <a data-action="damage" data-op="prompt" data-tooltip="Take damage with a soak roll, or heal"><i class="fa-solid fa-shield-halved"></i> Soak…</a>
   </div>
+  {{#if system.health.healText}}<p class="mta-hint mta-heal-time">{{system.health.healText}}{{#if system.health.move}} Movement: {{system.health.move}}.{{/if}}</p>{{/if}}
+  {{#unless (mtaEq actor.type "mage")}}<label class="mta-check mta-inline" data-tooltip="Nameless extras: only four health levels, Healthy, Hurt −1, Wounded −2, Crippled −5 (M20 p. 414)"><input type="checkbox" name="flags.mta20.mook" {{#if system.health.mook}}checked{{/if}}/><span>Mook</span></label>{{/unless}}
   <label class="mta-inline">Extra Bruised levels <input type="number" name="system.health.extra" value="{{system.health.extra}}" min="0" max="20"/></label>
 </div>

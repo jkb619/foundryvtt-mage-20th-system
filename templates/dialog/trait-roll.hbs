@@ -26,10 +26,23 @@
   <div class="mta-form-row checks">
     <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies</span></label>
     <label class="mta-check"><input type="checkbox" name="willpower" {{#if forceWillpower}}checked{{/if}} {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{#if noWillpower}}already spent this turn{{else}}{{willpowerLeft}} left{{/if}})</span></label>
-    <label class="mta-check"><input type="checkbox" name="wounds" {{#if penalty}}checked{{/if}}/><span>Wound penalty ({{penalty}})</span></label>
+  </div>
+  <div class="mta-conditions" data-conditions></div>
+  <div class="mta-form-row checks">
+    {{#if pastLives}}<label class="mta-check mta-good" data-tooltip="Past Lives (M20 p. 319): the dice from the earlier roll, for this task"><input type="checkbox" name="usePastLives" checked/><span>Past Lives: +{{pastLives}} dice</span></label>{{/if}}
+    {{#if dream}}<label class="mta-check mta-good" data-tooltip="Dream (M20 p. 311): use the Dream rating in place of the Ability for this task"><input type="checkbox" name="useDream"/><span>Dream ({{dream}}) in place of the Ability</span></label>{{/if}}
+    {{#if canPushPain}}<label class="mta-check" data-tooltip="Spend 1 Willpower: ignore wound penalties for this turn (not when Incapacitated; M20 p. 330)"><input type="checkbox" name="pushPain"/><span>Push through the pain (1 Willpower)</span></label>{{/if}}
+    {{#if boostAttack}}<label class="mta-check mta-good" data-tooltip="Magick enhances this roll (M20 p. 533): −1 difficulty per success of the Effect, up to 3"><input type="checkbox" name="useBoost" checked/><span>Magick helps: −{{boostAttack.n}} from {{boostAttack.from}}</span></label>{{/if}}
+    {{#if canPower}}<label class="mta-check" data-tooltip="An Ability roll just before casting (M20 p. 532): each success lowers the casting's difficulty by 1, up to 3. No Willpower on this roll."><input type="checkbox" name="powerMagick"/><span>This roll focuses my next casting</span></label>{{/if}}
+  </div>
+  <div class="mta-form-row checks">
+    {{#unless ext}}<label class="mta-check" data-tooltip="Gather successes over several rolls (M20 p. 389): a failure makes no progress, a botch ruins it all"><input type="checkbox" name="extended"/><span>Extended</span></label>
+    <label>Successes to gather <input type="number" name="extTarget" value="5" min="2" max="50"/></label>{{/unless}}
+    {{#if ext}}<p class="mta-note">Extended task: {{ext.total}} / {{ext.target}} successes after {{ext.rolls}} roll{{#unless (mtaEq ext.rolls 1)}}s{{/unless}}.</p>{{/if}}
+    <label class="mta-check" data-take-it hidden data-tooltip="Difficulty 3-4 with 4 or more dice: an automatic success, no roll (M20 p. 386). Not in combat or when failure would matter."><input type="checkbox" name="takeIt"/><span>Take the automatic success (no roll)</span></label>
   </div>
   <p class="mta-hint mta-spec-line" data-preview="spec"></p>
-  <div class="mta-preview">Dice pool: <b data-preview="pool">0</b></div>
+  <div class="mta-preview">Dice pool: <b data-preview="pool">0</b> · difficulty <b data-preview="diff">6</b></div>
   {{#if hint}}<p class="mta-hint">{{hint}}</p>{{/if}}
   {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the action to the turn's tray, where the shared pool is split. Nothing is rolled yet.</p>{{/if}}
 </form>

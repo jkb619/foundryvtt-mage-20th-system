@@ -128,10 +128,16 @@ MTA.magickModifiers = [
   { id: "resonance", label: "Resonance suits the Effect", value: -1 },
   { id: "research", label: "Research, preparation or extra time", value: -1 },
   { id: "node", label: "Working at a Node or in a friendly place", value: -1 },
-  { id: "noFocus", label: "Working without a needed instrument", value: 1 },
+  { id: "noFocus", label: "Working without your usual instruments", value: 3 },
   { id: "distracted", label: "Distracted or under pressure", value: 1 },
   { id: "badResonance", label: "Resonance opposes the Effect", value: 1 },
-  { id: "domino", label: "Effect is implausible or far beyond the norm", value: 1 }
+  { id: "domino", label: "Effect is implausible or far beyond the norm", value: 1 },
+  { id: "sympathy", label: "Sympathetic link to the target (hair, blood, a treasured item)", value: -1 },
+  { id: "unfamiliar", label: "Unfamiliar instruments", value: 1 },
+  { id: "distant", label: "Distant or hidden target (Correspondence 3 ignores it)", value: 1 },
+  { id: "juggling", label: "Juggling other Effects (+1 per two kept up)", value: 1 },
+  { id: "avatar", label: "The Effect goes against the mage's Avatar", value: 1 },
+  { id: "backTime", label: "Turning time backwards", value: 3 }
 ];
 
 MTA.wonderKinds = {

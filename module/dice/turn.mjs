@@ -28,7 +28,10 @@ export const DEFENCES = {
 const SPIRIT_DODGE = { label: "Dodge", first: "willpower", second: "", difficulty: 6, icon: "fa-solid fa-person-running" };
 export function defencesFor(actor) {
   if (actor.type === "spirit") return { dodge: SPIRIT_DODGE };
-  return Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage"));
+  const out = Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage"));
+  // Countermagick is difficulty 7 in M20 (p. 545); 8 under the Revised rules.
+  if (out.countermagick) out.countermagick = { ...out.countermagick, difficulty: game.settings.get("mta20", "paradoxRule") === "revised" ? 8 : 7 };
+  return out;
 }
 
 function blank() {
@@ -104,7 +107,24 @@ export async function useDefence(actor, type, { against = "" } = {}) {
   const f = foundry.utils.deepClone(actor.flags?.mta20?.defence ?? { reserved: [], desperate: 0 });
   const i = (f.reserved ?? []).findIndex(x => x.type === type);
   const dice = i >= 0 ? f.reserved[i].dice : type === "dodge" ? f.desperate : 0;
-  if (!dice) { ui.notifications.warn(`${actor.name} has no ${d.label} reserved this turn.`); return null; }
+  if (!dice) {
+    // Aborting to a defence (M20 p. 411): give up the declared action for a full-pool defence, with a Willpower point or a Willpower roll at 6.
+    const how = await foundry.applications.api.DialogV2.wait({ window: { title: `${actor.name}: abort to ${d.label.toLowerCase()}?` }, classes: ["mta20", "mta-dialog"],
+      content: `<p>${actor.name} has no ${d.label.toLowerCase()} reserved. Abort the declared action to ${d.label.toLowerCase()} with the full pool (M20 p. 411)? It costs a point of Willpower, or a Willpower roll at difficulty 6.</p>`,
+      buttons: [{ action: "spend", label: "Spend 1 Willpower", icon: "fa-solid fa-bolt", default: true }, { action: "roll", label: "Roll Willpower (6)", icon: "fa-solid fa-dice-d10" }, { action: "no", label: "Don't defend", icon: "fa-solid fa-xmark" }],
+      rejectClose: false }).catch(() => null);
+    if (!how || how === "no") return null;
+    if (how === "spend") {
+      const wp = actor.system.willpower?.value ?? 0;
+      if (wp < 1) { ui.notifications.warn(`${actor.name} has no Willpower left.`); return null; }
+      await actor.update({ "system.willpower.value": wp - 1 });
+    } else {
+      const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: "Abort to defend", direct: true, noConditions: true, hint: "Success lets the character drop the declared action and defend (M20 p. 411)." });
+      if (!wr || wr.outcome !== "success") { ui.notifications.info(`${actor.name} can't break off in time.`); return null; }
+    }
+    return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true,
+      note: `${against ? `against ${against} · ` : ""}aborted the declared action`, hint: "Each success removes one of the attacker's successes (M20 p. 411)." });
+  }
   const r = await game.mta20.rolls.rollTrait(actor, {
     first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true,
     note: `${against ? `against ${against} · ` : ""}reserved ${dice} dice`, hint: "Each success removes one of the attacker's successes (M20 p. 411)."
@@ -186,6 +206,8 @@ export function clear(actor) {
 export function add(actor, a) {
   const p = plan(actor);
   if (p.desperate) { ui.notifications.warn("Desperate defence: a character who takes it can do nothing else this turn (M20 p. 411)."); return false; }
+  // Only one casting roll per turn (M20 p. 535); Time magick grants other actions, not more castings.
+  if ((a.kind ?? "") === "magick" && p.actions.some(x => x.kind === "magick")) { ui.notifications.warn("Only one casting roll per turn (M20 p. 535)."); return false; }
   p.active = true;
   const action = { id: `a${++seq}`, label: a.label, detail: a.detail ?? "", full: Math.max(0, Math.floor(a.full ?? 0)), kind: a.kind ?? "standard",
     defence: a.defence ?? null, extra: false, dice: 0, rolled: false, result: "", exec: a.exec };

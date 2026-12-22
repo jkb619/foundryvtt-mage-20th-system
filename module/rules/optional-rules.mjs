@@ -1,0 +1,172 @@
+/**
+ * Optional rules: every optional rule in the Mage 20th books, each a toggle that is off until the Storyteller turns it on
+ * (Game Settings → Configure Settings → Optional rules, or "/optional" in chat).
+ *
+ * - "The system applies it": turning it on changes what the dice windows and cards do.
+ * - "By hand": the system lists it as a rule in play (with its page and how it works) and the Storyteller applies it.
+ * Players see the rules in play, read-only, with the same window ("/optional").
+ *
+ * A few rules were separate settings before this window existed; they keep their setting keys (so worlds keep their choices)
+ * but are switched from here.
+ */
+import { OPTIONAL_RULES } from "./optional-rules-data.mjs";
+
+/** Rules stored in their own (older) settings: on/off values. */
+const BOUND = {
+  "dividing-successes": { key: "dividingSuccesses" },
+  "paradox-revised": { key: "paradoxRule", on: "revised", off: "m20" },
+  "hedge-simplified-aspects": { key: "sorcSimplifiedAspects" },
+  "va-resonance-instead-of-straits": { key: "victorianResonance" },
+  "raising-backgrounds-xp": { key: "xpBackgrounds" },
+  "initiative-each-turn": { key: "initiativeEachTurn" },
+  "do-masters-level": { key: "doMasters" }
+};
+/** Rules the system carries out itself when they are on. */
+export const AUTOMATED = new Set([...Object.keys(BOUND), "cinematic-damage", "weapon-length"]);
+/** Where each automated rule shows up, for the window. */
+const WHERE = {
+  "dividing-successes": "Cast Magick planner; Divide successes and Apply damage on the roll card",
+  "paradox-revised": "Paradox gained by successful vulgar magick",
+  "hedge-simplified-aspects": "Sorcerer casting",
+  "va-resonance-instead-of-straits": "Victorian casting cards",
+  "raising-backgrounds-xp": "Experience spending on Backgrounds",
+  "initiative-each-turn": "Combat tracker",
+  "do-masters-level": "The Do warning on the sheet",
+  "cinematic-damage": "Soak: humans roll Stamina against lethal damage at difficulty 8",
+  "weapon-length": "Attack window: 'Opponent's weapon is longer' (−1 die)"
+};
+
+const BOOK_ORDER = ["M20 core", "M20 Sorcerer", "M20 Victorian Age", "Book of Secrets", "How Do You DO That?", "Gods & Monsters"];
+
+/** Is this optional rule in play? */
+export function ruleOn(id) {
+  try {
+    const b = BOUND[id];
+    if (b) { const v = game.settings.get("mta20", b.key); return b.on ? v === b.on : !!v; }
+    return !!game.settings.get("mta20", "optionalRules")?.[id];
+  } catch { return false; }
+}
+
+async function setRule(id, on) {
+  const b = BOUND[id];
+  if (b) return game.settings.set("mta20", b.key, b.on ? (on ? b.on : b.off) : !!on);
+}
+
+const { ApplicationV2 } = foundry.applications.api;
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+
+/** The window: all rules with toggles for the Storyteller; the rules in play for players. */
+export class OptionalRulesApp extends ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: "mta-optional-rules", tag: "form", classes: ["mta20", "mta-optional-rules"],
+    window: { title: "Optional rules", icon: "fa-solid fa-scale-balanced", resizable: true },
+    position: { width: 720, height: 680 },
+    form: { handler: OptionalRulesApp.#onSubmit, closeOnSubmit: true },
+    actions: { all: OptionalRulesApp.#onAll }
+  };
+
+  get editable() { return game.user.isGM; }
+
+  async _renderHTML() {
+    const gm = this.editable;
+    const filter = this._filter ?? "";
+    const showAll = gm || this._showAll;
+    const rules = OPTIONAL_RULES.filter(r => showAll || ruleOn(r.id));
+    const byBook = BOOK_ORDER.map(book => ({ book, rules: rules.filter(r => r.book === book) })).filter(g => g.rules.length);
+    const row = r => {
+      const on = ruleOn(r.id), auto = AUTOMATED.has(r.id);
+      const badge = auto ? `<span class="mta-or-badge auto" data-tooltip="${esc(WHERE[r.id] ?? "")}">system applies it</span>` : `<span class="mta-or-badge hand">by hand</span>`;
+      const text = `${r.name} ${r.summary} ${r.mechanics} ${r.kind}`.toLowerCase();
+      return `<details class="mta-or-rule${on ? " on" : ""}" data-text="${esc(text)}"><summary>
+        ${gm ? `<input type="checkbox" name="${esc(r.id)}" ${on ? "checked" : ""}>` : `<i class="fa-solid fa-check"></i>`}
+        <b>${esc(r.name)}</b> <small>${esc(r.page)} · ${esc(r.kind)}</small> ${badge}</summary>
+        <p>${esc(r.summary)}</p><p class="mta-hint"><b>How it works:</b> ${esc(r.mechanics)}</p>${auto ? `<p class="mta-hint"><b>In this system:</b> ${esc(WHERE[r.id] ?? "")}</p>` : ""}</details>`;
+    };
+    const count = OPTIONAL_RULES.filter(r => ruleOn(r.id)).length;
+    const div = document.createElement("div");
+    div.className = "mta-or-body";
+    div.innerHTML = `
+      <p class="mta-hint">${gm
+        ? `Every optional rule in the Mage 20th books, off until you turn it on. <b>System applies it</b>: the dice windows and cards change. <b>By hand</b>: it is listed as a rule in play (players see the list with <b>/optional</b>) and you apply it. ${count} in play.`
+        : `The optional rules this chronicle uses (${count}). Open a rule to see how it works.`}</p>
+      <div class="mta-or-tools"><input type="search" name="_filter" placeholder="Find a rule…" value="${esc(filter)}">
+        ${gm ? `<button type="button" data-action="all" data-value="off" class="mta-btn small">All off</button>` : `<label class="mta-check"><input type="checkbox" name="_showAll" ${this._showAll ? "checked" : ""}><span>Show every optional rule</span></label>`}</div>
+      <div class="mta-or-list">${byBook.map(g => `<h3>${esc(g.book)} <small>(${g.rules.length})</small></h3>${g.rules.map(row).join("")}`).join("") || `<p class="mta-hint">No optional rules are in play.</p>`}</div>
+      ${gm ? `<footer class="form-footer"><button type="submit" class="mta-btn"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>` : ""}`;
+    return div;
+  }
+
+  _replaceHTML(result, content) { content.replaceChildren(result); }
+
+  _onRender(ctx, opts) {
+    super._onRender?.(ctx, opts);
+    const el = this.element;
+    const search = el.querySelector("[name=_filter]");
+    const apply = () => {
+      const q = (search.value || "").toLowerCase().trim();
+      this._filter = search.value;
+      for (const d of el.querySelectorAll(".mta-or-rule")) d.hidden = !!q && !d.dataset.text.includes(q);
+    };
+    search?.addEventListener("input", apply);
+    apply();
+    el.querySelector("[name=_showAll]")?.addEventListener("change", ev => { this._showAll = ev.target.checked; this.render(); });
+    // A click on the checkbox toggles the rule, not the details.
+    el.querySelectorAll(".mta-or-rule summary input").forEach(i => i.addEventListener("click", ev => ev.stopPropagation()));
+  }
+
+  static #onAll() { this.element.querySelectorAll(".mta-or-rule summary input").forEach(i => { i.checked = false; }); }
+
+  static async #onSubmit(event, form) {
+    if (!game.user.isGM) return;
+    const store = {};
+    for (const r of OPTIONAL_RULES) {
+      const on = !!form.elements[r.id]?.checked;
+      if (BOUND[r.id]) { if (on !== ruleOn(r.id)) await setRule(r.id, on); }
+      else if (on) store[r.id] = true;
+    }
+    await game.settings.set("mta20", "optionalRules", store);
+    ui.notifications.info(`Optional rules saved: ${OPTIONAL_RULES.filter(r => ruleOn(r.id)).length} in play.`);
+  }
+}
+
+/** End of a scene: remind the Storyteller of staved-off backlashes (M20 p. 549). */
+async function stavedReminder() {
+  if (!game.user.isGM) return;
+  for (const a of game.actors.filter(x => x.getFlag("mta20", "staved"))) {
+    const s = a.getFlag("mta20", "staved");
+    if (s.scene && s.scene === canvas.scene?.id) continue;
+    await a.unsetFlag("mta20", "staved");
+    await ChatMessage.implementation.create({ whisper: game.users.filter(u => u.isGM).map(u => u.id),
+      content: `<div class="mta-card"><p><b>${foundry.utils.escapeHTML(a.name)}</b> staved off a backlash last scene: it strikes now, with all non-permanent Paradox (M20 p. 549).</p>
+        <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${a.uuid}"><i class="fa-solid fa-burst"></i> Roll Backlash</button></div></div>` });
+  }
+}
+
+/** A week passes (M20 p. 549): Paradox under 5 fades by a point for mages who did no overt magick. */
+async function paradoxWeek() {
+  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can do that.");
+  const out = [];
+  for (const a of game.actors.filter(x => x.type === "mage")) {
+    const w = a.system.wheel;
+    if (w.paradox > 0 && w.paradox < 5 && w.paradox > (w.permanent ?? 0)) { await a.update({ "system.wheel.paradox": w.paradox - 1 }); out.push(`${a.name} ${w.paradox} → ${w.paradox - 1}`); }
+  }
+  ChatMessage.implementation.create({ whisper: game.users.filter(u => u.isGM).map(u => u.id), content: `<div class="mta-card"><p><b>A week passes</b> (M20 p. 549): Paradox under 5 fades by 1 for mages who stayed quiet.</p><p>${out.length ? foundry.utils.escapeHTML(out.join(" · ")) : "Nobody's Paradox changed."} Undo any mage who worked overt magick this week.</p></div>` });
+}
+
+export function openOptionalRules() { return new OptionalRulesApp().render({ force: true }); }
+
+export function registerOptionalRules() {
+  game.settings.register("mta20", "optionalRules", { scope: "world", config: false, type: Object, default: {} });
+  game.settings.registerMenu("mta20", "optionalRulesMenu", {
+    name: "Optional rules", label: "Optional rules", icon: "fa-solid fa-scale-balanced", type: OptionalRulesApp, restricted: true,
+    hint: "Every optional rule in the Mage 20th books (core, Sorcerer, Victorian Age, Book of Secrets, How Do You DO That?, Gods & Monsters), all off until you turn them on. Players see the rules in play with /optional."
+  });
+  Hooks.on("canvasReady", () => stavedReminder());
+  Hooks.on("chatMessage", (log, message) => {
+    const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
+    if (/^\/paradox[- ]?week\b/i.test(text)) { paradoxWeek(); return false; }
+    if (!/^\/(optional|optional-rules|rules-in-play)\b/i.test(text)) return true;
+    openOptionalRules();
+    return false;
+  });
+}

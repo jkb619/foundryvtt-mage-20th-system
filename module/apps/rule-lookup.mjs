@@ -85,7 +85,7 @@ async function journalIndex() {
 Hooks.on("updateCompendium", () => { _journals = null; });
 
 /** The best journal passages: at most two from any one page. */
-async function journalPassages(query, k = 4) {
+export async function journalPassages(query, k = 4) {
   const { bm } = await journalIndex();
   const out = [], per = new Map();
   for (const h of bm.search(query, k * 4)) {

@@ -6,6 +6,23 @@
 import { generateStructured, aiReady, usageText, aiConfig, AiError } from "../ai/providers.mjs";
 import { SHARED_RULES } from "../ai/knowledge.mjs";
 import { libraryContext } from "../ai/retrieval.mjs";
+
+/**
+ * What the writer reads before writing: passages from the Storyteller's PDFs and from the rules journals and Book Guides
+ * (which cover the lesser-known groups and places of every book). Stories get more of both.
+ */
+async function storyContext(kind, desc) {
+  const query = `${JOURNAL_KINDS[kind].label} ${desc.slice(0, 600)}`;
+  const chunks = game.settings.get("mta20", "aiLibraryChunks") || 0;
+  const pdf = await libraryContext(query, kind === "story" && chunks ? Math.max(chunks, 8) : null).catch(() => "");
+  let guides = "";
+  try {
+    const { journalPassages } = await import("./rule-lookup.mjs");
+    const hits = await journalPassages(desc.slice(0, 600), kind === "story" ? 6 : 3);
+    if (hits.length) guides = `<journal_passages>\nFrom the rules journals and Book Guides (summaries of the Storyteller's books). Use the groups, places and details they name.\n${hits.map(h => `[${h.journal} › ${h.page}] ${String(h.text).slice(0, 900)}`).join("\n\n")}\n</journal_passages>`;
+  } catch (err) { console.warn("mta20 | journal passages", err); }
+  return [pdf, guides].filter(Boolean).join("\n\n");
+}
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
@@ -101,8 +118,8 @@ export async function writeJournal({ kind = "story", description, picture = true
   const desc = String(description ?? "").trim();
   if (!desc) throw new Error("Write a short description first.");
   if (!aiReady()) throw new Error("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).");
-  onStep("Searching your PDF library…");
-  const context = await libraryContext(`${JOURNAL_KINDS[kind].label} ${desc.slice(0, 600)}`).catch(() => "");
+  onStep("Searching your PDF library and the Book Guides…");
+  const context = await storyContext(kind, desc);
   onStep(`Waiting for ${aiConfig().model}…`);
   const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
     prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}\n\nDescription from the Storyteller:\n${desc}`,
@@ -164,7 +181,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     P.start("Searching your PDF library…");
     await this.render();
     try {
-      const context = await libraryContext(`${JOURNAL_KINDS[kind].label} ${desc.slice(0, 600)}`).catch(() => "");
+      const context = await storyContext(kind, desc);
       P.set(`Waiting for ${aiConfig().model}…`);
       const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
         prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}\n\nDescription from the Storyteller:\n${desc}`,

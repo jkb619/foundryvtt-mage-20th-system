@@ -50,6 +50,11 @@ import { registerSoundscapes, buildSoundscape, soundscapeDialog, soundboard, cho
 import { registerSyrinscape } from "./module/apps/syrinscape.mjs";
 import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
+import { registerDo } from "./module/rules/do.mjs";
+import { registerOptionalRules } from "./module/rules/optional-rules.mjs";
+import { registerStorytellerMods } from "./module/dice/st-mods.mjs";
+import { registerConditionStatuses } from "./module/dice/conditions.mjs";
+import { registerCombatExtras } from "./module/dice/combat-extras.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
 import { registerCameraFrames } from "./module/apps/camera-frames.mjs";
 import { registerExperience, paysXp } from "./module/rules/experience.mjs";
@@ -138,6 +143,11 @@ Hooks.once("init", () => {
   registerSoundscapes();
   registerSyrinscape();
   registerUsageTracker();
+  registerDo();
+  registerOptionalRules();
+  registerStorytellerMods();
+  registerConditionStatuses();
+  registerCombatExtras();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
@@ -216,13 +226,18 @@ function registerSettings() {
   game.settings.register("mta20", "paradoxRule", {
     name: "Paradox for successful vulgar magick",
     hint: "M20: one point per successful vulgar Effect. Revised option (M20 p. 550): one point per dot of the highest Sphere, plus one with witnesses.",
-    scope: "world", config: true, type: String, default: "m20",
+    scope: "world", config: false, type: String, default: "m20",
     choices: { m20: "M20 standard (1 point)", revised: "Revised option (highest Sphere)" }
+  });
+  game.settings.register("mta20", "dividingSuccesses", {
+    name: "Optional rule: Dividing successes",
+    hint: "M20 p. 538: successes beyond the Effect's base buy extra targets (1 each), damage (2 health levels each) or duration (one step each); with this rule an Effect does no damage and lasts only a turn unless successes are spent. Damage with duration repeats (time-release). Cast Magick gets a planner and the roll card a Divide successes button.",
+    scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "sorcSimplifiedAspects", {
     name: "Sorcerers: Simplified Aspects",
     hint: "Optional rule (M20 Sorcerer p. 14): each Aspect of a spell costs a single success and works at the sorcerer's Path rating, so the difficulty is the main cost.",
-    scope: "world", config: true, type: Boolean, default: false
+    scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "autoParadox", {
     name: "Apply Paradox automatically",
@@ -232,7 +247,7 @@ function registerSettings() {
   game.settings.register("mta20", "initiativeEachTurn", {
     name: "Roll initiative every turn",
     hint: "M20 offers two options (p. 399): one initiative for the whole scene, or a fresh roll each turn.",
-    scope: "world", config: true, type: Boolean, default: false
+    scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "uiTheme", {
     name: "Mage interface theme",

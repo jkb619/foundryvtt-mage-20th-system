@@ -428,7 +428,15 @@ ${ul([
   "<b>10,000 Weapons:</b> any object does 1 bashing die per dot of Do; a bashing weapon does lethal; a lethal weapon gets +1 die.",
   "<b>Typhoon Kick:</b> once every five turns; bashing or lethal by choice. Against a solid object, or a target that soaks it all, soak or take half the damage yourself.",
   "<b>Weapon Art:</b> one familiar weapon per dot of Melee; -1 difficulty with them, bashing weapons may do lethal, and Arrow Cutting works with them. Needs Dexterity + Do at least equal to Dexterity + Melee."
-])}`;
+])}
+<h2>Do, the Akashic Way (M20 pp. 292-293, 426-430)</h2>
+<p>Add Do to a character as a secondary Talent named <b>Do</b>. The attack window then offers:</p>
+<ul><li><b>Roll Do</b> instead of the weapon's Ability for unarmed attacks. Do maneuvers use Do and Martial Arts maneuvers use Martial Arts, until Do is higher; then Do is used for all of them.</li>
+<li><b>Precision:</b> general combat maneuvers (a punch, a kick, a grapple) are at -1 difficulty.</li>
+<li><b>Lethal blows:</b> unarmed hits deal lethal damage, or bashing if the Akashic pulls the blow (decided before the roll).</li>
+<li><b>Hardened defence:</b> an unarmed Do practitioner can block lethal Brawl and Melee blows. Bullets still need special techniques.</li>
+<li><b>A martial focus:</b> no fast-casting penalty when casting magick in a fight.</li></ul>
+<p>Limits: a starting character has at most 2 dots (Akashics only; the "masters-level" option in System Settings lifts this), and each dot of Do needs two dots in the Abilities of the eight limbs. The sheet warns when Do outruns them. Special techniques: one per dot of Do after the first.</p>`;
 
 /* -------------------------------------------- */
 /*  5. Weapons and armor                        */

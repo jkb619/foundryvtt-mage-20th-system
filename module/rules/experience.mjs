@@ -19,7 +19,7 @@ export function registerExperience() {
   game.settings.register("mta20", "xpBackgrounds", {
     name: "Backgrounds can be bought with experience",
     hint: "On: raising a Background costs current rating × 3 (M20 p. 336). Off: only the Storyteller raises Backgrounds, and they cost nothing.",
-    scope: "world", config: true, type: Boolean, default: true
+    scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "xpRoteCost", {
     name: "Experience cost of a new rote",

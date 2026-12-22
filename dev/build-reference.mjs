@@ -51,7 +51,7 @@ ${table(["Successes", "Damage", "Duration"], [
 ])}
 <p>The damage column also gives the health levels healed with Life, and the Quintessence moved with Prime. The Storyteller may cap damage at 20 health levels.</p>
 <h2>Dividing successes (optional rule, M20 p. 538)</h2>
-<p>Instead of the chart above, each success beyond the Effect's base successes buys one of these:</p>
+<p>Instead of the chart above, each success beyond the Effect's base successes buys one of these. (Turn the rule on in System Settings: Cast Magick then plans the split and the roll card spends spare successes and applies the damage.)</p>
 ${table(["Spend a success on", "You get"], [
   ["<b>Targets</b>", "one more subject (not needed for Effects that hit an area anyway, like an explosion or a broadcast)"],
   ["<b>Damage</b>", "two health levels of damage (with this rule there is no damage unless you buy it)"],
@@ -80,7 +80,14 @@ ${table(["Successes", "Destination"], [["1", "somewhere you can perceive now"], 
 /* -------------------------------------------- */
 /*  Page 3: casting in brief                    */
 /* -------------------------------------------- */
-const casting = `<p>The steps the Cast Magick window follows (M20 pp. 501-504; Paradox pp. 546-548).</p>
+const casting = `<p>The steps the Cast Magick window follows (M20 pp. 501-504 and 528-547; Paradox pp. 546-548).</p>
+<h2>The four steps at a glance (M20 pp. 528-547)</h2>
+${table(["Step", "Ask yourself"], [
+  ["<b>1. Effect</b>", "What exactly should happen? Which Spheres, at what level, make it happen?"],
+  ["<b>2. Ability</b>", "How does the mage's practice and focus carry it out: which instruments or ritual? How long does it take? Will it look coincidental or vulgar? Is anyone helping, and could a mundane skill (Ability) help?"],
+  ["<b>3. Roll</b>", "Roll Arete (Enlightenment) against the difficulty below, never under 3. Apply modifiers (at most +3 or -3). Roll combat Traits too if the Effect has to hit someone. Spend Quintessence or Willpower if wanted. Count successes; roll again for extended rituals if you need more."],
+  ["<b>4. Results</b>", "Work out damage, duration and what is seen. Take away the successes the target rolled to dodge, soak, resist or counter. A success may still bring Paradox; a failure fizzles; a botch brings Paradox (table below). Five or more Paradox at once lets the Storyteller roll for a backlash."]
+])}
 <h2>1. Difficulty</h2>
 ${table(["How it looks", "Difficulty"], Object.values(MTA.castingStyles).map(s => [s.label, `highest Sphere + ${s.base}`]))}
 <p>Modifiers (instruments, resonance, research, a Node, distraction and so on) add or take away up to 3. Spending Quintessence lowers it further, by up to 3 below the base and never below 3. Difficulty above 10 means extra successes are needed, one per point over.</p>

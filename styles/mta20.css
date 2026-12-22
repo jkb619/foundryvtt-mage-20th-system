@@ -1147,3 +1147,47 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-ct-bits .mta-ct-hung:hover { background: rgba(63, 154, 145, .4); }
 .mta-era-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 8px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; vertical-align: middle;
   color: #f3dfa2; background: rgba(138, 106, 42, .35); border: 1px solid #b08d3c; }
+
+/* Optional rules window */
+#mta-optional-rules .window-content { padding: 8px 10px; }
+#mta-optional-rules .mta-or-body { display: flex; flex-direction: column; gap: 6px; height: 100%; }
+#mta-optional-rules .mta-or-tools { display: flex; gap: 8px; align-items: center; }
+#mta-optional-rules .mta-or-tools input[type=search] { flex: 1; }
+#mta-optional-rules .mta-or-list { flex: 1; overflow-y: auto; padding-right: 4px; }
+#mta-optional-rules h3 { margin: 10px 0 4px; border-bottom: 1px solid rgba(91, 63, 134, 0.6); }
+#mta-optional-rules .mta-or-rule { margin: 2px 0; padding: 2px 6px; border-radius: 3px; }
+#mta-optional-rules .mta-or-rule.on { background: rgba(233, 199, 95, 0.08); }
+#mta-optional-rules .mta-or-rule summary { cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#mta-optional-rules .mta-or-rule summary small { color: var(--mta-dim, #b9a9cf); }
+#mta-optional-rules .mta-or-rule p { margin: 4px 0 4px 26px; }
+#mta-optional-rules .mta-or-badge { font-size: 10px; padding: 0 5px; border-radius: 8px; border: 1px solid; margin-left: auto; }
+#mta-optional-rules .mta-or-badge.auto { color: #9fdc9f; border-color: #4f8a4f; }
+#mta-optional-rules .mta-or-badge.hand { color: var(--mta-dim, #b9a9cf); border-color: #5b3f86; }
+#mta-optional-rules .form-footer { flex: 0 0 auto; }
+
+/* Penalties and conditions box (roll and attack windows) */
+.mta-conditions { border: 1px solid rgba(91, 63, 134, 0.6); border-radius: 4px; padding: 4px 6px; margin: 4px 0; }
+.mta-conditions .mta-cond-head small { color: var(--mta-dim, #b9a9cf); }
+.mta-conditions .mta-cond { display: grid; grid-template-columns: 18px 1fr 52px 34px 16px; align-items: center; gap: 6px; padding: 1px 0; }
+.mta-conditions .mta-cond.auto .mta-cond-label::after { content: " (auto)"; color: var(--mta-dim, #b9a9cf); font-size: 10px; }
+.mta-conditions .mta-cond-label small { color: var(--mta-dim, #b9a9cf); }
+.mta-conditions .mta-cond input[type=number] { height: 22px; text-align: center; }
+.mta-conditions .mta-cond-kind { font-size: 11px; color: var(--mta-dim, #b9a9cf); }
+.mta-conditions .mta-cond-del { cursor: pointer; color: var(--mta-dim, #b9a9cf); }
+.mta-conditions .mta-cond-del:hover { color: #ff8080; }
+.mta-conditions .mta-cond-add select { width: 100%; margin-top: 3px; }
+.mta-conditions .mta-cond-total { font-size: 12px; color: #e9c75f; margin-top: 2px; }
+.mta-conditions .mta-cond-name { width: 100%; height: 22px; }
+
+.mta-conditions .mta-cond { grid-template-columns: 18px 1fr 52px 58px 16px; }
+.mta-conditions .mta-cond-kindsel { height: 22px; font-size: 11px; padding: 0 2px; }
+
+/* Storyteller roll modifiers */
+.mta-conditions .mta-cond.st .mta-cond-label { color: #e9c75f; }
+.mta-conditions .mta-cond.st .mta-cond-label::after { content: ""; }
+.mta-conditions.mta-st-only:not(:has(.mta-cond)) { display: none; }
+#mta-st-mods .window-content { padding: 8px 10px; }
+#mta-st-mods .mta-st-list { list-style: none; margin: 0; padding: 0; }
+#mta-st-mods .mta-st-list li { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px solid rgba(91, 63, 134, 0.4); }
+#mta-st-mods .mta-st-list li small { color: var(--mta-dim, #b9a9cf); flex: 1; }
+#mta-st-mods .mta-st-list a { cursor: pointer; }
