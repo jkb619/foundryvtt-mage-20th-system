@@ -36,18 +36,48 @@ const WHERE = {
   "weapon-length": "Attack window: 'Opponent's weapon is longer' (−1 die)"
 };
 
-/** How each supplement's PDF is recognised in the AI library (M20 core is always shown). */
-const BOOK_PDF = { "M20 Sorcerer": /sorcerer/i, "M20 Victorian Age": /victorian/i, "Book of Secrets": /book.?of.?secrets/i,
-  "How Do You DO That?": /how.?do.?you.?do.?that/i, "Gods & Monsters": /gods.?(and|&|_).?monsters/i };
+/**
+ * How each supplement is recognised in the AI library. A PDF that's in the index is judged by its text: the book's
+ * running header (page number + title) on many pages, or for the Victorian Age (no text header) the title phrase
+ * throughout. Passing mentions in other books stay well under the thresholds. A PDF not indexed yet falls back to
+ * its file name.
+ */
+const BOOK_PDF = {
+  "M20 Sorcerer": { name: /sorcerer/i, text: /\b\d{1,3} (?:M20 )?Sorcerer\b/g, min: 10 },
+  "M20 Victorian Age": { name: /victorian/i, text: /Victorian Age/gi, min: 15 },
+  "Book of Secrets": { name: /book.?of.?secrets/i, text: /\b\d{1,3} (?:The )?Book of Secrets\b/g, min: 10 },
+  "How Do You DO That?": { name: /how.?do.?you.?do.?that/i, text: /\b\d{1,3} How Do You DO That\?/g, min: 10 },
+  "Gods & Monsters": { name: /gods.?(and|&|_).?monsters/i, text: /\b\d{1,3} Gods (?:&|and) Monsters\b/g, min: 10 }
+};
+/** Books found in an index, cached per index build. */
+let _fromIndex = null;
+function booksInIndex(data) {
+  if (_fromIndex?.built === data.built) return _fromIndex.books;
+  const text = new Map();
+  for (const c of data.chunks) text.set(c.book, (text.get(c.book) ?? "") + " " + c.text);
+  const books = new Set();
+  for (const t of text.values())
+    for (const [b, sig] of Object.entries(BOOK_PDF)) if ((t.match(sig.text) ?? []).length >= sig.min) books.add(b);
+  _fromIndex = { built: data.built, books };
+  return books;
+}
 
-/** The supplements whose PDF is in the AI Assistant's library (Storyteller only; null if the library can't be read). */
+/**
+ * The supplements in the AI Assistant's library (Storyteller only; null if the library can't be read), and how many
+ * PDFs were judged by file name because they aren't indexed yet.
+ */
 async function ownedBooks() {
   try {
-    const { libraryStatus } = await import("../ai/retrieval.mjs");
+    const { libraryStatus, libraryData } = await import("../ai/retrieval.mjs");
     const st = await libraryStatus();
-    if (!st?.folder || st.missing) return new Set();
-    const names = st.pdfs.map(f => decodeURIComponent(f.split("/").pop()).replace(/_/g, " "));
-    return new Set(Object.entries(BOOK_PDF).filter(([, re]) => names.some(n => re.test(n))).map(([b]) => b));
+    if (!st?.folder || st.missing) return { books: new Set(), byName: 0 };
+    const data = await libraryData();
+    const indexed = new Set((data?.files ?? []).map(f => f.toLowerCase()));
+    const books = data ? new Set(booksInIndex(data)) : new Set();
+    const loose = st.pdfs.map(f => decodeURIComponent(f.split("/").pop())).filter(n => !indexed.has(n.toLowerCase()));
+    const names = loose.map(n => n.replace(/_/g, " "));
+    for (const [b, sig] of Object.entries(BOOK_PDF)) if (names.some(n => sig.name.test(n))) books.add(b);
+    return { books, byName: loose.length };
   } catch { return null; }
 }
 
@@ -87,7 +117,7 @@ export class OptionalRulesApp extends ApplicationV2 {
     const filter = this._filter ?? "";
     const showAll = gm || this._showAll;
     // A supplement's optional rules appear once its PDF is in the AI library (core always; rules already on stay).
-    const owned = gm ? await ownedBooks() : null;
+    const lib = gm ? await ownedBooks() : null, owned = lib?.books ?? null;
     // Victorian Age's rules are for Victorian-era worlds only.
     const victorian = game.settings.get("mta20", "era") === "victorian";
     const eraOk = r => r.book !== "M20 Victorian Age" || victorian;
@@ -113,6 +143,7 @@ export class OptionalRulesApp extends ApplicationV2 {
         : `The optional rules this chronicle uses (${count}). Open a rule to see how it works.`}</p>
       ${gm && !victorian ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-hourglass"></i> The Victorian Age's optional rules appear in worlds set to the Victorian era (System Settings → Era).</p>` : ""}
       ${missing.length ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-book"></i> Not shown: the optional rules of ${missing.map(esc).join(", ")}. Each book's rules appear here once its PDF is in your library (Configure AI Assistant → PDF library).</p>` : ""}
+      ${lib?.byName ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-magnifying-glass"></i> ${lib.byName} PDF${lib.byName > 1 ? "s aren't" : " isn't"} in the library index yet, so ${lib.byName > 1 ? "they were" : "it was"} recognised by file name. Rebuild the index (Configure AI Assistant → PDF library) to check the books themselves.</p>` : ""}
       <div class="mta-or-tools"><input type="search" name="_filter" placeholder="Find a rule…" value="${esc(filter)}">
         ${gm ? `<button type="button" data-action="all" data-value="off" class="mta-btn small">All off</button>` : `<label class="mta-check"><input type="checkbox" name="_showAll" ${this._showAll ? "checked" : ""}><span>Show every optional rule</span></label>`}</div>
       <div class="mta-or-list">${byBook.map(g => `<section class="mta-or-book"><h3>${esc(g.book)} <small>(<span data-count>${g.rules.length}</span>)</small></h3>${g.rules.map(row).join("")}</section>`).join("") || `<p class="mta-hint">No optional rules are in play.</p>`}</div>

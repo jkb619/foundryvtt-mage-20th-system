@@ -120,6 +120,12 @@ export async function libraryIndex() {
   } catch { return null; }
 }
 
+/** The saved index's data ({built, files, chunks}) for the configured folder, or null. */
+export async function libraryData() {
+  await libraryIndex();
+  return _library?.folder === libraryFolder() ? _library.data : null;
+}
+
 export async function libraryStatus() {
   const folder = libraryFolder();
   if (!folder) return { folder: "", pdfs: [], indexed: null };
