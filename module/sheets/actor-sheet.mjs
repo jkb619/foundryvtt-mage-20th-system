@@ -8,7 +8,7 @@ const TextEditor = () => foundry.applications.ux.TextEditor.implementation;
 const T = "systems/mta20/templates/actor";
 
 /** Item types that describe who a character is; dropping one fills in an identity field instead of adding an item. */
-export const IDENTITY_TYPES = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"];
+export const IDENTITY_TYPES = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "society"];
 
 /**
  * Apply an Affiliation, Sect, Archetype or Essence item to an actor's identity fields.
@@ -22,6 +22,20 @@ export async function applyIdentityItem(actor, item) {
       upd["system.identity.affiliation"] = item.name;
       if (isMage) upd["system.technocratic"] = !!item.system.technocratic;
       break;
+    case "society": {
+      // A sorcerous society (M20 Sorcerer): it becomes the character's group; a sorcerer with no Affinity Path takes the
+      // first of the society's favoured Paths it already has.
+      if (actor.type === "spirit") return ui.notifications.warn("Spirits don't belong to a society.");
+      upd["system.identity.affiliation"] = item.name;
+      if (actor.type === "sorcerer" && !actor.system.casting?.affinity) {
+        const fav = (item.system.paths ?? []).map(n => n.toLowerCase());
+        const have = actor.items.find(i => i.type === "path" && fav.includes(i.name.toLowerCase()));
+        if (have) upd["system.casting.affinity"] = have.name;
+      }
+      const fav = [...(item.system.paths ?? []), ...(item.system.phenomena ?? [])];
+      if (fav.length) ui.notifications.info(`${item.name} favours ${fav.join(", ")}.`);
+      break;
+    }
     case "sect":
       upd["system.identity.sect"] = item.name;
       if (!actor.system.identity?.affiliation && item.system.affiliation) upd["system.identity.affiliation"] = item.system.affiliation;
@@ -73,7 +87,7 @@ export async function applyIdentityItem(actor, item) {
     }
   }
   await actor.update(upd);
-  const field = { affiliation: "affiliation", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor", concept: "concept", paradigm: "paradigm", practice: "practice", instrument: "instruments" }[item.type];
+  const field = { affiliation: "affiliation", society: "society", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor", concept: "concept", paradigm: "paradigm", practice: "practice", instrument: "instruments" }[item.type];
   ui.notifications.info(`${actor.name}: ${field} set to ${item.name}.`);
   return null;
 }
