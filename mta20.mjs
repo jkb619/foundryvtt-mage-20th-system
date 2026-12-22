@@ -51,6 +51,7 @@ import { registerSyrinscape } from "./module/apps/syrinscape.mjs";
 import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
+import { registerCameraFrames } from "./module/apps/camera-frames.mjs";
 import { registerExperience, paysXp } from "./module/rules/experience.mjs";
 import { registerLivingTokens } from "./module/apps/living-token.mjs";
 import { registerPaintArt } from "./module/apps/paint-art.mjs";
@@ -114,6 +115,7 @@ Hooks.once("init", () => {
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
   registerCombatTracker();
+  registerCameraFrames();
   registerLivingTokens();
   registerPaintArt();
   registerImprovLog();

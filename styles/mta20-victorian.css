@@ -36,3 +36,33 @@ body.mta20-victorian .mta20 h2, body.mta20-victorian .mta20 h3, body.mta20-victo
 body.mta20-victorian.mta20-ui #pause figcaption, body.mta20-victorian.mta20-ui #pause h3 { letter-spacing: 0.12em; }
 /* Gold filigree edge on windows. */
 body.mta20-victorian .application.mta20 { box-shadow: 0 0 0 1px #6b5122, 0 0 0 3px rgba(196, 160, 82, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6); }
+
+/* Webcam frames in a Victorian world: an oval gilt cameo on damask, with an engraved brass nameplate. */
+body.mta20-victorian.mta20-ui .camera-view {
+  border-radius: 6px;
+  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.025) 0 6px, transparent 6px 12px), radial-gradient(ellipse at 50% 40%, #3a1a52, #150a20 80%);
+  box-shadow: 0 0 0 1px #1a0c10, 0 0 0 3px #c9a24a, 0 0 0 4px #4a3110, 0 6px 14px #000;
+}
+body.mta20-victorian.mta20-ui .camera-view::before { display: none; }
+body.mta20-victorian.mta20-ui #camera-views .camera-view .video-container {
+  position: relative; width: 70%; aspect-ratio: 4 / 5; margin: 10px auto 38px; border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 0 3px #e3c46d, 0 0 0 5px #6b4a17, 0 0 0 6px #f3dd8e, 0 0 12px 6px rgba(0, 0, 0, 0.7), inset 0 0 18px rgba(0, 0, 0, 0.8);
+}
+body.mta20-victorian.mta20-ui .camera-view .video-container :is(video, img) { width: 100%; height: 100%; object-fit: cover; }
+body.mta20-victorian.mta20-ui .camera-view::after { inset: 4px; border: 1px solid rgba(227, 196, 109, 0.3); border-radius: 4px; }
+body.mta20-victorian.mta20-ui #camera-views .camera-view.speaking .video-container { box-shadow: 0 0 0 3px #fff1b8, 0 0 0 5px #6b4a17, 0 0 0 6px #f3dd8e, 0 0 18px 8px rgba(255, 230, 150, 0.55), inset 0 0 18px rgba(0, 0, 0, 0.8); }
+body.mta20-victorian.mta20-ui .camera-view.speaking::after { border-color: rgba(255, 230, 150, 0.6); box-shadow: none; }
+body.mta20-victorian.mta20-ui .camera-view .bottom { background: none; }
+body.mta20-victorian.mta20-ui .camera-view .player-name::before { display: none; }
+body.mta20-victorian.mta20-ui .camera-view .player-name strong {
+  inset: auto 16% 6px 16%; line-height: 22px; border-radius: 3px;
+  font-family: "IM Fell English SC", serif; font-size: 13px; letter-spacing: 0.06em; text-transform: none; color: #2b1a08;
+  background: linear-gradient(#f0d48a, #c9a24a 55%, #8a6a2a); box-shadow: 0 0 0 1px #4a3110, inset 0 1px 0 rgba(255, 245, 210, 0.7);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
+}
+body.mta20-victorian .camera-view .mta-cam-marks { background: rgba(30, 18, 8, 0.8); border-color: rgba(227, 196, 109, 0.6); color: #f4e8cc; top: 4px; }
+/* A popped-out (or detached) camera: a gilt rectangle that follows the window's size. */
+body.mta20-victorian.mta20-ui .camera-view .video-container.camera-container-popout {
+  border-radius: 10px; overflow: hidden; margin: 6px 6px 34px;
+  box-shadow: 0 0 0 3px #e3c46d, 0 0 0 5px #6b4a17, 0 0 0 6px #f3dd8e, inset 0 0 18px rgba(0, 0, 0, 0.8);
+}

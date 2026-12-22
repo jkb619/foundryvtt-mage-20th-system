@@ -367,3 +367,36 @@ body.mta20-ui li.concurrent-users { background: #2b1645; color: #ede5f7; }
 body.mta20-ui #players-inactive,
 body.mta20-ui #players-active { background: transparent; }
 body.mta20-ui #players .player { color: #ede5f7; }
+
+/* ---------------- Webcam frames (Foundry A/V camera views) ---------------- */
+body.mta20-ui .camera-view {
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 35%, #2a1440, #120a1c 75%);
+  box-shadow: 0 0 0 1px #1a0c2a, 0 0 0 3px #b08d3c, 0 0 0 4px #1a0c2a, 0 0 16px rgba(155, 106, 214, 0.45), 0 6px 14px #000;
+}
+body.mta20-ui .camera-view::after { inset: 4px; border: 1px solid rgba(233, 199, 95, 0.35); border-radius: 7px; }
+/* Gold corner brackets */
+body.mta20-ui .camera-view::before {
+  content: ""; position: absolute; inset: 6px; z-index: 3; pointer-events: none;
+  background:
+    linear-gradient(#e9c75f, #e9c75f) top left / 16px 2px no-repeat, linear-gradient(#e9c75f, #e9c75f) top left / 2px 16px no-repeat,
+    linear-gradient(#e9c75f, #e9c75f) top right / 16px 2px no-repeat, linear-gradient(#e9c75f, #e9c75f) top right / 2px 16px no-repeat,
+    linear-gradient(#e9c75f, #e9c75f) bottom left / 16px 2px no-repeat, linear-gradient(#e9c75f, #e9c75f) bottom left / 2px 16px no-repeat,
+    linear-gradient(#e9c75f, #e9c75f) bottom right / 16px 2px no-repeat, linear-gradient(#e9c75f, #e9c75f) bottom right / 2px 16px no-repeat;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
+}
+body.mta20-ui .camera-view.speaking::after { border: 2px solid #c39bff; box-shadow: inset 0 0 18px rgba(195, 155, 255, 0.55); }
+body.mta20-ui .camera-view .bottom { background: linear-gradient(to top, rgba(18, 10, 28, 0.92) 70%, transparent); }
+body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-head); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #f3e3b8; text-shadow: 0 1px 3px #000; }
+/* Mage details: health for all, Willpower and a Paradox glow for the Storyteller and owner. */
+.camera-view .mta-cam-marks { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 8px; pointer-events: auto;
+  padding: 1px 8px; border-radius: 9px; background: rgba(18, 10, 28, 0.78); border: 1px solid rgba(233, 199, 95, 0.45);
+  font-family: var(--mta-font-body); font-size: 11px; color: #ede5f7; white-space: nowrap; }
+.camera-view .mta-cam-marks i { font-size: 9px; opacity: 0.8; }
+.camera-view .mta-cam-marks .hurt { color: #ffb36b; }
+.camera-view.mta-cam-paradox { box-shadow: 0 0 0 1px #1a0c2a, 0 0 0 3px #b08d3c, 0 0 0 4px #1a0c2a, 0 0 22px rgba(255, 170, 60, 0.75), 0 6px 14px #000 !important; }
+.camera-view.mta-cam-paradox-high { box-shadow: 0 0 0 1px #1a0c2a, 0 0 0 3px #b08d3c, 0 0 0 4px #1a0c2a, 0 0 26px rgba(255, 60, 90, 0.85), 0 6px 14px #000 !important; animation: mta-cam-pulse 2.4s ease-in-out infinite; }
+@keyframes mta-cam-pulse { 50% { filter: brightness(1.15); } }
+@media (prefers-reduced-motion: reduce) { .camera-view.mta-cam-paradox-high { animation: none; } }
+/* A player's character in place of a switched-off camera (living portrait loop or picture). */
+.camera-view .video-container .mta-cam-portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; z-index: 1; }
