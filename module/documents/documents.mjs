@@ -179,6 +179,7 @@ export class MtaItem extends Item {
       case "background":
         return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name, queue });
       case "wonder": return R.useWonder(actor, this, { queue });
+      case "vehicle": return import("../dice/vehicles.mjs").then(V => V.driveVehicle(actor, this, { queue }));
       default: return this.toChat();
     }
   }

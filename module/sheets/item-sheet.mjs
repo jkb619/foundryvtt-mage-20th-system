@@ -14,7 +14,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       use: MtaItemSheet.#onUse,
       toChat: MtaItemSheet.#onChat,
       deleteItem: MtaItemSheet.#onDelete,
-      exportPdf: MtaItemSheet.#onExportPdf
+      exportPdf: MtaItemSheet.#onExportPdf,
+      vehicleRam: MtaItemSheet.#onVehicle, vehicleHit: MtaItemSheet.#onVehicle, vehicleBoom: MtaItemSheet.#onVehicle, vehicleRepair: MtaItemSheet.#onVehicle
     }
   };
 
@@ -61,7 +62,12 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (item.type === "sphere") {
       ctx.ranks = await Promise.all((s.ranks ?? []).map(async r => ({ ...r, enriched: await TE.enrichHTML(r.html, { relativeTo: item }) })));
     }
-    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool"]) ctx[`is_${t}`] = item.type === t;
+    for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool", "vehicle"]) ctx[`is_${t}`] = item.type === t;
+    if (item.type === "vehicle") {
+      ctx.vehicleClasses = Object.fromEntries(Object.entries(MTA.vehicleClasses).map(([k, v]) => [k, v.label]));
+      ctx.vehicleSkills = { drive: "Drive", pilot: "Pilot", jetpack: "Jetpack" };
+      ctx.vehicleChart = Object.entries(MTA.vehicleClasses).map(([k, c]) => ({ label: c.label, rows: MTA.vehicleChart.filter(r => r.cls === k) })).filter(g => g.rows.length);
+    }
     // Sorcerer items (M20 Sorcerer): their own badge, dot scales and the Path's own Aspects.
     ctx.is_sorcerer = ["path", "ritual", "phenomenon", "society", "tool"].includes(item.type);
     if (ctx.is_sorcerer) {
@@ -81,10 +87,10 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     ctx.dropToSheet = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"].includes(item.type);
     ctx.is_focus = ["paradigm", "practice", "instrument"].includes(item.type);
     // Per-character details only make sense once the item belongs to someone (or for loose world items being prepared).
-    ctx.showDetail = !item.pack && ["background", "merit", "flaw", "power", "wonder", "weapon", "armor", "gear"].includes(item.type);
+    ctx.showDetail = !item.pack && ["background", "merit", "flaw", "power", "wonder", "weapon", "armor", "gear", "vehicle"].includes(item.type);
     ctx.detailHint = ({ background: "For this character: who or what it is, and why (e.g. which allies, what the Sanctum looks like)",
       merit: "How this shows up for this character", flaw: "How this shows up for this character" })[item.type] ?? "Notes for this character";
-    ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power"].includes(item.type);
+    ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power", "vehicle"].includes(item.type);
     return ctx;
   }
 
@@ -112,6 +118,29 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     return this.item.update({ [path]: value });
   }
   static #onUse() { return this.item.use(); }
+  /** Vehicle buttons: ram or crash, damage, the exploding tank, repairs. */
+  static async #onVehicle(event, target) {
+    const V = await import("../dice/vehicles.mjs");
+    const item = this.item, actor = item.actor;
+    switch (target.dataset.action) {
+      case "vehicleRam": return V.ramWith(actor, item);
+      case "vehicleHit": return V.hitVehicle(item);
+      case "vehicleBoom": return V.explodeVehicle(actor, item);
+      case "vehicleRepair": return item.update({ "system.structure.value": item.system.structure.max });
+    }
+  }
+
+  /** Choosing a vehicle from the M20 charts fills in its traits. */
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    this.element.querySelector("[data-vehicle-preset]")?.addEventListener("change", async ev => {
+      const name = ev.target.value;
+      if (!name) return;
+      const V = await import("../dice/vehicles.mjs");
+      const sys = V.fromChart(name);
+      if (sys) await this.item.update({ system: sys, ...(this.item.name === "New Vehicle" || /^vehicle$/i.test(this.item.name) ? { name } : {}) });
+    });
+  }
   static #onChat() { return this.item.toChat(); }
   static async #onDelete() {
     const item = this.item;

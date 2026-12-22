@@ -15,6 +15,9 @@
     <label data-tooltip="Cover and Concealment chart (M20 p. 419): how hard the target is to hit">Target
       <select name="coverId">{{#each targetCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
+    <label data-tooltip="Shooting at someone in a vehicle (M20 p. 459): the vehicle protects them unless the shot rolls 4+ successes, or aim through a window">Vehicle
+      <select name="inVehicle">{{#each inVehicle}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
+    </label>
     <label data-tooltip="Cover and Concealment chart (M20 p. 419): firing from cover, or on the move, is harder too">You
       <select name="shooterId">{{#each shooterCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>

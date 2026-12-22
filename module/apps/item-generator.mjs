@@ -19,7 +19,7 @@ export const ITEM_FOLDER = "AI Items";
 const IMAGE_DIR = "mta20-items";
 
 export const ITEM_KINDS = {
-  auto: "Let the AI choose", weapon: "Weapon", armor: "Armour", wonder: "Wonder (Talisman, Device, Fetish…)", gear: "Gear (mundane item)",
+  auto: "Let the AI choose", weapon: "Weapon", armor: "Armour", wonder: "Wonder (Talisman, Device, Fetish…)", gear: "Gear (mundane item)", vehicle: "Vehicle",
   rote: "Rote", power: "Power (Spirit Charm or creature power)", merit: "Merit", flaw: "Flaw", background: "Background",
   ritual: "Sorcerer: ritual", path: "Sorcerer: hedge-magic Path", phenomenon: "Sorcerer: psychic phenomenon", tool: "Sorcerer: Tool, Artifact, potion or creation"
 };
@@ -30,7 +30,8 @@ Make the item described. First choose its type:
 - weapon: anything used to hurt someone (knife, pistol, bat, sword, claws on a glove). Fill weapon.
 - armor: worn protection (vest, riot gear, leather duster). Fill armor.
 - wonder: an enchanted or Enlightened object that holds magick: Talisman (casts Effects, has Arete), Artifact (permanent Effect, no Arete), Charm or Fetish (one Effect or a bound spirit), Periapt (stores Quintessence), Matrix, Grimoire, Technocratic Device or Invention. Fill wonder.
-- gear: a mundane thing with no rules of its own (a phone, a car, a lockpick set, a ledger). Fill gear.
+- gear: a mundane thing with no rules of its own (a phone, a lockpick set, a ledger). Fill gear.
+- vehicle: anything people ride or drive: bikes, motorcycles, cars, trucks, military vehicles, aircraft, boats, jetpacks, a Technocratic or Etherite craft. Fill vehicle.
 - rote: a learned magickal procedure rather than an object. Fill rote.
 - power: a Spirit Charm or a creature's power. Fill power.
 - Sorcerer items (M20 Sorcerer; unAwakened hedge magicians and psychics, no Arete, Spheres or Paradox):
@@ -44,6 +45,7 @@ Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
 Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3; soaks "lethal" for ordinary armour, "bashing" for padding that only stops blows, "aggravated" only for magickal or supernatural protection.
 Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
+Vehicles (M20 pp. 457-462): cls cycle, car, truck, military, aircraft, boat or other; skill drive, pilot (aircraft) or jetpack. safe and max are speeds in mph as text ("70"), "3x" for a multiple of the rider's Strength (bicycles), or words ("wind", "Mach 2"); +1 difficulty per 10 mph over safe. maneuver 0-10 caps the driving dice pool. durability: health levels its body stops (sides: a weaker side value for tanks, else 0); structure: damage before it's a wreck. exposed true when the body doesn't protect the rider (cycles, jetpacks, gyrocopters). weapons: mounted weapons in short, with difficulty, damage dice and range, or "" for none. Benchmarks from the charts (safe/max/maneuver/crew/passengers/durability/structure): ${MTA.vehicleChart.map(r => `${r.name} ${r.safe}/${r.max}/${r.maneuver}/${r.crew}/${r.passengers}/${r.durability}${r.sides ? `(${r.sides} sides)` : ""}/${r.structure}`).join("; ")}. A magickal or Enlightened vehicle can go past these, but say how in the description.
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
 Traits: value in points or dots; category physical, mental, social, supernatural or other.
@@ -60,6 +62,8 @@ export const ITEM_SCHEMA = obj({
   armor: obj({ rating: I, penalty: I, soaks: { type: "string", enum: ["bashing", "lethal", "aggravated"] } }),
   wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B }),
   gear: obj({ quantity: I }),
+  vehicle: obj({ cls: enm(Object.keys(MTA.vehicleClasses)), skill: enm(["drive", "pilot", "jetpack"]), safe: S, max: S, maneuver: I, crew: I, passengers: I,
+    durability: I, sides: I, structure: I, exposed: B, weapons: S }),
   rote: obj({ spheres: sphereObj, style: enm(["coincidental", "vulgar", "either"]), successes: S, instruments: S, practice: S }),
   power: obj({ kind: enm(Object.keys(MTA.powerKinds)), value: I, cost: S, pool: S, difficulty: I }),
   trait: obj({ value: I, category: enm(Object.keys(MTA.meritCategories)) }),
@@ -92,6 +96,10 @@ export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
       break;
     }
     case "gear": base.system.quantity = clamp(d.gear?.quantity || 1, 1, 9999); break;
+    case "vehicle": { const v = d.vehicle ?? {}, structure = clamp(v.structure || 4, 0, 99);
+      Object.assign(base.system, { cls: v.cls in MTA.vehicleClasses ? v.cls : "car", skill: ["drive", "pilot", "jetpack"].includes(v.skill) ? v.skill : "drive",
+        safe: String(v.safe || "60"), max: String(v.max || "100"), maneuver: clamp(v.maneuver, 0, 10), crew: clamp(v.crew || 1, 0, 50), passengers: clamp(v.passengers, 0, 500),
+        durability: clamp(v.durability, 0, 40), sides: clamp(v.sides, 0, 40), structure: { value: structure, max: structure }, exposed: !!v.exposed, weapons: String(v.weapons ?? "") }); break; }
     case "rote": Object.assign(base.system, { spheres: spheres(r.spheres), style: r.style || "coincidental", successes: r.successes ?? "", instruments: r.instruments ?? "", practice: r.practice ?? "" }); break;
     case "power": Object.assign(base.system, { kind: p.kind || "power", value: clamp(p.value, 0, 10), cost: p.cost ?? "", pool: p.pool ?? "", difficulty: clamp(p.difficulty || 6, 0, 10) }); break;
     case "merit": case "flaw": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), category: t.category || "other" }); break;

@@ -194,6 +194,62 @@ MTA.shooterCover = [
   { id: "wall", diff: 1, label: "Firing from behind a wall (+1)" }, { id: "head", diff: 2, label: "Only your head exposed (+2)" }
 ];
 
+/* Vehicles (M20 pp. 457-462). */
+/**
+ * Vehicle classes: mass = extra dice in a collision; shield = extra protection for the people inside; exposed = the
+ * vehicle's Durability doesn't protect its rider; skill = the Ability that drives it; minSkill = dots needed under the
+ * optional Minimum Driving Skill rule.
+ */
+MTA.vehicleClasses = {
+  cycle: { label: "Cycle", mass: 0, shield: 0, exposed: true, skill: "drive", minSkill: 3 },
+  car: { label: "Car", mass: 1, shield: 0, exposed: false, skill: "drive", minSkill: 1 },
+  truck: { label: "Truck", mass: 3, shield: 3, exposed: false, skill: "drive", minSkill: 3 },
+  military: { label: "Military vehicle", mass: 5, shield: 0, exposed: false, skill: "drive", minSkill: 3 },
+  aircraft: { label: "Aircraft", mass: 0, shield: 0, exposed: false, skill: "pilot", minSkill: 1 },
+  boat: { label: "Boat", mass: 0, shield: 0, exposed: false, skill: "drive", minSkill: 1 },
+  other: { label: "Other", mass: 0, shield: 0, exposed: false, skill: "drive", minSkill: 0 }
+};
+/** The M20 vehicle charts' numbers (speeds in mph; "3x" means three times the rider's Strength). */
+MTA.vehicleChart = [
+  ["Unicycle", "cycle", "1x", "3x", 5, 1, 0, 1, 3], ["Mountain bike", "cycle", "3x", "8x", 5, 1, 0, 2, 4], ["Racing bike", "cycle", "4x", "10x", 6, 1, 0, 2, 3],
+  ["Dirt bike", "cycle", 50, 80, 9, 1, 0, 4, 4], ["Light motorcycle", "cycle", 75, 130, 8, 1, 0, 2, 3], ["Touring motorcycle", "cycle", 90, 170, 5, 1, 1, 4, 4],
+  ["Crotch rocket", "cycle", 100, 200, 7, 1, 0, 2, 3], ["Armed hypercycle", "cycle", 120, 250, 7, 1, 0, 5, 5, "#1"], ["ATV", "cycle", 30, 70, 5, 1, 0, 3, 5],
+  ["Jeep", "car", 60, 80, 6, 1, 4, 4, 6, "#2"], ["Compact car", "car", 70, 130, 6, 1, 1, 3, 3], ["Midsize sedan", "car", 70, 120, 5, 1, 3, 3, 4],
+  ["Station wagon", "car", 80, 120, 4, 1, 5, 3, 5], ["Sports car", "car", 130, 200, 9, 1, 1, 3, 4], ["Street racer", "car", 70, 240, 8, 1, 1, 4, 4],
+  ["Cop car", "car", 80, 200, 7, 1, 3, 5, 5], ["Police interceptor", "car", 100, 250, 8, 1, 3, 5, 5], ["Spy supercar", "car", 100, 250, 10, 1, 1, 6, 5, "#2"],
+  ["Limo", "truck", 70, 110, 4, 1, 5, 4, 6], ["Armored limo", "truck", 70, 100, 4, 1, 5, 8, 6, "#2"], ["Stretch car", "truck", 80, 100, 3, 1, 7, 3, 5],
+  ["Pickup truck", "truck", 70, 110, 6, 1, 4, 3, 6], ["SUV or van", "truck", 60, 120, 6, 1, 7, 4, 7], ["Armored supervan", "truck", 50, 100, 5, 1, 3, 10, 10],
+  ["Off-road truck", "truck", 60, 90, 5, 1, 3, 4, 7], ["Hummer", "truck", 80, 120, 5, 1, 5, 5, 8, "#2"], ["Armored car", "truck", 60, 80, 4, 1, 5, 10, 10],
+  ["RV", "truck", 60, 80, 3, 1, 5, 3, 8], ["Bus", "truck", 60, 100, 3, 1, 20, 4, 8], ["Large truck", "truck", 60, 110, 4, 1, 1, 4, 6],
+  ["Heavy truck", "truck", 60, 100, 4, 1, 5, 6, 8], ["18-wheeler", "truck", 70, 110, 4, 1, 1, 5, 8],
+  ["APC", "military", 30, 60, 4, 2, 11, 12, 15, "#2"], ["Riot tank", "military", 30, 50, 3, 2, 0, 10, 15, "riot"],
+  ["Light tank", "military", 20, 30, 2, 4, 0, 18, 18, "light tank", 15], ["Heavy tank", "military", 30, 50, 2, 4, 0, 22, 25, "heavy tank", 20],
+  ["Hot air balloon", "aircraft", "wind", "wind", 0, 1, 3, 4, 4], ["Jetpack", "aircraft", 100, 250, 10, 1, 0, 4, 4, "", 0, "jetpack"],
+  ["Ornithopter", "aircraft", 120, 200, 10, 1, 0, 4, 2], ["Gyrocopter", "aircraft", 70, 150, 5, 1, 0, 3, 3, "", 0, "gyro"],
+  ["News copter", "aircraft", 140, 220, 6, 1, 1, 4, 6], ["Large helicopter", "aircraft", 150, 250, 6, 2, 4, 5, 6],
+  ["Attack chopper", "aircraft", 180, 280, 9, 3, 0, 12, 10, "attack chopper"], ["Military utility helicopter", "aircraft", 180, 280, 7, 3, 10, 8, 10, "utility"],
+  ["Black helicopter", "aircraft", 200, 400, 10, 2, 0, 13, 13, "black"], ["Small prop plane", "aircraft", 110, 170, 5, 1, 3, 5, 6],
+  ["Medium prop plane", "aircraft", 180, 230, 4, 2, 10, 6, 8], ["Large prop plane", "aircraft", 300, 400, 3, 2, 50, 6, 10],
+  ["Business jet", "aircraft", 350, 450, 4, 2, 20, 8, 15], ["Fighter jet", "aircraft", "Mach 2", "Mach 2.5", 7, 1, 0, 8, 15, "fighter"]
+].map(([name, cls, safe, max, maneuver, crew, passengers, durability, structure, arms = "", sides = 0, special = ""]) => ({
+  name, cls, safe: String(safe), max: String(max), maneuver, crew, passengers, durability, sides, structure,
+  exposed: special === "jetpack" || special === "gyro" || cls === "cycle",
+  skill: special === "jetpack" ? "jetpack" : MTA.vehicleClasses[cls].skill,
+  weapons: ({
+    "#1": "Any two of: twin .30 cal machine guns (diff 6, 12 dice, rate 5, 800 yd, 100 shots), an oil-slick jet (−6 to pursuers' Drive), a smoke jet (−4 to pursuers' Perception and Drive), six rockets (diff 8, 15 dice, 3,000 yd), a 30 mm cannon (diff 7, 15 dice, rate 8, 1,200 yd)",
+    "#2": "Civilian: none. Military: twin .30 cal machine guns, a 30 mm cannon, a .50 cal machine gun (diff 7, 12 dice, rate 5, 1,000 yd), a grenade launcher (diff 6, 400 yd) or a TOW rocket (diff 6, 16 dice, 2,500 yd)",
+    riot: "Two grenade launchers (gas), two .30 cal machine guns and a battering ram; can be sealed",
+    "light tank": "105 mm cannon (diff 7, 20 dice, 1,200 yd), two .50 cal machine guns, two grenade launchers; can be sealed",
+    "heavy tank": "120 mm cannon (diff 7, 30 dice, 2,000 yd), three .50 cal machine guns, four grenade launchers; can be sealed",
+    "attack chopper": "30 mm cannon, 16 TOW missiles, 16 rockets",
+    utility: "Two .30 cal machine guns, or two 30 mm cannons, or six rockets and two .30 cal machine guns",
+    black: "Two .30 cal machine guns, two 30 mm cannons, 12 rockets, 16 TOW missiles; a stealth mode",
+    fighter: "20 mm cannon (diff 7, 15 dice, rate 3, 1,000 yd), missiles (diff 8, 15 to 20 dice), smart bombs (diff 6, 40 dice)"
+  })[arms] ?? ""
+}));
+/** Crashes (M20 p. 459): the vehicle's Durability + 1 die per 10 mph + its class's mass, bashing. */
+MTA.ramDice = (v, mph) => Math.max(0, (v.durability ?? 0) + Math.floor(Math.max(0, mph) / 10) + (MTA.vehicleClasses[v.cls]?.mass ?? 0));
+
 MTA.wonderKinds = {
   talisman: "Talisman", artifact: "Artifact", charm: "Charm", fetish: "Fetish", periapt: "Periapt",
   matrix: "Matrix", grimoire: "Grimoire", device: "Device", invention: "Invention", other: "Other"

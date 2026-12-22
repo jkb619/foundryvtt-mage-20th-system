@@ -178,38 +178,9 @@
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>PDF library (optional)</legend>
-    <p class="mta-hint">A folder inside Foundry's Data folder holding your own Mage PDFs. The default, <code>systems/mta20/storage/mta20-library</code>, is created automatically and is kept when Foundry updates the system. The system indexes the PDFs once and sends only a few relevant passages with each AI request. <b>Uninstalling the system deletes it</b>, so keep copies of your PDFs elsewhere.</p>
-    <div class="mta-form-row">
-      <label class="grow">Folder (inside Data) <input type="text" name="aiLibraryPath" value="{{libraryPath}}" {{#unless isGM}}disabled{{/unless}}/></label>
-      {{#if isGM}}<button type="button" class="mta-btn" data-action="browse"><i class="fa-solid fa-folder-open"></i> Browse</button>{{/if}}
-      <label>Passages per request <input type="number" name="aiLibraryChunks" value="{{chunks}}" min="0" max="10"/></label>
-    </div>
-    <div class="mta-library-status">
-      {{#if library.missing}}<p class="mta-warn">The folder "{{library.folder}}" doesn't exist{{#if isGM}} and couldn't be created{{/if}}. Create it inside Data and copy your PDFs in.</p>
-      {{else}}
-      <p><b>{{library.pdfs.length}}</b> PDF(s) found{{#if library.indexed}}; index built {{library.indexed.built}} with <b>{{library.indexed.chunks}}</b> passages from {{library.indexed.files.length}} book(s).{{else}}; not indexed yet.{{/if}}</p>
-      {{/if}}
-      {{#if library.pdfs.length}}<ul class="mta-pdf-list">{{#each library.pdfs}}<li><i class="fa-solid fa-file-pdf"></i> {{mtaBaseName this}}</li>{{/each}}</ul>{{/if}}
-      {{#if isGM}}
-      <div class="mta-pdf-drop" data-pdf-drop>
-        <i class="fa-solid fa-file-arrow-up"></i>
-        <div><b>Drop PDFs or folders of PDFs here</b></div>
-        <small>Folders are searched, subfolders included; other files are skipped. Everything is uploaded into the library and indexed automatically.</small>
-        <div class="mta-pdf-buttons">
-          <button type="button" class="mta-btn" data-choose="files"><i class="fa-solid fa-file-pdf"></i> Choose PDFs…</button>
-          <button type="button" class="mta-btn" data-choose="folder"><i class="fa-solid fa-folder-open"></i> Choose a folder…</button>
-          <button type="button" class="mta-btn" data-action="copyPath" data-tooltip="Copy the folder's Windows path to open it in File Explorer"><i class="fa-solid fa-copy"></i> Copy folder path</button>
-        </div>
-        <input type="file" data-pick="files" accept=".pdf,application/pdf" multiple hidden/>
-        <input type="file" data-pick="folder" webkitdirectory directory multiple hidden/>
-      </div>
-      <p class="mta-hint">If dropping shows a <i class="fa-solid fa-ban"></i> cursor everywhere, Windows is blocking drag and drop because Foundry is running as administrator. Use the buttons above, or start Foundry normally (not "Run as administrator").</p>
-      <progress class="mta-pdf-progress" data-pdf-progress max="100" value="0" hidden></progress>
-      <div class="mta-form-row"><button type="button" class="mta-btn" data-action="index"><i class="fa-solid fa-book-open-reader"></i> Rebuild PDF index</button><span data-index-result class="mta-test-result"></span></div>
-      <p class="mta-hint">To remove a book, delete it from the folder in Windows File Explorer, then press Rebuild PDF index (Foundry can't delete files from the browser).</p>
-      {{/if}}
-    </div>
+    <legend>PDF library</legend>
+    <p class="mta-hint">Your Mage PDFs have their own window now, since they do more than feed the AI (rule lookups, and which supplements' optional rules appear): Game Settings → System Settings → <b>PDF library</b>.</p>
+    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="library"><i class="fa-solid fa-book"></i> Open the PDF library</button></div>
   </fieldset>
   <footer class="mta-form-footer"><button type="submit" class="mta-btn active"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>
 </div>

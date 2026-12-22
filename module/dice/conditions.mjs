@@ -43,6 +43,9 @@ export const CONDITION_CATALOGUE = [
   { id: "cold", label: "Freezing cold or heatstroke", kind: "dice", value: -2, page: "M20 p. 474" },
   { id: "drunk", label: "Drunk, drugged or poisoned", kind: "dice", value: -2, page: "M20 p. 387" },
   { id: "reload", label: "Reloading and firing in the same turn", kind: "dice", value: -2, page: "M20 p. 419", attack: "ranged" },
+  { id: "carSlow", label: "Firing from a moving vehicle, low speed", kind: "dice", value: -1, page: "M20 p. 459", attack: "ranged" },
+  { id: "carMid", label: "Firing from a moving vehicle, fair speed", kind: "dice", value: -2, page: "M20 p. 459", attack: "ranged" },
+  { id: "carFast", label: "Firing from a moving vehicle, high speed (worse on rough ground)", kind: "dice", value: -3, page: "M20 p. 459", attack: "ranged" },
   { id: "confident", label: "Confident, inspired or well prepared", kind: "dice", value: 1, page: "M20 p. 387" },
   { id: "focused", label: "Calm, rested and fully focused", kind: "dice", value: 2, page: "M20 p. 387" }
 ];

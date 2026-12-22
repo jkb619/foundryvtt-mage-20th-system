@@ -160,7 +160,7 @@ export async function ruleLookup(query, { pdfOnly = false } = {}) {
   for (const h of journals) { const key = `${h.journal}|${h.page}`; if (!books.has(key)) books.set(key, await bookFor(h.journal, h.page).catch(() => null)); }
   if (!journals.length && !pdfs.length) {
     return ChatMessage.implementation.create({ speaker: { alias: "Rules" }, whisper: me,
-      content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-book"></i> ${esc(query)}</h3><p>Nothing found in ${pdfOnly ? "the PDF library (the Storyteller builds it in Configure AI Assistant → PDF library)" : "the reference journals or the PDF library"}. Try other words (for example "soak aggravated" or "Paradox backlash").</p></div>`,
+      content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-book"></i> ${esc(query)}</h3><p>Nothing found in ${pdfOnly ? "the PDF library (the Storyteller builds it in Game Settings → System Settings → PDF library)" : "the reference journals or the PDF library"}. Try other words (for example "soak aggravated" or "Paradox backlash").</p></div>`,
       flags: { mta20: { kind: "rule" } } });
   }
   const jItems = journals.map(h => `<li><div class="src"><b>${esc(h.journal)}</b> › ${esc(h.page)}

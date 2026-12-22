@@ -285,7 +285,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
     if (actor.type === "sorcerer") ctx.sorc = sorcererContext(actor);
     ctx.items = {
-      rotes: byType("rote"), weapons: byType("weapon"), armor: byType("armor"), wonders: byType("wonder"),
+      rotes: byType("rote"), weapons: byType("weapon"), vehicles: byType("vehicle"), armor: byType("armor"), wonders: byType("wonder"),
       backgrounds: byType("background"), merits: byType("merit"), flaws: byType("flaw"), powers: byType("power"),
       gear: byType("gear"), spheres: byType("sphere"), tools: byType("tool").filter(t => !["stored", "potion", "creation"].includes(t.system.kind)),
       made: byType("tool").filter(t => ["stored", "potion", "creation"].includes(t.system.kind))
@@ -507,7 +507,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const type = target.dataset.type;
     const sub = target.dataset.group ? { group: target.dataset.group } : target.dataset.kind ? { kind: target.dataset.kind } : {};
     const names = { ability: "New Ability", background: "New Background", merit: "New Merit", flaw: "New Flaw", rote: "New Rote",
-      weapon: "New Weapon", armor: "New Armor", wonder: "New Wonder", power: "New Power", gear: "New Item" };
+      weapon: "New Weapon", armor: "New Armor", wonder: "New Wonder", power: "New Power", gear: "New Item", vehicle: "New Vehicle" };
     const [item] = await this.actor.createEmbeddedDocuments("Item", [{ name: names[type] ?? "New Item", type, system: sub }]);
     item?.sheet.render(true);
   }

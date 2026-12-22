@@ -68,6 +68,28 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
   }
 }
 
+/**
+ * A vehicle (M20 pp. 457-462). Speeds are text, since some are multiples of the rider's Strength ("3x") or not
+ * numbers at all ("wind", "Mach 2"). structure.value is what's left of its Structure.
+ */
+export class VehicleData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      cls: str("car"), skill: str("drive"),
+      safe: str("70"), max: str("120"), maneuver: int(5, 0, 10),
+      crew: int(1, 0, 50), passengers: int(0, 0, 500),
+      durability: int(3, 0, 40), sides: int(0, 0, 40),
+      structure: new F.SchemaField({ value: int(4, 0, 99), max: int(4, 0, 99) }),
+      exposed: bool(false), weapons: str(), speed: int(0, 0, 5000)
+    };
+  }
+  prepareDerivedData() {
+    this.classLabel = MTA.vehicleClasses[this.cls]?.label ?? this.cls;
+    this.wrecked = this.structure.max > 0 && this.structure.value <= 0;
+  }
+}
+
 export class ArmorData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
       soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }) }; }

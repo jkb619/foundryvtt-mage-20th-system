@@ -187,6 +187,8 @@ export async function rollTrait(actor, preset = {}) {
   }
   const toTray = queued(actor, preset);
   const cap = num(preset.cap);
+  // A vehicle's Maneuverability caps the driving pool (M20 p. 458).
+  const maxPool = num(preset.maxPool);
   const choices = traitChoices(actor);
   const first = resolveTrait(actor, preset.first);
   const second = resolveTrait(actor, preset.second);
@@ -226,7 +228,8 @@ export async function rollTrait(actor, preset = {}) {
         if (take) take.hidden = !(Math.max(2, num(f.difficulty, 6) + cond.diff) <= 4 && pool >= 4 && !inFight(actor));
         // Multiple actions: this action's share of the split pool (M20 p. 388).
         if (cap > 0) pool = Math.min(pool, cap);
-        el.querySelector("[data-preview=pool]").textContent = Math.max(0, pool);
+        if (maxPool > 0 && pool > maxPool) pool = maxPool;
+        el.querySelector("[data-preview=pool]").textContent = Math.max(0, pool) + (maxPool > 0 && pool >= maxPool ? ` (Maneuverability ${maxPool})` : "");
         // Every speciality on the chosen traits, with whether it counts yet (4+ dots) or is flavour.
         const specs = [a, b].filter(t => String(t.spec ?? "").trim()).map(t => t.value >= 4
           ? `<span class="mta-spec-flag on">★</span> <b>${foundry.utils.escapeHTML(t.spec)}</b> (${foundry.utils.escapeHTML(t.label)} ${t.value}): applies when it fits; each 10 counts twice`
@@ -234,7 +237,7 @@ export async function rollTrait(actor, preset = {}) {
         const line = el.querySelector("[data-preview=spec]");
         line.innerHTML = specs.length ? `Specialities: ${specs.join(" · ")}` : "No specialities on these traits.";
       };
-      mountConditions(el, preset.noConditions ? [] : autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity" }), update);
+      mountConditions(el, preset.noConditions ? [] : [...autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity" }), ...(preset.extraConds ?? [])], update);
       el.querySelector(".mta-cond-list")?.addEventListener("click", ev => { const r = ev.target.closest?.(".mta-cond[data-dex]"); if (r && ev.target.type === "checkbox") r.dataset.touched = "1"; });
       el.addEventListener("change", update);
       el.addEventListener("input", update);
@@ -251,7 +254,8 @@ export async function rollTrait(actor, preset = {}) {
   const dreamUsed = form.useDream && data.dream ? data.dream : null;
   if (dreamUsed !== null) { cond.parts.push({ label: `Dream in place of ${b.label}`, value: dreamUsed - b.value }); cond.notes.push("Dream"); await actor.unsetFlag("mta20", "dream"); }
   if (form.usePastLives && data.pastLives) { cond.parts.push({ label: "Past Lives", value: data.pastLives }); cond.notes.push(`Past Lives +${data.pastLives}`); await actor.unsetFlag("mta20", "pastLives"); }
-  const full = a.value + (dreamUsed ?? b.value) + num(form.dice) + cond.dice + (form.usePastLives ? data.pastLives : 0);
+  let full = a.value + (dreamUsed ?? b.value) + num(form.dice) + cond.dice + (form.usePastLives ? data.pastLives : 0);
+  if (maxPool > 0 && full > maxPool) { cond.notes.push(`capped at Maneuverability ${maxPool}`); full = maxPool; }
   const tBoost = form.useBoost ? (data.boostAttack?.n ?? 0) : 0;
   if (tBoost) { await clearBoost(actor, "boostAttack"); cond.notes.push(`magick −${tBoost}`); }
   const diffFinal = Math.max(2, num(form.difficulty, 6) + cond.diff - tBoost);
@@ -981,7 +985,7 @@ function buttonsHtml(buttons = []) {
     .map(([k, v]) => `data-${k}="${foundry.utils.escapeHTML(String(v))}"`).join(" ")}${b.tooltip ? ` data-tooltip="${foundry.utils.escapeHTML(b.tooltip)}"` : ""}><i class="${b.icon}"></i> ${foundry.utils.escapeHTML(b.label)}</button>`).join("");
 }
 
-async function appendToMessage(message, html, buttons = []) {
+export async function appendToMessage(message, html, buttons = []) {
   if (!html && !buttons.length) return;
   const btn = buttonsHtml(buttons);
   const tpl = document.createElement("template");
@@ -1081,7 +1085,9 @@ export async function rollAttack(actor, weapon, opts = {}) {
     ammo: w.kind === "ranged" && w.clip > 0 ? { left: w.ammo, clip: w.clip, empty: w.ammo <= 0 } : null,
     canPushPain: penalty < 0 && !painPushed(actor) && (actor.system.willpower?.value ?? 0) > 0,
     ambush: actor.getFlag?.("mta20", "ambushDice") ?? 0,
-    targetCover: MTA.targetCover, shooterCover: MTA.shooterCover
+    targetCover: MTA.targetCover, shooterCover: MTA.shooterCover,
+    inVehicle: [{ id: "", label: "Not in a vehicle" }, { id: "inside", label: "Inside a vehicle (needs 4+ successes to reach them)" },
+      { id: "window", label: "Through a window (+3)" }, { id: "slit", label: "Through a small window or slit (+5)" }]
   };
   const form = opts.form
     ? { difficulty: w.difficulty, dice: 0, needed: 1, called: 0, cover: 0, mode: "single", aimTurns: 1, range: data.rangeSel ?? "normal",
@@ -1138,6 +1144,9 @@ export async function rollAttack(actor, weapon, opts = {}) {
   if (tc?.diff) { diff += tc.diff; notes.push(`target ${tc.label.replace(/ \(.*/, "").toLowerCase()} +${tc.diff}`); }
   else if (num(form.cover)) { diff += num(form.cover); notes.push(`target in cover +${num(form.cover)}`); }
   if (sc?.diff) { diff += sc.diff; notes.push(`${sc.label.replace(/ \(.*/, "").toLowerCase()} +${sc.diff}`); }
+  // A target inside a vehicle (M20 p. 459): a shot through a window is harder; otherwise the body protects them below 4 successes.
+  if (form.inVehicle === "window") { diff += 3; notes.push("through a window +3"); }
+  if (form.inVehicle === "slit") { diff += 5; notes.push("through a small window +5"); }
   const called = num(form.called);
   if (called) { diff += called; notes.push(`called shot +${called}`); }
   // Magick enhances violence (M20 p. 414): the waiting bonus from an Effect.
@@ -1165,7 +1174,10 @@ export async function rollAttack(actor, weapon, opts = {}) {
   if (r.outcome === "success" && r.successes > 0) {
     const dmg = damagePool(actor, weapon, r.successes, called);
     if (doType) dmg.type = doType;
-    const extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${targetDocs.map(t => t.name).join(", ")}</p>` : "";
+    let extra = targets.length ? `<p class="mta-note">Target${targets.length > 1 ? "s" : ""}: ${targetDocs.map(t => t.name).join(", ")}</p>` : "";
+    if (form.inVehicle === "inside") extra += r.successes >= 4
+      ? `<p class="mta-note"><b>Inside a vehicle:</b> ${r.successes} successes get through to them (M20 p. 459). Heavy weapons may hit someone else inside too.</p>`
+      : `<p class="mta-warn"><b>Inside a vehicle:</b> under 4 successes, so the vehicle takes the hit, not them (M20 p. 459). Use its Damage button on its sheet.</p>`;
     const defend = defenceButtons(targets, DEFENCE_BY_KIND[w.kind] ?? ["dodge"],
       { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid ?? "", wdmg: JSON.stringify(w.damage), successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
     const mv = opts.maneuver ? maneuverAfterHit(opts.maneuver, targets) : { html: "", buttons: [] };

@@ -15,6 +15,7 @@
         {{#if (mtaEq ../cols "merit")}}{{system.value}} pt{{#if system.category}} · {{system.category}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "power")}}{{system.kind}}{{#if system.value}} {{system.value}}{{/if}}{{#if system.cost}} · {{system.cost}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "gear")}}×{{system.quantity}}{{/if}}
+        {{#if (mtaEq ../cols "vehicle")}}{{system.classLabel}} · Maneuver {{system.maneuver}} · Durability {{system.durability}} · Structure {{system.structure.value}}/{{system.structure.max}}{{#if system.wrecked}} · <b>wrecked</b>{{/if}}{{/if}}
       </span>
       <span class="mta-item-ctls">
         {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="Equipped" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}

@@ -35,9 +35,14 @@ export function registerAiSettings() {
   registerVoiceSettings();
   registerAudioGenSettings();
 
+  game.settings.registerMenu("mta20", "pdfLibraryMenu", {
+    name: "PDF library", label: "Your Mage PDFs", icon: "fa-solid fa-book",
+    hint: "The folder of your Mage PDFs and its index: used by the AI tools, /rule lookups, and to decide which supplements' optional rules appear.",
+    type: PdfLibraryApp, restricted: false
+  });
   game.settings.registerMenu("mta20", "aiMenu", {
     name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
-    hint: "API key, provider and model for the Character Generator and Effect Translator, plus the optional PDF library.",
+    hint: "Providers, keys and models for the AI tools: text, pictures, video, voice, music and sound effects.",
     type: AiSettingsApp, restricted: false
   });
   game.settings.registerMenu("mta20", "welcomeMenu", {
@@ -52,7 +57,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -141,31 +146,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return { requests: t.requests, input: f((t.input ?? 0) + (t.cached ?? 0) + (t.cacheWrite ?? 0)), cached: f(t.cached), output: f(t.output),
           reasoning: f(t.reasoning), cost: money(t.cost ?? 0), unpriced: t.unpriced ?? 0, since: String(t.since ?? "").slice(0, 16).replace("T", " ") };
       })(),
-      libraryPath: g("aiLibraryPath"), chunks: g("aiLibraryChunks"), isGM: game.user.isGM,
-      library: await libraryStatus()
+      isGM: game.user.isGM
     };
   }
 
   _onRender() {
-    const zone = this.element.querySelector("[data-pdf-drop]");
-    if (zone) {
-      const filePicker = this.element.querySelector("input[data-pick=files]");
-      const folderPicker = this.element.querySelector("input[data-pick=folder]");
-      this.element.querySelector("[data-choose=files]")?.addEventListener("click", ev => { ev.stopPropagation(); filePicker.click(); });
-      this.element.querySelector("[data-choose=folder]")?.addEventListener("click", ev => { ev.stopPropagation(); folderPicker.click(); });
-      filePicker.addEventListener("change", () => this.#addPdfs([...filePicker.files]));
-      folderPicker.addEventListener("change", () => this.#addPdfs([...folderPicker.files]));
-      for (const type of ["dragenter", "dragover"]) zone.addEventListener(type, ev => {
-        ev.preventDefault(); ev.stopPropagation();
-        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
-        zone.classList.add("drag");
-      });
-      zone.addEventListener("dragleave", ev => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("drag"); });
-      zone.addEventListener("drop", async ev => {
-        ev.preventDefault(); ev.stopPropagation(); zone.classList.remove("drag");
-        this.#addPdfs(await filesFromDrop(ev.dataTransfer));
-      });
-    }
     // First time the settings open with a key and no model list yet: fetch the list (with prices) automatically.
     const g = k => game.settings.get("mta20", k);
     if (!this._autoLoaded && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
@@ -249,8 +234,6 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await game.settings.set("mta20", "syrinscapeGmToken", token);     // this browser only; reloads it
     }
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
-    if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
-    if (game.user.isGM) await ensureLibraryFolder();
   }
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);
@@ -295,26 +278,6 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     } catch (err) {
       out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
     }
-  }
-
-  /** Copy the library folder's Windows path; Win+R, Ctrl+V, Enter then opens it in File Explorer. */
-  static async #onCopyPath() {
-    const rel = String(this.element.querySelector("input[name=aiLibraryPath]")?.value || game.settings.get("mta20", "aiLibraryPath")).replace(/^\/+|\/+$/g, "");
-    const root = game.settings.get("mta20", "dataRoot") || "%LOCALAPPDATA%\\FoundryVTT\\Data";
-    const path = `${root.replace(/[\\/]+$/, "")}\\${rel.replace(/\//g, "\\")}`;
-    let copied = false;
-    try { await navigator.clipboard.writeText(path); copied = true; } catch { /* clipboard unavailable */ }
-    const esc = foundry.utils.escapeHTML;
-    await DialogV2.prompt({
-      window: { title: "Open the PDF folder in File Explorer", icon: "fa-solid fa-folder-open" },
-      classes: ["mta20", "mta-dialog"],
-      content: `<p>${copied ? "The folder path is copied." : "Copy this folder path:"}</p>
-        <p><input type="text" readonly value="${esc(path)}" style="width:100%;font-family:monospace"/></p>
-        <ol><li>Press <b>Windows key + R</b>.</li><li>Press <b>Ctrl + V</b> to paste the path.</li><li>Press <b>Enter</b>. File Explorer opens the folder.</li></ol>
-        <p class="mta-hint">Foundry's app only opens web links, so it can't open File Explorer itself. You can also right-click Foundry's taskbar icon and choose <b>Browse User Data</b>, then go to <code>${esc(rel)}</code>.</p>`,
-      ok: { label: "Done", icon: "fa-solid fa-check" },
-      rejectClose: false
-    });
   }
 
   /** Check the Syrinscape token by downloading the library list. */
@@ -370,15 +333,91 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
     }
   }
+  static #onReveal(event, target) {
+    const input = target.closest(".mta-key-row")?.querySelector("input") ?? this.element.querySelector("input[name=aiApiKey]");
+    input.type = input.type === "password" ? "text" : "password";
+  }
+}
+
+
+/**
+ * The PDF library: the Storyteller's Mage PDFs and their index. Its own window (not inside the AI Assistant) since
+ * the index also drives /rule lookups and which supplements' optional rules appear.
+ */
+export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: "mta20-pdf-library", tag: "form", classes: ["mta20", "mta-ai-settings"],
+    window: { title: "PDF library", icon: "fa-solid fa-book", resizable: true },
+    position: { width: 620, height: "auto" },
+    form: { handler: PdfLibraryApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
+    actions: { copyPath: PdfLibraryApp.#onCopyPath, index: PdfLibraryApp.#onIndex, browse: PdfLibraryApp.#onBrowse }
+  };
+  static PARTS = { body: { template: "systems/mta20/templates/apps/pdf-library.hbs" } };
+
+  async _prepareContext() {
+    const g = k => game.settings.get("mta20", k);
+    return { libraryPath: g("aiLibraryPath"), chunks: g("aiLibraryChunks"), isGM: game.user.isGM, library: await libraryStatus() };
+  }
+
+  _onRender() {
+    const zone = this.element.querySelector("[data-pdf-drop]");
+    if (zone) {
+      const filePicker = this.element.querySelector("input[data-pick=files]");
+      const folderPicker = this.element.querySelector("input[data-pick=folder]");
+      this.element.querySelector("[data-choose=files]")?.addEventListener("click", ev => { ev.stopPropagation(); filePicker.click(); });
+      this.element.querySelector("[data-choose=folder]")?.addEventListener("click", ev => { ev.stopPropagation(); folderPicker.click(); });
+      filePicker.addEventListener("change", () => this.#addPdfs([...filePicker.files]));
+      folderPicker.addEventListener("change", () => this.#addPdfs([...folderPicker.files]));
+      for (const type of ["dragenter", "dragover"]) zone.addEventListener(type, ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+        zone.classList.add("drag");
+      });
+      zone.addEventListener("dragleave", ev => { if (!zone.contains(ev.relatedTarget)) zone.classList.remove("drag"); });
+      zone.addEventListener("drop", async ev => {
+        ev.preventDefault(); ev.stopPropagation(); zone.classList.remove("drag");
+        this.#addPdfs(await filesFromDrop(ev.dataTransfer));
+      });
+    }
+  }
+
+  static async #save(form) {
+    const fd = new foundry.applications.ux.FormDataExtended(form).object;
+    if ("aiLibraryChunks" in fd) await game.settings.set("mta20", "aiLibraryChunks", Number(fd.aiLibraryChunks) || 0);
+    if (game.user.isGM && "aiLibraryPath" in fd) await game.settings.set("mta20", "aiLibraryPath", String(fd.aiLibraryPath).trim().replace(/^\/+|\/+$/g, ""));
+    if (game.user.isGM) await ensureLibraryFolder();
+  }
+  static async #onSubmit(event, form) {
+    await PdfLibraryApp.#save(form);
+    ui.notifications.info("PDF library settings saved.");
+    this.close();
+  }
+
+  /** Copy the library folder's Windows path; Win+R, Ctrl+V, Enter then opens it in File Explorer. */
+  static async #onCopyPath() {
+    const rel = String(this.element.querySelector("input[name=aiLibraryPath]")?.value || game.settings.get("mta20", "aiLibraryPath")).replace(/^\/+|\/+$/g, "");
+    const root = game.settings.get("mta20", "dataRoot") || "%LOCALAPPDATA%\\FoundryVTT\\Data";
+    const path = `${root.replace(/[\\/]+$/, "")}\\${rel.replace(/\//g, "\\")}`;
+    let copied = false;
+    try { await navigator.clipboard.writeText(path); copied = true; } catch { /* clipboard unavailable */ }
+    const esc = foundry.utils.escapeHTML;
+    await DialogV2.prompt({
+      window: { title: "Open the PDF folder in File Explorer", icon: "fa-solid fa-folder-open" },
+      classes: ["mta20", "mta-dialog"],
+      content: `<p>${copied ? "The folder path is copied." : "Copy this folder path:"}</p>
+        <p><input type="text" readonly value="${esc(path)}" style="width:100%;font-family:monospace"/></p>
+        <ol><li>Press <b>Windows key + R</b>.</li><li>Press <b>Ctrl + V</b> to paste the path.</li><li>Press <b>Enter</b>. File Explorer opens the folder.</li></ol>
+        <p class="mta-hint">Foundry's app only opens web links, so it can't open File Explorer itself. You can also right-click Foundry's taskbar icon and choose <b>Browse User Data</b>, then go to <code>${esc(rel)}</code>.</p>`,
+      ok: { label: "Done", icon: "fa-solid fa-check" },
+      rejectClose: false
+    });
+  }
+
   static async #onBrowse() {
     const FP = foundry.applications.apps.FilePicker.implementation;
     const input = this.element.querySelector("input[name=aiLibraryPath]");
     // "any" mode lists the files and accepts drag-and-drop uploads; choosing a file selects its folder.
     new FP({ type: "any", current: input.value, callback: path => { input.value = /\.[a-z0-9]+$/i.test(path) ? path.split("/").slice(0, -1).join("/") : path; } }).render(true);
-  }
-  static #onReveal(event, target) {
-    const input = target.closest(".mta-key-row")?.querySelector("input") ?? this.element.querySelector("input[name=aiApiKey]");
-    input.type = input.type === "password" ? "text" : "password";
   }
   /** Upload dropped PDFs with progress, then rebuild the index automatically. */
   async #addPdfs(fileList) {
@@ -388,7 +427,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const bar = this.element.querySelector("[data-pdf-progress]");
     if (!pdfs.length) { out.textContent = "Only PDF files can be added."; return; }
     if (pdfs.length < files.length) ui.notifications.info(`Found ${pdfs.length} PDF(s); skipped ${files.length - pdfs.length} other file(s).`);
-    await AiSettingsApp.#save(this.element);
+    await PdfLibraryApp.#save(this.element);
     try {
       bar.hidden = false;
       const names = await uploadPdfs(pdfs, p => {
@@ -407,7 +446,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onIndex() {
-    await AiSettingsApp.#save(this.element);
+    await PdfLibraryApp.#save(this.element);
     const out = this.element.querySelector("[data-index-result]");
     try {
       const r = await buildLibraryIndex(msg => { out.textContent = msg; });

@@ -6,7 +6,7 @@
       <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
     </div>
     <div class="mta-item-actions">
-      {{#if usable}}<button type="button" class="mta-btn" data-action="use"><i class="fa-solid fa-dice-d10"></i> {{#if is_rote}}Cast{{else if is_weapon}}Attack{{else}}Roll{{/if}}</button>{{/if}}
+      {{#if usable}}<button type="button" class="mta-btn" data-action="use"><i class="fa-solid fa-dice-d10"></i> {{#if is_rote}}Cast{{else if is_weapon}}Attack{{else if is_vehicle}}Drive{{else}}Roll{{/if}}</button>{{/if}}
       <button type="button" class="mta-btn" data-action="toChat"><i class="fa-solid fa-comment"></i> Chat</button>
       {{#if owned}}{{#if editable}}<button type="button" class="mta-btn mta-danger" data-action="deleteItem"><i class="fa-solid fa-trash"></i> Delete</button>{{/if}}{{/if}}
     </div>
@@ -72,6 +72,30 @@
         <label><span>Cost</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
         <label><span>Roll</span><input type="text" name="system.pool" value="{{system.pool}}" placeholder="e.g. Gnosis"/></label>
         <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+      {{/if}}
+      {{#if is_vehicle}}
+        {{#if editable}}<label class="wide" data-tooltip="Fill in the traits from the M20 vehicle charts (pp. 460-462)"><span>From the M20 charts</span>
+          <select data-vehicle-preset><option value="">— Choose a vehicle to fill in its traits —</option>{{#each vehicleChart}}<optgroup label="{{label}}">{{#each rows}}<option value="{{name}}">{{name}}</option>{{/each}}</optgroup>{{/each}}</select></label>{{/if}}
+        <label><span>Class</span><select name="system.cls" data-tooltip="Cars add 1 die to a crash, trucks 3 (and shield those inside 3 more), military vehicles 5">{{selectOptions vehicleClasses selected=system.cls}}</select></label>
+        <label><span>Driven with</span><select name="system.skill">{{selectOptions vehicleSkills selected=system.skill}}</select></label>
+        <label data-tooltip="+1 difficulty to drive for every 10 mph over it. A number, or a multiple of the rider's Strength (3x)"><span>Safe speed (mph)</span><input type="text" name="system.safe" value="{{system.safe}}"/></label>
+        <label><span>Max speed (mph)</span><input type="text" name="system.max" value="{{system.max}}"/></label>
+        <label data-tooltip="The most dice anyone can roll to drive it"><span>Maneuverability</span><input type="number" name="system.maneuver" value="{{system.maneuver}}"/></label>
+        <label data-tooltip="How fast it's going now: for the speed penalty and crashes"><span>Current speed (mph)</span><input type="number" name="system.speed" value="{{system.speed}}"/></label>
+        <label><span>Crew</span><input type="number" name="system.crew" value="{{system.crew}}"/></label>
+        <label><span>Passengers</span><input type="number" name="system.passengers" value="{{system.passengers}}"/></label>
+        <label data-tooltip="Damage up to this bounces off its body; it also protects the people inside"><span>Durability</span><input type="number" name="system.durability" value="{{system.durability}}"/></label>
+        <label data-tooltip="For tanks: a weaker Durability on the sides (0 = the same all round)"><span>Sides</span><input type="number" name="system.sides" value="{{system.sides}}"/></label>
+        <label data-tooltip="The damage it takes before it's a wreck"><span>Structure</span><span class="mta-pair"><input type="number" name="system.structure.value" value="{{system.structure.value}}"/> / <input type="number" name="system.structure.max" value="{{system.structure.max}}"/></span></label>
+        <label class="mta-check" data-tooltip="Cycles, jetpacks and gyrocopters: the vehicle doesn't protect its rider"><input type="checkbox" name="system.exposed" {{checked system.exposed}}/><span>Rider exposed</span></label>
+        <label class="wide"><span>Weapons</span><input type="text" name="system.weapons" value="{{system.weapons}}"/></label>
+        {{#if system.wrecked}}<p class="wide mta-warn">Wrecked: no Structure left (M20 p. 458).</p>{{/if}}
+        {{#if owned}}<div class="wide mta-form-row">
+          <button type="button" class="mta-btn" data-action="vehicleRam" data-tooltip="Ram or crash: Durability + 1 die per 10 mph + mass, bashing; those inside take it less the vehicle's protection (M20 p. 459)"><i class="fa-solid fa-car-burst"></i> Ram / crash</button>
+          <button type="button" class="mta-btn" data-action="vehicleHit" data-tooltip="Damage to the vehicle: up to its Durability bounces off, the rest comes off Structure"><i class="fa-solid fa-wrench"></i> Damage it</button>
+          <button type="button" class="mta-btn" data-action="vehicleBoom" data-tooltip="The gas tank goes up: a shot needs 3+ successes and 6+ health levels first; then about 12 dice of aggravated fire (M20 p. 459). Target who's caught in it."><i class="fa-solid fa-fire"></i> Explodes</button>
+          <button type="button" class="mta-btn" data-action="vehicleRepair" data-tooltip="Restore its Structure (after repairs: M20 p. 463)"><i class="fa-solid fa-screwdriver-wrench"></i> Repaired</button>
+        </div>{{/if}}
       {{/if}}
       {{#if is_gear}}
         <label><span>Quantity</span><input type="number" name="system.quantity" value="{{system.quantity}}"/></label>
