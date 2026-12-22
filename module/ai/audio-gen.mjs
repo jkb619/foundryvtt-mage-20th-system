@@ -11,11 +11,12 @@
  *    generator: soundscape.mjs drives it through the "Syrinscape Controller" module when that is installed.
  * Keys come from the other AI sections: the ElevenLabs key from Voice, the Gemini key from Text, Pictures, Video or Voice.
  */
-import { aiConfig, AiError } from "./providers.mjs";
+import { aiConfig, AiError, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { videoConfig } from "./video.mjs";
 import { voiceKey } from "./voice.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
 
 export const MUSIC_PROVIDERS = {
   elevenlabs: { label: "ElevenLabs Music", models: { music_v1: "music_v1", music_v2: "music_v2", music_v2_5: "music_v2_5" }, model: "music_v1" },
@@ -56,6 +57,7 @@ async function post(url, headers, body, label, signal) {
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const m = data?.detail?.message ?? data?.detail?.[0]?.msg ?? data?.detail ?? data?.error?.message ?? data?.error ?? res.statusText;
+    { const c = creditError(label, res.status, data); if (c) throw c; }
     throw new AiError(`${label} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
   }
   return res;
@@ -71,7 +73,15 @@ function findAudio(obj, depth = 0) {
 }
 
 /** Make an instrumental track. @returns {Promise<Blob>} */
-export async function generateMusic({ prompt, seconds = 120, signal = null }) {
+export async function generateMusic(opts) {
+  const feature = opts.feature || featureFromStack();
+  const blob = await makeMusic(opts);
+  const c = musicConfig();
+  addUsage({ provider: c.provider, feature, cost: musicCost(opts.seconds ?? 120, c), music: 1 });
+  return blob;
+}
+
+async function makeMusic({ prompt, seconds = 120, signal = null }) {
   const c = musicConfig();
   prompt = eraMusic(prompt);
   if (!c.def || !c.apiKey) throw new AiError("Music needs a provider and its key: Configure AI Assistant → Music.", { kind: "config" });
@@ -93,7 +103,14 @@ export async function generateMusic({ prompt, seconds = 120, signal = null }) {
 }
 
 /** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
-export async function generateSfx({ prompt, seconds = 5, loop = false, signal = null }) {
+export async function generateSfx(opts) {
+  const feature = opts.feature || featureFromStack();
+  const blob = await makeSfx(opts);
+  addUsage({ provider: sfxConfig().provider, feature, cost: sfxCost(opts.seconds ?? 5), sfx: 1 });
+  return blob;
+}
+
+async function makeSfx({ prompt, seconds = 5, loop = false, signal = null }) {
   const c = sfxConfig();
   prompt = eraSfx(prompt);
   if (!c.def || !c.apiKey) throw new AiError("Sound effects need a provider and its key: Configure AI Assistant → Sound effects.", { kind: "config" });

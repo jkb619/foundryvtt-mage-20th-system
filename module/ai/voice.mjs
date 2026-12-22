@@ -11,10 +11,10 @@
  *    voice_settings } → MP3. Voices (with accent, age and gender labels): GET /voices.
  * Each provider's key is its Voice key, or a key for the same company from Text, Pictures or Video.
  */
-import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
+import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { videoConfig } from "./video.mjs";
-import { addSpeechUsage } from "./session-usage.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
 
 export const VOICE_PROVIDERS = {
   grok: { label: "xAI (Grok TTS)", short: "xAI", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false, keyHint: "xai-…" },
@@ -100,6 +100,7 @@ async function post(cfg, path, body, signal) {
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const m = data?.error?.message ?? data?.detail?.message ?? data?.detail ?? data?.error ?? res.statusText;
+    { const c = creditError(cfg.def.label, res.status, data); if (c) throw c; }
     if (res.status === 401 || res.status === 403) throw new AiError(`${cfg.def.label} rejected the voice key (${res.status}): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "auth" });
     throw new AiError(`${cfg.def.label} voice error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 429 ? "rate" : "request", detail: data });
   }
@@ -122,7 +123,8 @@ function pcmToWav(b64, rate = 24000) {
  * Speak a text. With no options it uses the narrator; a character passes its provider, voice, notes and speed.
  * @returns {Promise<{blob: Blob, ext: string}>}
  */
-export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null } = {}) {
+export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null, feature = null } = {}) {
+  feature ||= featureFromStack();
   const cfg = voiceConfig(provider || S("aiVoiceProvider"));
   if (!cfg.def || !cfg.apiKey) throw new AiError(`Speaking needs a ${cfg.def?.label ?? "voice provider"} key: Game Settings → Configure AI Assistant → Voice.`, { kind: "config" });
   const v = voice || cfg.voice, sp = speed ?? cfg.speed, how = String(notes ?? cfg.notes ?? "").trim();
@@ -155,7 +157,7 @@ export async function speak(text, { provider = null, voice = null, notes = null,
     blob = /wav|mpeg|mp3/.test(mime) ? new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: mime }) : pcmToWav(d.data, rate);
     ext = /mpeg|mp3/.test(mime) ? "mp3" : "wav";
   }
-  addSpeechUsage(input.length);
+  addUsage({ provider: cfg.provider, feature, cost: null, speech: 1 });
   return { blob, ext };
 }
 
@@ -201,6 +203,7 @@ export function voiceOptions(provider) {
  * it ElevenLabs writes its own. Returns { text, previews: [{ id, blob, url }] } (object URLs: revoke them when done).
  */
 export async function designVoices(description, { text = "", signal = null } = {}) {
+  const feature = featureFromStack();
   const cfg = voiceConfig("elevenlabs");
   if (!cfg.apiKey) throw new AiError("Designing a voice needs an ElevenLabs key: Configure AI Assistant → Voice.", { kind: "config" });
   const desc = String(description ?? "").trim().slice(0, 1000);
@@ -217,7 +220,7 @@ export async function designVoices(description, { text = "", signal = null } = {
     return { id: p.generated_voice_id, blob, url: URL.createObjectURL(blob) };
   });
   if (!previews.length) throw new AiError("ElevenLabs returned no voices for that description. Try wording it differently.", { kind: "request" });
-  addSpeechUsage((data.text ?? t).length * previews.length);
+  addUsage({ provider: "elevenlabs", feature, cost: null, speech: previews.length });
   return { text: data.text ?? t, previews };
 }
 

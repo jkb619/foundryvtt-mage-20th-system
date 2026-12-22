@@ -12,9 +12,9 @@
  * background mode, it is sent again and waited for.
  * The key is the Video key, or a key for the same company from the Text or Pictures settings.
  */
-import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
+import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
-import { addVideoUsage } from "./session-usage.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
 
 export const VIDEO_PROVIDERS = {
@@ -119,6 +119,7 @@ async function call(cfg, path, { method = "GET", body = null, signal = null, raw
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? res.statusText;
+    { const c = creditError("Google", res.status, data); if (c) throw c; }
     if (res.status === 401 || res.status === 403) throw new AiError(`Google rejected the video key (${res.status}).`, { kind: "auth" });
     if (res.status === 429) {
       // Google uses 429 both for "too fast" and for "no quota" (a key whose project has no billing: Omni has no free tier).
@@ -146,6 +147,7 @@ async function xcall(cfg, path, { method = "GET", body = null, signal = null } =
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? data?.code ?? res.statusText;
+    { const c = creditError("xAI", res.status, data); if (c) throw c; }
     if (res.status === 401 || res.status === 403) throw new AiError(`xAI rejected the video key (${res.status}).`, { kind: "auth" });
     if (res.status === 429) throw new AiError(`Rate limited by xAI (429): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "rate", detail: data });
     const e = new AiError(`xAI video error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
@@ -253,7 +255,8 @@ async function videoBlob(cfg, part, signal) {
  * @param {(s:string)=>void} [o.onStatus]    Progress messages.
  * @returns {Promise<{blob: Blob, cost: number}>}
  */
-export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null }) {
+export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null, feature = null }) {
+  feature ||= featureFromStack();
   const base = videoConfig(provider);
   prompt = eraVisual(prompt, 4000);
   // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers
@@ -265,7 +268,7 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   if (!cfg.def || !cfg.apiKey) throw new AiError("Videos need a provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
   if (cfg.provider === "grok") {
     const out = await grokVideo(cfg, { prompt, images, onStatus, signal, startImage });
-    addVideoUsage(1, out.cost);
+    addUsage({ provider: cfg.provider, feature, cost: out.cost, videos: 1 });
     return out;
   }
   const pics = startImage ? [startImage] : images.slice(0, 6);
@@ -303,7 +306,7 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   onStatus("Downloading the video…");
   const blob = await videoBlob(cfg, part, signal);
   const cost = videoCost(cfg);
-  addVideoUsage(1, cost);
+  addUsage({ provider: cfg.provider, feature, cost, videos: 1 });
   return { blob, cost };
 }
 

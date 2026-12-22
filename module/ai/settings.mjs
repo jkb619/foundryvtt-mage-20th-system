@@ -3,6 +3,7 @@ import { IMAGE_PROVIDERS, imageConfig, imageModels } from "./images.mjs";
 import { MUSIC_PROVIDERS, SFX_PROVIDERS, musicConfig, sfxConfig, registerAudioGenSettings } from "./audio-gen.mjs";
 import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
+import { showCostTracker } from "./session-usage.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -51,7 +52,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), copyPath: AiSettingsApp.#onCopyPath, models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, index: AiSettingsApp.#onIndex, browse: AiSettingsApp.#onBrowse, reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 

@@ -793,13 +793,21 @@
 .mta-card.mta-prose p { margin: 0 0 6px; font-family: var(--mta-font-body, inherit); font-size: 14px; line-height: 1.45; color: #e8dcc0; }
 .mta-card.mta-prose.pending p { color: var(--mta-dim); }
 
-/* AI cost for this session, bottom left above the player list */
-#mta-ai-usage { pointer-events: auto; display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 300px; margin: 0 0 4px;
-  padding: 2px 8px; font-size: 12px; color: #e9c75f; background: rgba(20, 10, 34, 0.85); border: 1px solid #5b3f86; border-radius: 4px; }
-#mta-ai-usage .mta-ai-usage-text { white-space: nowrap; color: var(--mta-dim, #b9a9cf); }
-#mta-ai-usage .mta-ai-usage-text b { color: #e9c75f; }
-#mta-ai-usage .mta-ai-usage-reset { cursor: pointer; color: var(--mta-dim, #b9a9cf); font-size: 11px; }
-#mta-ai-usage .mta-ai-usage-reset:hover { color: #fff; }
+/* AI cost window (replaces the old bottom-left strip): minimizable, detachable, closable; /cost reopens it */
+#mta-ai-cost .window-content { padding: 6px 8px; gap: 6px; font-size: 12px; }
+#mta-ai-cost .mta-cost-tabs { display: flex; gap: 4px; align-items: center; color: var(--mta-dim, #b9a9cf); }
+#mta-ai-cost .mta-cost-tabs button { flex: 0 0 auto; height: 22px; line-height: 20px; padding: 0 8px; font-size: 11px; width: auto; }
+#mta-ai-cost .mta-cost-tabs button.active { background: rgba(233, 199, 95, 0.18); border-color: #b08a2e; color: #fff2c2; }
+#mta-ai-cost .mta-cost-sum { display: flex; align-items: baseline; gap: 6px; }
+#mta-ai-cost .mta-cost-sum b { color: #e9c75f; font-size: 15px; }
+#mta-ai-cost .mta-cost-sum span { color: var(--mta-dim, #b9a9cf); flex: 1; }
+#mta-ai-cost .mta-cost-sum a { cursor: pointer; color: var(--mta-dim, #b9a9cf); }
+#mta-ai-cost .mta-cost-made { color: var(--mta-dim, #b9a9cf); }
+#mta-ai-cost table.mta-cost-table { width: 100%; margin: 0; border-collapse: collapse; }
+#mta-ai-cost table.mta-cost-table th, #mta-ai-cost table.mta-cost-table td { padding: 2px 4px; text-align: left; border-bottom: 1px solid rgba(91, 63, 134, 0.5); }
+#mta-ai-cost table.mta-cost-table td:nth-last-child(-n+2), #mta-ai-cost table.mta-cost-table th:nth-last-child(-n+2) { text-align: right; white-space: nowrap; }
+#mta-ai-cost table.mta-cost-table td:last-child { color: #e9c75f; }
+#mta-ai-cost .mta-hint { margin: 0; font-size: 11px; }
 
 /* AI Assistant settings: more air between sections, rows, labels and the explanatory text */
 .mta-ai-settings .mta-ai-body { display: flex; flex-direction: column; gap: 16px; padding: 8px 6px 12px; }

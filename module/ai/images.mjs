@@ -6,8 +6,8 @@
  *  - Google (Gemini): Imagen models through :predict, or Gemini image models through :generateContent.
  * The key is the Pictures key, or the text key when both use the same company.
  */
-import { aiConfig, AiError, PROVIDERS } from "./providers.mjs";
-import { addImageUsage } from "./session-usage.mjs";
+import { aiConfig, AiError, PROVIDERS, creditError, offerProviderSwitch } from "./providers.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
 
 export const IMAGE_PROVIDERS = {
@@ -55,9 +55,10 @@ async function call(cfg, path, { method = "GET", body = null, signal = null } = 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? res.statusText;
+    { const c = creditError(name, res.status, data); if (c) throw c; }
     if (res.status === 401 || res.status === 403) throw new AiError(`${name} rejected the picture key (${res.status}).`, { kind: "auth" });
     if (res.status === 429) throw new AiError(`Rate limited by ${name} (429). Wait a moment and try again.`, { kind: "rate" });
-    const e = new AiError(`${name} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
+    const e = new AiError(`${name} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status >= 500 ? "server" : "request", detail: data });
     e.status = res.status;
     throw e;
   }
@@ -98,9 +99,35 @@ const b64 = (data, mime = "image/png") => `data:${mime};base64,${data}`;
  * Generate n images in the given frame ("16:9" for maps, "1:1" for portraits).
  * @returns {Promise<{images: {src, revised}[], cost: number|null}>}
  */
-export async function generateImages({ model = imageModel(), prompt, n = 1, aspect = "16:9", signal = null }) {
-  const cfg = imageConfig();
-  prompt = eraVisual(prompt);
+export async function generateImages(opts) {
+  const o = { ...opts, prompt: eraVisual(opts.prompt), feature: opts.feature || featureFromStack() };
+  const cfg = _imageOverride ?? imageConfig();
+  try { return await paint(cfg, { ...o, model: o.model || cfg.model || DEFAULT_IMAGE_MODEL }); }
+  catch (err) {
+    const alt = await offerImageProvider(err, cfg);
+    if (!alt) throw err;
+    return paint(alt, { ...o, model: alt.model });
+  }
+}
+
+/** A picture provider the user chose for the rest of this session (until reload); settings stay as they are. */
+let _imageOverride = null;
+
+/** After a picture request fails (credit, rate limit, server trouble): offer the other picture services this browser has keys for. */
+async function offerImageProvider(err, cfg) {
+  if (!["credit", "rate", "server", "timeout"].includes(err?.kind)) return null;
+  const { voiceKey } = await import("./voice.mjs");
+  const alts = Object.keys(IMAGE_PROVIDERS).filter(p => p !== cfg.provider).map(p => ({ p, key: voiceKey(p) })).filter(x => x.key)
+    .map(({ p, key }) => ({ provider: p, def: IMAGE_PROVIDERS[p], apiKey: key, url: IMAGE_PROVIDERS[p].url, model: IMAGE_PROVIDERS[p].model }));
+  const choice = await offerProviderSwitch({ section: "pictures", what: "the picture", err, current: cfg.def?.label ?? cfg.provider,
+    alts: alts.map(a => ({ id: a.provider, label: a.def.label, detail: a.model })) });
+  if (!choice) return null;
+  const alt = alts.find(a => a.provider === choice.id);
+  if (choice.session) _imageOverride = alt;
+  return alt;
+}
+
+async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null, feature = "Other" }) {
   if (!cfg.def || !cfg.apiKey) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
   let images = [], cost = null;
   if (cfg.provider === "grok") {
@@ -136,7 +163,7 @@ export async function generateImages({ model = imageModel(), prompt, n = 1, aspe
     }
   }
   if (!images.length) throw new AiError(`${cfg.def.label} returned no pictures.`, { kind: "request" });
-  addImageUsage(images.length, cost);
+  addUsage({ provider: cfg.provider, feature, cost, images: images.length });
   return { images, cost };
 }
 

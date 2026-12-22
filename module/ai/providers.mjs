@@ -6,7 +6,7 @@
  *  - Google Gemini: generateContent with responseJsonSchema (REST; the key goes in the query string).
  * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
  */
-import { addTextUsage } from "./session-usage.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { withEra } from "../era.mjs";
 const S = k => game.settings.get("mta20", k);
 
@@ -30,6 +30,24 @@ const FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
 export class AiError extends Error {
   constructor(message, { kind = "error", detail = null } = {}) { super(message); this.kind = kind; this.detail = detail; }
 }
+
+/**
+ * An "out of credit or quota" error when a provider's answer says so (waiting won't fix it), else null. OpenAI and Google
+ * send these as 429 like ordinary rate limits, Anthropic as 400 ("credit balance is too low"), others as 402 or 403.
+ * Google's per-minute quota messages are rate limits, so those stay "rate".
+ */
+export function creditError(who, status, body, message = "") {
+  const text = `${message} ${typeof body === "string" ? body : JSON.stringify(body ?? {})}`;
+  const credit = /insufficient_quota|quota_exceeded|billing_hard_limit|credit balance|out of credits?|no credits|doesn't have any credits|insufficient (credit|balance|funds)|exceeded your current quota|spending limit|payment required|billing (is )?not (enabled|active)|prepa(y|id)|limit: ?0\b|PerDay/i;
+  if (status !== 402 && !credit.test(text)) return null;
+  if (status === 429 && /PerMinute|per minute/i.test(text) && !/insufficient_quota|limit: ?0\b|PerDay/i.test(text)) return null;
+  const raw = body?.error?.message ?? body?.error ?? body?.detail?.message ?? body?.detail ?? message;
+  const m = typeof raw === "string" ? raw : raw ? JSON.stringify(raw) : "";
+  return new AiError(`${who} says this account is out of credit or quota (${status}). Waiting won't help: add credit or raise the limit on ${who}'s billing page, or use another provider.${m ? ` ${who}'s message: ${m.slice(0, 300)}` : ""}`, { kind: "credit", detail: body });
+}
+
+/** Anthropic SDK errors: the credit check, when the error came from the API. */
+function anthropicCredit(err) { return err?.status ? creditError("Anthropic", err.status, err.error, err.message) : null; }
 
 export function aiConfig() {
   const provider = S("aiProvider");
@@ -77,10 +95,27 @@ export const LONG_TIMEOUT_MS = 600000;
 function limitFor(maxTokens, timeoutMs) { return timeoutMs ?? (maxTokens >= 6000 ? LONG_TIMEOUT_MS : TIMEOUT_MS); }
 const minutes = ms => `${Math.round(ms / 60000)} minutes`;
 
-export async function generateStructured({ system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false, timeoutMs = null }) {
-  system = withEra(system);
+export async function generateStructured(opts) {
+  const feature = opts.feature || featureFromStack();
+  const o = { ...opts, system: withEra(opts.system) };
+  const cfg = _textOverride ?? aiConfig();
+  try { return track(await structuredWith(cfg, o), cfg, feature); }
+  catch (err) {
+    const alt = await offerTextProvider(err, cfg);
+    if (!alt) throw err;
+    return track(await structuredWith(alt, o), alt, feature);
+  }
+}
+
+/** Count a finished text request in the cost window, under its provider and the feature that asked. */
+function track(r, cfg, feature) {
+  try { addUsage({ provider: cfg.provider, feature, cost: r.cost, usage: r.usage }); } catch (err) { console.warn("mta20 | usage", err); }
+  return r;
+}
+
+async function structuredWith(base, { system, context = "", prompt, schema, name, maxTokens = 16000, signal = null, images = [], light = false, timeoutMs = null }) {
   const limit = limitFor(maxTokens, timeoutMs);
-  let cfg = aiConfig();
+  let cfg = base;
   // Light tasks (narration, map width, finding places, an Effect's first look) may use a cheaper model. A task that sends a
   // picture keeps the main model unless the light model is known to read pictures.
   if (light && cfg.lightModel && cfg.lightModel !== cfg.model) {
@@ -125,6 +160,7 @@ async function callAnthropic(cfg, { system, context, prompt, schema, maxTokens, 
   } catch (err) {
     if (err instanceof sdk.APIUserAbortError || signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
     if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${minutes(limit)}. Try again, or lower the Effort setting.`, { kind: "timeout" });
+    { const c = anthropicCredit(err); if (c) throw c; }
     if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401). Check it in the AI Assistant settings.", { kind: "auth" });
     if (err instanceof sdk.PermissionDeniedError) throw new AiError("This API key isn't allowed to use that model (403).", { kind: "auth" });
     if (err instanceof sdk.NotFoundError) throw new AiError(`Model "${cfg.model}" was not found (404). Pick another model in the settings.`, { kind: "config" });
@@ -183,9 +219,10 @@ async function callResponses(cfg, { system, context, prompt, schema, name, maxTo
   clearTimeout(timer);
   if (!res.ok) {
     const m = body?.error?.message ?? body?.error ?? res.statusText;
+    { const c = creditError(who, res.status, body); if (c) throw c; }
     if (res.status === 401 || res.status === 403) throw new AiError(`${who} rejected the API key (${res.status}).`, { kind: "auth" });
     if (res.status === 429) throw new AiError(`Rate limited by ${who} (429). Wait a moment and try again.`, { kind: "rate" });
-    throw new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: body });
+    throw new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status >= 500 ? "server" : "request", detail: body });
   }
   const text = body.output_text ?? (body.output ?? []).flatMap(o => o.content ?? []).filter(c => c.type === "output_text" || c.text).map(c => c.text).join("");
   const u = body.usage ?? {};
@@ -246,10 +283,11 @@ async function callGemini(cfg, { system, context, prompt, schema, maxTokens, sig
   clearTimeout(timer);
   if (!res.ok) {
     const m = body?.error?.message ?? res.statusText;
+    { const c = creditError("Gemini", res.status, body); if (c) throw c; }
     if (res.status === 400 && /API key/i.test(m)) throw new AiError("Gemini rejected the API key.", { kind: "auth" });
     if (res.status === 401 || res.status === 403) throw new AiError(`Gemini rejected the API key (${res.status}).`, { kind: "auth" });
     if (res.status === 429) throw new AiError("Rate limited by Gemini (429). Wait a moment and try again.", { kind: "rate" });
-    throw new AiError(`Gemini error ${res.status}: ${m}`, { kind: "request", detail: body });
+    throw new AiError(`Gemini error ${res.status}: ${m}`, { kind: res.status >= 500 ? "server" : "request", detail: body });
   }
   const cand = body.candidates?.[0];
   if (!cand) throw new AiError(`Gemini returned no answer${body.promptFeedback?.blockReason ? ` (blocked: ${body.promptFeedback.blockReason})` : ""}.`, { kind: "refusal" });
@@ -286,19 +324,8 @@ export function costOf(model, u) {
   return ((u.input ?? 0) * p[0] + (u.output ?? 0) * p[1] + (u.cached ?? 0) * (p[2] ?? 0) + (u.cacheWrite ?? 0) * (p[3] ?? p[0])) / 1e6;
 }
 
-/** Add one request to this browser's running totals (shown in the AI settings). */
-function record(r) {
-  try {
-    const t = foundry.utils.deepClone(game.settings.get("mta20", "aiUsageTotals") ?? {});
-    t.since ??= new Date().toISOString();
-    t.requests = (t.requests ?? 0) + 1;
-    for (const k of ["input", "cached", "cacheWrite", "output", "reasoning"]) t[k] = (t[k] ?? 0) + (r.usage?.[k] ?? 0);
-    if (r.cost != null) t.cost = (t.cost ?? 0) + r.cost; else t.unpriced = (t.unpriced ?? 0) + 1;
-    game.settings.set("mta20", "aiUsageTotals", t);
-    addTextUsage(r);
-  } catch (err) { console.warn("mta20 | usage totals", err); }
-  return r;
-}
+/** A finished request. (generateStructured and chatWithTools count it in the totals, with its provider and feature.) */
+function record(r) { return r; }
 
 const n = v => Number(v ?? 0).toLocaleString();
 export const money = c => (c == null ? "unknown" : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(c < 1 ? 3 : 2)}`);
@@ -440,9 +467,19 @@ const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 :
  * @param {{name, description, parameters}[]} o.tools   parameters: JSON schema of an object
  * @returns {Promise<{text, calls, raw, usage, cost, model}>}
  */
-export async function chatWithTools({ system, history, tools, maxTokens = 4000, signal = null }) {
-  system = withEra(system);
-  const cfg = aiConfig();
+export async function chatWithTools(opts) {
+  const feature = opts.feature || featureFromStack();
+  const o = { ...opts, system: withEra(opts.system) };
+  const cfg = _textOverride ?? aiConfig();
+  try { return track(await toolsWith(cfg, o), cfg, feature); }
+  catch (err) {
+    const alt = await offerTextProvider(err, cfg);
+    if (!alt) throw err;
+    return track(await toolsWith(alt, o), alt, feature);
+  }
+}
+
+async function toolsWith(cfg, { system, history, tools, maxTokens = 4000, signal = null }) {
   if (!cfg.def) throw new AiError("No AI provider is selected. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   if (!cfg.apiKey) throw new AiError("No API key is set in this browser. Open Game Settings → Mage: The Ascension → AI Assistant.", { kind: "config" });
   const o = { system, history, tools, maxTokens, signal };
@@ -464,9 +501,10 @@ function deadline(signal, ms = TIMEOUT_MS) {
 
 function httpError(who, res, body) {
   const m = body?.error?.message ?? body?.error ?? res.statusText;
+  const c = creditError(who, res.status, body); if (c) return c;
   if (res.status === 401 || res.status === 403) return new AiError(`${who} rejected the API key (${res.status}).`, { kind: "auth" });
   if (res.status === 429) return new AiError(`Rate limited by ${who} (429). Wait a moment and try again.`, { kind: "rate" });
-  return new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: body });
+  return new AiError(`${who} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status >= 500 ? "server" : "request", detail: body });
 }
 
 async function toolsAnthropic(cfg, { system, history, tools, maxTokens, signal }) {
@@ -491,8 +529,10 @@ async function toolsAnthropic(cfg, { system, history, tools, maxTokens, signal }
   catch (err) {
     if (err instanceof sdk.APIUserAbortError || signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
     if (err instanceof sdk.APIConnectionTimeoutError) throw new AiError(`No answer from Anthropic after ${minutes(TIMEOUT_MS)}.`, { kind: "timeout" });
+    { const c = anthropicCredit(err); if (c) throw c; }
     if (err instanceof sdk.AuthenticationError) throw new AiError("Anthropic rejected the API key (401).", { kind: "auth" });
     if (err instanceof sdk.RateLimitError) throw new AiError("Rate limited by Anthropic (429). Wait a moment and try again.", { kind: "rate" });
+    if (err instanceof sdk.InternalServerError) throw new AiError("Anthropic is having trouble (5xx). Try again shortly.", { kind: "server" });
     if (err instanceof sdk.APIError) throw new AiError(`Anthropic error: ${err.message}`, { kind: "request" });
     throw err;
   }
@@ -604,4 +644,65 @@ async function toolsGemini(cfg, { system, history, tools, maxTokens, signal }) {
   const usage = { input: Math.max(0, (u.promptTokenCount ?? 0) - cached), cached, cacheWrite: 0,
     output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0), reasoning: u.thoughtsTokenCount ?? 0 };
   return record({ text, calls, raw: { provider: "gemini", value: parts }, usage, cost: costOf(cfg.model, usage), model: body.modelVersion ?? cfg.model });
+}
+
+/* -------------------------------------------- */
+/*  Another provider, when the chosen one fails  */
+/* -------------------------------------------- */
+
+/** Failures another provider might get past. Refusals are left out on purpose: those are the model's judgement. */
+const SWITCHABLE = new Set(["credit", "rate", "server", "timeout"]);
+/** A text provider the user chose for the rest of this session (until the page reloads); settings stay as they are. */
+let _textOverride = null;
+/** One question at a time: requests that fail together share the same dialog. */
+const _asking = new Map();
+
+/** The text providers (other than `current`) that this browser has a key for in any AI section, set up with their default model. */
+async function otherTextProviders(current, effort) {
+  const { voiceKey } = await import("./voice.mjs");
+  return ["grok", "openai", "gemini"].filter(p => p !== current).map(p => ({ p, key: voiceKey(p) })).filter(x => x.key).map(({ p, key }) => ({
+    provider: p, def: PROVIDERS[p], apiKey: key, url: PROVIDERS[p].url, model: PROVIDERS[p].model, lightModel: "", effort
+  }));
+}
+
+/** After a text request fails: offer the other text providers this browser has keys for. Resolves to a config, or null. */
+async function offerTextProvider(err, cfg) {
+  if (!SWITCHABLE.has(err?.kind)) return null;
+  const alts = await otherTextProviders(cfg.provider, cfg.effort);
+  const choice = await offerProviderSwitch({ section: "text", what: "this AI request", err, current: PROVIDER_NAME[cfg.provider] ?? cfg.provider,
+    alts: alts.map(a => ({ id: a.provider, label: PROVIDER_NAME[a.provider], detail: a.model })) });
+  if (!choice) return null;
+  const alt = alts.find(a => a.provider === choice.id);
+  if (choice.session) _textOverride = alt;
+  return alt;
+}
+
+/**
+ * Ask whether to try another provider after a failure. It never switches by itself.
+ * @param {object} o
+ * @param {string} o.section   "text" or "pictures" (requests that fail together share one dialog per section)
+ * @param {string} o.what      what is being retried, for the dialog
+ * @param {Error}  o.err       the failure
+ * @param {string} o.current   the provider that failed
+ * @param {{id:string,label:string,detail?:string}[]} o.alts  providers with a key here
+ * @returns {Promise<{id:string, session:boolean}|null>}
+ */
+export async function offerProviderSwitch({ section, what, err, current, alts }) {
+  if (!alts.length || !globalThis.foundry?.applications?.api?.DialogV2) return null;
+  const k = `${section}:${current}`;
+  if (_asking.has(k)) return _asking.get(k);
+  const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
+  const why = { credit: "is out of credit or quota", rate: "is rate limiting this key", server: "is having trouble", timeout: "didn't answer in time" }[err.kind] ?? "failed";
+  const ask = foundry.applications.api.DialogV2.wait({
+    window: { title: "Try another AI provider?", icon: "fa-solid fa-shuffle" }, classes: ["mta20", "mta-dialog"], rejectClose: false, position: { width: 560 },
+    content: `<p><b>${esc(current)}</b> ${why}.</p><p class="mta-hint">${esc(err.message)}</p>
+      <p>This browser also has a key for ${alts.map(a => `<b>${esc(a.label)}</b>${a.detail ? ` (${esc(a.detail)})` : ""}`).join(", ")}. Try ${esc(what)} there instead?
+      It is billed to that account, and it may answer a little differently. Your AI settings don't change.</p>
+      <label class="mta-check"><input type="checkbox" name="session"> Keep using it for ${section === "text" ? "text" : "pictures"} until this page is reloaded</label>`,
+    buttons: [...alts.map((a, i) => ({ action: a.id, label: `Try ${a.label}`, icon: "fa-solid fa-rotate-right", default: i === 0,
+      callback: (_e, btn) => ({ id: a.id, session: !!btn.form?.elements.session?.checked }) })),
+      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => null }]
+  }).then(r => (r && typeof r === "object" ? r : null)).catch(() => null).finally(() => _asking.delete(k));
+  _asking.set(k, ask);
+  return ask;
 }

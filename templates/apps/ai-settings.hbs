@@ -43,6 +43,7 @@
       {{#if totals}}{{totals.requests}} request(s) · {{totals.input}} input tokens ({{totals.cached}} from cache) · {{totals.output}} output tokens ({{totals.reasoning}} reasoning) · estimated <b>{{totals.cost}}</b>{{#if totals.unpriced}} plus {{totals.unpriced}} request(s) without a price{{/if}}
       <a data-action="resetUsage" data-tooltip="Start counting again"><i class="fa-solid fa-rotate-left"></i> Reset</a>
       {{else}}no AI requests yet.{{/if}}
+      <a data-action="costWindow" data-tooltip="Costs by provider and feature (also: type /cost in chat)"><i class="fa-solid fa-coins"></i> Cost window</a>
     </div>
     <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> Test connection</button><span data-test-result class="mta-test-result"></span></div>
     {{/if}}
