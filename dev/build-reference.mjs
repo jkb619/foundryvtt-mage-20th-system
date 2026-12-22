@@ -99,7 +99,8 @@ ${table(["Outcome", "Coincidental", "Vulgar, no witnesses", "Vulgar, witnessed"]
 const { extraPages } = await import(pathToFileURL(path.join(root, "dev/reference-tables.mjs")).href);
 // Sorcerers (M20 Sorcerer): last, so the earlier pages keep their ids.
 const { sorcererPages } = await import(pathToFileURL(path.join(root, "dev/reference-sorcerer.mjs")).href);
-const pages = [["The Spheres", spheres], ["Successes", successes], ["Casting in brief", casting], ...extraPages, ...sorcererPages(MTA)].map(([name, content], i) => ({
+const { victorianPages } = await import(pathToFileURL(path.join(root, "dev/reference-victorian.mjs")).href);
+const pages = [["The Spheres", spheres], ["Successes", successes], ["Casting in brief", casting], ...extraPages, ...sorcererPages(MTA), ...victorianPages()].map(([name, content], i) => ({
   _id: `mta20RefPage${String(i + 1).padStart(4, "0")}`, name, type: "text", title: { show: true, level: 1 }, text: { format: 1, content },
   sort: (i + 1) * 100000, ownership: { default: -1 }, flags: {}, system: {}, image: {}, video: { controls: true, volume: 0.5 }, src: null, category: null,
   _stats: { coreVersion: "14.371", systemId: "mta20", systemVersion: "1.8.57", createdTime: 1798416000000, modifiedTime: 1798416000000, lastModifiedBy: null, compendiumSource: null, duplicateSource: null }

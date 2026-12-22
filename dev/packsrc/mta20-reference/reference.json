@@ -656,6 +656,114 @@
     "compendiumSource": null,
     "duplicateSource": null
    }
+  },
+  {
+   "_id": "mta20RefPage0019",
+   "name": "Victorian magick",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>Turn this on with <b>System Settings → Era: Victorian Age</b>. Characters, Spheres and Arete work as in M20; what changes is how the world judges magick. In the 1800s the question isn't whether anyone saw it, but whether the <b>Territory</b> accepts it (M20 Victorian Age pp. 130-132).</p>\n<table><thead><tr><th>Kind</th><th>What it looks like</th><th>Difficulty</th><th>Straits on a success</th><th>Straits on a botch</th></tr></thead><tbody><tr><td><b>Elegant</b></td><td>Quiet and subtle; fits what the locals believe (mental nudges, luck, small healings, a wind whistled up)</td><td>highest Sphere + 3</td><td>none</td><td>1</td></tr><tr><td><b>Uncanny</b></td><td>Noticeable and eerie but not world-shaking (a visible ghost, an animal shape, fire in the palm)</td><td>highest Sphere + 3</td><td>1</td><td>1 + highest Sphere</td></tr><tr><td><b>Catastrophic</b></td><td>Large, plainly unnatural, destructive (a storm from clear skies, raising the dead, stepping from England to France)</td><td>highest Sphere + 5</td><td>2</td><td>2 + 2 × highest Sphere</td></tr></tbody></table>\n<p>In the Cast window the three choices are named Elegant, Uncanny and Catastrophic; the Storyteller decides which a given Effect is, by the Territory and the caster's practice.</p>\n<h2>The Straits (pp. 132-134)</h2>\n<p>The era's name for Paradox: the tension in Creation that snaps back on those who pull too hard. Points, the wheel and backlashes work as Paradox does in M20 (pp. 547-553), but backlashes lean toward <b>environmental punishments</b> (scalding steam, exploding guns, sudden storms, swarms) that last several turns, <b>madness</b> (Quiet), <b>mysterious disappearances</b> into Paradox Realms, and slow <b>physical decline</b>. Unbelief is weaker than in the modern age: the world still half-believes in wonders.</p>\n<h2>Quiet (p. 135)</h2>\n<p>A Straits backlash of <b>7 or more</b> can bring on Quiet (10 in the modern age). Storytellers are encouraged to prefer creeping unease over explosions.</p>\n<h2>Optional: Resonance instead of the Straits (p. 133)</h2>\n<p>Off by default (System Settings). When on, a successful Uncanny or Catastrophic casting gives a dot of Resonance that fades within a day instead of Straits points; botches still give the Straits. Resonance in this era is always at least clearly noticeable.</p>"
+   },
+   "sort": 1900000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0020",
+   "name": "Victorian Territories",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>Territories are the era's reality zones. Set one for each scene in its <b>Scene configuration</b> (Basics): the Cast window then reminds the caster what it favours (M20 Victorian Age pp. 137-140).</p>\n<table><thead><tr><th>Territory</th><th>What it favours</th></tr></thead><tbody><tr><td><b>Heartland of Empire</b></td><td>Industrial cities. Subtle magick and plausible technology are elegant; showy magick is uncanny at best and usually catastrophic. Overt \"superstitious\" workings in daylight are harder (highest Sphere + 5).</td></tr><tr><td><b>The Occult Underworld</b></td><td>Séance parlours, catacombs, temples, hidden labs. Uncanny magick that suits the place comes easier.</td></tr><tr><td><b>The Edges of Dominion</b></td><td>Rural lands of the old ways. Native practitioners: subtle elegant, obvious uncanny, extreme catastrophic. Foreign Arts and Enlightened technology: uncanny at best.</td></tr><tr><td><b>The Wild Lands</b></td><td>Untamed wilderness. Technology and elaborate rituals are catastrophic unless very subtle; the Straits strike as storms and quakes.</td></tr><tr><td><b>Flux State</b></td><td>Contested ground: all Straits are <b>doubled</b>, and the rules change each scene (d10: 1-3 Edges of Dominion, 4-6 Heartland, 7-10 Wild Lands).</td></tr></tbody></table>\n<h2>Converting a Territory (pp. 139-140)</h2>\n<p>A Territory changes when its people change their minds: by persuasion, conversion and new institutions, or by the brutal means history records. Once converted it stays that way until someone converts it back. This is the heart of a Victorian chronicle: the industrial future isn't settled yet.</p>"
+   },
+   "sort": 2000000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mta20RefPage0021",
+   "name": "Victorian characters",
+   "type": "text",
+   "title": {
+    "show": true,
+    "level": 1
+   },
+   "text": {
+    "format": 1,
+    "content": "<p>Characters are built as in M20 (pp. 250-257): the same priorities, 15 freebie points and costs (M20 Victorian Age pp. 118-122).</p>\n<ul><li><b>Finance</b> replaces <b>Computer</b> as a Knowledge (the sheet shows Finance in that slot).</li>\n<li><b>Academics</b>: a literate character has at least one dot.</li>\n<li><b>Energy Weapons</b> and <b>Jetpack</b> don't exist; Biotech and Hypertech belong to the Order of Reason's laboratories.</li>\n<li><b>Blatancy</b>: what counts as plausible changes from place to place (±2 difficulty).</li>\n<li><b>High Ritual</b>: inside a secret society's rite, any Effect that suits the gathering can be elegant.</li>\n<li><b>Medicine</b>: early in the era, treating wounds may need a roll at difficulty 8 (infection).</li>\n<li><b>Resources</b>: Poor, Working Class, Established, Professional, Wealthy, Opulence.</li>\n<li><b>Enhancements</b>, <b>Secret Weapons</b> and <b>Requisitions</b> are unreliable and risky; Enhancements carry extra Straits.</li>\n<li>New Merit: <b>Well-Rounded</b> (1, Mental). <b>Stormwarden</b> doesn't exist yet; <b>Language</b> is especially valuable.</li></ul>\n<p>The Technocracy is the <b>Order of Reason</b>, its Conventions are Guilds, and the Spheres keep their classic names. Sorcerers and psychics fit the era well: hedge magic has no Paradox, so the Straits don't apply to them.</p>"
+   },
+   "sort": 2100000,
+   "ownership": {
+    "default": -1
+   },
+   "flags": {},
+   "system": {},
+   "image": {},
+   "video": {
+    "controls": true,
+    "volume": 0.5
+   },
+   "src": null,
+   "category": null,
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.57",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
   }
  ],
  "_stats": {

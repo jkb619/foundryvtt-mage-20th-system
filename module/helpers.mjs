@@ -44,6 +44,8 @@ export function registerHelpers() {
   Handlebars.registerHelper("mtaBaseName", p => decodeURIComponent(String(p ?? "").split("/").pop()));
   Handlebars.registerHelper("mtaOr", (...args) => args.slice(0, -1).some(Boolean));
   Handlebars.registerHelper("mtaGt", (a, b) => a > b);
+  // The casting styles with their labels and base difficulty (the era renames them: Elegant / Uncanny / Catastrophic).
+  Handlebars.registerHelper("mtaCastStyles", () => Object.values(MTA.castingStyles));
   Handlebars.registerHelper("mtaInc", (n) => Number(n) + 1);
   // A speciality's marker: ★ when it counts (4+ dots: a 10 is two successes when it fits), ◇ while it is only flavour.
   Handlebars.registerHelper("mtaSpecFlag", (spec, value) => {

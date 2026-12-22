@@ -2,6 +2,7 @@
  * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
  */
 import { aiReady } from "./module/ai/providers.mjs";
+import { registerEra } from "./module/era.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
 import { MTA } from "./module/config.mjs";
 import { MageData, MortalData, SpiritData, CreatureData, SorcererData } from "./module/data/actor-models.mjs";
@@ -102,6 +103,7 @@ Hooks.once("init", () => {
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
 
   registerSettings();
+  registerEra();
   registerTokenRingSettings();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));

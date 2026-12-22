@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { isVictorian, sceneTerritory, TERRITORIES, victorianResonance } from "../era.mjs";
 import { aiReady } from "../ai/providers.mjs";
 import { rollPool, render, messageOptions, poolBreakdown } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
@@ -246,20 +247,24 @@ export async function rollWillpower(actor) {
 /*  Magick                                      */
 /* -------------------------------------------- */
 
-/** Vulgar magick where Sleepers are present is witnessed (zone scenes). */
-function castStyle(style, zone) { return style === "vulgar" && zone?.sleepers ? "witnessed" : style; }
+/** Vulgar magick where Sleepers are present is witnessed (zone scenes). In the Victorian era the Territory decides, not witnesses. */
+function castStyle(style, zone) { return style === "vulgar" && zone?.sleepers && !isVictorian() ? "witnessed" : style; }
 
 /** Zone notes for the cast dialog: the band to the target and whether Sleepers are watching. */
 function castZoneNotes(zone) {
-  if (!zone) return [];
+  if (!zone && !isVictorian()) return [];
   const notes = [];
-  if (zone.band) {
+  if (zone?.band) {
     const b = zone.band.key;
     notes.push({ warn: b === "distant", text: b === "distant"
       ? `${zone.target} is Distant (out of sight and reach): the Effect needs Correspondence (2 to sense, 3 to affect them) or a sympathetic link.`
       : `${zone.target} is ${zone.band.label}${b === "far" ? " (next zone, in sight: no Correspondence needed)" : ""}.` });
   }
-  if (zone.sleepers) notes.push({ warn: true, text: `Sleepers present: ${zone.witnesses || zone.zone}. Vulgar magick here is witnessed.` });
+  if (isVictorian()) {
+    const t = TERRITORIES[sceneTerritory()];
+    notes.push(t?.hint ? { warn: sceneTerritory() === "flux", text: `Territory: ${t.label}. ${t.hint}` }
+      : { text: "No Territory is set for this scene (Scene configuration): the Storyteller decides whether the Effect is elegant, uncanny or catastrophic here." });
+  } else if (zone?.sleepers) notes.push({ warn: true, text: `Sleepers present: ${zone.witnesses || zone.zone}. Vulgar magick here is witnessed.` });
   return notes;
 }
 
@@ -278,6 +283,12 @@ export function magickDifficulty({ highest, style, mods = 0, quintessence = 0 })
 
 /** Paradox gained from one casting (M20 pp. 546-547; Revised option p. 550). */
 export function paradoxGained({ style, highest, outcome }) {
+  if (isVictorian()) {
+    // M20 Victorian Age pp. 130-131: Elegant 0 (botch 1); Uncanny 1 (botch 1 + highest); Catastrophic 2 (botch 2 + 2 x highest).
+    if (outcome === "botch") return style === "coincidental" ? 1 : style === "vulgar" ? 1 + highest : 2 + 2 * highest;
+    if (style === "coincidental" || outcome !== "success" || victorianResonance()) return 0;
+    return style === "vulgar" ? 1 : 2;
+  }
   const revised = setting("paradoxRule") === "revised";
   if (outcome === "botch") {
     if (style === "coincidental") return highest;
@@ -304,6 +315,14 @@ export function roteParadox(style, highest) {
   const bv = paradoxGained({ style: "vulgar", highest: h, outcome: "botch" });
   const bw = paradoxGained({ style: "witnessed", highest: h, outcome: "botch" });
   const n = x => `${x} Paradox`;
+  if (isVictorian()) {
+    const pc = paradoxGained({ style: "witnessed", highest: h, outcome: "success" });
+    const ele = `Elegant: no Straits on a success; a botch gives 1.`;
+    const unc = `Uncanny: ${pv} Straits on a success (Catastrophic: ${pc}); a botch gives ${bv} (${bw} if catastrophic).`;
+    const s = ROTE_STYLES[style] ? style : "coincidental";
+    return { label: ROTE_STYLES[s], lines: s === "either" ? [ele, unc] : [s === "vulgar" ? unc : ele],
+      short: s === "either" ? `elegant 0 / uncanny ${pv} Straits` : s === "vulgar" ? `uncanny · ${pv} Straits` : `elegant · botch 1` };
+  }
   const coin = `Coincidental: no Paradox on a success; a botch gives ${n(bc)}.`;
   const vulg = `Vulgar: ${n(pv)} on a success${pw !== pv ? ` (${pw} with Sleeper witnesses)` : ""}; a botch gives ${n(bv)} (${bw} with Sleeper witnesses).`;
   const s = ROTE_STYLES[style] ? style : "coincidental";
@@ -546,11 +565,15 @@ export async function castMagick(actor, opts = {}) {
   });
 
   // Paradox
-  const gained = paradoxGained({ style: form.style, highest: c.highest, outcome: r.outcome });
+  let gained = paradoxGained({ style: form.style, highest: c.highest, outcome: r.outcome });
+  // A Flux State Territory doubles the Straits (M20 Victorian Age p. 138); the optional rule trades them for Resonance.
+  if (gained > 0 && sceneTerritory() === "flux") gained *= 2;
+  const resonanceInstead = victorianResonance() && r.outcome === "success" && form.style !== "coincidental";
   const lines = [];
   lines.push(`<li><b>Difficulty</b> ${c.base} base ${c.capped >= 0 ? "+" : ""}${c.capped} mods${c.q ? ` −${c.q} Quintessence` : ""} = <b>${r.requestedDifficulty}</b></li>`);
   if (c.q) lines.push(`<li><b>Quintessence spent:</b> ${c.q}</li>`);
   if (r.willpower) lines.push(`<li><b>Willpower spent:</b> 1 automatic success</li>`);
+  if (resonanceInstead) lines.push(`<li class="mta-paradox"><b>Resonance instead of the Straits</b> (optional rule): ${form.style === "witnessed" ? 2 : 1} dot${form.style === "witnessed" ? "s" : ""} of Resonance that fades within a day (M20 Victorian Age p. 133).</li>`);
   if (gained > 0) {
     if (setting("autoParadox")) await actor.addParadox(gained);
     lines.push(`<li class="mta-paradox"><b>Paradox gained:</b> ${gained}${setting("autoParadox") ? "" : " (not applied)"}</li>`);

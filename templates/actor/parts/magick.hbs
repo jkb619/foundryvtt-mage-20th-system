@@ -11,9 +11,7 @@
         <dt>Highest Sphere</dt><dd>{{system.highestSphere}}</dd>
       </dl>
       <table class="mta-ref-table">
-        <tr><th>Coincidental</th><td>highest Sphere + 3</td></tr>
-        <tr><th>Vulgar</th><td>highest Sphere + 4</td></tr>
-        <tr><th>Vulgar, witnessed</th><td>highest Sphere + 5</td></tr>
+        {{#each (mtaCastStyles)}}<tr><th>{{label}}</th><td>highest Sphere + {{base}}</td></tr>{{/each}}
         <tr><th>Modifiers</th><td>±3 at most; minimum 3</td></tr>
         <tr><th>Quintessence</th><td>−1 per point, −3 at most</td></tr>
       </table>

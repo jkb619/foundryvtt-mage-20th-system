@@ -17,6 +17,7 @@
  * Fed by the hooks "mta20Cast" and "mta20Backlash" from dice/rolls.mjs.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { isVictorian } from "../era.mjs";
 
 const SOCKET = "system.mta20";
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
@@ -71,7 +72,7 @@ async function maybeNudge(actor, { botch = false, gained = 0 } = {}) {
     whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
     content: `<div class="mta-card mta-paradox-nudge"><h3><i class="fa-solid fa-burst"></i> Reality pushes back</h3>
       <p>${why} (Paradox ${pool}${actor.system.wheel?.permanent ? `, ${actor.system.wheel.permanent} permanent` : ""}).
-      ${pool >= 10 ? "At 10 or more, a Quiet becomes a risk (M20 p. 551)." : "The Storyteller may call for a backlash now or let it build (M20 p. 548)."}</p>
+      ${pool >= (isVictorian() ? 7 : 10) ? (isVictorian() ? "At 7 or more, a Quiet becomes a risk (M20 Victorian Age p. 135)." : "At 10 or more, a Quiet becomes a risk (M20 p. 551).") : "The Storyteller may call for a backlash now or let it build (M20 p. 548)."}</p>
       <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${actor.uuid}"><i class="fa-solid fa-burst"></i> Roll Backlash</button></div></div>`,
     flags: { mta20: { kind: "paradox-nudge" } }
   });
