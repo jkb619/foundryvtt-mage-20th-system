@@ -56,12 +56,19 @@ const SCHEMA = (() => {
 })();
 
 /* ---------------- state (a scene flag, written by the Storyteller) ---------------- */
-const getState = () => canvas.scene?.getFlag("mta20", FLAG) ?? null;
+/**
+ * The chase lives in a scene flag as one JSON string: a single atomic write (an object flag would be merged with the
+ * old one, keeping last leg's rolls, and would turn dotted keys into nested ones).
+ */
+const getState = () => { const v = canvas.scene?.getFlag("mta20", FLAG); if (!v) return null; try { return typeof v === "string" ? JSON.parse(v) : v; } catch { return null; } };
+export const chaseState = getState;
 async function setState(state) {
   if (!canvas.scene) return;
-  if (state) await canvas.scene.setFlag("mta20", FLAG, state); else await canvas.scene.unsetFlag("mta20", FLAG);
+  if (state) await canvas.scene.setFlag("mta20", FLAG, JSON.stringify(state)); else await canvas.scene.unsetFlag("mta20", FLAG);
   ChaseApp.instance?.render();
 }
+/** Rolls are kept by participant; their UUIDs have dots, which a flag would turn into nested keys. */
+export const rollKey = uuid => String(uuid).replace(/\./g, "_");
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 
 /* The roster: tokens put into the next chase from their token HUD (a scene flag), before it starts. */
@@ -78,7 +85,7 @@ async function toggleToken(doc) {
   if (st && !st.done) {
     const there = st.participants.some(p => p.token === doc.uuid);
     st.participants = there ? st.participants.filter(p => p.token !== doc.uuid) : [...st.participants, asParticipant(doc)];
-    if (there) { const rolls = { ...st.rolls }; delete rolls[doc.actor.uuid]; st.rolls = rolls; }
+    if (there) { const rolls = { ...st.rolls }; delete rolls[rollKey(doc.actor.uuid)]; st.rolls = rolls; }
     await setState(st);
     ui.notifications.info(there ? `${doc.name} drops out of the chase.` : `${doc.name} joins the chase (${asParticipant(doc).side === "quarry" ? "running" : "chasing"}).`);
     return;
@@ -164,7 +171,7 @@ async function askPlayers(state) {
   const tag = `${state.id}:${state.leg}`;
   for (const p of state.participants) {
     const actor = fromUuidSync(p.actor);
-    if (!actor || !actor.hasPlayerOwner || state.rolls[p.actor]) continue;
+    if (!actor || !actor.hasPlayerOwner || state.rolls[rollKey(p.actor)]) continue;
     const r = legRoll(state, p);
     await ChatMessage.implementation.create({ speaker: { alias: "Chase" },
       content: `<div class="mta-card mta-roll-request"><p><b>${esc(p.name)}</b>, roll <b>${esc(r.label)}</b> at difficulty <b>${r.difficulty}</b>: ${esc(leg.obstacle)}.</p>
@@ -180,7 +187,7 @@ function onRoll(message) {
   const state = getState();
   if (!f?.chase || !state || f.chase !== `${state.id}:${state.leg}` || !f.chaseWho) return;
   if (!state.participants.some(p => p.actor === f.chaseWho)) return;
-  state.rolls = { ...state.rolls, [f.chaseWho]: { successes: f.botch ? 0 : (f.successes ?? 0), botch: !!f.botch } };
+  state.rolls = { ...state.rolls, [rollKey(f.chaseWho)]: { successes: f.botch ? 0 : (f.successes ?? 0), botch: !!f.botch } };
   setState(state);
 }
 
@@ -198,13 +205,13 @@ export function legOutcome({ lead, quarry, pursuers, escapeAt = ESCAPE_AT, start
 /** Settle the leg: move the lead, deal with botches, then the next leg or the end. */
 async function resolveLeg(state) {
   const leg = state.legs[state.leg];
-  const best = side => Math.max(0, ...state.participants.filter(p => p.side === side).map(p => state.rolls[p.actor]?.successes ?? 0));
+  const best = side => Math.max(0, ...state.participants.filter(p => p.side === side).map(p => state.rolls[rollKey(p.actor)]?.successes ?? 0));
   const q = best("quarry"), pu = best("pursuer");
   const { shift, lead, done } = legOutcome({ lead: state.lead, quarry: q, pursuers: pu, escapeAt: state.escapeAt, last: state.leg + 1 >= state.legs.length });
   const lines = [`<li><b>Quarry</b> ${q} · <b>pursuers</b> ${pu}: the lead ${shift > 0 ? `grows by ${shift}` : shift < 0 ? `shrinks by ${-shift}` : "holds"} (now ${lead} of ${state.escapeAt}).</li>`];
   const buttons = [];
   for (const p of state.participants) {
-    const r = state.rolls[p.actor];
+    const r = state.rolls[rollKey(p.actor)];
     if (!r?.botch) continue;
     const actor = fromUuidSync(p.actor), v = p.vehicle ? actor?.items.get(p.vehicle) : null;
     lines.push(`<li class="mta-paradox"><b>${esc(p.name)} botched:</b> ${esc(leg.botch)}${leg.damage ? ` (${leg.damage} ${v ? "to the vehicle" : "bashing"})` : ""}.</li>`);
@@ -224,7 +231,7 @@ function sidesHtml(state) {
     const list = state.participants.filter(p => p.side === side);
     return `<div class="mta-chase-col ${side}"><h4><i class="fa-solid ${icon}"></i> ${title} <small>(${list.length})</small></h4><ul>${list.map(p => {
       const tok = fromUuidSync(p.token), actor = fromUuidSync(p.actor), v = p.vehicle ? actor?.items.get(p.vehicle) : null;
-      const r = state.rolls[p.actor], lr = !state.done ? legRoll(state, p) : null;
+      const r = state.rolls[rollKey(p.actor)], lr = !state.done ? legRoll(state, p) : null;
       return `<li><img src="${esc(tok?.texture?.src ?? actor?.img ?? "icons/svg/mystery-man.svg")}" alt=""/>
         <span class="who"><b>${esc(p.name)}</b><small>${v ? `<i class="fa-solid fa-car-side"></i> ${esc(v.name)}` : `<i class="fa-solid fa-shoe-prints"></i> on foot`}${lr ? ` · ${esc(lr.label)} at ${lr.difficulty}` : ""}</small></span>
         ${state.done ? "" : r ? `<span class="${r.botch ? "mta-paradox" : "mta-good"}">${r.botch ? "botch" : `${r.successes} success${r.successes === 1 ? "" : "es"}`}</span>` : `<a data-action="rollOne" data-actor="${p.actor}" class="mta-btn small" data-tooltip="Roll for them now"><i class="fa-solid fa-dice-d10"></i></a>`}
@@ -321,7 +328,7 @@ export class ChaseApp extends ApplicationV2 {
   static #onRollOne(event, el) { const s = getState(); const p = s?.participants.find(x => x.actor === el.dataset.actor); if (p) return rollFor(s, p); }
   static async #onResolve() {
     const s = getState(); if (!s) return;
-    const missing = s.participants.filter(p => !s.rolls[p.actor]).map(p => p.name);
+    const missing = s.participants.filter(p => !s.rolls[rollKey(p.actor)]).map(p => p.name);
     if (missing.length && !await DialogV2.confirm({ window: { title: "Settle the leg?" }, content: `<p>${esc(missing.join(", "))} ${missing.length > 1 ? "haven't" : "hasn't"} rolled. Count them as no successes?</p>` })) return;
     return resolveLeg(s);
   }

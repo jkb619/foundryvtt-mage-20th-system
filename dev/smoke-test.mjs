@@ -34,9 +34,14 @@ const USER = process.argv[3] || "Gamemaster";
 
 // A visible browser by default, so you can watch; SMOKE_HEADLESS=1 hides it (headless Edge can crash on Foundry's audio and WebGL).
 const headless = process.env.SMOKE_HEADLESS === "1";
-const browser = await pw.chromium.launch({ channel: process.env.SMOKE_CHANNEL ?? "msedge", headless,
+// SMOKE_CDP=http://localhost:9333 drives a browser that's already open and logged in as the Storyteller (for filming
+// the test); its AI settings are put back afterwards.
+const CDP = process.env.SMOKE_CDP;
+const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ channel: process.env.SMOKE_CHANNEL ?? "msedge", headless,
   args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", ...(headless ? ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] : ["--window-position=40,40", "--window-size=1600,1000"])], slowMo: headless ? 0 : Number(process.env.SMOKE_SLOW ?? 0) });
-const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+const page = CDP ? browser.contexts()[0].pages().find(p => /\/game/.test(p.url())) ?? browser.contexts()[0].pages()[0]
+  : await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+const AI_KEYS = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel"];
 const consoleErrors = [];
 page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext/i.test(m.text())) consoleErrors.push(m.text()); });
 page.on("pageerror", e => consoleErrors.push(`pageerror: ${e.message}`));
@@ -44,11 +49,15 @@ page.on("pageerror", e => consoleErrors.push(`pageerror: ${e.message}`));
 let failed = 0;
 const results = [];
 try {
-  await page.goto(`${URL}/join`);
-  await page.waitForSelector("select[name=userid], select[name=userId]");
-  await page.selectOption("select[name=userid], select[name=userId]", { label: USER });
-  await page.click("button[name=join]");
+  if (!/\/game/.test(page.url())) {
+    await page.goto(`${URL}/join`);
+    await page.waitForSelector("select[name=userid], select[name=userId]");
+    await page.selectOption("select[name=userid], select[name=userId]", { label: USER });
+    await page.click("button[name=join]");
+  }
   await page.waitForURL(/\/game/);
+  // This browser's own AI settings, kept in the page (never printed) and put back at the end.
+  if (CDP) await page.evaluate(keys => { window.__smokeAiWas = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)])); }, AI_KEYS);
   await page.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
   await page.waitForTimeout(3000);
 
@@ -101,10 +110,12 @@ try {
     const [mage, npc] = await Actor.implementation.createDocuments([
       { name: "Smoke Test Mage", type: "mage", system: { arete: 3, spheres: { forces: { value: 3 }, correspondence: { value: 2 }, time: { value: 2 }, mind: { value: 2 } }, abilities: { drive: { value: 2 }, firearms: { value: 2 }, brawl: { value: 2 }, athletics: { value: 2 } } } },
       { name: "Smoke Test NPC", type: "mortal" }]);
-    const [gun, knife, car] = await mage.createEmbeddedDocuments("Item", [
+    const made = await mage.createEmbeddedDocuments("Item", [
       { name: "Smoke pistol", type: "weapon", system: { kind: "ranged", ability: "firearms", difficulty: 6, damage: { base: 4, strength: false, type: "lethal" }, range: 20, rate: 3, clip: 17, ammo: 17 } },
       { name: "Smoke knife", type: "weapon", system: { kind: "melee", ability: "melee", difficulty: 4, damage: { base: 1, strength: true, type: "lethal" } } },
       { name: "Smoke sedan", type: "vehicle", system: V.fromChart("Midsize sedan") }]);
+    // Look each up by name: the created documents don't always come back in the order given.
+    const [gun, knife, car] = ["Smoke pistol", "Smoke knife", "Smoke sedan"].map(n => made.find(i => i.name === n));
     const startMsgs = game.messages.size;
       await check("Trait roll (Dexterity + Athletics)", async () => {
         // Every die shows 8 (other code may draw random numbers in between, so no sequences).
@@ -156,14 +167,17 @@ try {
         const form = ca.element.querySelector("form[data-setup]"); must(form, "no setup form");
         const sides = [...form.querySelectorAll("select[name$='.side']")]; must(sides.length >= 2, `${sides.length} participants`);
         sides[0].value = "quarry"; sides[1].value = "pursuer";
-        ca.element.querySelector("[data-action=plan]").click(); for (let i = 0; i < 30 && !canvas.scene.getFlag("mta20", "chase"); i++) await sleep(200);
-        const st = canvas.scene.getFlag("mta20", "chase"); must(st?.legs?.length >= 2, "no legs");
+        ca.element.querySelector("[data-action=plan]").click(); for (let i = 0; i < 30 && !C.chaseState(); i++) await sleep(200);
+        const st = C.chaseState(); must(st?.legs?.length >= 2, "no legs");
         dice([9, 9, 9]); await ca.render(); await sleep(300);
         ca.element.querySelector("[data-action=rollOne]").click(); const d = await dialog(/Roll Dice/); submit(d); await sleep(1200);
-        const st2 = canvas.scene.getFlag("mta20", "chase"); must(Object.keys(st2.rolls).length === 1, "roll not recorded");
+        const st2 = C.chaseState();
+        // The roll counts for that participant: the window shows it, and only the other one is left to roll.
+        must(Object.keys(st2.rolls).length === 1 && st2.participants.some(p => st2.rolls[C.rollKey(p.actor)]), `roll not recorded for a participant: ${JSON.stringify(st2.rolls)}`);
+        await ca.render(); await sleep(200); must(ca.element.querySelectorAll("[data-action=rollOne]").length === 1, "the window still asks both to roll");
         await ca.render(); await sleep(200);
         ca.element.querySelector("[data-action=resolve]").click(); const cf = await dialog(/Settle/); cf.element.querySelector("footer button[data-action=yes]")?.click(); await sleep(1200);
-        const st3 = canvas.scene.getFlag("mta20", "chase"); must(st3.leg === 1 || st3.done, `leg ${st3.leg}`);
+        const st3 = C.chaseState(); must(st3.leg === 1 || st3.done, `leg ${st3.leg}`);
         await canvas.scene.unsetFlag("mta20", "chase"); await ca.close(); await canvas.scene.deleteEmbeddedDocuments("Token", tok.map(t => t.id));
         return `lead ${st3.lead}`;
       });
@@ -338,8 +352,8 @@ try {
             await C.ChaseApp.instance?.close(); C.openChase(); await sleep(800); const ca = C.ChaseApp.instance; await ca.render(); await sleep(500);
             const sides = [...ca.element.querySelectorAll("select[name$='.side']")]; sides[0].value = "quarry"; sides[1].value = "pursuer";
             ca.element.querySelector("[data-action=plan]").click();
-            for (let i = 0; i < 60 && !canvas.scene.getFlag("mta20", "chase"); i++) await sleep(200);
-            const st = canvas.scene.getFlag("mta20", "chase"); must(st?.title === "Through the Night Market", `title ${st?.title}`); must(st.legs.length === 4, `${st.legs.length} legs`);
+            for (let i = 0; i < 60 && !C.chaseState(); i++) await sleep(200);
+            const st = C.chaseState(); must(st?.title === "Through the Night Market", `title ${st?.title}`); must(st.legs.length === 4, `${st.legs.length} legs`);
             await ca.close(); return `${st.legs.length} AI legs`;
           } finally { await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
         });
@@ -382,7 +396,8 @@ try {
 } catch (err) {
   results.push({ name: "harness", ok: false, note: err.message });
 } finally {
-  await browser.close();
+  if (CDP) { await page.evaluate(async () => { for (const [k, v] of Object.entries(window.__smokeAiWas ?? {})) await game.settings.set("mta20", k, v); }).catch(() => {}); }
+  else await browser.close();
 }
 for (const r of results) if (!r.ok) failed++;
 for (const r of results.filter(r => ["harness", "cleanup"].includes(r.name))) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}  (${r.note})`);

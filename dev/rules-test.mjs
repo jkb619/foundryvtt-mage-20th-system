@@ -167,6 +167,10 @@ test("sorcery sounds: hedge magic drones, psychic powers ring; each Path and pow
 });
 
 /* ---------------- chases ---------------- */
+test("chase rolls are keyed without dots (a flag would nest dotted keys)", () => {
+  assert.equal(Chase.rollKey("Scene.a.Token.b.Actor.c").includes("."), false);
+  assert.notEqual(Chase.rollKey("Actor.x"), Chase.rollKey("Actor.y"));
+});
 test("a chase leg moves the lead by the difference, at most 2", () => {
   assert.deepEqual(Chase.legOutcome({ lead: 3, quarry: 4, pursuers: 1 }), { shift: 2, lead: 5, done: null });
   assert.equal(Chase.legOutcome({ lead: 1, quarry: 0, pursuers: 3 }).done, "caught");
