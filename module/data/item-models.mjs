@@ -90,6 +90,25 @@ export class VehicleData extends foundry.abstract.TypeDataModel {
   }
 }
 
+/**
+ * A cue: a voice, sound, music track, video or picture the Storyteller plays or shows at any moment. From a file,
+ * or made by AI from a description ahead of the game. madeFrom is the signature of the inputs it was made from.
+ */
+export class CueData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      ...base(),
+      kind: new F.StringField({ required: true, initial: "voice", choices: ["voice", "sound", "music", "video", "image"] }),
+      origin: new F.StringField({ required: true, initial: "file", choices: ["file", "ai"] }),
+      src: str(), prompt: str(), text: str(), speaker: str(),
+      seconds: int(8, 1, 300), loop: bool(false),
+      volume: new F.NumberField({ required: true, nullable: false, initial: 0.8, min: 0, max: 1 }),
+      audience: new F.StringField({ required: true, initial: "all", choices: ["all", "gm"] }),
+      madeFrom: str(), scene: str()
+    };
+  }
+}
+
 export class ArmorData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
       soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }) }; }

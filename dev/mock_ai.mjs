@@ -50,6 +50,9 @@ const vehicleItem = { type: "vehicle", name: "Mock Courier Van", description: "A
 
 function answerFor(schema) {
   const p = schema?.properties ?? {};
+  if ("paragraphs" in p) return { paragraphs: ["A battered brass lighter, warm to the touch even in the cold.", "It catches on the first strike, every time, and the flame leans toward whoever is lying."] };
+  if ("narration" in p) return { narration: "You step out of the rain into a hum of dryers. The fluorescent tubes buzz and stutter, and every machine is turning, though no one is here." };
+  if ("spoken" in p) return { spoken: "Midnight at the Suds. Every dryer is turning, and not one of them has clothes inside." };
   if ("legs" in p && "escaped" in p) return chasePlan;
   if ("vehicle" in p && "image_prompt" in p) return vehicleItem;
   if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };

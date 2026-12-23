@@ -187,7 +187,7 @@
     {{/if}}
     {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag this onto a character sheet or into the Character Builder to {{#if is_archetype}}set their Nature or Demeanor{{else if is_concept}}set their concept{{else if is_paradigm}}set their paradigm{{else if is_practice}}set their practice{{else if is_instrument}}add it to their instruments{{else if is_essence}}set their Avatar Essence{{else if is_sect}}set their sect{{else}}set their affiliation{{/if}}.</p>{{/if}}
     <div class="mta-panel mta-prose">
-      <h3 class="mta-panel-title">Description</h3>
+      <h3 class="mta-panel-title">Description {{#if canDescribe}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="Have the AI write the description from the name and traits"><i class="fa-solid fa-feather"></i> Write with AI</button>{{/if}}</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
     {{#if sorcLevels.length}}

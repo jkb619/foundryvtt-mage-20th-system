@@ -5,6 +5,7 @@ import { registerSorceryFx } from "./module/apps/sorcery-fx.mjs";
 import { registerSphereSounds } from "./module/apps/sphere-sound.mjs";
 import { registerHub, openHub } from "./module/apps/st-hub.mjs";
 import { registerChase, openChase } from "./module/apps/chase.mjs";
+import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
@@ -96,7 +97,7 @@ Hooks.once("init", () => {
     path: ItemModels.PathData, ritual: ItemModels.RitualData, phenomenon: ItemModels.PhenomenonData, society: ItemModels.SocietyData, tool: ItemModels.ToolData,
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
-    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData, vehicle: ItemModels.VehicleData,
+    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData, vehicle: ItemModels.VehicleData, cue: ItemModels.CueData,
     affiliation: ItemModels.AffiliationData, sect: ItemModels.SectData, archetype: ItemModels.ArchetypeData, essence: ItemModels.EssenceData, concept: ItemModels.ConceptData, paradigm: ItemModels.FocusData, practice: ItemModels.FocusData, instrument: ItemModels.FocusData
   });
 
@@ -111,6 +112,7 @@ Hooks.once("init", () => {
   const DSC = foundry.applications.apps.DocumentSheetConfig;
   DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature", "sorcerer"], makeDefault: true, label: "Mage: The Ascension Sheet" });
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
+  DSC.registerSheet(Item, "mta20", CueSheet, { types: ["cue"], makeDefault: true, label: "Mage: Cue" });
 
   registerSettings();
   registerEra();
@@ -156,6 +158,7 @@ Hooks.once("init", () => {
   registerConditionStatuses();
   registerCombatExtras();
   registerChase();
+  registerCues();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
@@ -199,6 +202,7 @@ Hooks.once("init", () => {
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
     chase: () => openChase(),
+    cues: { open: openCues, play: playCue, stop: stopCue, make: makeCue, makeAll, create: createCue, narration: playNarration, narrationCue },
     hub: () => openHub(),
     /** Hotbar and macro entry point: use an owned item by UUID. */
     useItem: async uuid => (await fromUuid(uuid))?.use(),
@@ -388,6 +392,12 @@ Hooks.on("hotbarDrop", (bar, data, slot) => {
   if (data.type !== "Item") return;
   (async () => {
     const item = await fromUuid(data.uuid);
+    if (item?.type === "cue") {
+      const command = `game.mta20.cues.play("${item.uuid}");`;
+      let macro = game.macros.find(m => m.command === command);
+      macro ??= await Macro.implementation.create({ name: `Cue: ${item.name}`, type: "script", img: item.img, command });
+      return game.user.assignHotbarMacro(macro, slot);
+    }
     if (!item?.actor) return ui.notifications.warn("Only items on a character can go on the hotbar.");
     const command = `game.mta20.useItem("${item.uuid}");`;
     let macro = game.macros.find(m => m.command === command);

@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { aiCan } from "../ai/caps.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -15,6 +16,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       toChat: MtaItemSheet.#onChat,
       deleteItem: MtaItemSheet.#onDelete,
       exportPdf: MtaItemSheet.#onExportPdf,
+      describe: MtaItemSheet.#onDescribe,
       vehicleRam: MtaItemSheet.#onVehicle, vehicleHit: MtaItemSheet.#onVehicle, vehicleBoom: MtaItemSheet.#onVehicle, vehicleRepair: MtaItemSheet.#onVehicle
     }
   };
@@ -90,6 +92,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     ctx.showDetail = !item.pack && ["background", "merit", "flaw", "power", "wonder", "weapon", "armor", "gear", "vehicle"].includes(item.type);
     ctx.detailHint = ({ background: "For this character: who or what it is, and why (e.g. which allies, what the Sanctum looks like)",
       merit: "How this shows up for this character", flaw: "How this shows up for this character" })[item.type] ?? "Notes for this character";
+    ctx.canDescribe = this.isEditable && !item.pack && aiCan("text");
     ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power", "vehicle"].includes(item.type);
     return ctx;
   }
@@ -118,6 +121,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     return this.item.update({ [path]: value });
   }
   static #onUse() { return this.item.use(); }
+  static async #onDescribe() { const D = await import("../ai/describe.mjs"); return D.describeItem(this.item); }
   /** Vehicle buttons: ram or crash, damage, the exploding tank, repairs. */
   static async #onVehicle(event, target) {
     const V = await import("../dice/vehicles.mjs");

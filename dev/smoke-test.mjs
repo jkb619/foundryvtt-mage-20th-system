@@ -43,7 +43,7 @@ const page = CDP ? browser.contexts()[0].pages().find(p => /\/game/.test(p.url()
   : await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
 const AI_KEYS = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel"];
 const consoleErrors = [];
-page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext/i.test(m.text())) consoleErrors.push(m.text()); });
+page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext/i.test(m.text())) consoleErrors.push(`${m.text()}${m.location()?.url ? ` (${m.location().url})` : ""}`); });
 page.on("pageerror", e => consoleErrors.push(`pageerror: ${e.message}`));
 
 let failed = 0;
@@ -60,6 +60,8 @@ try {
   if (CDP) await page.evaluate(keys => { window.__smokeAiWas = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)])); }, AI_KEYS);
   await page.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
   await page.waitForTimeout(3000);
+  // A key press counts as the user's first gesture: Foundry holds sound until there is one.
+  await page.keyboard.press("Shift"); await page.waitForTimeout(300);
 
   // Install the checks in the page; each runs in its own call, so a crash names the step.
   await page.evaluate(async ({ MOCK, MOCK_PORT }) => {
@@ -106,6 +108,10 @@ try {
     const oldToks = canvas.scene?.tokens.filter(t => /^Smoke Test /.test(t.name)).map(t => t.id) ?? [];
     if (oldToks.length) await canvas.scene.deleteEmbeddedDocuments("Token", oldToks);
     await canvas.scene?.unsetFlag("mta20", "chase");
+    const oldCues = game.items.filter(i => /^Smoke Test /.test(i.name)).map(i => i.id);
+    if (oldCues.length) await Item.implementation.deleteDocuments(oldCues);
+    /** Remove the cue folders a check made, if it left them empty. */
+    const tidyFolders = async had => { for (const f of game.folders.filter(f => f.type === "Item" && ["Cues", "Scene narration"].includes(f.name) && !had.includes(f.id) && !f.contents.length)) await f.delete(); };
     // A temporary mage and an NPC to work on.
     const [mage, npc] = await Actor.implementation.createDocuments([
       { name: "Smoke Test Mage", type: "mage", system: { arete: 3, spheres: { forces: { value: 3 }, correspondence: { value: 2 }, time: { value: 2 }, mind: { value: 2 } }, abilities: { drive: { value: 2 }, firearms: { value: 2 }, brawl: { value: 2 }, athletics: { value: 2 } } } },
@@ -308,6 +314,32 @@ try {
         return `${deck.cards.length} cards`;
       });
 
+      await check("Cues: a sound, a video and a picture play from files; the board, a journal link", async () => {
+        const Q = await import("/systems/mta20/module/apps/cues.mjs");
+        const had = game.folders.map(f => f.id);
+        const made = [];
+        for (const [kind, src] of [["sound", "sounds/notify.wav"], ["video", "toolclips/tools/light-reset.webm"], ["image", "systems/mta20/assets/tex/cover.webp"]])
+          made.push(await Q.createCue({ name: `Smoke Test cue ${kind}`, system: { kind, origin: "file", src, volume: 0.3 } }));
+        try {
+          const [snd, vid, pic] = made;
+          // Sound waits for the browser's first click; the test browser may not have had one.
+          const audio = await Promise.race([Q.playCue(snd).then(() => "played"), sleep(4000).then(() => "locked")]);
+          if (audio === "played") must(Q.playing().includes(snd.id), "the sound isn't playing");
+          await Q.playCue(vid); await sleep(500); must(document.getElementById("mta-video-overlay"), "no video over the map");
+          await Q.playCue(pic); await sleep(1200);
+          must([...foundry.applications.instances.values()].some(a => a.constructor.name === "ImagePopout" && a.options.src === pic.system.src), "the picture isn't shown");
+          await Q.stopCue(); await sleep(400);
+          must(!document.getElementById("mta-video-overlay") && !Q.playing().length, "Stop all left something playing");
+          // The sheet, the board, and a play link in a journal.
+          await vid.sheet.render({ force: true }); await sleep(600); must(vid.sheet.element.querySelector("video[src]"), "no preview on the sheet"); await vid.sheet.close();
+          const board = await Q.openCues(); await sleep(600);
+          must(board.element.querySelectorAll(".mta-cue-row").length >= 3, "the board doesn't list the cues"); await board.close();
+          const html = await foundry.applications.ux.TextEditor.implementation.enrichHTML(`@Cue[${snd.uuid}]{The door}`);
+          must(/mta-cue-link/.test(html) && /The door/.test(html), "no journal play link");
+          return `sound ${audio}, video and picture shown, board and link`;
+        } finally { await Item.implementation.deleteDocuments(made.map(c => c.id)); await tidyFolders(had); }
+      });
+
       /* ---------- AI features, answered by the mock AI ---------- */
       if (window.MOCK) {
         await check("AI (mock): the Effect Translator", async () => {
@@ -356,6 +388,40 @@ try {
             const st = C.chaseState(); must(st?.title === "Through the Night Market", `title ${st?.title}`); must(st.legs.length === 4, `${st.legs.length} legs`);
             await ca.close(); return `${st.legs.length} AI legs`;
           } finally { await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
+        });
+        await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
+          const Q = await import("/systems/mta20/module/apps/cues.mjs");
+          const had = game.folders.map(f => f.id);
+          // The paid voice service is stood in for: a silent clip, stored as an existing file.
+          const was = { can: Q.makers.can, voice: Q.makers.voice, store: Q.makers.store };
+          Q.makers.can = () => true; Q.makers.voice = async () => ({ blob: new Blob([new Uint8Array(64)], { type: "audio/wav" }), ext: "wav" }); Q.makers.store = async () => "sounds/notify.wav";
+          const cue = await Q.createCue({ name: "Smoke Test cue voice", system: { kind: "voice", origin: "ai", prompt: "The cabal arrives at the laundromat." } });
+          try {
+            await cue.sheet.render({ force: true }); await sleep(500);
+            must(cue.sheet.element.querySelector("[data-action=words]") && cue.sheet.element.querySelector("[data-action=make]"), "no Write the words / Make it buttons"); await cue.sheet.close();
+            const src = await Q.makeCue(cue, { confirm: false });
+            must(src === "sounds/notify.wav", `made: ${src}`); must(/dryer/.test(cue.system.text), `words: ${cue.system.text}`);
+            const C = await import("/systems/mta20/module/apps/cue-plan.mjs");
+            must(C.cueStatus(cue.system) === "ready", `status ${C.cueStatus(cue.system)}`);
+            await cue.update({ "system.text": "Noon at the Suds." }); must(C.cueStatus(cue.system) === "stale", "an edit didn't mark it out of date");
+            return "words written, voiced, then out of date";
+          } finally { Object.assign(Q.makers, was); await cue.delete(); await tidyFolders(had); }
+        });
+        await check("AI (mock): an item's description and a scene's narration, and its voice cue", async () => {
+          const D = await import("/systems/mta20/module/ai/describe.mjs");
+          const Q = await import("/systems/mta20/module/apps/cues.mjs");
+          const had = game.folders.map(f => f.id);
+          await knife.sheet.render({ force: true }); await sleep(500); must(knife.sheet.element.querySelector("[data-action=describe]"), "no Write with AI on the item sheet"); await knife.sheet.close();
+          const html = await D.writeItemDescription(knife); must(/<p>.*lighter/.test(html), `description: ${html.slice(0, 80)}`);
+          const narr = await D.writeSceneNarration(canvas.scene, { picture: false }); must(/dryers/.test(narr), `narration: ${narr.slice(0, 80)}`);
+          const app = canvas.scene.sheet; await app.render({ force: true }); await sleep(1200);
+          must(app.element.querySelector(".mta-scene-narration"), "no Narration box in Configure Scene"); await app.close();
+          const before = canvas.scene.getFlag("mta20", "narration");
+          const cue = await Q.narrationCue(canvas.scene, narr);
+          try {
+            must(cue?.system.kind === "voice" && cue.system.scene === canvas.scene.id && cue.folder?.name === "Scene narration", "no narration cue in the Scene narration folder");
+            return "description, narration, voice cue";
+          } finally { await cue?.delete(); await tidyFolders(had); if (before === undefined) await canvas.scene.unsetFlag("mta20", "narration"); }
         });
       }
 

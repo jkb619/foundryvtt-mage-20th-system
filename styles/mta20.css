@@ -1253,3 +1253,36 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta20.mta-sphere-sounds .mta-sound-table td.ctl { text-align: right; white-space: nowrap; }
 .mta20.mta-sphere-sounds .window-content { overflow-y: auto; }
 .mta20.mta-sphere-sounds h3 { margin: .8em 0 .3em; color: #e3c46d; border-bottom: 1px solid rgba(201, 179, 234, .3); }
+
+/* Cues: the sheet, the board, journal links, and the AI-writing buttons. */
+.mta20 .mta-mini { width: auto; height: auto; line-height: 1.2; margin-left: auto; padding: .1em .5em; font-size: .75em; font-family: inherit; letter-spacing: 0; text-transform: none; }
+.mta20.mta-cue-sheet .mta-cue-status { margin: .2em 0 .6em; font-weight: bold; }
+.mta20 .mta-cue-ready { color: #7fc77f; }
+.mta20 .mta-cue-stale { color: #e8b04a; }
+.mta20 .mta-cue-missing { color: #9a8fb0; }
+.mta20.mta-cue-sheet .mta-panel label.wide { display: flex; flex-direction: column; align-items: stretch; gap: .2em; margin: .3em 0; }
+.mta20.mta-cue-sheet textarea { width: 100%; resize: vertical; }
+.mta20.mta-cue-sheet .mta-cue-make { display: flex; gap: .5em; justify-content: flex-end; margin-top: .4em; }
+.mta20.mta-cue-sheet .mta-cue-preview audio, .mta20.mta-cue-sheet .mta-cue-preview video, .mta20.mta-cue-sheet .mta-cue-preview img { width: 100%; max-height: 240px; object-fit: contain; }
+.mta20.mta-cue-sheet .mta-cue-preview .mta-hint { word-break: break-all; }
+.mta20.mta-cues .window-content { padding: .5em .7em; }
+.mta20.mta-cues .mta-cue-bar { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; margin-bottom: .5em; }
+.mta20.mta-cues .mta-cue-bar button { width: auto; flex: 0 0 auto; }
+.mta20.mta-cues .mta-cue-bar label { margin-left: auto; display: flex; align-items: center; gap: .3em; }
+.mta20.mta-cues h3 { margin: .6em 0 .2em; border-bottom: 1px solid rgba(227, 196, 109, .4); font-size: 1em; }
+.mta20.mta-cues .mta-cue-list { list-style: none; margin: 0; padding: 0; }
+.mta20.mta-cues .mta-cue-row { display: flex; align-items: center; gap: .5em; padding: .2em .2em; border-radius: 4px; }
+.mta20.mta-cues .mta-cue-row:hover { background: rgba(70, 36, 108, .35); }
+.mta20.mta-cues .mta-cue-row > i { width: 1.2em; text-align: center; color: #e3c46d; }
+.mta20.mta-cues .mta-cue-name { flex: 1; cursor: pointer; }
+.mta20.mta-cues .mta-cue-btns { display: flex; gap: .2em; }
+.mta20.mta-cues .mta-cue-btns button { width: 2em; height: 1.9em; padding: 0; line-height: 1; }
+.mta20 .mta-warn-chip, .mta20 .mta-off-chip { font-size: .75em; padding: 0 .4em; border-radius: 8px; }
+.mta20 .mta-warn-chip { background: rgba(232, 176, 74, .25); color: #e8b04a; }
+.mta20 .mta-off-chip { background: rgba(154, 143, 176, .2); color: #b8aed0; }
+a.mta-cue-link { display: inline-flex; align-items: center; gap: .3em; padding: 0 .4em; border: 1px solid #b48a2c; border-radius: 4px; background: rgba(70, 36, 108, .15); cursor: pointer; white-space: nowrap; }
+a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
+.mta-scene-narration textarea { width: 100%; resize: vertical; }
+.mta-scene-narration .mta-narr-btns { flex-wrap: wrap; gap: .3em; margin-top: .3em; }
+.mta-scene-narration .mta-narr-btns input { flex: 1 1 12em; }
+.mta-scene-narration .mta-narr-btns button { flex: 0 0 auto; width: auto; }

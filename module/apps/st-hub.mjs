@@ -30,6 +30,7 @@ const SECTIONS = [
     { label: "Hazards", icon: "fa-fire", hint: "Falls, fire, electricity, ramming", run: () => import("../dice/combat-extras.mjs").then(m => m.openHazard()) },
     { label: "Reality Ledger", icon: "fa-scale-balanced", hint: "Consensus, Paradox and what the world has noticed", run: () => M().ledger() },
     { label: "Rule lookup", icon: "fa-magnifying-glass", hint: "Type /rule and a question in chat, e.g. /rule soak aggravated", run: () => ui.notifications.info("Type /rule and your question in chat, e.g. /rule soak aggravated.") },
+    { label: "Cues", icon: "fa-clapperboard", hint: "Voices, sounds, music, videos and pictures, ready to play at any moment (/cues)", run: () => M().cues.open() },
     { label: "Soundscape", icon: "fa-music", hint: "Music and sound for the scene", run: () => M().soundscape.open() },
     { label: "Session recap", icon: "fa-clock-rotate-left", hint: "The AI writes up the session from the chat log", run: () => M().sessionRecap(), needs: "text" },
     { label: "Previously on…", icon: "fa-film", hint: "A recap of last time, read to the table", run: () => M().previouslyOn() }

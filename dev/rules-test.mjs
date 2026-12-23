@@ -35,6 +35,7 @@ const R = await import("../module/dice/rolls.mjs");
 const V = await import("../module/dice/vehicles.mjs");
 const C = await import("../module/dice/conditions.mjs");
 const Chase = await import("../module/apps/chase.mjs");
+const Cue = await import("../module/apps/cue-plan.mjs");
 
 /* ---------------- the dice pool (M20 pp. 386-391) ---------------- */
 test("successes: dice at or above the difficulty", async () => {
@@ -176,4 +177,33 @@ test("a chase leg moves the lead by the difference, at most 2", () => {
   assert.equal(Chase.legOutcome({ lead: 1, quarry: 0, pursuers: 3 }).done, "caught");
   assert.equal(Chase.legOutcome({ lead: 5, quarry: 2, pursuers: 1 }).done, "escaped");
   assert.equal(Chase.legOutcome({ lead: 3, quarry: 1, pursuers: 1, last: true }).done, "caught");
+});
+
+/* ---------------- cues: when a made cue is out of date ---------------- */
+test("cues: a made cue goes out of date when what it was made from changes", () => {
+  const voice = { kind: "voice", origin: "ai", text: "Midnight at the Suds.", prompt: "arrival", speaker: "" };
+  const made = { ...voice, src: "mta20-cues/a.mp3", madeFrom: Cue.cueSignature(voice) };
+  assert.equal(Cue.cueStatus(made), "ready");
+  assert.equal(Cue.cueStatus({ ...made, text: "Midnight at the Suds.  " }), "ready", "spacing alone doesn't count");
+  assert.equal(Cue.cueStatus({ ...made, text: "Noon at the Suds." }), "stale");
+  assert.equal(Cue.cueStatus({ ...made, speaker: "Actor.x" }), "stale", "a new speaker");
+  assert.equal(Cue.cueStatus({ ...made, prompt: "something else" }), "ready", "a voice is made from its words, not the description");
+  const sfx = { kind: "sound", origin: "ai", prompt: "a door slams", seconds: 4 };
+  const sMade = { ...sfx, src: "x.mp3", madeFrom: Cue.cueSignature(sfx) };
+  assert.equal(Cue.cueStatus({ ...sMade, seconds: 8 }), "stale", "a new length");
+  assert.equal(Cue.cueStatus({ ...sMade, origin: "file", prompt: "changed" }), "ready", "a file cue is never out of date");
+  assert.equal(Cue.cueStatus({ kind: "image", origin: "ai", prompt: "x" }), "missing");
+});
+
+test("cues: what making one needs, and file kinds", () => {
+  assert.deepEqual(Cue.cueNeeds({ kind: "voice", text: "" }), ["voice", "text"], "a voice with no words needs the text AI to write them");
+  assert.deepEqual(Cue.cueNeeds({ kind: "voice", text: "Hello." }), ["voice"]);
+  assert.deepEqual(Cue.cueNeeds({ kind: "image" }), ["images"]);
+  assert.deepEqual(Cue.cueNeeds({ kind: "video" }), ["video"]);
+  assert.equal(Cue.cueCantMake({ kind: "sound", prompt: "" }) !== null, true);
+  assert.equal(Cue.cueCantMake({ kind: "voice", text: "", prompt: "say hi" }), null);
+  assert.equal(Cue.kindOfFile("sounds/dice.wav"), "sound");
+  assert.equal(Cue.kindOfFile("clips/a.webm"), "video");
+  assert.equal(Cue.kindOfFile("maps/a.webp"), "image");
+  assert.match(Cue.cueFileName("The Laundromat!", "mp3"), /^the-laundromat-[a-z0-9]+\.mp3$/);
 });
