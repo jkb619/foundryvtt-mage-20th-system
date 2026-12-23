@@ -15,7 +15,14 @@ import { MTA } from "./config.mjs";
 
 export const ERAS = { modern: "Modern (M20)", victorian: "Victorian Age (Gaslit Mystery)" };
 
-export const isVictorian = () => { try { return game.settings.get("mta20", "era") === "victorian"; } catch { return false; } };
+/** The era: the viewed scene's own (Configure Scene → Set in, Era) if it has one, else the world's. */
+export const isVictorian = () => {
+  try {
+    const own = globalThis.canvas?.scene?.getFlag?.("mta20", "era");
+    if (own) return own === "victorian";
+    return game.settings.get("mta20", "era") === "victorian";
+  } catch { return false; }
+};
 
 /** M20 Victorian Age pp. 137-139: what each Territory favours. */
 export const TERRITORIES = {

@@ -1324,3 +1324,4 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 .mta20.mta-chronicle .mta-chron-clock { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; padding: .3em .2em .5em; border-bottom: 1px solid rgba(201, 179, 234, .25); margin-bottom: .3em; }
 .mta20.mta-chronicle .mta-chron-clock b { color: #e3c46d; margin-right: .5em; }
 .mta20.mta-chronicle input[type=date] { width: auto; }
+.mta20.mta-chronicle .mta-chron-home { color: #8fe6dc; margin-right: .6em; }

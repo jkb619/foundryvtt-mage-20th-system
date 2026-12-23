@@ -16,7 +16,7 @@
  *    secrets.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { fmt, fmtDay, isoAt, timeOf, advance, setDate, parseSpan, DAY } from "./clock.mjs";
+import { fmt, fmtDay, isoAt, timeOf, advance, setDate, parseSpan, DAY, tripNow } from "./clock.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -29,7 +29,7 @@ const STATUS = { pending: "Waiting", landed: "Landed", dropped: "Dropped" };
 
 /* ---------------- the data ---------------- */
 
-const blank = () => ({ factions: [], schemes: [], consequences: [], cast: [], places: [], timeline: [] });
+const blank = () => ({ factions: [], schemes: [], consequences: [], cast: [], places: [], timeline: [], trips: [] });
 export const chronicleJournal = () => game.journal.find(j => j.getFlag("mta20", "chronicle"));
 export function chronicle() {
   const j = chronicleJournal();
@@ -60,7 +60,7 @@ function chroniclePages(c) {
     { name: "Places", type: "text", text: { content: `${note}${li(c.places.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.now)}</li>`))}` } },
     { name: "Consequences", type: "text", text: { content: `${note}${li(c.consequences.map(x => `<li>[${esc(STATUS[x.status] ?? x.status)}] ${esc(x.effect)} <small>(${esc(x.from || "")}; ${esc(whenText(x))}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""})</small></li>`))}` } },
     { name: "Schemes", type: "text", text: { content: `${note}${li(c.schemes.map(s => `<li><b>${esc(s.name)}</b> (${esc(s.status)}, stage ${s.stage + 1} of ${s.stages.length}${s.every > 0 ? `; a stage every ${s.every} days, next ${esc(fmtDay(s.next))}` : ""}): ${esc(s.goal)}<ol>${s.stages.map((st, i) => `<li${i === s.stage ? ' style="font-weight:bold"' : ""}>${esc(st)}</li>`).join("")}</ol></li>`))}` } },
-    { name: "Timeline", type: "text", text: { content: `${note}${li(tl)}` } }
+    { name: "Timeline", type: "text", text: { content: `${note}${li(tl)}${c.trips?.length ? `<h2>Trips through time</h2>${li(c.trips.map(t => `<li>${esc(tripText(t))}</li>`))}` : ""}` } }
   ];
 }
 
@@ -121,7 +121,9 @@ const UPDATE_SCHEMA = {
 };
 
 /** Nothing in it yet (no factions, schemes, consequences, cast, places or adventures). */
-export const chronicleEmpty = (c = chronicle()) => !["factions", "schemes", "consequences", "cast", "places", "timeline"].some(k => c[k]?.length);
+export const chronicleEmpty = (c = chronicle()) => !["factions", "schemes", "consequences", "cast", "places", "timeline", "trips"].some(k => c[k]?.length);
+/** "Sera and Pip spent 3 days in Fri 12 Oct 1888 (back)". */
+const tripText = t => `${t.travellers.join(", ")}: ${t.back ? "back" : "forward"} to ${fmtDay(t.dest)}, ${Math.max(1, Math.round(t.spent / DAY))} day(s) there; home ${fmtDay(t.arrival)}`;
 /** The chronicle as text for the AI. `due` limits consequences to those waiting. */
 export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {}) {
   const parts = [`Today, in the story: ${fmt()}.`];
@@ -132,6 +134,9 @@ export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {})
   if (wait.length) parts.push(`Consequences waiting to land:\n${wait.map(x => `- [${x.id}] ${x.effect} (from ${x.from || "earlier"}; ${whenText(x)})`).join("\n")}`);
   if (cast && c.cast.length) parts.push(`Recurring cast:\n${c.cast.map(p => `- ${p.name} (${p.fate}): ${p.now}${p.attitude ? ` ${p.attitude}` : ""}`).join("\n")}`);
   if (c.places.length) parts.push(`Places:\n${c.places.map(p => `- ${p.name}: ${p.now}`).join("\n")}`);
+  if (c.trips?.length) parts.push(`Trips through time:\n${c.trips.map(t => `- ${tripText(t)}`).join("\n")}`);
+  const trip = tripNow();
+  if (trip) parts.push(`Right now some of the characters are away in time: it is ${fmt()} where they are; home is held at ${fmt(trip.home)}.`);
   if (c.timeline.length) parts.push(`Adventures played: ${timelineTree(c).map(({ t }) => `"${t.name}"${t.on != null ? ` (${spanText(t)})` : ""}`).join(", ")}.`);
   return cut(parts.join("\n\n"), max);
 }
@@ -250,6 +255,7 @@ export class ChronicleApp extends ApplicationV2 {
     position: { width: 760, height: 720 },
     actions: { add: ChronicleApp.#onAdd, remove: ChronicleApp.#onRemove, stage: ChronicleApp.#onStage, rumours: ChronicleApp.#onRumours,
       tick: (ev, el) => advance(Number(el.dataset.s)), advanceBy: ChronicleApp.#onAdvanceBy, setDate: ChronicleApp.#onSetDate,
+      travel: () => import("./timetravel.mjs").then(m => m.travelDialog()), home: () => import("./timetravel.mjs").then(m => m.returnDialog()),
       journal: () => chronicleJournal()?.sheet?.render(true), street: () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.sheet?.render(true),
       open: (ev, el) => game.folders.get(el.dataset.folder)?.contents?.[0]?.sheet?.render(true),
       book: (ev, el) => import("./book.mjs").then(m => m.bookDialog(game.folders.get(el.dataset.folder))) }
@@ -286,12 +292,15 @@ export class ChronicleApp extends ApplicationV2 {
           <td>${inp(`cast.${i}.now`, p.now, "Where they are, what they want")}${inp(`cast.${i}.attitude`, p.attitude, "How they feel about the characters")}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
         <h3>Places</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, "Its state now")}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
         <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> Add a place</a>`,
-      timeline: timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
-        : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`
+      timeline: (timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
+        : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`)
+        + (c.trips?.length ? `<h3>Trips through time</h3><ul class="mta-chron-tree">${c.trips.map(t => `<li><i class="fa-solid fa-hourglass-half"></i> ${esc(tripText(t))}</li>`).join("")}</ul>` : "")
     };
-    const clock = `<div class="mta-chron-clock"><i class="fa-solid fa-clock"></i> <b>${esc(fmt())}</b>
+    const trip = tripNow();
+    const clock = `<div class="mta-chron-clock"><i class="fa-solid fa-clock"></i> ${trip ? `<span>Here:</span> <b>${esc(fmt())}</b> <span class="mta-chron-home">Home: ${esc(fmt(trip.home))} <small>(held)</small></span>` : `<b>${esc(fmt())}</b>`}
       <a class="mta-btn small" data-action="tick" data-s="3600">+1 hour</a><a class="mta-btn small" data-action="tick" data-s="${DAY}">+1 day</a><a class="mta-btn small" data-action="tick" data-s="${7 * DAY}">+1 week</a>
-      <a class="mta-btn small" data-action="advanceBy"><i class="fa-solid fa-forward"></i> Advance…</a><a class="mta-btn small" data-action="setDate"><i class="fa-solid fa-calendar-day"></i> Set date…</a></div>`;
+      <a class="mta-btn small" data-action="advanceBy"><i class="fa-solid fa-forward"></i> Advance…</a><a class="mta-btn small" data-action="setDate"><i class="fa-solid fa-calendar-day"></i> Set date…</a>
+      ${trip ? `<a class="mta-btn small active" data-action="home"><i class="fa-solid fa-house"></i> Return home…</a>` : `<a class="mta-btn small" data-action="travel"><i class="fa-solid fa-hourglass-half"></i> Travel in time…</a>`}</div>`;
     div.innerHTML = `${clock}<nav class="mta-chron-tabs">${Object.entries(tabs).map(([k, l]) => `<a data-tab="${k}" class="${k === this.tab ? "active" : ""}">${l}</a>`).join("")}</nav>
       <section class="mta-chron-body">${body[this.tab]}</section>
       <footer class="mta-form-row"><button type="button" class="mta-btn" data-action="rumours" ${aiReady() ? "" : "disabled"}><i class="fa-solid fa-comments"></i> Word on the street</button>

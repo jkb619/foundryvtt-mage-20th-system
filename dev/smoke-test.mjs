@@ -889,6 +889,67 @@ try {
             await game.time.set(t0); await game.settings.set("mta20", "chronicleStart", start);
           }
         });
+        await check("Time travel: a scene's own era; a trip to 1888 holds home time; home again (two ways), ages follow lived time; backward travel can be forbidden", async () => {
+          const K = await import("/systems/mta20/module/apps/clock.mjs");
+          const T = await import("/systems/mta20/module/apps/timetravel.mjs");
+          const C = await import("/systems/mta20/module/apps/chronicle.mjs");
+          const E = await import("/systems/mta20/module/era.mjs");
+          const t0 = game.time.worldTime, start = game.settings.get("mta20", "chronicleStart"), back = game.settings.get("mta20", "backwardTravel");
+          const keptJ = C.chronicleJournal(), keptData = keptJ ? foundry.utils.deepClone(keptJ.getFlag("mta20", "chronicle")) : null;
+          let app;
+          const closeReviews = async () => { for (const a of [...foundry.applications.instances.values()]) if (/While time passed/.test(a.title)) await a.close(); };
+          try {
+            await game.settings.set("mta20", "chronicleStart", "2026-12-23T20:00");
+            // A scene's own era, and its Set in fields.
+            const world = E.isVictorian();
+            await canvas.scene.setFlag("mta20", "era", world ? "modern" : "victorian");
+            must(E.isVictorian() === !world, "the scene's era doesn't win");
+            await canvas.scene.unsetFlag("mta20", "era");
+            must(E.isVictorian() === world, "the world's era didn't come back");
+            await canvas.scene.sheet.render(true); await sleep(900);
+            must(canvas.scene.sheet.element.querySelector(".mta-scene-time input[name='flags.mta20.setIn']"), "no Set in on Configure Scene");
+            await canvas.scene.sheet.close();
+            // A home scheme due tomorrow; the mage is 30.
+            const c = C.chronicle();
+            c.schemes = [{ id: "tt1", name: "Smoke Test Home Scheme", goal: "test", stages: ["a", "b", "c"], stage: 0, status: "active", every: 1, next: t0 + 86400, log: [] }];
+            c.consequences = []; c.trips = []; await C.saveChronicle(c);
+            await mage.update({ "flags.mta20.setAge": 30, "flags.mta20.timeShift": 0 });
+            // Away to 1888: the clock follows them; the mage is still 30; home is held.
+            const dest = K.timeOf("1888-10-12T21:00");
+            await T.startTrip({ travellers: [mage.uuid], dest });
+            must(game.time.worldTime === dest && K.tripNow()?.home === t0, "the trip didn't start");
+            must(K.ageOf(mage) === 30, `age in 1888: ${K.ageOf(mage)}`);
+            app = await C.openChronicle(); await sleep(500);
+            must(/Here:/.test(app.element.querySelector(".mta-chron-clock")?.textContent ?? "") && app.element.querySelector("[data-action=home]"), "the clock bar doesn't show the trip");
+            await K.advance(3 * 86400); await sleep(1600);
+            must(![...foundry.applications.instances.values()].some(a => /While time passed/.test(a.title)) && C.chronicle().schemes[0].stage === 0, "home schemes moved while home was held");
+            // Home, as much later as they spent: the trip is on the Chronicle, the home scheme comes due.
+            await T.returnHome({ mode: "spent" }); await sleep(1600);
+            must(game.time.worldTime === t0 + 3 * 86400 && !K.tripNow() && C.chronicle().trips.length === 1, "didn't come home 3 days later");
+            must([...foundry.applications.instances.values()].some(a => /While time passed/.test(a.title) && /Home Scheme/.test(a.element.textContent)), "the home span wasn't reviewed");
+            await closeReviews();
+            must(K.ageOf(mage) === 30, `age after: ${K.ageOf(mage)}`);
+            // Away 400 days, home the moment they left: a year older than everyone expects.
+            const left = game.time.worldTime;
+            await T.startTrip({ travellers: [mage.uuid], dest: left + 1000 * 86400 }); await K.advance(400 * 86400); await sleep(1200); await closeReviews();
+            await T.returnHome({ mode: "left" }); await sleep(1400); await closeReviews();
+            must(game.time.worldTime === left && K.ageOf(mage) === 31, `home at ${K.fmt()}, age ${K.ageOf(mage)}`);
+            // Forbidden.
+            await game.settings.set("mta20", "backwardTravel", "forbidden");
+            let refused = false; try { await T.startTrip({ travellers: [mage.uuid], dest }); } catch { refused = true; }
+            must(refused && !K.tripNow(), "backward travel wasn't refused");
+            return `1888 and back; ${C.chronicle().trips.length} trips on the Chronicle; the mage is ${K.ageOf(mage)}`;
+          } finally {
+            await app?.close(); await closeReviews();
+            if (K.tripNow()) await game.settings.set("mta20", "timeTrip", {});
+            await mage.update({ "system.identity.born": "", "flags.mta20.timeShift": 0 });
+            await game.settings.set("mta20", "backwardTravel", back);
+            K.holdNextJump({ ignore: true }); await game.time.set(t0); await sleep(300);
+            if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); } else await C.chronicleJournal()?.delete();
+            await game.settings.set("mta20", "chronicleStart", start);
+            await canvas.scene.unsetFlag("mta20", "era");
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

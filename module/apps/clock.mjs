@@ -62,6 +62,26 @@ export async function setDate(d) {
   await game.time.set(Math.max(0, timeOf(d)));
 }
 
+/* ---------------- time travel: the trip and personal time ---------------- */
+
+/**
+ * Foundry has one world clock, so it follows the travellers: while a trip is on, home time is held at the moment they
+ * left (schemes and dated consequences back home don't move), and the clock reads the time they're in. Coming home,
+ * the Storyteller chooses when they arrive; what came due at home in between is then reviewed as usual.
+ * Each character keeps a personal time shift (flags.mta20.timeShift, seconds) so ages follow the time they lived.
+ */
+export const tripNow = () => { const t = S("timeTrip"); return t?.travellers?.length ? t : null; };
+export const isTraveller = (actor, trip = tripNow()) => !!trip && trip.travellers.includes(actor?.uuid);
+/** The time a character has lived to, on the home calendar (world time). */
+export function personalTime(actor, t = game.time?.worldTime ?? 0) {
+  const shift = Number(actor?.getFlag?.("mta20", "timeShift")) || 0, trip = tripNow();
+  if (!trip) return t + shift;
+  return (isTraveller(actor, trip) ? trip.home + (t - trip.dest) : trip.home) + shift;
+}
+/** The next time jump is the trip's own: skip it, or review it from home time (and leave some actors' recovery out). */
+let override = null;
+export function holdNextJump(o) { override = o; }
+
 /* ---------------- ages ---------------- */
 
 /** Whole years between two Dates (UTC). */
@@ -75,7 +95,7 @@ const bornDate = actor => { const b = actor?.system?.identity?.born; return b ? 
 export function ageOf(actor, t = game.time?.worldTime ?? 0) {
   const id = actor?.system?.identity; const b = bornDate(actor); if (!b || !id) return null;
   if (id.ageless && id.ageFixed > 0) return id.ageFixed;
-  return Math.max(0, yearsBetween(b, dateAt(t)));
+  return Math.max(0, yearsBetween(b, dateAt(personalTime(actor, t))));
 }
 /** The birth date for an age typed in: that many years before the story's date (same day). */
 export function bornForAge(age, t = game.time?.worldTime ?? 0) {
@@ -237,16 +257,26 @@ let lastSeen = null, pending = null, timer = null;
 /** Time moved: gather what came due (several small moves, like combat rounds, count as one) and ask. */
 function onTime(worldTime, dt) {
   if (!game.users.activeGM?.isSelf) return;
+  // A trip's own jump (out, or home): skipped, or reviewed as home time from when they left.
+  if (override) {
+    const o = override; override = null;
+    clearTimeout(timer); pending = null; lastSeen = worldTime;
+    if (o.ignore) { import("./chronicle.mjs").then(m => m.ChronicleApp.instance?.render()); return; }
+    pending = { from: o.from, to: worldTime, skip: new Set(o.skip ?? []) };
+  }
   if (!pending) pending = { from: (lastSeen ?? worldTime - dt) };
   pending.to = worldTime; lastSeen = worldTime;
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    const { from, to } = pending; pending = null;
+    const { from, to, skip } = pending; pending = null;
     const { chronicle } = await import("./chronicle.mjs");
-    const due = dueBetween(chronicle(), from, to);
-    const downtime = recoveryOn() && to - from >= 3600 ? game.actors.filter(a => a.hasPlayerOwner && a.system?.health)
+    // Away: home is held (no schemes or dated consequences); only the travellers live the time.
+    const trip = tripNow();
+    const due = trip ? { schemes: [], consequences: [] } : dueBetween(chronicle(), from, to);
+    const who = a => a.hasPlayerOwner && a.system?.health && !skip?.has(a.uuid) && (!trip || isTraveller(a, trip));
+    const downtime = recoveryOn() && to - from >= 3600 ? game.actors.filter(who)
       .map(a => ({ actor: a, care: downtimeFor(a, to - from, { care: true }), alone: downtimeFor(a, to - from, { care: false }) })).filter(d => hasAny(d.care) || hasAny(d.alone)) : [];
-    const birthdays = birthdaysBetween(from, to);
+    const birthdays = birthdaysBetween(from, to).filter(b => (!trip || isTraveller(b.actor, trip)) && !skip?.has(b.actor.uuid));
     if (due.schemes.length || due.consequences.length || downtime.length || birthdays.length) await reviewDue(due, from, to, { downtime, birthdays });
     (await import("./chronicle.mjs")).ChronicleApp.instance?.render();
   }, 900);
@@ -274,6 +304,11 @@ function stamp() {
 
 export function registerClock() {
   game.settings.register("mta20", "chronicleStart", { scope: "world", config: false, type: String, default: "" });
+  game.settings.register("mta20", "timeTrip", { scope: "world", config: false, type: Object, default: {} });
+  game.settings.register("mta20", "backwardTravel", {
+    name: "Backward time travel", hint: "M20 p. 523: going back in time is extremely difficult (+3 difficulty, always vulgar, Paradox stacks) but possible, at the Storyteller's discretion (p. 524). How Do You DO That? p. 13 lets a chronicle rule it out.",
+    scope: "world", config: true, type: String, default: "allowed", choices: { allowed: "Allowed, by the book's rules", forbidden: "Not in this chronicle" }
+  });
   game.settings.register("mta20", "downtimeRecovery", {
     name: "Downtime recovery (M20)", hint: "When the story's clock moves on, player characters recover by the M20 rules: healing (Healing Damage chart, with or without medical care), a point of Willpower a night, small Paradox fading a point a week, and their Node's Quintessence. You approve it in While time passed.",
     scope: "world", config: true, type: Boolean, default: false
