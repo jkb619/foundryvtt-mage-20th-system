@@ -601,17 +601,21 @@ try {
             // The mage is a player's character; the NPC's token is called "Guard".
             player = await User.implementation.create({ name: "Smoke Test Player", role: CONST.USER_ROLES.PLAYER });
             await mage.update({ [`ownership.${player.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
-            toks = await place([mage, 0, 400], [npc, 100, 400]); await toks[1].update({ name: "Guard" }); canvas.tokens.releaseAll();
+            toks = await place([mage, 0, 400], [npc, 100, 400]); await toks.find(t => t.actorId === npc.id).update({ name: "Guard" }); canvas.tokens.releaseAll();
             const a = V.detectSpeaker("Smoke Test Mage: I attack the alligator");
             must(a?.actor?.id === mage.id && a.text === "I attack the alligator", `full name: ${JSON.stringify({ actor: a?.actor?.name, text: a?.text })}`);
             const b = V.detectSpeaker("smoke attacks the alligator");
             must(b?.actor?.id === mage.id && b.text === "smoke attacks the alligator", `first name: ${JSON.stringify({ actor: b?.actor?.name, text: b?.text })}`);
             must(!V.detectSpeaker("I attack the alligator"), "\"I…\" was given to someone");
+            const nick = V.namesOf('Dr. Philippa "Pip" Quillfeather'); must(nick.includes("Pip") && nick.includes("Philippa") && !nick.includes("Dr"), `names: ${nick.join(", ")}`);
+            // Misheard as an address ("Smook, I…" for Smoke): the same sound and first letter, only before a comma or colon.
+            must(V.detectSpeaker("Smook, I open the door")?.actor?.id === mage.id && !V.detectSpeaker("Smook opens the door"), "a misheard name said as an address isn't matched (or a plain word is)");
+            must(V.soundsLike("Sarah") === V.soundsLike("Sera"), "Sarah and Sera don't sound alike");
             must(!V.detectSpeaker("Guard the door!"), "an NPC token's name took the line");
             // Send at once, nothing selected: the named line goes to the mage's token, without the "Name,".
             await game.settings.set("mta20", "sttSendNow", true);
             const m1 = await V.deliver("Smoke Test Mage, I climb the fence"); msgs.push(m1);
-            must(m1.speaker.actor === mage.id && m1.speaker.token === toks[0].id && /^<p>I climb the fence<\/p>$/.test(m1.content) && m1.getFlag("mta20", "spoken"), `sent: ${m1.speaker.alias} "${m1.content}"`);
+            must(m1.speaker.actor === mage.id && m1.speaker.token === toks.find(t => t.actorId === mage.id).id && /^<p>I climb the fence<\/p>$/.test(m1.content) && m1.getFlag("mta20", "spoken"), `sent: ${m1.speaker.alias} "${m1.content}"`);
             if (!game.user.character) {
               const m2 = await V.deliver("I look around"); msgs.push(m2);
               must(m2.getFlag("mta20", "unnamed"), "an unnamed \"I…\" isn't flagged");
@@ -770,6 +774,38 @@ try {
             if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); }
             else await j?.delete();
             if (!hadStreet) await street()?.delete();
+          }
+        });
+        await check("AI (mock): Write it as a book: the chain from the first seed, a chapter each; again adds only what's new; the players can read it", async () => {
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const B = await import("/systems/mta20/module/apps/book.mjs");
+          const made = [];
+          let book;
+          try {
+            // A played first adventure, and a second that follows it and is still being played.
+            const a = await Folder.implementation.create({ name: "Smoke Test Book A", type: "JournalEntry", flags: { mta20: { adventure: { status: "running", follows: null, startedAt: Date.now() - 1000 } } } }); made.push(a);
+            await JournalEntry.implementation.create({ name: "Smoke plan A", folder: a.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Odile guards the ledger.</p>" } }] });
+            const { outcome, recaps } = await A.draftOutcome(a, "Odile escaped."); await A.saveOutcome(a, outcome, recaps);
+            const b = await A.adventureFolder("Smoke Test Book B", { follows: a.id }); made.push(b);
+            await JournalEntry.implementation.create({ name: "Smoke plan B", folder: b.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Odile calls in a debt.</p>" } }] });
+            must(B.chainOf(b).map(f => f.id).join() === `${a.id},${b.id}`, "the chain isn't first seed first");
+            // The folder menu offers it.
+            await ui.journal.render(); await sleep(300);
+            const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
+            const header = ui.journal.element.querySelector(`[data-uuid="${b.uuid}"] .folder-header`);
+            must(opts.find(o => /Write it as a book/.test(o.label))?.visible(header), "no Write it as a book in the folder menu");
+            const r = await B.writeBook(b, { players: true });
+            book = r.journal;
+            const pages = book.pages.contents.sort((x, y) => x.sort - y.sort).map(p => p.name);
+            must(r.written.length === 2 && pages.length === 2 && /^Chapter 1: /.test(pages[0]) && /^Chapter 2: .*\(so far\)$/.test(pages[1]), `pages: ${pages.join(" | ")}`);
+            must(book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER && /The Book of Smoke Test Book A/.test(book.name), "not the players' book of the first adventure");
+            // Again, with nothing new: no chapter is rewritten.
+            const again = await B.writeBook(b, {});
+            must(again.written.length === 0 && again.skipped.length === 2, `again: wrote ${again.written.join(", ")}`);
+            return `${pages.length} chapters in "${book.name}"`;
+          } finally {
+            await book?.delete();
+            for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
           }
         });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {

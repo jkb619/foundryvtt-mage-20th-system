@@ -38,7 +38,7 @@ export async function adventureFolder(name, { follows = null } = {}) {
 }
 
 /** Every journal entry in the folder and its subfolders. */
-function journalsIn(folder) {
+export function journalsIn(folder) {
   const ids = new Set([folder.id, ...folder.getSubfolders(true).map(f => f.id)]);
   return game.journal.filter(j => ids.has(j.folder?.id));
 }
@@ -54,7 +54,7 @@ export function castActor(folder, name) {
   const n = String(name ?? "").trim().toLowerCase();
   return adventureActors(folder).find(a => a.name.toLowerCase() === n) ?? game.actors.find(a => a.name.toLowerCase() === n && !a.hasPlayerOwner) ?? null;
 }
-const outcomeJournal = folder => game.journal.find(j => j.getFlag("mta20", "adventureOutcome") === folder.id);
+export const outcomeJournal = folder => game.journal.find(j => j.getFlag("mta20", "adventureOutcome") === folder.id);
 
 /* ---------------- closing an adventure: the outcome ---------------- */
 
@@ -86,6 +86,12 @@ function recapsFor(folder) {
   const from = f.startedAt ?? folder._stats?.createdTime ?? 0;
   return game.journal.filter(j => { const r = j.getFlag("mta20", "recap"); return r && !r.adventure && (r.to ?? 0) >= from; })
     .sort((a, b) => a.getFlag("mta20", "recap").to - b.getFlag("mta20", "recap").to);
+}
+
+/** The session recaps of an adventure: the ones it claimed when it was closed, or (still running) those since it started. */
+export function adventureRecaps(folder) {
+  const own = game.journal.filter(j => j.getFlag("mta20", "recap")?.adventure === folder.id);
+  return (own.length || advFlag(folder)?.status === "played" ? own : recapsFor(folder)).sort((a, b) => a.getFlag("mta20", "recap").to - b.getFlag("mta20", "recap").to);
 }
 
 /** What the outcome is written from. */

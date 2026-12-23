@@ -65,10 +65,12 @@ async function send(url, init, label, signal) {
  * @param {Blob} blob     audio (WebM/Opus from MediaRecorder, or ogg, m4a, mp3, wav)
  * @param {object} [o]
  * @param {number} [o.seconds]  its length, for the cost
+ * @param {string[]} [o.hints]  words it should listen for (the characters' names: invented names are easily misheard)
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<string>}
  */
-export async function transcribe(blob, { seconds = null, signal, cfg = sttConfig() } = {}) {
+export async function transcribe(blob, { seconds = null, signal, hints = [], cfg = sttConfig() } = {}) {
+  hints = [...new Set(hints.map(h => String(h ?? "").trim()).filter(h => h.length >= 2))].slice(0, 40);
   const feature = featureFromStack();
   if (!cfg.def) throw new AiError("No speech-to-text provider is set up (AI Assistant → Speech to text).", { kind: "config" });
   if (!cfg.apiKey) throw new AiError(`Speech to text needs ${sttKeyNote(cfg.provider)}.`, { kind: "config" });
@@ -79,7 +81,7 @@ export async function transcribe(blob, { seconds = null, signal, cfg = sttConfig
       headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
       body: JSON.stringify({ contents: [{ role: "user", parts: [
         { inline_data: { mime_type: baseType(blob), data: await b64(blob) } },
-        { text: `Transcribe this recording exactly as spoken${cfg.language ? ` (language: ${cfg.language})` : ""}. Reply with the words only: no quotes, labels or notes. If nothing is said, reply with nothing.` }] }],
+        { text: `Transcribe this recording exactly as spoken${cfg.language ? ` (language: ${cfg.language})` : ""}.${hints.length ? ` Names that may be said: ${hints.join(", ")}.` : ""} Reply with the words only: no quotes, labels or notes. If nothing is said, reply with nothing.` }] }],
         generationConfig: { temperature: 0 } })
     }, label, signal);
     text = (data.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? "").join("");
@@ -92,6 +94,9 @@ export async function transcribe(blob, { seconds = null, signal, cfg = sttConfig
     } else {
       form.append("model", cfg.model);
       if (cfg.language) form.append("language", cfg.language);
+      // xAI: key terms to listen for; OpenAI: a prompt with the names in it.
+      if (cfg.provider === "grok") for (const h of hints) form.append("keyterm", h);
+      else if (hints.length) form.append("prompt", `Names: ${hints.join(", ")}.`);
     }
     // xAI wants the file last.
     form.append("file", blob, `speech.${ext(blob)}`);

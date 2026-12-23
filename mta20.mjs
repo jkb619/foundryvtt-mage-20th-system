@@ -9,6 +9,7 @@ import { registerVoiceInput } from "./module/apps/voice-input.mjs";
 import { registerVoiceLearn } from "./module/apps/voice-learn.mjs";
 import { registerAdventures } from "./module/apps/adventures.mjs";
 import { registerChronicle, openChronicle } from "./module/apps/chronicle.mjs";
+import { registerBook } from "./module/apps/book.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
@@ -169,6 +170,7 @@ Hooks.once("init", () => {
   registerVoiceLearn();
   registerAdventures();
   registerChronicle();
+  registerBook();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();

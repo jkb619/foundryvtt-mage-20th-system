@@ -236,7 +236,8 @@ export class ChronicleApp extends ApplicationV2 {
     position: { width: 760, height: 720 },
     actions: { add: ChronicleApp.#onAdd, remove: ChronicleApp.#onRemove, stage: ChronicleApp.#onStage, rumours: ChronicleApp.#onRumours,
       journal: () => chronicleJournal()?.sheet?.render(true), street: () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.sheet?.render(true),
-      open: (ev, el) => game.folders.get(el.dataset.folder)?.contents?.[0]?.sheet?.render(true) }
+      open: (ev, el) => game.folders.get(el.dataset.folder)?.contents?.[0]?.sheet?.render(true),
+      book: (ev, el) => import("./book.mjs").then(m => m.bookDialog(game.folders.get(el.dataset.folder))) }
   };
   constructor(...a) { super(...a); ChronicleApp.instance = this; }
   _onClose(o) { super._onClose?.(o); if (ChronicleApp.instance === this) ChronicleApp.instance = null; }
@@ -245,6 +246,7 @@ export class ChronicleApp extends ApplicationV2 {
   async _renderHTML() {
     const c = chronicle();
     const div = document.createElement("div");
+    div.className = "mta-chron";
     const tabs = { world: "The world now", schemes: "Schemes", consequences: "Consequences", cast: "Cast and places", timeline: "Timeline" };
     const inp = (path, v, ph = "") => `<input type="text" data-path="${path}" value="${esc(v)}" placeholder="${esc(ph)}">`;
     const rm = (list, i) => `<a data-action="remove" data-list="${list}" data-i="${i}" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>`;
@@ -267,7 +269,7 @@ export class ChronicleApp extends ApplicationV2 {
           <td>${inp(`cast.${i}.now`, p.now, "Where they are, what they want")}${inp(`cast.${i}.attitude`, p.attitude, "How they feel about the characters")}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
         <h3>Places</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, "Its state now")}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
         <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> Add a place</a>`,
-      timeline: timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.follows ? "" : " <small>(a new seed)</small>"}<br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
+      timeline: timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
         : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`
     };
     div.innerHTML = `<nav class="mta-chron-tabs">${Object.entries(tabs).map(([k, l]) => `<a data-tab="${k}" class="${k === this.tab ? "active" : ""}">${l}</a>`).join("")}</nav>

@@ -1,0 +1,165 @@
+/**
+ * Write it as a book (Storyteller only): an adventure, and every adventure it followed back to its first seed, written
+ * up as a novel, a chapter per adventure.
+ *
+ *  - The chain: the adventure, the one it followed, the one that one followed… to the first (a new seed).
+ *  - Each chapter is written from that adventure's plan (its journals), what actually happened at the table (its
+ *    session recaps, which hold the dialogue), and its outcome; the chronicle's cast and places keep names, fates and
+ *    details straight; "the story so far" (each earlier chapter's summary) keeps it one story.
+ *  - The book is a journal, "The Book of <first adventure>", a page per chapter. Writing it again adds the chapters it
+ *    hasn't got; a chapter for an adventure still being played is marked "so far" and rewritten when new recaps arrive.
+ *  - Options: a painted picture for each chapter, the players can read it, and the length.
+ */
+import { generateStructured, aiReady, aiConfig, AiError } from "../ai/providers.mjs";
+import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
+import { advFlag, journalsIn, outcomeJournal, adventureRecaps } from "./adventures.mjs";
+import { chronicle } from "./chronicle.mjs";
+import { eraArt } from "../era.mjs";
+import { namesOf } from "./voice-input.mjs";
+
+const { DialogV2 } = foundry.applications.api;
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
+const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const cut = (t, n) => { t = String(t ?? ""); return t.length > n ? `${t.slice(0, n)}…` : t; };
+const IMAGE_DIR = "mta20-books";
+const LENGTH = { short: ["Short (about 800 words a chapter)", "about 800 words"], medium: ["Medium (about 1,500 words)", "about 1,500 words"], long: ["Long (about 2,500 words)", "about 2,500 words"] };
+
+/** The adventure and those it followed, first seed first. */
+export function chainOf(folder) {
+  const out = [], seen = new Set();
+  for (let f = folder; f && !seen.has(f.id); f = game.folders.get(advFlag(f)?.follows)) { seen.add(f.id); out.unshift(f); }
+  return out;
+}
+
+/** The book for a chain (kept by its first adventure). */
+export const bookOf = root => game.journal.find(j => j.getFlag("mta20", "book")?.root === root.id);
+
+/** An adventure's material for its chapter, and a fingerprint of it (to know when a chapter "so far" is out of date). */
+export function material(folder) {
+  const recaps = adventureRecaps(folder);
+  const plan = journalsIn(folder).filter(j => !j.getFlag("mta20", "adventureOutcome"))
+    .map(j => `<journal name="${esc(j.name)}">\n${cut(strip(j.pages.contents.map(p => p.text?.content ?? "").join(" ")), 6000)}\n</journal>`).join("\n").slice(0, 14000);
+  const table = recaps.map(j => `## ${j.name}\n${cut(strip(j.pages.contents.map(p => p.text?.content ?? "").join(" ")), 6000)}`).join("\n\n").slice(0, 20000);
+  const out = outcomeJournal(folder);
+  const outcome = out ? cut(strip(out.pages.contents.map(p => p.text?.content ?? "").join(" ")), 5000) : "";
+  return { plan, table, outcome, played: advFlag(folder)?.status === "played", key: `${recaps.length}:${recaps.at(-1)?.id ?? ""}:${out?.id ?? ""}` };
+}
+
+const TASK = `# Task: a chapter of a novel from a Mage: The Ascension chronicle
+You turn what a group played into a chapter of a book. Write prose, as a novel: past tense, third person, close on the player characters (their choices drive it), with scene, sense and feeling, and dialogue where the sources give it (the session recaps hold what was said and done at the table).
+- What happened at the table wins over the plan: the plan only fills in places, people and what was going on behind the scenes. If there are no recaps, tell the story the plan and the outcome describe.
+- Keep to the sources: don't invent new major events, deaths or victories; invent only texture (weather, small gestures, a line of dialogue that fits).
+- Continuity: the story so far, and the chronicle's cast and places, are canon. Names, fates and details stay as they are.
+- A chapter of an adventure still being played ends where play has got to, on a hook, not on an ending.
+- Original prose only, no quotations from published books; no real-world politics.
+Return the chapter's title, its text (paragraphs separated by a blank line), and a summary of three or four sentences for the chapters that follow.`;
+const SCHEMA = { type: "object", additionalProperties: false, required: ["title", "prose_chapter", "continuity"],
+  properties: { title: { type: "string" }, prose_chapter: { type: "string" }, continuity: { type: "string" } } };
+
+/** Write one chapter. */
+export async function writeChapter(folder, { n, soFar = [], length = "medium", signal } = {}) {
+  const m = material(folder);
+  const c = chronicle();
+  // The player characters who took part: those the sources name (all of them, if none is named).
+  const all = game.actors.filter(a => a.hasPlayerOwner && ["mage", "mortal", "sorcerer"].includes(a.type));
+  const text = `${m.plan} ${m.table} ${m.outcome}`.toLowerCase();
+  const named = all.filter(a => namesOf(a.name).some(n => n.length >= 3 && new RegExp(`\\b${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text)));
+  const pcs = (named.length ? named : all)
+    .map(a => `${a.name}${[a.system.identity?.concept, a.system.identity?.affiliation].filter(Boolean).length ? ` (${[a.system.identity?.concept, a.system.identity?.affiliation].filter(Boolean).join(", ")})` : ""}`);
+  const context = [
+    pcs.length ? `The player characters in this part of the story: ${pcs.join("; ")}. Only they (and the NPCs the sources name) appear; don't bring in anyone else.` : "",
+    soFar.length ? `<story_so_far>\n${soFar.map((s, i) => `Chapter ${i + 1}, "${s.title}": ${s.summary}`).join("\n")}\n</story_so_far>` : "This is the first chapter.",
+    c.cast.length || c.places.length ? `<chronicle>\n${[...c.cast.map(p => `- ${p.name} (${p.fate}): ${p.now}`), ...c.places.map(p => `- Place: ${p.name}: ${p.now}`)].join("\n")}\n</chronicle>` : "",
+    m.plan ? `<the_plan>\n${m.plan}\n</the_plan>` : "",
+    m.table ? `<what_happened_at_the_table>\n${m.table}\n</what_happened_at_the_table>` : "",
+    m.outcome ? `<outcome>\n${m.outcome}\n</outcome>` : ""
+  ].filter(Boolean).join("\n\n");
+  if (!m.plan && !m.table && !m.outcome) throw new Error(`"${folder.name}" has nothing to write from yet (no journals, recaps or outcome).`);
+  const res = await generateStructured({ system: [TASK], context, name: "book_chapter", schema: SCHEMA, maxTokens: length === "long" ? 9000 : 6000, signal,
+    prompt: `Write chapter ${n}, from the adventure "${folder.name}"${m.played ? "" : " (still being played: write it as far as play has got)"}. Length: ${LENGTH[length]?.[1] ?? LENGTH.medium[1]}.` });
+  return { ...res.data, key: m.key, played: m.played };
+}
+
+const paras = t => String(t ?? "").split(/\n{2,}/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("");
+
+/**
+ * Write (or bring up to date) the book of an adventure's chain. Returns { journal, written, skipped }.
+ * @param {Folder} folder  the last adventure to include
+ */
+export async function writeBook(folder, { picture = false, players = false, length = "medium", onStep = () => {}, signal } = {}) {
+  if (!aiReady()) throw new AiError("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).", { kind: "config" });
+  const chain = chainOf(folder), root = chain[0];
+  let journal = bookOf(root);
+  if (!journal) journal = await JournalEntry.implementation.create({ name: `The Book of ${root.name}`,
+    ownership: { default: players ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { book: { root: root.id, chapters: [] } } } });
+  else if (players && journal.ownership.default < CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER) await journal.update({ "ownership.default": CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER });
+  const flag = foundry.utils.deepClone(journal.getFlag("mta20", "book")) ?? { root: root.id, chapters: [] };
+  const soFar = [], written = [], skipped = [];
+  for (const [i, f] of chain.entries()) {
+    const have = flag.chapters.find(ch => ch.folder === f.id);
+    const page = have ? journal.pages.get(have.page) : null;
+    const m = material(f);
+    // Already written, and nothing new since: keep it.
+    if (page && (have.played || have.key === m.key)) { soFar.push({ title: have.title, summary: have.summary }); skipped.push(f.name); continue; }
+    onStep(`Chapter ${i + 1} of ${chain.length}: ${f.name}…`);
+    const ch = await writeChapter(f, { n: i + 1, soFar, length, signal });
+    let img = "";
+    if (picture && imagesReady() && canUpload()) {
+      onStep(`Chapter ${i + 1}: painting a picture…`);
+      try {
+        const { images } = await generateImages({ prompt: `Atmospheric painted book illustration for a ${eraArt()}, no text, no letters. A scene from this chapter: ${cut(ch.continuity, 500)}`, n: 1, aspect: "16:9", signal });
+        if (images[0]) img = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(ch.title || f.name));
+      } catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | book picture", err); }
+    }
+    const html = `${img ? `<p><img src="${img}" alt=""></p>` : ""}<h1>Chapter ${i + 1}: ${esc(ch.title)}</h1>${ch.played ? "" : `<p><em>(So far: ${esc(f.name)} is still being played.)</em></p>`}${paras(ch.prose_chapter)}`;
+    const name = `Chapter ${i + 1}: ${ch.title}${ch.played ? "" : " (so far)"}`;
+    let pageId;
+    if (page) { await page.update({ name, "text.content": html }); pageId = page.id; }
+    else { const [p] = await journal.createEmbeddedDocuments("JournalEntryPage", [{ name, type: "text", text: { content: html }, sort: (i + 1) * 1000 }]); pageId = p.id; }
+    const entry = { folder: f.id, page: pageId, title: ch.title, summary: ch.continuity, key: ch.key, played: ch.played, writtenAt: Date.now() };
+    flag.chapters = [...flag.chapters.filter(x => x.folder !== f.id), entry];
+    await journal.unsetFlag("mta20", "book"); await journal.setFlag("mta20", "book", flag);
+    soFar.push({ title: ch.title, summary: ch.continuity }); written.push(f.name);
+  }
+  return { journal, written, skipped, chapters: chain.length };
+}
+
+/** The options, then the writing. */
+export async function bookDialog(folder) {
+  if (!game.user.isGM) return;
+  if (!aiReady()) return ui.notifications.warn("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).");
+  const chain = chainOf(folder), book = bookOf(chain[0]);
+  const have = new Map((book?.getFlag("mta20", "book")?.chapters ?? []).map(c => [c.folder, c]));
+  const rows = chain.map((f, i) => { const h = have.get(f.id), m = material(f);
+    const state = !h ? "to write" : h.played || h.key === m.key ? "written" : "to bring up to date";
+    return `<li><b>${i + 1}. ${esc(f.name)}</b> <small>(${advFlag(f)?.status === "played" ? "played" : "still being played"}; ${state})</small></li>`; }).join("");
+  const todo = chain.filter(f => { const h = have.get(f.id); return !h || (!h.played && h.key !== material(f).key); }).length;
+  const opts = await DialogV2.prompt({
+    window: { title: "Write it as a book", icon: "fa-solid fa-book" }, classes: ["mta20", "mta-dialog"], position: { width: 560 },
+    content: `<p>Every adventure from the first seed to <b>${esc(folder.name)}</b>, written as a novel, a chapter each, from their plans, what happened at the table (the session recaps) and their outcomes.</p>
+      <ol class="mta-book-chain">${rows}</ol>
+      <p class="mta-hint">${todo ? `${todo} chapter${todo > 1 ? "s" : ""} to write: one ${aiConfig().model} request each, roughly a few cents.` : "Every chapter is written and up to date."}${book ? ` In <b>${esc(book.name)}</b>.` : ""}</p>
+      <label>Length <select name="length">${Object.entries(LENGTH).map(([k, [l]]) => `<option value="${k}" ${k === "medium" ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      ${imagesReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="picture"> A painted picture for each new chapter</label>` : ""}
+      <label class="mta-check"><input type="checkbox" name="players" ${book && book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER ? "checked" : ""}> The players can read it</label>`,
+    ok: { label: todo ? "Write it" : "Open the book", icon: "fa-solid fa-feather-pointed", callback: (ev, btn) => ({ length: btn.form.elements.length.value, picture: !!btn.form.elements.picture?.checked, players: !!btn.form.elements.players.checked }) },
+    rejectClose: false
+  });
+  if (!opts) return;
+  if (!todo) { if (book && opts.players !== (book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER)) await book.update({ "ownership.default": opts.players ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }); return book?.sheet.render(true); }
+  const note = ui.notifications.info("Writing the book…", { permanent: true });
+  try {
+    const r = await writeBook(folder, { ...opts, onStep: t => { try { note?.update?.({ message: `Writing the book: ${t}` }); } catch { /* old notifications */ } } });
+    ui.notifications.info(`${r.journal.name}: ${r.written.length} chapter${r.written.length === 1 ? "" : "s"} written.`);
+    r.journal.sheet.render(true);
+  } catch (err) { ui.notifications.error(`The book couldn't be written: ${err.message}`); }
+  finally { try { note?.remove?.(); ui.notifications.remove?.(note); } catch { /* gone */ } }
+}
+
+export function registerBook() {
+  Hooks.on("getFolderContextOptions", (app, options) => {
+    const folderOf = h => fromUuidSync(h.closest(".directory-item")?.dataset.uuid);
+    options.push({ label: "Write it as a book…", icon: "fa-solid fa-book", visible: h => { const f = folderOf(h); return game.user.isGM && f?.type === "JournalEntry" && !!advFlag(f); },
+      onClick: (ev, h) => bookDialog(folderOf(h)) });
+  });
+}

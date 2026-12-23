@@ -63,12 +63,17 @@ export async function pttStop() {
 const toBase64 = blob => new Promise(res => { const f = new FileReader(); f.onload = () => res(String(f.result).split(",")[1] ?? ""); f.readAsDataURL(blob); });
 const fromBase64 = (b64, type) => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type });
 
+/** The player characters' names and nicknames: the speech to text listens for them (invented names are easily misheard). */
+export function nameHints() {
+  return [...new Set(game.actors.filter(a => a.hasPlayerOwner).flatMap(a => namesOf(a.name)).filter(n => !/["“”]/.test(n)))];
+}
+
 /** A clip to words: here if this is the Storyteller's browser, else on theirs. */
 export async function clipToText(blob, seconds) {
   const gm = game.users.activeGM;
   if (gm?.isSelf || (game.user.isGM && sttReady())) {
     if (!sttReady()) throw new Error("No speech-to-text provider is set up (AI Assistant → Speech to text).");
-    return transcribe(blob, { seconds });
+    return transcribe(blob, { seconds, hints: nameHints() });
   }
   if (!gm) throw new Error("the Storyteller isn't online.");
   const id = foundry.utils.randomID();
@@ -87,7 +92,7 @@ export async function answerRequest(msg) {
     if (!S("sttEnabled")) throw new Error("the Storyteller has speech to chat turned off.");
     if (!sttReady()) throw new Error("the Storyteller hasn't set up speech to text (AI Assistant → Speech to text).");
     if (typeof msg.data !== "string" || msg.data.length > 4_000_000) throw new Error("that recording is too long.");
-    const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(MAX_SECONDS, Number(msg.seconds) || 0) || null });
+    const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(MAX_SECONDS, Number(msg.seconds) || 0) || null, hints: nameHints() });
     reply = { action: "stt-result", id: msg.id, to: msg.from, text };
   } catch (err) { reply = { action: "stt-result", id: msg.id, to: msg.from, error: err.message }; }
   game.socket.emit(SOCKET, reply);
@@ -103,22 +108,53 @@ export async function answerRequest(msg) {
  * theirs; "Pip:" (or "Pip,") is taken off, "Pip attacks…" is kept as said. Only player characters' names count.
  */
 const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+/** Titles skipped when finding a first name ("Dr. Philippa Quillfeather" → Philippa). */
+const TITLES = new Set(["dr", "doctor", "mr", "mrs", "ms", "miss", "mx", "sir", "dame", "lord", "lady", "father", "mother", "sister", "brother", "agent", "professor", "prof", "rev", "reverend", "captain", "capt", "detective", "det", "officer", "the"]);
+/** What a character can be called: the full name, a nickname in quotes ("Pip"), and the first name after any title. */
+export function namesOf(name) {
+  const out = [String(name ?? "")];
+  for (const m of String(name ?? "").matchAll(/["“”']([^"“”']{2,})["“”']/g)) out.push(m[1]);
+  const plain = String(name ?? "").replace(/["“”][^"“”]*["“”]/g, " ");
+  const first = plain.split(/\s+/).map(w => w.replace(/[^\p{L}'-]/gu, "")).find(w => w && !TITLES.has(w.toLowerCase()));
+  if (first) out.push(first);
+  return out;
+}
 function nameCandidates() {
   const out = [];
-  // Player characters only: an NPC token called "Guard" mustn't take "Guard the door". First names of 3+ letters.
+  // Player characters only: an NPC token called "Guard" mustn't take "Guard the door". Names of 3+ letters.
   const add = (label, who) => { const n = norm(label); if (n.length >= 3 && !out.some(o => o.n === n)) out.push({ n, who }); };
-  for (const t of canvas?.scene?.tokens ?? []) if (t.actor?.hasPlayerOwner) { add(t.name, { token: t, actor: t.actor }); add(t.name.split(/\s+/)[0], { token: t, actor: t.actor }); }
+  for (const t of canvas?.scene?.tokens ?? []) if (t.actor?.hasPlayerOwner) for (const n of [...namesOf(t.name), ...namesOf(t.actor.name)]) add(n, { token: t, actor: t.actor });
   for (const a of game.actors ?? []) if (a.hasPlayerOwner) {
     const tok = canvas?.scene?.tokens.find(t => t.actorId === a.id);
     const who = tok ? { token: tok, actor: tok.actor } : { actor: a };
-    add(a.name, who); add(a.name.split(/\s+/)[0], who);
+    for (const n of namesOf(a.name)) add(n, who);
   }
   return out.sort((x, y) => y.n.length - x.n.length);   // "Pip Hollis" before "Pip"
+}
+/** How a name sounds (Soundex): "Sarah" and "Sera" are the same, as speech to text often hears them. */
+export function soundsLike(w) {
+  const t = String(w ?? "").toUpperCase().replace(/[^A-Z]/g, ""); if (!t) return "";
+  const code = c => ({ B: 1, F: 1, P: 1, V: 1, C: 2, G: 2, J: 2, K: 2, Q: 2, S: 2, X: 2, Z: 2, D: 3, T: 3, L: 4, M: 5, N: 5, R: 6 })[c] ?? 0;
+  let out = t[0], last = code(t[0]);
+  for (const c of t.slice(1)) { const d = code(c); if (d && d !== last) out += d; if (!"HW".includes(c)) last = d; if (out.length === 4) break; }
+  return out.padEnd(4, "0");
 }
 /** The character a line names at its start, and the line without a "Name:" in front. */
 export function detectSpeaker(text) {
   const raw = String(text ?? "").trim();
   const words = raw.split(/\s+/);
+  const exact = detectExact(raw, words);
+  if (exact) return exact;
+  // Misheard: "Sarah, I read the wards" for Sera. Only a one-word name said as an address ("Name," or "Name:"), and
+  // it must sound the same and start with the same letter, so ordinary sentences aren't taken for names.
+  const m = raw.match(/^([\p{L}'-]+)\s*[:,;]\s*(.+)$/u);
+  if (m) {
+    const c = nameCandidates().find(c => !c.n.includes(" ") && c.n[0] === m[1][0].toLowerCase() && soundsLike(c.n) === soundsLike(m[1]));
+    if (c) return { ...c.who, text: m[2].replace(/^./, ch => ch.toUpperCase()), named: true };
+  }
+  return null;
+}
+function detectExact(raw, words) {
   for (const c of nameCandidates()) {
     const k = c.n.split(" ").length;
     if (words.length < k || norm(words.slice(0, k).join(" ")) !== c.n) continue;
@@ -207,7 +243,10 @@ function onPreCreate(message, data, options, userId) {
   const key = print ? foundry.utils.randomID() : null;
   if (key) byKey.set(key, print);
   const update = { flavor: line.flavor, flags: { mta20: { ...line.flags, ...(key ? { lineKey: key } : {}) } } };
+  // Named (or recognised by voice): that character, without the "Name:". Otherwise, a line with no character as its
+  // speaker (chat's out-of-character mode, say) is still the selected token's, as "send at once" would make it.
   if (!line.anonymous && (line.named || line.flags.voice?.sure)) Object.assign(update, { speaker: line.speaker, content: `<p>${esc(line.text)}</p>` });
+  else if (!line.anonymous && !message.speaker?.actor) update.speaker = line.speaker;
   if (line.anonymous && startsWithI(line.text)) ui.notifications.info(SAY_WHO);
   message.updateSource(update);
 }

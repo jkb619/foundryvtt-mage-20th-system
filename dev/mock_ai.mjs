@@ -56,6 +56,7 @@ function answerFor(schema) {
   if ("legs" in p && "escaped" in p) return chasePlan;
   if ("vehicle" in p && "image_prompt" in p) return vehicleItem;
   if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };
+  if ("prose_chapter" in p) return { title: "Ledger and Lint", prose_chapter: "The dryers were turning when Sera reached the door.\n\nPip kicked the nearest one, and something inside kicked back.", continuity: "The cabal broke up the midnight drop; Odile escaped with the ledger." };
   if ("new_consequences" in p) return { factions: [{ name: "The Syndicate", now: "Buying up the blocks around the Chantry." }],
     schemes: [], new_schemes: [{ name: "The Ledger Gambit", goal: "Odile sells the Chantry's secrets to the highest bidder.", stages: ["Odile goes quiet", "Bidders gather", "The sale", "The Chantry is exposed"] }],
     new_consequences: [{ effect: "A Syndicate buyer approaches the cabal with an offer for the Chantry.", when: "next", condition: "" }], landed: [], dropped: [], timeline: "The Chantry held, but the ledger walked." };
