@@ -154,32 +154,113 @@ export async function storyOf(scene) {
 }
 
 const FILM_TASK = `# Task: a film of a fight from a Mage: The Ascension game, as shots for an AI video maker
-You turn the log of a fight into a short cinematic film: 8 to 16 shots of 4 to 10 seconds each, in order, that tell the fight as it happened (who did what, in turn; hits, misses, botches, magick and its cost), seamlessly, like an action film. Vary the camera: establishing wide, tracking, low angle, over the shoulder, close-ups on decisive moments, slow motion for the biggest hit or a botch, a closing shot.
-- look: the one world every shot shares (era, setting, time of day, weather, light, palette, lens), consistent with the characters (their era and dress) and the scene.
-- Each shot: camera (angle, lens, movement), action (what happens, concretely and visually, one beat), subjects (names exactly as given, only who's in frame), place (true when the location's references matter), dialogue (lines the characters say, in character, short; from the log where it has them), sfx (sound effects), music (the score at that moment), transition into the next shot, seconds.
+You turn the log of a fight into a short cinematic film: 8 to 16 shots of 4 to 10 seconds each, in order, that tell the fight as it happened (who did what, in turn; hits, misses, botches, magick and its cost), seamlessly, like an action film. Vary the camera: establishing wide, tracking, low angle, over the shoulder, close-ups on decisive moments, slow motion for the biggest hit or a botch, a closing shot.`;
+const STORY_TASK = form => `# Task: a ${form === "trailer" ? "trailer" : "film episode"} of an adventure from a Mage: The Ascension chronicle, as shots for an AI video maker
+You turn what the group played (the session recaps win over the plan; the book chapter and the outcome tell how it went) into ${form === "trailer"
+  ? "a 60 to 90 second trailer: 8 to 14 shots of 3 to 8 seconds, cut for intrigue: the hook, rising stakes, glimpses of the key moments and people, a final beat that leaves it open; never give away the ending. A narrator's voiceover can carry it in a few short lines."
+  : "an episode that tells the adventure scene by scene: 14 to 24 shots of 4 to 10 seconds, in story order, each scene's key beat, the turning points and how it ended. A narrator's voiceover can bridge scenes, sparingly."}
+Vary the camera with intent (establishing wides for each place, close-ups for revelations, movement for action).`;
+const SHOT_RULES = `- look: the one world every shot shares (era, setting, time of day, weather, light, palette, lens), consistent with the characters (their era and dress) and the places.
+- Each shot: camera (angle, lens, movement), action (what happens, concretely and visually, one beat), subjects (names exactly as given, only who's in frame), place, dialogue (lines the characters say, in character, short; from the sources where they have them), narration (the narrator's voiceover over this shot, or empty), sfx (sound effects), music (the score at that moment), transition into the next shot, seconds.
 - music: a brief for the score (mood, tempo, instruments, where it rises and falls).
 - Magick looks like the characters' style (a Hermetic's sigils, a technomancer's devices), coincidental magick looks like luck, vulgar magick is spectacular; Paradox shows as reality pushing back.
-- Photoreal. No gore beyond what the log says; no real-world politics; nothing that names the game or its rules on screen.`;
-const FILM_SCHEMA = { type: "object", additionalProperties: false, required: ["title", "logline", "look", "music", "shots"],
+- Photoreal. No gore beyond what the sources say; no real-world politics; nothing that names the game or its rules on screen.`;
+/** The shot list's shape; `places` names the places a shot can be in (a story), or a yes/no (a fight). */
+const filmSchema = places => ({ type: "object", additionalProperties: false, required: ["title", "logline", "look", "music", "shots"],
   properties: {
     title: { type: "string" }, logline: { type: "string" },
     look: { type: "object", additionalProperties: false, required: ["era", "setting", "time_of_day", "weather", "light", "palette", "lens"],
       properties: { era: { type: "string" }, setting: { type: "string" }, time_of_day: { type: "string" }, weather: { type: "string" }, light: { type: "string" }, palette: { type: "string" }, lens: { type: "string" } } },
     music: { type: "string" },
-    shots: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "seconds", "camera", "action", "subjects", "place", "dialogue", "sfx", "music", "transition"],
-      properties: { title: { type: "string" }, seconds: { type: "integer" }, camera: { type: "string" }, action: { type: "string" }, subjects: { type: "array", items: { type: "string" } }, place: { type: "boolean" },
+    shots: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "seconds", "camera", "action", "subjects", "place", "dialogue", "narration", "sfx", "music", "transition"],
+      properties: { title: { type: "string" }, seconds: { type: "integer" }, camera: { type: "string" }, action: { type: "string" }, subjects: { type: "array", items: { type: "string" } },
+        place: places ? { type: "string", enum: [...new Set(["", ...places])] } : { type: "boolean" },
         dialogue: { type: "array", items: { type: "object", additionalProperties: false, required: ["speaker", "line", "delivery"], properties: { speaker: { type: "string" }, line: { type: "string" }, delivery: { type: "string" } } } },
-        sfx: { type: "string" }, music: { type: "string" }, transition: { type: "string" } } } }
-  } };
+        narration: { type: "string" }, sfx: { type: "string" }, music: { type: "string" }, transition: { type: "string" } } } }
+  } });
 
 /** The references for a shot, within the video maker's limit: two views of each person, then the place, then more views. */
 function shotRefs(shot, kits, placeKit) {
   const out = [], people = shot.subjects.map(n => kits.get(n)).filter(Boolean);
   for (const k of people) out.push(...k.images.slice(0, 2));
-  if (shot.place && placeKit) out.push(...placeKit.images.slice(0, 2));
+  if (placeKit) out.push(...placeKit.images.slice(0, 2));
   for (const k of people) out.push(...k.images.slice(2));
   return [...new Set(out)].slice(0, MAX_REFS);
 }
+
+/** Kits for actors and scenes, made where missing (when asked). */
+async function kitsFor(docs, { look, makeKits, voices, onStep }) {
+  const out = new Map();
+  for (const d of docs) {
+    let k = kitOf(d);
+    const hasPicture = d.documentName === "Scene" ? !!(d.background?.src || d.thumb) : true;
+    if (!k && makeKits && hasPicture) { try { k = await makeKit(d, { look, voices, onStep }); } catch (err) { if (err?.kind === "config") throw err; console.warn("mta20 | kit", err); } }
+    if (k) out.set(d.name, k);
+  }
+  return out;
+}
+
+/**
+ * Write a film kit to `dir`: the subjects' and places' references copied in, a prompt file per shot (with its lines and
+ * voiceover spoken), script.md, music.txt, README.txt, and a Films journal. Returns { dir, title, shots, journal }.
+ */
+async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, voices, header, onStep }) {
+  const copy = async (k, name) => {
+    const out = [];
+    for (const p of k.images) { onStep(`Copying ${name}'s references…`); out.push(await saveFile(`${dir}/subjects/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob())); }
+    for (const p of k.voices ?? []) out.push(await saveFile(`${dir}/voices/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob()));
+    await saveFile(`${dir}/subjects/${slug(name)}`, "prompt.txt", `${k.prompt}\n\n${lookText(look)}`);
+    return { ...k, images: out.filter(p => /\.(webp|png|jpe?g)$/i.test(p)), voices: out.filter(p => /\.(mp3|wav|ogg)$/i.test(p)) };
+  };
+  const local = new Map(), places = new Map();
+  for (const [n, k] of kits) local.set(n, await copy(k, n));
+  for (const [n, k] of placeKits) places.set(n, await copy(k, n));
+  const rel = p => p.slice(dir.length + 1);
+  const { profileFor } = await import("./npc-voice.mjs");
+  const say = async (text, { actor = null, delivery = "", file }) => {
+    const p = actor ? await profileFor(actor).catch(() => null) : null;
+    const { blob, ext } = await speak(text, { provider: p?.provider, voice: p?.voice, notes: [p?.notes, delivery].filter(Boolean).join("; "), speed: p?.speed, feature: "Films" });
+    return saveFile(`${dir}/shots`, `${file}.${ext}`, blob);
+  };
+  const shots = [];
+  for (const [i, s] of (f.shots ?? []).entries()) {
+    const n = String(i + 1).padStart(2, "0");
+    const placeName = sceneOf(s), placeKit = placeName ? places.get(placeName) : null;
+    const refs = shotRefs(s, local, placeKit);
+    const audio = [];
+    if (voices && anyVoiceReady()) {
+      for (const [j, l] of (s.dialogue ?? []).entries()) {
+        onStep(`Shot ${n}: ${l.speaker}'s line…`);
+        try { audio.push(await say(l.line, { actor: actors.find(a => a.name === l.speaker), delivery: l.delivery, file: `${n}-${j + 1}-${slug(l.speaker)}` })); } catch (err) { console.warn("mta20 | film line", err); }
+      }
+      if (String(s.narration ?? "").trim()) { onStep(`Shot ${n}: the voiceover…`); try { audio.push(await say(s.narration, { delivery: "a film trailer's narrator", file: `${n}-voiceover` })); } catch (err) { console.warn("mta20 | voiceover", err); } }
+    }
+    const text = [`SHOT ${n} of ${f.shots.length}: ${s.title} (${s.seconds} s)`, "", lookText(look), "",
+      `Camera: ${s.camera}`, `Action: ${s.action}`,
+      s.subjects.length ? `In frame: ${s.subjects.map(nm => `${nm} (${local.get(nm)?.prompt ?? nm})`).join("; ")}` : "",
+      placeKit ? `Location: ${placeKit.prompt}` : placeName ? `Location: ${placeName}` : "",
+      s.dialogue?.length ? `Dialogue:\n${s.dialogue.map(l => `  ${l.speaker} (${l.delivery}): "${l.line}"`).join("\n")}` : "Dialogue: none",
+      String(s.narration ?? "").trim() ? `Voiceover (narrator): "${s.narration}"` : "",
+      `Sound effects: ${s.sfx}`, `Music: ${s.music}`, `Transition: ${s.transition}`, "",
+      `Attach these references (${refs.length}, of the ${MAX_REFS} allowed):\n${refs.map(p => `  ${rel(p)}`).join("\n") || "  (none)"}`,
+      audio.length ? `Attach this audio:\n${audio.map(p => `  ${rel(p)}`).join("\n")}` : ""].filter(x => x !== "").join("\n");
+    await saveFile(`${dir}/shots`, `${n}.txt`, text);
+    shots.push({ n, ...s, place: placeName, refs: refs.map(rel), audio: audio.map(rel) });
+  }
+  onStep("Writing the script…");
+  const total = shots.reduce((t, s) => t + (Number(s.seconds) || 0), 0);
+  const script = [`# ${f.title}`, "", `*${f.logline}*`, "", `${header} · ${fmt()} · ${shots.length} shots, about ${total} s`, "", `**Look.** ${lookText(look)}`, "", `**Music.** ${f.music}`, "",
+    ...shots.map(s => `## ${s.n}. ${s.title} (${s.seconds} s)\n**Camera:** ${s.camera}${s.place ? ` · *${s.place}*` : ""}\n\n${s.action}\n\n${s.dialogue?.length ? s.dialogue.map(l => `> **${l.speaker}** (${l.delivery}): ${l.line}`).join("\n") + "\n\n" : ""}${String(s.narration ?? "").trim() ? `> *Voiceover:* ${s.narration}\n\n` : ""}*Sound:* ${s.sfx} · *Music:* ${s.music} · *Then:* ${s.transition}\n`)].join("\n");
+  await saveFile(dir, "script.md", script, "text/markdown");
+  await saveFile(dir, "music.txt", `${f.title}: the score\n\n${f.music}\n\n${shots.map(s => `${s.n}: ${s.music}`).join("\n")}\n`);
+  await saveFile(dir, "README.txt", README(f.title, shots.length));
+  const jf = game.folders.find(x => x.type === "JournalEntry" && x.name === "Films") ?? await Folder.implementation.create({ name: "Films", type: "JournalEntry", color: "#3a1d5e" });
+  const journal = await JournalEntry.implementation.create({ name: `Film: ${f.title}`, folder: jf.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { film: { dir, from: header } } },
+    pages: [{ name: "Storyboard", type: "text", text: { content: `<p><b>Folder:</b> <code>Data/${esc(dir)}</code></p><p><em>${esc(f.logline)}</em></p><p>${esc(lookText(look))}</p>${shots.map(s => `<h3>${s.n}. ${esc(s.title)} (${s.seconds} s)</h3><p><b>${esc(s.camera)}</b>${s.place ? ` · <em>${esc(s.place)}</em>` : ""}</p><p>${esc(s.action)}</p>${s.dialogue?.length ? `<blockquote>${s.dialogue.map(l => `<p><b>${esc(l.speaker)}</b>: ${esc(l.line)}</p>`).join("")}</blockquote>` : ""}${String(s.narration ?? "").trim() ? `<p><em>Voiceover: ${esc(s.narration)}</em></p>` : ""}`).join("")}` } }] });
+  return { dir, title: f.title, shots, journal };
+}
+
+const mergeLook = (base, l) => ({ ...base, ...Object.fromEntries(Object.entries(l ?? {}).filter(([, v]) => String(v ?? "").trim())) });
 
 /**
  * Write a fight's film kit. `fight`: { name, scene (id), actors (uuids), from, to } (from the end-of-combat card).
@@ -190,73 +271,94 @@ export async function makeFightFilm(fight, { story = null, makeKits = true, voic
   const scene = game.scenes.get(fight.scene) ?? canvas?.scene;
   const actors = (fight.actors ?? []).map(u => fromUuidSync(u)).filter(Boolean);
   const look0 = baseLook(scene);
-  // Reference kits: made for those who haven't one.
-  const kits = new Map();
-  for (const a of actors) {
-    let k = kitOf(a);
-    if (!k && makeKits) { try { k = await makeKit(a, { look: look0, voices, onStep }); } catch (err) { if (err?.kind === "config") throw err; console.warn("mta20 | kit", err); } }
-    if (k) kits.set(a.name, k);
-  }
-  let placeKit = scene ? kitOf(scene) : null;
-  if (!placeKit && scene && makeKits && (scene.background?.src || scene.thumb)) { try { placeKit = await makeKit(scene, { look: look0, onStep }); } catch (err) { console.warn("mta20 | place kit", err); } }
-  // The shot list.
+  const kits = await kitsFor(actors, { look: look0, makeKits, voices, onStep });
+  const placeKits = scene ? await kitsFor([scene], { look: look0, makeKits, voices: false, onStep }) : new Map();
   onStep("Writing the shot list…");
   const cast = actors.map(a => `- ${a.name}: ${kitOf(a)?.prompt ?? a.system?.identity?.concept ?? ""}`).join("\n");
   const narration = strip(scene?.getFlag?.("mta20", "narration")?.text ?? "");
-  const res = await generateStructured({ system: [FILM_TASK], schema: FILM_SCHEMA, name: "fight_film", maxTokens: 9000,
+  const res = await generateStructured({ system: [`${FILM_TASK}\n${SHOT_RULES}`], schema: filmSchema(null), name: "fight_film", maxTokens: 9000,
     context: [`The scene: ${scene?.name ?? "unknown"}${narration ? `. ${cut(narration, 1200)}` : ""}. ${lookText(look0)}`, `<cast>\n${cast}\n</cast>`, `<fight_log>\n${fightLog(fight)}\n</fight_log>`].join("\n\n"),
     prompt: `Make the film of this fight. Subjects must be named exactly: ${actors.map(a => a.name).join(", ")}.` });
   const f = res.data;
-  const look = { ...look0, ...Object.fromEntries(Object.entries(f.look ?? {}).filter(([, v]) => String(v ?? "").trim())) };
-  // Where it goes: <story>/<fight>.
   const storyFolder = story ?? await storyOf(scene);
   const dir = `${filmRoot()}/${storyFolder ? slug(storyFolder.name) : "other"}/${slug(f.title || fight.name)}-${Date.now().toString(36)}`;
-  // Subjects in the film's folder, so it travels as one.
-  const copy = async (k, name) => { const out = []; for (const p of k.images) { onStep(`Copying ${name}'s references…`); out.push(await saveFile(`${dir}/subjects/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob())); }
-    for (const p of k.voices ?? []) out.push(await saveFile(`${dir}/voices/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob()));
-    await saveFile(`${dir}/subjects/${slug(name)}`, "prompt.txt", `${k.prompt}\n\n${lookText(look)}`); return out; };
-  const local = new Map();
-  for (const [n, k] of kits) { const files = await copy(k, n); local.set(n, { ...k, images: files.filter(p => /\.(webp|png|jpe?g)$/i.test(p)), voices: files.filter(p => /\.(mp3|wav|ogg)$/i.test(p)) }); }
-  const placeLocal = placeKit ? { ...placeKit, images: (await copy(placeKit, scene.name)).filter(p => /\.(webp|png|jpe?g)$/i.test(p)) } : null;
-  const rel = p => p.slice(dir.length + 1);
-  // Shots: a prompt file each, and their lines spoken.
-  const shots = [];
-  for (const [i, s] of (f.shots ?? []).entries()) {
-    const n = String(i + 1).padStart(2, "0"), refs = shotRefs(s, local, placeLocal);
-    const audio = [];
-    if (voices && anyVoiceReady()) for (const [j, l] of (s.dialogue ?? []).entries()) {
-      const actor = actors.find(a => a.name === l.speaker);
-      onStep(`Shot ${n}: ${l.speaker}'s line…`);
-      try {
-        const { profileFor } = await import("./npc-voice.mjs");
-        const p = actor ? await profileFor(actor).catch(() => null) : null;
-        const { blob, ext } = await speak(l.line, { provider: p?.provider, voice: p?.voice, notes: [p?.notes, l.delivery].filter(Boolean).join("; "), speed: p?.speed, feature: "Films" });
-        audio.push(await saveFile(`${dir}/shots`, `${n}-${j + 1}-${slug(l.speaker)}.${ext}`, blob));
-      } catch (err) { console.warn("mta20 | film line", err); }
-    }
-    const text = [`SHOT ${n} of ${f.shots.length}: ${s.title} (${s.seconds} s)`, "", lookText(look), "",
-      `Camera: ${s.camera}`, `Action: ${s.action}`,
-      s.subjects.length ? `In frame: ${s.subjects.map(nm => `${nm} (${local.get(nm)?.prompt ?? nm})`).join("; ")}` : "",
-      s.place && placeLocal ? `Location: ${placeLocal.prompt}` : "",
-      s.dialogue?.length ? `Dialogue:\n${s.dialogue.map(l => `  ${l.speaker} (${l.delivery}): "${l.line}"`).join("\n")}` : "Dialogue: none",
-      `Sound effects: ${s.sfx}`, `Music: ${s.music}`, `Transition: ${s.transition}`, "",
-      `Attach these references (${refs.length}, of the ${MAX_REFS} allowed):\n${refs.map(p => `  ${rel(p)}`).join("\n") || "  (none)"}`,
-      audio.length ? `Attach this audio:\n${audio.map(p => `  ${rel(p)}`).join("\n")}` : ""].filter(x => x !== "").join("\n");
-    await saveFile(`${dir}/shots`, `${n}.txt`, text);
-    shots.push({ n, ...s, refs: refs.map(rel), audio: audio.map(rel) });
-  }
-  onStep("Writing the script…");
-  const total = shots.reduce((t, s) => t + (Number(s.seconds) || 0), 0);
-  const script = [`# ${f.title}`, "", `*${f.logline}*`, "", `${fight.name}${storyFolder ? ` · ${storyFolder.name}` : ""} · ${fmt()} · ${shots.length} shots, about ${total} s`, "", `**Look.** ${lookText(look)}`, "", `**Music.** ${f.music}`, "",
-    ...shots.map(s => `## ${s.n}. ${s.title} (${s.seconds} s)\n**Camera:** ${s.camera}\n\n${s.action}\n\n${s.dialogue?.length ? s.dialogue.map(l => `> **${l.speaker}** (${l.delivery}): ${l.line}`).join("\n") + "\n\n" : ""}*Sound:* ${s.sfx} · *Music:* ${s.music} · *Then:* ${s.transition}\n`)].join("\n");
-  await saveFile(dir, "script.md", script, "text/markdown");
-  await saveFile(dir, "music.txt", `${f.title}: the score\n\n${f.music}\n\n${shots.map(s => `${s.n}: ${s.music}`).join("\n")}\n`);
-  await saveFile(dir, "README.txt", README(f.title, shots.length));
-  // A journal to find it again: the storyboard with the folder's path.
-  const jf = game.folders.find(x => x.type === "JournalEntry" && x.name === "Films") ?? await Folder.implementation.create({ name: "Films", type: "JournalEntry", color: "#3a1d5e" });
-  const journal = await JournalEntry.implementation.create({ name: `Film: ${f.title}`, folder: jf.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { film: { dir, fight: fight.name } } },
-    pages: [{ name: "Storyboard", type: "text", text: { content: `<p><b>Folder:</b> <code>Data/${esc(dir)}</code></p><p><em>${esc(f.logline)}</em></p><p>${esc(lookText(look))}</p>${shots.map(s => `<h3>${s.n}. ${esc(s.title)} (${s.seconds} s)</h3><p><b>${esc(s.camera)}</b></p><p>${esc(s.action)}</p>${s.dialogue?.length ? `<blockquote>${s.dialogue.map(l => `<p><b>${esc(l.speaker)}</b>: ${esc(l.line)}</p>`).join("")}</blockquote>` : ""}`).join("")}` } }] });
-  return { dir, title: f.title, shots, journal };
+  return writeFilmKit({ dir, f, look: mergeLook(look0, f.look), actors, kits, placeKits, sceneOf: s => (s.place === true && scene ? scene.name : ""), voices,
+    header: `${fight.name}${storyFolder ? ` · ${storyFolder.name}` : ""}`, onStep });
+}
+
+/* ---------------- an adventure's film ---------------- */
+
+/** What an adventure is made of, for its film: sources, its cast (its NPCs and the player characters it names), its places. */
+export async function storySources(folder) {
+  const A = await import("./adventures.mjs");
+  const { chronicle } = await import("./chronicle.mjs");
+  const { namesOf } = await import("./voice-input.mjs");
+  const text = j => strip(j.pages.contents.map(p => p.text?.content ?? "").join(" "));
+  const plan = A.journalsIn(folder).filter(j => !j.getFlag("mta20", "adventureOutcome")).map(j => `<journal name="${esc(j.name)}">\n${cut(text(j), 5000)}\n</journal>`).join("\n").slice(0, 12000);
+  const recaps = A.adventureRecaps(folder).map(j => `## ${j.name}\n${cut(text(j), 5000)}`).join("\n\n").slice(0, 16000);
+  const outcome = A.outcomeJournal(folder) ? cut(text(A.outcomeJournal(folder)), 4000) : "";
+  const book = game.journal.find(j => (j.getFlag("mta20", "book")?.chapters ?? []).some(c => c.folder === folder.id));
+  const chapter = book ? (() => { const c = book.getFlag("mta20", "book").chapters.find(x => x.folder === folder.id); return cut(text({ pages: { contents: [book.pages.get(c.page)].filter(Boolean) } }), 9000); })() : "";
+  const all = `${plan} ${recaps} ${outcome} ${chapter}`.toLowerCase();
+  const pcs = game.actors.filter(a => a.hasPlayerOwner && namesOf(a.name).some(n => n.length >= 3 && all.includes(n.toLowerCase())));
+  const npcs = A.adventureActors(folder).filter(a => !a.hasPlayerOwner);
+  const cast = [...new Set([...pcs, ...npcs])].slice(0, 10);
+  const sf = game.folders.find(x => x.type === "Scene" && x.name === folder.name);
+  const scenes = (sf ? game.scenes.filter(s => s.folder?.id === sf.id || s.folder?.folder?.id === sf.id) : []).slice(0, 4);
+  const c = chronicle();
+  const world = [...c.cast.filter(p => cast.some(a => a.name === p.name)).map(p => `- ${p.name} (${p.fate}): ${p.now}`), ...c.places.map(p => `- Place: ${p.name}: ${p.now}`)].join("\n");
+  return { plan, recaps, outcome, chapter, cast, scenes, world };
+}
+
+/**
+ * Write an adventure's film kit: a trailer (60-90 s) or an episode (scene by scene).
+ * @returns { dir, title, shots, journal }
+ */
+export async function makeStoryFilm(folder, { form = "trailer", makeKits = true, voices = true, onStep = () => {} } = {}) {
+  if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
+  const src = await storySources(folder);
+  if (!src.plan && !src.recaps && !src.outcome && !src.chapter) throw new Error(`"${folder.name}" has nothing to film yet (no journals, recaps, outcome or book chapter).`);
+  const look0 = baseLook(src.scenes[0] ?? canvas?.scene);
+  const kits = await kitsFor(src.cast, { look: look0, makeKits, voices, onStep });
+  const placeKits = await kitsFor(src.scenes, { look: look0, makeKits, voices: false, onStep });
+  onStep(`Writing the ${form}'s shot list…`);
+  const placeNames = src.scenes.map(s => s.name);
+  const res = await generateStructured({ system: [`${STORY_TASK(form)}\n${SHOT_RULES}`], schema: filmSchema(placeNames), name: "story_film", maxTokens: 12000,
+    context: [lookText(look0), `<cast>\n${src.cast.map(a => `- ${a.name}: ${kitOf(a)?.prompt ?? a.system?.identity?.concept ?? ""}`).join("\n")}\n</cast>`,
+      placeNames.length ? `Places (use these names): ${placeNames.join(", ")}.` : "", src.world ? `<chronicle>\n${src.world}\n</chronicle>` : "",
+      src.chapter ? `<book_chapter>\n${src.chapter}\n</book_chapter>` : "", src.recaps ? `<what_happened_at_the_table>\n${src.recaps}\n</what_happened_at_the_table>` : "",
+      src.outcome ? `<outcome>\n${src.outcome}\n</outcome>` : "", src.plan ? `<the_plan>\n${src.plan}\n</the_plan>` : ""].filter(Boolean).join("\n\n"),
+    prompt: `Make the ${form} of "${folder.name}". Subjects must be named exactly: ${src.cast.map(a => a.name).join(", ") || "(no named cast)"}.` });
+  const f = res.data;
+  const dir = `${filmRoot()}/${slug(folder.name)}/${form}-${slug(f.title || folder.name)}-${Date.now().toString(36)}`;
+  return writeFilmKit({ dir, f, look: mergeLook(look0, f.look), actors: src.cast, kits, placeKits, sceneOf: s => (typeof s.place === "string" ? s.place : ""), voices,
+    header: `${form === "trailer" ? "Trailer" : "Episode"} · ${folder.name}`, onStep });
+}
+
+export async function storyFilmDialog(folder) {
+  if (!game.user.isGM || !folder) return;
+  if (!aiReady()) return ui.notifications.warn("Set up the AI Assistant first (Game Settings → Configure AI Assistant).");
+  const src = await storySources(folder);
+  const missing = [...src.cast, ...src.scenes].filter(d => !kitOf(d));
+  const r = await DialogV2.prompt({
+    window: { title: `A film kit: ${folder.name}`, icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
+    content: `<p>The AI turns this adventure (its book chapter, session recaps, outcome and plan, with the Chronicle) into shots for your AI video maker, with the references, the lines and a narrator's voiceover, in <code>Data/${esc(filmRoot())}/${esc(slug(folder.name))}/</code>.</p>
+      <label class="mta-check"><input type="radio" name="form" value="trailer" checked> <b>Trailer</b>: 60 to 90 seconds, the hook and the stakes, no ending given away</label>
+      <label class="mta-check"><input type="radio" name="form" value="episode"> <b>Episode</b>: the adventure scene by scene, as it happened</label>
+      <p><b>Cast:</b> ${src.cast.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ") || "(none found)"}${src.scenes.length ? `<br><b>Places:</b> ${src.scenes.map(s => `${esc(s.name)}${kitOf(s) ? ' <i class="fa-solid fa-check"></i>' : ""}`).join(", ")}` : ""}</p>
+      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${missing.length} without one (roughly $0.30 each)</label>` : ""}
+      <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> Speak the lines and the voiceover</label>`,
+    ok: { label: "Make the film kit", icon: "fa-solid fa-film", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
+    rejectClose: false
+  });
+  if (!r) return;
+  const note = ui.notifications.info("Making the film kit…", { permanent: true });
+  try {
+    const out = await makeStoryFilm(folder, { form: r.form, makeKits: r.kits, voices: r.voices, onStep: t => { try { note?.update?.({ message: `Film: ${t}` }); } catch { /* old notifications */ } } });
+    ui.notifications.info(`"${out.title}": ${out.shots.length} shots in Data/${out.dir}`);
+    out.journal.sheet.render(true);
+  } catch (err) { ui.notifications.error(`The film kit couldn't be made: ${err.message}`); }
+  finally { try { note?.remove?.(); ui.notifications.remove?.(note); } catch { /* gone */ } }
 }
 
 const README = (title, n) => `${title}: a film kit for an AI video maker
@@ -323,6 +425,10 @@ export function registerFilm() {
     const fight = m.getFlag("mta20", "filmFight"); if (!fight || !game.user.isGM) return;
     html.querySelector("[data-mta-film]")?.addEventListener("click", ev => { ev.preventDefault(); filmDialog(fight); });
   });
+  // An adventure's film kit (trailer or episode), from its folder's right-click menu.
+  Hooks.on("getFolderContextOptions", (app, options) => options.push({ label: "Make a film kit (trailer or episode)…", icon: "fa-solid fa-film",
+    visible: h => { const f = fromUuidSync(h.closest(".directory-item")?.dataset.uuid); return game.user.isGM && f?.type === "JournalEntry" && !!f.getFlag("mta20", "adventure"); },
+    onClick: (ev, h) => storyFilmDialog(fromUuidSync(h.closest(".directory-item")?.dataset.uuid)) }));
   // An actor's (or item's, or scene's) reference kit from its right-click menu.
   const kitOption = getDoc => ({ label: "Make a film reference kit", icon: "fa-solid fa-film", visible: li => game.user.isGM && !!getDoc(li),
     onClick: async (ev, li) => { const d = getDoc(li); try { ui.notifications.info(`Making ${d.name}'s reference kit…`); const k = await makeKit(d); ui.notifications.info(`${d.name}'s kit: ${k.images.length} views${k.voices.length ? `, ${k.voices.length} voice samples` : ""}, in Data/${k.dir}`); } catch (err) { ui.notifications.error(err.message); } } });

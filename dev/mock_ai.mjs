@@ -61,8 +61,8 @@ function answerFor(schema) {
   if ("shots" in p && "look" in p) return { title: "Rinse Cycle", logline: "A brawl among the dryers.", music: "Low strings building to drums.",
     look: { era: "present day", setting: "a laundromat at midnight", time_of_day: "night", weather: "rain outside", light: "flickering fluorescent tubes", palette: "sickly green and cold blue", lens: "anamorphic 35mm" },
     shots: [{ title: "The standoff", seconds: 6, camera: "slow push in, low angle", action: "Two figures face each other between the dryers.", subjects: ["Smoke Test Mage", "Smoke Test NPC"], place: true,
-      dialogue: [{ speaker: "Smoke Test Mage", line: "Walk away.", delivery: "quiet" }], sfx: "dryers humming", music: "low strings", transition: "hard cut" },
-      { title: "The swing", seconds: 4, camera: "handheld close-up", action: "The NPC lunges; the mage sidesteps.", subjects: ["Smoke Test NPC"], place: false, dialogue: [], sfx: "a fist whistling past", music: "drums kick in", transition: "smash cut to black" }] };
+      dialogue: [{ speaker: "Smoke Test Mage", line: "Walk away.", delivery: "quiet" }], narration: "", sfx: "dryers humming", music: "low strings", transition: "hard cut" },
+      { title: "The swing", seconds: 4, camera: "handheld close-up", action: "The NPC lunges; the mage sidesteps.", subjects: ["Smoke Test NPC"], place: false, dialogue: [], narration: "Some nights, the dryers never stop.", sfx: "a fist whistling past", music: "drums kick in", transition: "smash cut to black" }] };
   if ("prose_chapter" in p) return { title: "Ledger and Lint", prose_chapter: "The dryers were turning when Sera reached the door.\n\nPip kicked the nearest one, and something inside kicked back.", continuity: "The cabal broke up the midnight drop; Odile escaped with the ledger." };
   if ("new_consequences" in p) return { factions: [{ name: "The Syndicate", now: "Buying up the blocks around the Chantry." }],
     schemes: [], new_schemes: [{ name: "The Ledger Gambit", goal: "Odile sells the Chantry's secrets to the highest bidder.", stages: ["Odile goes quiet", "Bidders gather", "The sale", "The Chantry is exposed"], every_days: 7 }],

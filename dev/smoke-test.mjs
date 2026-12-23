@@ -986,6 +986,38 @@ try {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
+        await check("AI (mock): an adventure's film kit: a trailer from its sources, its cast's kits, the voiceover, under the story's folder", async () => {
+          const F = await import("/systems/mta20/module/apps/film.mjs");
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          const npcFolder = npc.folder?.id ?? null;
+          let adv, af, journal;
+          try {
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+            adv = await A.adventureFolder("Smoke Test Film Story");
+            await JournalEntry.implementation.create({ name: "Smoke plan film", folder: adv.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Smoke Test NPC runs the laundromat drop.</p>" } }] });
+            af = await Folder.implementation.create({ name: adv.name, type: "Actor" }); await npc.update({ folder: af.id });
+            // The folder's menu offers it.
+            await ui.journal.render(); await sleep(300);
+            const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
+            const header = ui.journal.element.querySelector(`[data-uuid="${adv.uuid}"] .folder-header`);
+            must(opts.find(o => /Make a film kit \(trailer or episode\)/.test(o.label))?.visible(header), "no film kit in the adventure folder's menu");
+            const film = await F.makeStoryFilm(adv, { form: "trailer" }); journal = film.journal;
+            must(film.dir.startsWith(`worlds/${game.world.id}/mta20-films/${F.slug(adv.name)}/trailer-`), `dir ${film.dir}`);
+            must(film.shots.length === 2 && film.shots[1].audio.some(p => /voiceover/.test(p)), `voiceover: ${JSON.stringify(film.shots.map(s => s.audio))}`);
+            must(F.kitOf(npc)?.images.length === 4, "the cast's kit wasn't made");
+            const txt = await (await fetch(`${film.dir}/shots/02.txt`)).text();
+            must(/Voiceover \(narrator\): "Some nights/.test(txt), `shot 02: ${txt.slice(0, 200)}`);
+            return `${film.shots.length} shots in Data/${film.dir}`;
+          } finally {
+            await npc.update({ folder: npcFolder });
+            await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
+            await af?.delete(); await adv?.delete({ deleteSubfolders: true, deleteContents: true });
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

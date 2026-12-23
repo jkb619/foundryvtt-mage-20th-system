@@ -258,7 +258,8 @@ export class ChronicleApp extends ApplicationV2 {
       travel: () => import("./timetravel.mjs").then(m => m.travelDialog()), home: () => import("./timetravel.mjs").then(m => m.returnDialog()),
       journal: () => chronicleJournal()?.sheet?.render(true), street: () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.sheet?.render(true),
       open: (ev, el) => game.folders.get(el.dataset.folder)?.contents?.[0]?.sheet?.render(true),
-      book: (ev, el) => import("./book.mjs").then(m => m.bookDialog(game.folders.get(el.dataset.folder))) }
+      book: (ev, el) => import("./book.mjs").then(m => m.bookDialog(game.folders.get(el.dataset.folder))),
+      film: (ev, el) => import("./film.mjs").then(m => m.storyFilmDialog(game.folders.get(el.dataset.folder))) }
   };
   constructor(...a) { super(...a); ChronicleApp.instance = this; }
   _onClose(o) { super._onClose?.(o); if (ChronicleApp.instance === this) ChronicleApp.instance = null; }
@@ -292,7 +293,7 @@ export class ChronicleApp extends ApplicationV2 {
           <td>${inp(`cast.${i}.now`, p.now, "Where they are, what they want")}${inp(`cast.${i}.attitude`, p.attitude, "How they feel about the characters")}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
         <h3>Places</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, "Its state now")}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
         <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> Add a place</a>`,
-      timeline: (timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
+      timeline: (timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a> <a data-action="film" data-folder="${t.folderId}" data-tooltip="A film kit: a trailer or an episode, for your AI video maker"><i class="fa-solid fa-film"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
         : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`)
         + (c.trips?.length ? `<h3>Trips through time</h3><ul class="mta-chron-tree">${c.trips.map(t => `<li><i class="fa-solid fa-hourglass-half"></i> ${esc(tripText(t))}</li>`).join("")}</ul>` : "")
     };
