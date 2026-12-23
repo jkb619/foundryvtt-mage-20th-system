@@ -1246,3 +1246,10 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 #token-hud .mta-chase-btn.active { border-color: #e3c46d; }
 #token-hud .mta-chase-btn.side-quarry { color: #e3c46d; box-shadow: 0 0 6px #c9a94e; }
 #token-hud .mta-chase-btn.side-pursuer { color: #ef8a8a; box-shadow: 0 0 6px #c25555; }
+
+/* Sphere sounds window */
+.mta20.mta-sphere-sounds .mta-sound-table { width: 100%; border-collapse: collapse; }
+.mta20.mta-sphere-sounds .mta-sound-table td { padding: .25em .4em; border-bottom: 1px solid rgba(201, 179, 234, .15); }
+.mta20.mta-sphere-sounds .mta-sound-table td.ctl { text-align: right; white-space: nowrap; }
+.mta20.mta-sphere-sounds .window-content { overflow-y: auto; }
+.mta20.mta-sphere-sounds h3 { margin: .8em 0 .3em; color: #e3c46d; border-bottom: 1px solid rgba(201, 179, 234, .3); }

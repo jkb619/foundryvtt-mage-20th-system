@@ -13,7 +13,7 @@
  * Fed by the "mta20Cast" hook (dice/rolls.mjs); shared over the system socket. game.mta20.sphereFx(...) plays one.
  */
 const SOCKET = "system.mta20";
-const COLORS = {
+export const COLORS = {
   forces: [0xffe066, 0x9fd8ff], life: [0x5fe08a, 0xc8ffb0], time: [0x9ec9ff, 0xe6f2ff], entropy: [0x9a8aae, 0x3c2f4f],
   correspondence: [0xc49bff, 0x7fe0ff], matter: [0xffb35a, 0xffe0b0], mind: [0xe07bff, 0xffc8ff], prime: [0xffe9a8, 0xffffff], spirit: [0x6ff0e0, 0xd0fff8]
 };
@@ -26,10 +26,23 @@ export function registerSphereFx() {
     scope: "client", config: true, type: Boolean, default: true
   });
   Hooks.on("mta20Cast", onCast);
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "sphere-fx") play(msg); }));
+  Hooks.once("ready", () => game.socket.on(SOCKET, msg => {
+    if (msg?.action === "sphere-fx") play(msg);
+    if (msg?.action === "sphere-sound") import("./sphere-sound.mjs").then(m => m.playSphereSound(msg));
+  }));
 }
 
-function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], successes = 0 }) {
+function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], successes = 0, sorcery = null }) {
+  // Hedge magic and psychic powers have their own look and sound (apps/sorcery-fx.mjs).
+  if (sorcery) return;
+  // The sound first: everyone hears it, even with the visual effects off or the caster off the map.
+  {
+    const keys = Object.entries(spheres).sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    if (lead && keys.includes(lead)) keys.splice(keys.indexOf(lead), 1), keys.unshift(lead);
+    const sound = { action: "sphere-sound", spheres: keys.length ? keys.slice(0, 3) : ["prime"], level: spheres[keys[0]] ?? 1, style, botch: outcome === "botch", fizzle: outcome !== "success" && outcome !== "botch" };
+    game.socket.emit(SOCKET, sound);
+    import("./sphere-sound.mjs").then(m => m.playSphereSound(sound));
+  }
   if (!canvas?.ready) return;
   // Where the magick starts: the caster's token on this scene; failing that, one the caster's player controls,
   // or the first target (a caster off the map still shows their magick landing).

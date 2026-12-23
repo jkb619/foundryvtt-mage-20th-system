@@ -299,7 +299,7 @@ async function resolveCast(actor, path, c, ritual) {
     extra.push(`<p class="mta-note">Stored in <b>${esc(item.name)}</b>. Trigger: ${esc(c.store.trigger || "—")}. Anyone who performs it releases the spell; it doesn't count as a hung spell.</p>`);
   }
   if (extra.length) await appendHtml(r.message, extra.join(""));
-  if (!c.hang && !c.store) playLook(actor, path.name, Math.max(1, c.level), r.outcome, r.successes);
+  if (!c.hang && !c.store) playLook(actor, path.name, Math.max(1, c.level), r.outcome, r.successes, ritual ? "ritual" : "path");
   // What a successful ritual leads to: Store Spell takes a spell; Alchemy and Enchantment make something.
   if (ritual && r.outcome === "success") {
     if (/^store spell/i.test(ritual.name)) await storeSpellFollowUp(actor, path);
@@ -308,12 +308,19 @@ async function resolveCast(actor, path, c, ritual) {
   return r;
 }
 
-/** Show it on the map with the Sphere effects (Hooks "mta20Cast"): hedge magic and psychic powers look subtle. */
-function playLook(actor, name, level, outcome, successes) {
+/**
+ * Show it on the map and play its sound with the sorcery effects (apps/sorcery-fx.mjs, Hooks "mta20Sorcery"): a
+ * sigil ring for hedge magic (slower, double for rituals), ripples from the head for psychic powers, in the colours
+ * of the Spheres the Path looks like. "mta20Cast" still fires (marked sorcery) for listeners such as the Paradox package,
+ * but the Sphere effects leave it to the sorcery effects.
+ */
+function playLook(actor, name, level, outcome, successes, kind = "path") {
   const key = String(name ?? "").toLowerCase();
   const looks = S().looks[key] ?? Object.entries(S().looks).find(([k]) => key.startsWith(k.split(",")[0]))?.[1] ?? ["prime"];
   const spheres = Object.fromEntries(looks.map((k, i) => [k, Math.max(1, level - i)]));
-  Hooks.callAll("mta20Cast", { actor, style: "coincidental", outcome, spheres, lead: looks[0], targets: [...game.user.targets].map(t => t.document.uuid), successes });
+  const targets = [...game.user.targets].map(t => t.document.uuid);
+  Hooks.callAll("mta20Cast", { actor, style: "coincidental", outcome, spheres, lead: looks[0], targets, successes, sorcery: kind });
+  Hooks.callAll("mta20Sorcery", { actor, kind, name: String(name ?? ""), level, outcome, successes, looks, targets });
 }
 
 async function appendHtml(message, html) {
@@ -364,7 +371,7 @@ export async function usePhenomenon(actor, phen) {
   if (r.outcome === "success" && levels[level - 1]) extra.push(`<p class="mta-note"><b>Level ${level}:</b> ${esc(levels[level - 1])}</p>`);
   if (r.outcome === "botch") extra.push(`<p class="mta-paradox"><b>Botch:</b> ${esc(phen.system.botch || "Something goes wrong")}. And a headache that lasts for days.</p>`);
   if (extra.length) await appendHtml(r.message, extra.join(""));
-  playLook(actor, phen.name, level, r.outcome, r.successes);
+  playLook(actor, phen.name, level, r.outcome, r.successes, "psychic");
   return r;
 }
 

@@ -1,0 +1,105 @@
+/**
+ * Release check: runs the rules tests (dev/rules-test.mjs), syncs this repo into the local Foundry install, starts a private Foundry server on a throwaway
+ * world, runs dev/smoke-test.mjs against it, stops the server, and exits non-zero if anything failed. Run it before
+ * tagging a release:
+ *
+ *   node dev/release-check.mjs            sync, test, report
+ *   node dev/release-check.mjs --no-sync  test what's installed as it is
+ *
+ * It refuses to run while Foundry is already running (your own game would be disturbed, and Foundry allows one
+ * Gamemaster session). Settings, as environment variables:
+ *   FOUNDRY_MAIN   Foundry's main.js         (default F:/FoundryVTT/Foundry Virtual Tabletop/resources/app/main.js)
+ *   FOUNDRY_DATA   the user data folder      (default %LOCALAPPDATA%/FoundryVTT)
+ *   SMOKE_WORLD    the throwaway world id    (default mta-resonance-test; never a world you play in)
+ *   SMOKE_PORT     the port for the server   (default 30000)
+ * plus the smoke test's own SMOKE_HEADLESS and SMOKE_SLOW.
+ */
+import { spawn, execSync } from "node:child_process";
+import { cpSync, existsSync, readdirSync, statSync, readFileSync } from "node:fs";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import net from "node:net";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const MAIN = process.env.FOUNDRY_MAIN || "F:/FoundryVTT/Foundry Virtual Tabletop/resources/app/main.js";
+const DATA = process.env.FOUNDRY_DATA || join(process.env.LOCALAPPDATA ?? "", "FoundryVTT");
+const WORLD = process.env.SMOKE_WORLD || "mta-resonance-test";
+const PORT = Number(process.env.SMOKE_PORT || 30000);
+const INSTALL = join(DATA, "Data", "systems", "mta20");
+const SYNC = !process.argv.includes("--no-sync");
+const say = m => console.log(`[release-check] ${m}`);
+const fail = m => { console.error(`[release-check] ${m}`); process.exit(2); };
+
+/** Is something listening on the port already? */
+const portBusy = port => new Promise(ok => { const s = net.connect(port, "127.0.0.1"); s.once("connect", () => { s.destroy(); ok(true); }); s.once("error", () => ok(false)); });
+
+/** A Foundry process already running (the app, or a server)? */
+function foundryRunning() {
+  try {
+    if (process.platform === "win32") {
+      const out = execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Foundry' -or ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'resources[\\\\/]app[\\\\/]main.js') } | Select-Object -ExpandProperty ProcessId"`, { encoding: "utf8" });
+      return out.trim().split(/\s+/).filter(Boolean);
+    }
+    return execSync("pgrep -f 'resources/app/main.js|foundryvtt' || true", { encoding: "utf8" }).trim().split(/\s+/).filter(Boolean);
+  } catch { return []; }
+}
+
+/** Copy the system's runtime files from the repo into the local install (dev/ and git files stay out). */
+function sync() {
+  // Not packs/: those are LevelDB databases; copying single files over a live one could corrupt it.
+  const parts = ["module", "templates", "styles", "lang", "assets", "fonts", "vendor", "licenses", "mta20.mjs", "system.json", "LICENSE", "README.md"];
+  let n = 0;
+  const walk = (rel) => {
+    const src = join(REPO, rel), dst = join(INSTALL, rel);
+    if (!existsSync(src)) return;
+    if (statSync(src).isDirectory()) { for (const f of readdirSync(src)) if (!/^(LOCK|LOG(\.old)?)$/.test(f)) walk(join(rel, f)); return; }
+    if (existsSync(dst) && statSync(dst).size === statSync(src).size && readFileSync(dst).equals(readFileSync(src))) return;
+    cpSync(src, dst); n++;
+  };
+  for (const p of parts) walk(p);
+  return n;
+}
+
+// 1. Nothing else may be running.
+const running = foundryRunning();
+if (running.length) fail(`Foundry is running (process ${running.join(", ")}). Close it first: this check starts its own server.`);
+if (await portBusy(PORT)) fail(`Port ${PORT} is in use. Close whatever uses it, or set SMOKE_PORT.`);
+if (!existsSync(MAIN)) fail(`Foundry not found at ${MAIN}; set FOUNDRY_MAIN.`);
+if (!existsSync(join(DATA, "Data", "worlds", WORLD))) fail(`The world "${WORLD}" doesn't exist in ${DATA}; set SMOKE_WORLD to a throwaway world.`);
+
+// 2. The rules tests (plain Node, seconds): no point starting Foundry if the maths is wrong.
+say("running the rules tests…");
+const rules = await new Promise(ok => spawn(process.execPath, ["--test", join(REPO, "dev", "rules-test.mjs")], { stdio: "inherit" }).on("exit", c => ok(c ?? 1)));
+if (rules !== 0) fail("the rules tests failed. Don't release.");
+
+// 3. The install matches the repo.
+if (SYNC) say(`synced ${sync()} changed file(s) into ${INSTALL}`);
+
+// 4. A private server on the throwaway world.
+say(`starting Foundry on port ${PORT} with the world ${WORLD}…`);
+const server = spawn(process.execPath, [MAIN, `--dataPath=${DATA}`, `--port=${PORT}`, "--noupnp", `--world=${WORLD}`], { stdio: ["ignore", "pipe", "pipe"] });
+let log = "";
+server.stdout.on("data", d => { log += d; }); server.stderr.on("data", d => { log += d; });
+const stop = () => { try { server.kill(); } catch { /* gone */ } };
+process.on("exit", stop); process.on("SIGINT", () => { stop(); process.exit(130); });
+const started = await new Promise(ok => {
+  const t = setTimeout(() => ok(false), 120000);
+  const watch = () => { if (/Server started and listening/.test(log)) { clearTimeout(t); ok(true); } else if (server.exitCode !== null) { clearTimeout(t); ok(false); } else setTimeout(watch, 300); };
+  watch();
+});
+if (!started) { stop(); fail(`Foundry didn't start:\n${log.slice(-1500)}`); }
+if (/error/i.test(log.split("\n").filter(l => /migrat|system|mta20/i.test(l)).join("\n"))) say("note: the server log mentions errors while loading the system; see below if the test fails.");
+
+// 5. The smoke test.
+say("running the smoke test…");
+const code = await new Promise(ok => {
+  const t = spawn(process.execPath, [join(REPO, "dev", "smoke-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
+  t.on("exit", c => ok(c ?? 1));
+});
+
+// 6. Done.
+stop();
+await new Promise(r => setTimeout(r, 1500));
+if (code !== 0) { say(`FAILED (smoke test exit ${code}). Don't release.`); if (/error/i.test(log)) console.log(log.split("\n").filter(l => /error/i.test(l)).slice(-10).join("\n")); process.exit(1); }
+say("all checks passed. OK to release.");
+process.exit(0);

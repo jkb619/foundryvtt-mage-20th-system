@@ -20,6 +20,16 @@ const pw = (() => {
 })();
 
 const URL = process.argv[2] || "http://localhost:30000";
+// The AI features run against dev/mock_ai.mjs (fixed answers, no cost); SMOKE_MOCK=0 skips them.
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+const MOCK = process.env.SMOKE_MOCK !== "0";
+const MOCK_PORT = Number(process.env.MOCK_PORT || 30111);
+const mock = MOCK ? spawn(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "mock_ai.mjs"), join(tmpdir(), "mta20-mock-ai-log.jsonl")], { env: { ...process.env, MOCK_PORT: String(MOCK_PORT) }, stdio: "ignore" }) : null;
+process.on("exit", () => { try { mock?.kill(); } catch { /* gone */ } });
+await new Promise(r => setTimeout(r, MOCK ? 800 : 0));
 const USER = process.argv[3] || "Gamemaster";
 
 // A visible browser by default, so you can watch; SMOKE_HEADLESS=1 hides it (headless Edge can crash on Foundry's audio and WebGL).
@@ -43,8 +53,10 @@ try {
   await page.waitForTimeout(3000);
 
   // Install the checks in the page; each runs in its own call, so a crash names the step.
-  await page.evaluate(async () => {
-
+  await page.evaluate(async ({ MOCK, MOCK_PORT }) => {
+    window.MOCK = MOCK;
+    // This test browser's own AI settings (client settings, in its fresh profile) point at the mock.
+    if (MOCK) for (const [k, v] of Object.entries({ aiProvider: "anthropic", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}`, aiModel: "claude-opus-5-5" })) await game.settings.set("mta20", k, v);
     const results = [];
     const sleep = ms => new Promise(r => setTimeout(r, ms));
     const R = await import("/systems/mta20/module/dice/rolls.mjs");
@@ -56,7 +68,10 @@ try {
     const dice = faces => { let i = 0; CONFIG.Dice.randomUniform = () => 1 - (faces[i++ % faces.length] - 0.5) / 10; };
     const realDice = CONFIG.Dice.randomUniform;
     /** The newest open dialog whose title matches; wait for it. */
-    const dialog = async re => { for (let i = 0; i < 120; i++) { const d = [...foundry.applications.instances.values()].filter(a => re.test(a.title ?? "") && a.element?.isConnected).pop(); if (d) return d; await sleep(100); } throw new Error(`no dialog ${re}; open: ${[...foundry.applications.instances.values()].map(a => a.title || a.id).join(" | ")}; last notice: ${[...document.querySelectorAll("#notifications li")].map(n => n.textContent).slice(-2).join(" / ")}`); };
+    /** Start an action that opens a window; a failure before the window shows up is reported by dialog(). */
+    let started = null;
+    const go = p => { started = { err: null }; const st = started; p?.catch?.(e => { st.err = e; }); return p; };
+    const dialog = async re => { for (let i = 0; i < 120; i++) { if (started?.err) throw new Error(`failed before its window: ${started.err?.message ?? started.err}`); const d = [...foundry.applications.instances.values()].filter(a => re.test(a.title ?? "") && a.element?.isConnected).pop(); if (d) return d; await sleep(100); } throw new Error(`no dialog ${re}; open: ${[...foundry.applications.instances.values()].map(a => a.title || a.id).join(" | ")}; last notice: ${[...document.querySelectorAll("#notifications li")].map(n => n.textContent).slice(-2).join(" / ")}`); };
     const submit = d => (d.element.querySelector("footer button[data-action=roll], footer button[data-action=ok], footer button.default, footer button") ?? d.element.querySelector("button[type=submit]")).click();
     const set = (d, name, v) => { const el = d.element.querySelector(`[name="${name}"]`); if (!el) throw new Error(`no field ${name}`); if (el.type === "checkbox") el.checked = !!v; else el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
     window.__smokeChecks = [];
@@ -67,6 +82,13 @@ try {
       for (const a of [...foundry.applications.instances.values()]) if (/^dialog-|Roll Dice|Cast Magick|Damage|ram or crash/.test(a.id + a.title)) try { await a.close(); } catch { /* gone */ }
     }
     const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+    /** Put actors' tokens on the scene and wait until each is drawn on the map (so it can be selected or targeted). */
+    const place = async (...specs) => {
+      const docs = await canvas.scene.createEmbeddedDocuments("Token", await Promise.all(specs.map(([a, x, y]) => a.getTokenDocument({ x, y }))));
+      for (let i = 0; i < 50 && !docs.every(d => d.object?.visible !== undefined && canvas.tokens.get(d.id)); i++) await sleep(100);
+      await sleep(200); return docs;
+    };
+    const select = docs => { canvas.tokens.releaseAll(); for (const d of docs) canvas.tokens.get(d.id)?.control({ releaseOthers: false }); };
 
 
     // Leftovers from an earlier run that crashed.
@@ -85,40 +107,41 @@ try {
       { name: "Smoke sedan", type: "vehicle", system: V.fromChart("Midsize sedan") }]);
     const startMsgs = game.messages.size;
       await check("Trait roll (Dexterity + Athletics)", async () => {
-        dice([8, 8, 3, 3, 3]); const p = R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true });
+        // Every die shows 8 (other code may draw random numbers in between, so no sequences).
+        dice([8]); const p = go(R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true }));
         const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(300);
-        must(lastMsg().flags.mta20?.successes === 2, `successes ${lastMsg().flags.mta20?.successes}`); return text(lastMsg()).slice(0, 80);
+        const f = lastMsg().flags.mta20; must(f?.successes === 3, `successes ${f?.successes} (3 dice of 8 at difficulty 6)`); return text(lastMsg()).slice(0, 80);
       });
       await check("Melee attack + damage button", async () => {
-        dice([9, 9, 9, 2, 2]); const p = R.rollAttack(mage, knife); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(300);
+        dice([9]); const p = go(R.rollAttack(mage, knife)); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(300);
         const m = lastMsg(); must(m.flags.mta20?.successes >= 1, "no hit"); must(/Roll Damage/.test(m.content), "no damage button"); return text(m).slice(0, 80);
       });
       await check("Ranged attack: cover, position, range shift", async () => {
-        dice([8, 8, 8, 8]); const p = R.rollAttack(mage, gun); const d = await dialog(/Smoke pistol/);
+        dice([8]); const p = go(R.rollAttack(mage, gun)); const d = await dialog(/Smoke pistol/);
         set(d, "coverId", "wall"); set(d, "shooterId", "moving"); set(d, "range", "short"); submit(d); await p; await sleep(300);
         must(lastMsg().flags.mta20?.diff === 7, `difficulty ${lastMsg().flags.mta20?.diff} (want 6 + 2 wall + 1 moving − 2 point blank = 7)`); return "difficulty 7";
       });
       await check("Cast Magick: successes needed from the charts", async () => {
-        dice([9, 9, 9, 9]); const p = R.castMagick(mage); const d = await dialog(/Cast Magick/);
+        dice([9]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
         set(d, "sphere.forces", 2); set(d, "sphere.correspondence", 2); set(d, "need.feat", 3); set(d, "need.corr", 4);
         const need = d.element.querySelector("[data-preview=needN]").textContent; must(/^4/.test(need), `needs ${need}`);
         submit(d); await p; await sleep(400); const t = text(lastMsg()); must(/Needed 4/.test(t), "no Needed line"); must(/Correspondence reaches/.test(t), "no reach line"); return `needed ${need}`;
       });
       await check("Damage roll and soak", async () => {
-        dice([8, 8, 8, 1]); const p = R.rollDamage({ actor: mage, pool: 4, type: "bashing", label: "Smoke", targets: [npc.uuid], direct: true }); await p; await sleep(300);
-        must(lastMsg().flags.mta20?.successes === 3, `successes ${lastMsg().flags.mta20?.successes}`);
+        dice([8]); const p = R.rollDamage({ actor: mage, pool: 4, type: "bashing", label: "Smoke", targets: [npc.uuid], direct: true }); await p; await sleep(300);
+        must(lastMsg().flags.mta20?.successes === 4, `successes ${lastMsg().flags.mta20?.successes} (4 dice of 8)`);
         // Soaking opens its own window (the soak pool, adjustable); press Soak.
-        dice([2, 2]); const ps = R.soakAndApply(npc, 3, "bashing", { soak: true, source: "Smoke" });
+        dice([2, 2]); const ps = go(R.soakAndApply(npc, 3, "bashing", { soak: true, source: "Smoke" }));
         const sd = await dialog(/Soak/); submit(sd); await ps; await sleep(400);
         const dmg = JSON.stringify(npc.system.health ?? {}); must(/[1-9]/.test(dmg), "no damage recorded"); return "3 bashing, soak rolled, applied";
       });
       await check("Vehicle: drive capped by Maneuverability, speed penalty", async () => {
         await car.update({ "system.speed": 100 }); dice([8]);
-        const p = V.driveVehicle(mage, car, { direct: true }); const d = await dialog(/Roll Dice/); set(d, "dice", 6); submit(d); await p; await sleep(300);
+        const p = go(V.driveVehicle(mage, car, { direct: true })); const d = await dialog(/Roll Dice/); set(d, "dice", 6); submit(d); await p; await sleep(300);
         const f = lastMsg().flags.mta20; must(f.diff === 9, `difficulty ${f.diff}`); must(/5 dice/.test(text(lastMsg())), "pool not capped at 5"); return "5 dice at 9";
       });
       await check("Vehicle: ram, damage to it", async () => {
-        dice([7, 7, 7, 7, 7, 3, 3, 3, 3]); const p = V.ramWith(mage, car); const d = await dialog(/ram or crash/); set(d, "mph", 50); submit(d);
+        dice([7]); const p = go(V.ramWith(mage, car)); const d = await dialog(/ram or crash/); set(d, "mph", 50); submit(d);
         const dd = await dialog(/Damage/); submit(dd); await p; await sleep(400);
         must(/Those inside/.test(text(lastMsg())), "no passenger line");
         await V.hitVehicle(car, 6); await sleep(200); must(car.system.structure.value === 1, `structure ${car.system.structure.value}`); return "9 dice; Structure 4 → 1";
@@ -126,9 +149,9 @@ try {
       await check("Chase: start (stock legs), roll, settle", async () => {
         const C = await import("/systems/mta20/module/apps/chase.mjs");
         await canvas.scene.unsetFlag("mta20", "chase");
-        const app = C.openChase(); await sleep(800);
-        const tok = (await canvas.scene.createEmbeddedDocuments("Token", [await mage.getTokenDocument({ x: 0, y: 0 }), await npc.getTokenDocument({ x: 100, y: 0 })]));
-        await sleep(500); canvas.tokens.releaseAll(); for (const t of tok) t.object?.control({ releaseOthers: false });
+        await C.ChaseApp.instance?.close(); const app = C.openChase(); await sleep(800);
+        await canvas.scene.unsetFlag("mta20", "chaseRoster");
+        const tok = await place([mage, 0, 0], [npc, 100, 0]); select(tok);
         const ca = C.ChaseApp.instance; await ca.render(); await sleep(500);
         const form = ca.element.querySelector("form[data-setup]"); must(form, "no setup form");
         const sides = [...form.querySelectorAll("select[name$='.side']")]; must(sides.length >= 2, `${sides.length} participants`);
@@ -144,6 +167,184 @@ try {
         await canvas.scene.unsetFlag("mta20", "chase"); await ca.close(); await canvas.scene.deleteEmbeddedDocuments("Token", tok.map(t => t.id));
         return `lead ${st3.lead}`;
       });
+      /* ---------- combat ---------- */
+      // The NPC is hurt by the damage check above, so it gets bonus dice to outweigh its wound penalty.
+      await check("Combat: dodge (a reserved defence roll)", async () => {
+        dice([8]); const p = go(R.rollTrait(npc, { first: "attribute.dexterity", second: "ability.athletics", defence: "dodge", dice: 3, direct: true }));
+        const d = await dialog(/Roll Dice/); submit(d); const r = await p; await sleep(300);
+        const m = r?.message ?? game.messages.contents.slice(-3).reverse().find(x => x.speaker?.actor === npc.id);
+        must(m?.flags.mta20?.successes >= 1, `dodge successes ${m?.flags.mta20?.successes} (${text(m).slice(0, 80)})`); return text(m).slice(0, 60);
+      });
+      await check("Combat: ambush against a targeted token", async () => {
+        const C2 = await import("/systems/mta20/module/dice/combat-extras.mjs");
+        const [tm, tn] = await place([mage, 0, 0], [npc, 200, 0]);
+        try {
+          canvas.tokens.get(tn.id).setTarget(true, { releaseOthers: true });
+          dice([9]); const p = go(C2.rollAmbush(mage)); const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(500);
+          must(/Ambush:/.test(text(lastMsg())), "no ambush card"); return text(lastMsg()).slice(0, 90);
+        } finally { canvas.tokens.get(tn.id)?.setTarget(false); await mage.unsetFlag("mta20", "ambushDice"); await canvas.scene.deleteEmbeddedDocuments("Token", [tm.id, tn.id]); }
+      });
+      await check("Combat: group damage, each soaking", async () => {
+        const C2 = await import("/systems/mta20/module/dice/combat-extras.mjs");
+        const [tn] = await place([npc, 300, 0]);
+        try {
+          for (const t of [...game.user.targets]) t.setTarget(false, { releaseOthers: false });
+          select([tn]);
+          dice([2]); const p = go(C2.openGroupDamage()); const d = await dialog(/Damage the selected/); set(d, "amount", 2); set(d, "type", "bashing"); submit(d);
+          const sd = await dialog(/Soak/); submit(sd); await p; await sleep(500);
+          return "applied with a soak roll";
+        } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tn.id]); }
+      });
+
+      /* ---------- magick ---------- */
+      await check("Magick: a rote, cast vulgar, gains Paradox", async () => {
+        const [rote] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Bolt", type: "rote", system: { spheres: { forces: 2 }, style: "vulgar" } }]);
+        dice([9]); const p = go(R.castMagick(mage, { rote })); const d = await dialog(/Cast Magick/);
+        const v = d.element.querySelector("[name=style][value=vulgar]"); v.checked = true; v.dispatchEvent(new Event("change", { bubbles: true }));
+        submit(d); await p; await sleep(500);
+        must(/Smoke Bolt/.test(text(lastMsg())), "card isn't the rote's"); must(/Paradox gained/.test(text(lastMsg())), "no Paradox line");
+        return text(lastMsg()).match(/Paradox gained[^A-Z]*/)?.[0]?.slice(0, 40) ?? "Paradox gained";
+      });
+      await check("Sphere sounds: a cast plays its lead Sphere's sound; the settings open", async () => {
+        globalThis.__mtaLastSphereSound = null;
+        dice([9]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/); set(d, "sphere.mind", 2); submit(d); await p;
+        for (let i = 0; i < 30 && !globalThis.__mtaLastSphereSound; i++) await sleep(100);
+        must(globalThis.__mtaLastSphereSound?.slot === "mind", `sound ${JSON.stringify(globalThis.__mtaLastSphereSound)}`);
+        const app = new (game.settings.menus.get("mta20.sphereSoundMenu").type)(); await app.render({ force: true }); await sleep(800);
+        must(app.element?.querySelectorAll("[data-action=preview][data-k]:not([data-k*=':'])").length === 11, "the window doesn't list the 11 Sphere sounds");
+        app.element.querySelector("[data-action=preview][data-k=forces]").click(); await sleep(300); must(globalThis.__mtaLastSphereSound?.slot === "forces", "preview didn't play"); await app.close();
+        return "mind on the cast, forces on preview";
+      });
+      await check("Sorcery: a psychic power plays ripples and its own sound (not a Sphere's)", async () => {
+        const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Psychic", type: "sorcerer", system: { willpower: { value: 6, max: 6 } } }]);
+        const [tok] = await place([sorc, 400, 200]);
+        try {
+          const [tele] = await sorc.createEmbeddedDocuments("Item", [{ name: "Telepathy", type: "phenomenon", system: { value: 2, levels: ["Surface thoughts", "Deeper"] } }]);
+          const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
+          globalThis.__mtaLastSorcerySound = null; globalThis.__mtaLastSphereSound = null; globalThis.__mtaLastSorceryFx = null;
+          dice([9]); const p = go(Sc.usePhenomenon(sorc, tele)); const d = await dialog(/Telepathy/); submit(d); await p; await sleep(800);
+          const snd = globalThis.__mtaLastSorcerySound, fx = globalThis.__mtaLastSorceryFx;
+          must(snd?.slot === "psychic:telepathy" && snd.base === "psychic", `sound ${JSON.stringify(snd)}`);
+          must(fx?.kind === "psychic" && fx.drawn, `look ${JSON.stringify(fx)}`);
+          must(!globalThis.__mtaLastSphereSound, "a Sphere sound played too");
+          return "psychic ripples + ring and heartbeat";
+        } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete(); }
+      });
+      await check("Sorcery: a Path spell and a ritual draw sigils and play hedge sounds", async () => {
+        const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Sorcerer", type: "sorcerer" }]);
+        const [tok] = await place([sorc, 500, 200]);
+        try {
+          const out = [];
+          for (const [kind, name] of [["path", "Hellfire"], ["ritual", "Conveyance"]]) {
+            globalThis.__mtaLastSorcerySound = null; globalThis.__mtaLastSorceryFx = null;
+            Hooks.callAll("mta20Sorcery", { actor: sorc, kind, name, level: 2, outcome: "success", looks: game.mta20.config.sorcerer.looks[name.toLowerCase()], targets: [] });
+            for (let i = 0; i < 20 && !globalThis.__mtaLastSorcerySound; i++) await sleep(100);
+            const snd = globalThis.__mtaLastSorcerySound, fx = globalThis.__mtaLastSorceryFx;
+            must(snd?.base === "hedge" && snd.slot === `path:${name.toLowerCase()}`, `${name} sound ${JSON.stringify(snd)}`);
+            must(fx?.drawn && fx.kind === kind, `${name} look ${JSON.stringify(fx)}`);
+            out.push(`${name}: ${snd.accent}`);
+          }
+          const app = new (game.settings.menus.get("mta20.sphereSoundMenu").type)(); await app.render({ force: true }); await sleep(800);
+          const rows = app.element.querySelectorAll("[data-action=preview]").length; await app.close();
+          must(rows === 11 + game.mta20.config.sorcerer.pathNames.length + game.mta20.config.sorcerer.phenomenonNames.length, `${rows} rows in the sounds window`);
+          return `${out.join(", ")}; ${rows} sounds listed`;
+        } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete(); }
+      });
+      await check("Magick: a botch (Paradox 1 + highest)", async () => {
+        dice([1]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
+        set(d, "sphere.forces", 3); const v = d.element.querySelector("[name=style][value=vulgar]"); v.checked = true; v.dispatchEvent(new Event("change", { bubbles: true }));
+        submit(d); await p; await sleep(800);
+        // The casting card, not the "Reality pushes back" card a botch adds after it.
+        const cast = game.messages.contents.slice(-4).reverse().find(m => m.flags.mta20?.kind === "magick");
+        must(cast?.flags.mta20?.botch, "not a botch"); must(/Paradox gained:?\s*4/.test(text(cast)), `Paradox line: ${text(cast).match(/Paradox gained[^.]*/)?.[0]}`);
+        return "botch: 4 Paradox";
+      });
+      await check("Magick: an extended ritual counts successes", async () => {
+        dice([9]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
+        set(d, "sphere.forces", 2); set(d, "extended", true); set(d, "target", 6); submit(d); await p; await sleep(500);
+        must(/Extended:\s*3\s*\/\s*6/.test(text(lastMsg())), `no progress line: ${text(lastMsg()).slice(0, 160)}`); must(/Continue Ritual/.test(lastMsg().content), "no Continue button");
+        return "3 / 6, continue offered";
+      });
+      await check("Magick: a talisman casts with its own Arete", async () => {
+        const [tal] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Talisman", type: "wonder", system: { kind: "talisman", rating: 3, arete: 5, spheres: { forces: 2 } } }]);
+        dice([9]); const p = go(R.useWonder(mage, tal)); const d = await dialog(/Cast Magick/); set(d, "sphere.forces", 2); submit(d); await p; await sleep(500);
+        must(/Smoke Talisman's Arete/.test(text(lastMsg())), "pool isn't the talisman's Arete"); must(lastMsg().flags.mta20?.successes === 5, `successes ${lastMsg().flags.mta20?.successes}`);
+        return "5 dice from the talisman";
+      });
+
+      /* ---------- characters ---------- */
+      await check("Characters: builder, and every actor type's sheet", async () => {
+        game.mta20.builder(); await sleep(2500);
+        const b = [...foundry.applications.instances.values()].find(a => /builder/i.test(a.constructor.name)); must(b?.element?.isConnected, "no builder"); await b.close();
+        const made = await Actor.implementation.createDocuments(Object.keys(CONFIG.Actor.dataModels).map(t => ({ name: `Smoke Test ${t}`, type: t })));
+        try { for (const a of made) { await a.sheet.render({ force: true }); await sleep(900); must(a.sheet.element?.isConnected, `${a.type} sheet`); await a.sheet.close(); } }
+        finally { await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
+        return `builder + ${made.length} actor types`;
+      });
+      await check("Characters: a Secondary Ability from the Book of Secrets list", async () => {
+        await mage.sheet.render({ force: true }); await sleep(1200);
+        mage.sheet.element.querySelector('[data-action=itemCreate][data-type=ability][data-group=skill]').click();
+        const d = await dialog(/Secondary Skill/); set(d, "name", "Pilot"); submit(d); await sleep(800); await mage.sheet.close();
+        must(mage.items.some(i => i.type === "ability" && i.name === "Pilot"), "no Pilot ability"); return "Pilot added";
+      });
+      await check("Tarot: the deck loads and the reader opens", async () => {
+        const T = await import("/systems/mta20/module/apps/tarot.mjs");
+        const deck = await T.loadDeck(); must(deck?.cards?.length >= 22, `deck: ${deck ? deck.cards?.length + " cards" : "not found (needs the compendium's tarot art)"}`);
+        const app = new T.TarotReader(); await app.render({ force: true }); await sleep(1500); must(app.element?.isConnected, "no reader"); await app.close();
+        return `${deck.cards.length} cards`;
+      });
+
+      /* ---------- AI features, answered by the mock AI ---------- */
+      if (window.MOCK) {
+        await check("AI (mock): the Effect Translator", async () => {
+          const Tr = await import("/systems/mta20/module/apps/translator.mjs");
+          const app = new Tr.EffectTranslator(); await app.render({ force: true }); await sleep(1200);
+          app.element.querySelector("textarea[data-field=description]").value = "Make the guard forget us";
+          app.element.querySelector("[data-action=translate]").click();
+          for (let i = 0; i < 100 && !/Forgotten Footsteps/.test(app.element?.textContent ?? ""); i++) await sleep(200);
+          must(/Forgotten Footsteps/.test(app.element.textContent), "no translation shown"); await app.close(); return "Forgotten Footsteps";
+        });
+        await check("AI (mock): the Character Generator", async () => {
+          const G = await import("/systems/mta20/module/apps/generator.mjs");
+          const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
+          must(/Vivian/.test(JSON.stringify(r ?? {})), "no character"); return "Vivian Okafor";
+        });
+        await check("AI (mock): the Item Creator makes a vehicle", async () => {
+          const I = await import("/systems/mta20/module/apps/item-generator.mjs");
+          const r = await I.aiItem({ description: "a courier van", type: "vehicle" });
+          must(r.data.type === "vehicle" && r.data.system.cls === "truck" && r.data.system.structure.max === 7, JSON.stringify(r.data.system).slice(0, 120)); return r.data.name;
+        });
+        await check("AI (mock): narration of a roll", async () => {
+          const N = await import("/systems/mta20/module/apps/narrate.mjs");
+          dice([8]); const p = go(R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true })); const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(400);
+          await N.narrate(lastMsg()); await sleep(800);
+          must(game.messages.contents.slice(-3).some(m => /Vex came in low/.test(m.content)), "no narration posted"); return "prose posted";
+        });
+        await check("AI (mock): the co-GM drafts a narration", async () => {
+          const G = await import("/systems/mta20/module/apps/cogm.mjs"); const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+          await game.settings.set("mta20", "cogmDrafts", true);
+          G.newSession(); await G.askCogm("Describe the scene for the players.");
+          const drafts = B.draftList().filter(d => d.status === "pending");
+          must(drafts.some(d => d.tool === "narrate"), `drafts: ${JSON.stringify(drafts.map(d => d.tool))}`);
+          for (const d of drafts) B.discardDraft(d.id);
+          return "narration draft";
+        });
+        await check("AI (mock): an AI-planned chase", async () => {
+          const C = await import("/systems/mta20/module/apps/chase.mjs");
+          await canvas.scene.unsetFlag("mta20", "chaseRoster");
+          const toks = await place([mage, 0, 100], [npc, 100, 100]);
+          try {
+            select(toks);
+            await C.ChaseApp.instance?.close(); C.openChase(); await sleep(800); const ca = C.ChaseApp.instance; await ca.render(); await sleep(500);
+            const sides = [...ca.element.querySelectorAll("select[name$='.side']")]; sides[0].value = "quarry"; sides[1].value = "pursuer";
+            ca.element.querySelector("[data-action=plan]").click();
+            for (let i = 0; i < 60 && !canvas.scene.getFlag("mta20", "chase"); i++) await sleep(200);
+            const st = canvas.scene.getFlag("mta20", "chase"); must(st?.title === "Through the Night Market", `title ${st?.title}`); must(st.legs.length === 4, `${st.legs.length} legs`);
+            await ca.close(); return `${st.legs.length} AI legs`;
+          } finally { await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
+        });
+      }
+
       await check("Windows open: hub, PDF library, optional rules, AI settings", async () => {
         const opened = [];
         for (const k of ["stHubMenu", "pdfLibraryMenu", "optionalRulesMenu", "aiMenu"]) {
@@ -168,7 +369,7 @@ try {
       if (ids.length) await ChatMessage.implementation.deleteDocuments(ids);
     };
     window.__smokeCount = window.__smokeChecks.length;
-  });
+  }, { MOCK, MOCK_PORT });
   const count = await page.evaluate(() => window.__smokeCount);
   for (let i = 0; i < count; i++) {
     const name = await page.evaluate(n => window.__smokeChecks[n].name, i);

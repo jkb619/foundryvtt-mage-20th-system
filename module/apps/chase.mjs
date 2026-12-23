@@ -184,13 +184,23 @@ function onRoll(message) {
   setState(state);
 }
 
+/**
+ * One leg's result: the best quarry roll against the best pursuer roll moves the lead by the difference (at most 2);
+ * at the escape mark they're away, at 0 they're caught; after the last leg, ahead of the start means away.
+ */
+export function legOutcome({ lead, quarry, pursuers, escapeAt = ESCAPE_AT, start = START_LEAD, last = false }) {
+  const shift = clamp(quarry - pursuers, -2, 2);
+  const next = clamp(lead + shift, 0, escapeAt);
+  const done = next >= escapeAt ? "escaped" : next <= 0 ? "caught" : last ? (next > start ? "escaped" : "caught") : null;
+  return { shift, lead: next, done };
+}
+
 /** Settle the leg: move the lead, deal with botches, then the next leg or the end. */
 async function resolveLeg(state) {
   const leg = state.legs[state.leg];
   const best = side => Math.max(0, ...state.participants.filter(p => p.side === side).map(p => state.rolls[p.actor]?.successes ?? 0));
   const q = best("quarry"), pu = best("pursuer");
-  const shift = clamp(q - pu, -2, 2);
-  const lead = clamp(state.lead + shift, 0, state.escapeAt);
+  const { shift, lead, done } = legOutcome({ lead: state.lead, quarry: q, pursuers: pu, escapeAt: state.escapeAt, last: state.leg + 1 >= state.legs.length });
   const lines = [`<li><b>Quarry</b> ${q} · <b>pursuers</b> ${pu}: the lead ${shift > 0 ? `grows by ${shift}` : shift < 0 ? `shrinks by ${-shift}` : "holds"} (now ${lead} of ${state.escapeAt}).</li>`];
   const buttons = [];
   for (const p of state.participants) {
@@ -201,7 +211,6 @@ async function resolveLeg(state) {
     if (v && leg.damage) { const V = await import("../dice/vehicles.mjs"); await V.hitVehicle(v, leg.damage); }
     else if (leg.damage) buttons.push(`<button type="button" class="mta-chat-btn" data-mta-action="apply" data-amount="${leg.damage}" data-type="bashing" data-targets="${p.token ?? ""}" data-soak="1" data-source="${esc(leg.botch)}"><i class="fa-solid fa-shield-halved"></i> ${esc(p.name)}: Soak & Apply ${leg.damage}</button>`);
   }
-  const done = lead >= state.escapeAt ? "escaped" : lead <= 0 ? "caught" : state.leg + 1 >= state.legs.length ? (lead > START_LEAD ? "escaped" : "caught") : null;
   if (done) lines.push(`<li class="${done === "escaped" ? "mta-good" : "mta-paradox"}"><b>${done === "escaped" ? "They get away." : "They're caught."}</b> ${esc(done === "escaped" ? state.escaped : state.caught)}</li>`);
   await postCard(`<h3>${esc(leg.name)}</h3><ul class="mta-card-lines">${lines.join("")}</ul>${buttons.join("")}`);
   state.log = [...state.log, { leg: leg.name, q, p: pu, lead }];

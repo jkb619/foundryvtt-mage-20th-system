@@ -1,6 +1,8 @@
 /**
  * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
  */
+import { registerSorceryFx } from "./module/apps/sorcery-fx.mjs";
+import { registerSphereSounds } from "./module/apps/sphere-sound.mjs";
 import { registerHub, openHub } from "./module/apps/st-hub.mjs";
 import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
@@ -137,6 +139,8 @@ Hooks.once("init", () => {
   registerParadox();
   registerSessionRecap();
   registerSphereFx();
+  registerSphereSounds();
+  registerSorceryFx();
   registerLivingPortraits();
   registerTarotReveal();
   registerAmbience();

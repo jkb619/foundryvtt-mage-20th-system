@@ -41,8 +41,17 @@ const tarotWonder = { name: "The Hanged Man's Key", kind: "talisman", rating: 3,
   quintessence: 5, description: "An old iron key that opens a door to the moment you need.", technocratic: false };
 const tarotReading = { title: "A Week of Storms", reading: "The cards turn on crisis and recovery.\n\nAuthority helps in the end.", hooks: ["Someone powerful watches.", "The Chantry's wards falter."] };
 
+const chasePlan = { title: "Through the Night Market", setting: "Wet streets and a closing market", escaped: "They lose them among the stalls.", caught: "Boxed in at the loading dock.",
+  legs: [1, 2, 3, 4].map(i => ({ name: `Leg ${i}`, narration: `The chase runs on: stretch ${i}.`, obstacle: `Obstacle ${i}`, foot: "attribute.dexterity|ability.athletics", foot_difficulty: 6, vehicle_difficulty: 6, botch: "A spill", damage: 3 })) };
+const vehicleItem = { type: "vehicle", name: "Mock Courier Van", description: "A tired courier van.", image_prompt: "a van",
+  weapon: { kind: "melee", attribute: "dexterity", ability: "melee", difficulty: 6, damage: 0, adds_strength: false, damage_type: "lethal", range: 0, rate: 0, clip: 0, conceal: "" },
+  armor: { rating: 0, penalty: 0, soaks: "lethal" }, wonder: { kind: "talisman", rating: 0, arete: 0, spheres: Object.fromEntries(["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"].map(k => [k, 0])), quintessence: 0, technocratic: false, vulgar: false },
+  gear: { quantity: 0 }, vehicle: { cls: "truck", skill: "drive", safe: "60", max: "110", maneuver: 5, crew: 1, passengers: 2, durability: 4, sides: 0, structure: 7, exposed: false, weapons: "" } };
+
 function answerFor(schema) {
   const p = schema?.properties ?? {};
+  if ("legs" in p && "escaped" in p) return chasePlan;
+  if ("vehicle" in p && "image_prompt" in p) return vehicleItem;
   if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };
   if ("sections" in p) return tarotJournal;
   if ("cover" in p) return tarotRote;
@@ -99,6 +108,16 @@ const server = http.createServer((req, res) => {
       const data = answerFor(body.generationConfig?.responseJsonSchema);
       return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(data) }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 5000, cachedContentTokenCount: 3000, candidatesTokenCount: 600, thoughtsTokenCount: 200 }, modelVersion: req.url.split("/models/")[1].split(":")[0] }));
+    }
+    if (req.url.endsWith("/v1/messages") && body.tools?.length) {
+      // The co-GM: first a narration tool call (a draft while Drafts first is on), then a short answer.
+      const last = body.messages?.at(-1);
+      const answered = Array.isArray(last?.content) && last.content.some(b => b.type === "tool_result");
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      const content = answered ? [{ type: "text", text: "Drafted a short narration for you." }]
+        : [{ type: "text", text: "Here's a line for the table." }, { type: "tool_use", id: "toolu_mock1", name: "narrate", input: { text: "Rain drums on the laundromat's windows." } }];
+      return res.end(JSON.stringify({ id: "msg_mock", type: "message", role: "assistant", model: body.model, stop_reason: answered ? "end_turn" : "tool_use", stop_details: null, content,
+        usage: { input_tokens: 900, output_tokens: 120, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }));
     }
     if (req.url.endsWith("/v1/messages")) {
       const data = answerFor(body.output_config?.format?.schema);

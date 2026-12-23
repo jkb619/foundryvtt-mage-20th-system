@@ -18,6 +18,7 @@ const SECTIONS = [
     { label: "AI Assistant", icon: "fa-wand-magic-sparkles", hint: "Providers and keys: text, pictures, video, voice, music, sound effects", run: () => M().aiSettings() },
     { label: "Optional rules", icon: "fa-scroll", hint: "Every optional rule in your books, off by default", run: menu("optionalRulesMenu") },
     { label: "Co-GM and Claude Desktop", icon: "fa-plug", hint: "The co-GM bridge for Claude Desktop", run: menu("cogmSetup") },
+    { label: "Sphere sounds", icon: "fa-volume-high", hint: "The sound each Sphere makes when magick lands: built in, your own files, or AI-made", run: menu("sphereSoundMenu") },
     { label: "System settings", icon: "fa-sliders", hint: "The era, Paradox, automation and the rest", run: () => game.settings.sheet.render(true) },
     { label: "AI costs", icon: "fa-coins", hint: "What each provider and feature has cost", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx" }
   ] },
