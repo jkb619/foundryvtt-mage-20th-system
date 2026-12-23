@@ -14,7 +14,7 @@
  *    experience cost (current Arete × 8, M20 p. 336).
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { voiceReady, speak } from "../ai/voice.mjs";
+import { voiceReady, anyVoiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 import { voiceProfile, profileLabel } from "./npc-voice.mjs";
 
@@ -68,7 +68,7 @@ export async function startSeeking(actor) {
     content: `<p class="mta-hint">${esc(actor.name)}'s Avatar (${esc(avatarOf(actor).essence)} Essence) leads ${player ? esc(player.name) : "you"} through a dream. You can steer it privately, take over the Avatar's lines, or end it at any time, and you decide the outcome.</p>
       <label>Theme (optional) <input type="text" name="theme" placeholder="e.g. her fear of drowning; the Death card; who she failed"/></label>
       <label>Exchanges <select name="turns"><option value="4">4 (short)</option><option value="6" selected>6</option><option value="9">9 (long)</option></select></label>
-      ${voiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>The Avatar speaks aloud (${voiceProfile(actor, "avatar")?.voice ? `its own voice: ${esc(profileLabel(actor, "avatar"))}` : "narrator voice"})</span></label>
+      ${anyVoiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>The Avatar speaks aloud (${voiceProfile(actor, "avatar")?.voice ? `its own voice: ${esc(profileLabel(actor, "avatar"))}` : "narrator voice"})</span></label>
         ${voiceProfile(actor, "avatar")?.voice ? "" : `<p class="mta-hint">To give the Avatar a voice of its own, use "Avatar's voice" on the sheet's Biography tab.</p>`}` : ""}
       ${player ? "" : `<p class="mta-warn">No player owns ${esc(actor.name)}: you will play the mage yourself.</p>`}`,
     buttons: [{ action: "go", label: "Begin the Seeking", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {
@@ -155,7 +155,7 @@ async function avatarTurn(j) {
     if (!text) throw new AiError("The Avatar said nothing.");
     let audio = null;
     if (s.voice) {
-      if (!voiceReady() || !canUpload()) ui.notifications.warn("The Avatar's turn isn't spoken: set up Voice in the AI Assistant settings (and the Storyteller must be able to upload files).");
+      if (!anyVoiceReady() || !canUpload()) ui.notifications.warn("The Avatar's turn isn't spoken: set up Voice in the AI Assistant settings (and the Storyteller must be able to upload files).");
       else try { audio = await voiceFor(text, actor); }
       catch (err) { console.warn("mta20 | avatar voice", err); ui.notifications.warn(`The Avatar's turn isn't spoken: ${err.message}`); }
     }
@@ -205,7 +205,7 @@ export class SeekingApp extends ApplicationV2 {
     const waiting = s.status === "active" && (!said.length || said.at(-1).role === "mage");
     const el = document.createElement("div");
     el.className = "mta-seeking-body";
-    const canVoice = gm && voiceReady() && canUpload();
+    const canVoice = gm && anyVoiceReady() && canUpload();
     const voiceBtn = t => t.audio ? `<a class="say" data-sk="play" data-t="${t.t}" data-tooltip="Play the Avatar's words again (on this computer)"><i class="fa-solid fa-volume-high"></i></a>`
       : canVoice ? `<a class="say mta-ai mta-ai-icon" data-sk="voice" data-t="${t.t}" data-tooltip="Read this aloud in the Avatar's voice (for everyone with the Seeking open)"><i class="fa-solid fa-${this.voicing === t.t ? "spinner fa-spin" : "volume-low"}"></i></a>` : "";
     const turns = s.turns.filter(t => gm || t.role !== "note").map(t => t.role === "avatar"

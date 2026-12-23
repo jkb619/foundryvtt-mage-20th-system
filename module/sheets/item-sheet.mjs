@@ -65,7 +65,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool", "vehicle"]) ctx[`is_${t}`] = item.type === t;
     if (item.type === "vehicle") {
       ctx.vehicleClasses = Object.fromEntries(Object.entries(MTA.vehicleClasses).map(([k, v]) => [k, v.label]));
-      ctx.vehicleSkills = { drive: "Drive", pilot: "Pilot", jetpack: "Jetpack" };
+      ctx.vehicleSkills = { drive: "Drive", pilot: "Pilot", jetpack: "Jetpack (or Pilot)", helmsman: "Helmsman (boats)" };
       ctx.vehicleChart = Object.entries(MTA.vehicleClasses).map(([k, c]) => ({ label: c.label, rows: MTA.vehicleChart.filter(r => r.cls === k) })).filter(g => g.rows.length);
     }
     // Sorcerer items (M20 Sorcerer): their own badge, dot scales and the Path's own Aspects.

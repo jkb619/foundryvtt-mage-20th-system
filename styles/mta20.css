@@ -1199,3 +1199,50 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 .mta-scene-mods .mta-st-list li small { flex: 1; opacity: .75; }
 .mta-scene-mods .mta-st-list a { cursor: pointer; }
 .mta-scene-mods .mta-scene-mod-add { gap: 4px; }
+
+/* "More options" fold in the roll windows */
+.mta20 details.mta-advanced { margin: .5em 0; border: 1px solid rgba(201, 179, 234, .25); border-radius: 6px; padding: .2em .6em; background: rgba(28, 15, 43, .35); }
+.mta20 details.mta-advanced > summary { cursor: pointer; padding: .3em 0; color: #e2d6f5; font-weight: 600; list-style: none; }
+.mta20 details.mta-advanced > summary::-webkit-details-marker { display: none; }
+.mta20 details.mta-advanced > summary::before { content: "▸ "; color: #c9a94e; }
+.mta20 details.mta-advanced[open] > summary::before { content: "▾ "; }
+.mta20 details.mta-advanced > summary small { font-weight: 400; opacity: .75; }
+.mta20 details.mta-advanced[open] { padding-bottom: .5em; }
+
+/* Chase window */
+.mta20.mta-chase .mta-chase-who { width: 100%; border-collapse: collapse; margin: .4em 0; }
+.mta20.mta-chase .mta-chase-who td, .mta20.mta-chase .mta-chase-who th { padding: .2em .4em; text-align: left; }
+.mta20.mta-chase .mta-chase-track { display: flex; align-items: center; gap: .5em; margin: .4em 0; }
+.mta20.mta-chase .mta-chase-track .bar { flex: 1; height: 12px; border-radius: 6px; background: rgba(120, 40, 40, .55); border: 1px solid #c9b3ea; overflow: hidden; }
+.mta20.mta-chase .mta-chase-track .lead { height: 100%; background: linear-gradient(90deg, #c9a94e, #5bbf7a); }
+.mta20.mta-chase .mta-chase-rolls { list-style: none; padding: 0; }
+.mta20.mta-chase .mta-chase-rolls li { display: flex; gap: .5em; align-items: center; padding: .15em 0; }
+.mta20.mta-chase .mta-chase-rolls li small { flex: 1; opacity: .8; }
+
+/* Storyteller tools hub */
+.mta20.mta-st-hub .mta-hub-sec h3 { margin: .6em 0 .3em; border-bottom: 1px solid rgba(201, 179, 234, .3); color: #e3c46d; }
+.mta20.mta-st-hub .mta-hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .4em; }
+.mta20.mta-st-hub .mta-hub-tool { display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .6em .3em; min-height: 4.2em;
+  background: rgba(40, 20, 62, .6); border: 1px solid rgba(201, 179, 234, .35); border-radius: 8px; color: #f3ebff; cursor: pointer; }
+.mta20.mta-st-hub .mta-hub-tool:hover { border-color: #e3c46d; background: rgba(70, 36, 108, .75); }
+.mta20.mta-st-hub .mta-hub-tool i { font-size: 1.4em; color: #e3c46d; }
+.mta20.mta-st-hub .mta-off { opacity: .55; }
+.mta20.mta-chase .mta-chase-sides { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin: .5em 0; }
+.mta20.mta-chase .mta-chase-col { border-radius: 8px; padding: .3em .5em; }
+.mta20.mta-chase .mta-chase-col.quarry { background: rgba(201, 169, 78, .14); border: 1px solid #c9a94e; }
+.mta20.mta-chase .mta-chase-col.pursuer { background: rgba(190, 60, 60, .14); border: 1px solid #c25555; }
+.mta20.mta-chase .mta-chase-col h4 { margin: .2em 0 .3em; border: none; }
+.mta20.mta-chase .mta-chase-col.quarry h4 { color: #e3c46d; }
+.mta20.mta-chase .mta-chase-col.pursuer h4 { color: #ef8a8a; }
+.mta20.mta-chase .mta-chase-col ul { list-style: none; margin: 0; padding: 0; }
+.mta20.mta-chase .mta-chase-col li { display: flex; align-items: center; gap: .4em; padding: .2em 0; }
+.mta20.mta-chase .mta-chase-col li img { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); object-fit: cover; }
+.mta20.mta-chase .mta-chase-col li .who { flex: 1; display: flex; flex-direction: column; line-height: 1.15; }
+.mta20.mta-chase .mta-chase-col li .who small { opacity: .8; }
+.mta20.mta-chase .mta-chase-col li.none { opacity: .6; font-style: italic; }
+.mta20.mta-chase .mta-chase-who tr.side-quarry td { background: rgba(201, 169, 78, .14); }
+.mta20.mta-chase .mta-chase-who tr.side-pursuer td { background: rgba(190, 60, 60, .14); }
+.mta20.mta-chase .mta-chase-who tr.side-out td { opacity: .5; }
+#token-hud .mta-chase-btn.active { border-color: #e3c46d; }
+#token-hud .mta-chase-btn.side-quarry { color: #e3c46d; box-shadow: 0 0 6px #c9a94e; }
+#token-hud .mta-chase-btn.side-pursuer { color: #ef8a8a; box-shadow: 0 0 6px #c25555; }

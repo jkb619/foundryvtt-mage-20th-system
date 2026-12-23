@@ -24,12 +24,24 @@ async function formDialog({ title, template, data, label = "Roll", icon = "fa-so
     position: { width },
     content,
     rejectClose: false,
-    render: onRender,
+    render: (event, dialog) => { foldAdvanced(dialog.element); return onRender?.(event, dialog); },
     buttons: [{
       action: "roll", label, icon, default: true,
       callback: (event, button) => new (FDE())(button.form).object
     }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
   }).then(r => (r && r !== "cancel" ? r : null));
+}
+
+/**
+ * "More options" folds in the roll windows: remembered open or closed per window (in this browser), and opened
+ * when the window marks something inside as in play (data-force-open).
+ */
+function foldAdvanced(root) {
+  for (const d of root.querySelectorAll("details[data-adv]")) {
+    const key = `mta20.adv.${d.dataset.adv}`;
+    d.open = d.hasAttribute("data-force-open") || localStorage.getItem(key) === "1";
+    d.addEventListener("toggle", () => localStorage.setItem(key, d.open ? "1" : "0"));
+  }
 }
 
 /* -------------------------------------------- */
@@ -271,7 +283,7 @@ export async function rollTrait(actor, preset = {}) {
   const exec = ({ pool = full, willpower = !!form.willpower, note = preset.note ?? "" } = {}) => useUpStorytellerMods(actor, cond.stIds).then(() => rollPool({
     actor, title, subtitle: [...notes, note].filter(Boolean).join(" · "), pool: Math.max(0, Math.min(full, pool)), difficulty: diffFinal,
     specialty: !!form.specialty, willpower, penalty: pen, parts, needed: Math.max(1, num(form.needed, 1)),
-    flags: { conds: cond.list, baseDiff: num(form.difficulty, 6), diff: diffFinal },
+    flags: { conds: cond.list, baseDiff: num(form.difficulty, 6), diff: diffFinal, ...(preset.chase ? { chase: preset.chase, chaseWho: actor.uuid } : {}) },
     whisper: preset.secret ? [...new Set([game.user.id, ...game.users.filter(u => u.isGM).map(u => u.id)])] : undefined
   })).then(async r => {
     // Destiny, Past Lives, Dream (M20 pp. 311, 319).
@@ -689,7 +701,8 @@ export async function castMagick(actor, opts = {}) {
     modifierRetry: opts.retry ?? (opts.extended ? (opts.extended.fails ?? 0) : 0),
     fastCast: !opts.extended && inFight(actor) && !doRating(actor), doFocus: doRating(actor) > 0, boostMagick: boostOf(actor, "boostMagick"),
     weapons: opts.extended ? [] : actor.items.filter(i => i.type === "weapon").map(w => ({ id: w.id, name: w.name })),
-    canTranslate: aiReady()
+    canTranslate: aiReady(),
+    get advOpen() { return !!(this.fastCast || this.boostMagick || this.targetWp || this.sanctum && opts.extended); }
   };
   const compute = f => {
     const lv = MTA.spheres.map(k => num(f[`sphere.${k}`]));
@@ -1086,6 +1099,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
     canPushPain: penalty < 0 && !painPushed(actor) && (actor.system.willpower?.value ?? 0) > 0,
     ambush: actor.getFlag?.("mta20", "ambushDice") ?? 0,
     targetCover: MTA.targetCover, shooterCover: MTA.shooterCover,
+    get advOpen() { return !!this.do; },
     inVehicle: [{ id: "", label: "Not in a vehicle" }, { id: "inside", label: "Inside a vehicle (needs 4+ successes to reach them)" },
       { id: "window", label: "Through a window (+3)" }, { id: "slit", label: "Through a small window or slit (+5)" }]
   };
@@ -1476,6 +1490,9 @@ async function onChatButton(event, message) {
     case "rollRequest":
       // A roll the Storyteller (or the co-GM) asked for: opens the usual roll window, filled in.
       if (!actor?.isOwner) return ui.notifications.warn(`Only ${actor?.name ?? "the character"}'s player can make this roll.`);
+      // A chase leg's roll: driving a vehicle, or on foot (apps/chase.mjs listens for the result).
+      if (b.vehicle) { const v = actor.items.get(b.vehicle); if (v) return import("./vehicles.mjs").then(V => V.driveVehicle(actor, v, { difficulty: num(b.difficulty, 6), chase: b.chase || "", hint: b.hint ?? "", direct: true })); }
+      if (b.chase) return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), hint: b.hint ?? "", chase: b.chase, title: b.title || undefined, direct: true });
       return rollTrait(actor, { first: b.first || undefined, second: b.second || undefined, difficulty: num(b.difficulty, 6), needed: num(b.needed, 1), dice: num(b.dice, 0), hint: b.hint ?? "", secret: b.secret === "1", queue: event.shiftKey });
     case "recast": {
       if (!actor?.isOwner) return ui.notifications.warn("Only the caster's owner can cast this again.");

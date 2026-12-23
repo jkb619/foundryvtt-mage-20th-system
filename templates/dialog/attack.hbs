@@ -15,12 +15,6 @@
     <label data-tooltip="Cover and Concealment chart (M20 p. 419): how hard the target is to hit">Target
       <select name="coverId">{{#each targetCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
-    <label data-tooltip="Shooting at someone in a vehicle (M20 p. 459): the vehicle protects them unless the shot rolls 4+ successes, or aim through a window">Vehicle
-      <select name="inVehicle">{{#each inVehicle}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
-    </label>
-    <label data-tooltip="Cover and Concealment chart (M20 p. 419): firing from cover, or on the move, is harder too">You
-      <select name="shooterId">{{#each shooterCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
-    </label>
     {{/if}}
   </div>
   {{#if ranged}}
@@ -28,8 +22,6 @@
     <label>Fire
       <select name="mode"><option value="single">Single shot</option><option value="aim">Aimed</option><option value="burst">Three-round burst (+3 dice, +1 diff)</option><option value="auto">Full auto (+10 dice, +2 diff)</option><option value="spray">Strafing (+10 dice, +2 diff)</option></select>
     </label>
-    <label>Aim turns <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
-    <label class="mta-check"><input type="checkbox" name="scope"/><span>Scope (+2)</span></label>
     <label>Range
       <select name="range"><option value="normal" {{#if (mtaEq rangeSel "normal")}}selected{{/if}}>Within range (diff 6)</option><option value="short" {{#if (mtaEq rangeSel "short")}}selected{{/if}}>Point blank, 2 yd (diff 4)</option><option value="long" {{#if (mtaEq rangeSel "long")}}selected{{/if}}>Up to double range (diff 8)</option></select>
     </label>
@@ -43,9 +35,34 @@
   <div class="mta-form-row checks">
     {{#if ambush}}<label class="mta-check mta-good" data-tooltip="The free attack of a successful ambush (M20 p. 416)"><input type="checkbox" name="useAmbush" checked/><span>Ambush: +{{ambush}} dice</span></label>{{/if}}
     {{#if canPushPain}}<label class="mta-check" data-tooltip="Spend 1 Willpower: ignore wound penalties for this turn (M20 p. 330)"><input type="checkbox" name="pushPain"/><span>Push through the pain (1 Willpower)</span></label>{{/if}}
-    <label class="mta-check" data-tooltip="Fighting with the weapon in your other hand (M20 p. 420)"><input type="checkbox" name="offHand"/><span>Off-hand weapon (+1 difficulty)</span></label>
     {{#if ammo}}<label class="mta-check" data-tooltip="Reload and fire in the same turn (M20 p. 419): the clip is refilled"><input type="checkbox" name="reload" {{#if ammo.empty}}checked{{/if}}/><span>Reload first (−2 dice) · ammo {{ammo.left}}/{{ammo.clip}}</span></label>{{/if}}
   </div>
+  {{#if boostAttack}}
+  <label class="mta-check mta-good" data-tooltip="Magick enhances violence (M20 p. 414): one less difficulty per success of the Effect, up to 3."><input type="checkbox" name="useBoost" checked/><span>Magick enhances this attack: −{{boostAttack.n}} difficulty from {{boostAttack.from}}</span></label>
+  {{/if}}
+  {{#if focusOf}}
+  <p class="mta-note"><i class="fa-solid fa-wand-sparkles"></i> This attack focuses <b>{{focusOf}}</b> (one action with the casting).</p>
+  {{/if}}
+  <details class="mta-advanced" data-adv="attack" {{#if advOpen}}data-force-open{{/if}}>
+    <summary><i class="fa-solid fa-sliders"></i> More options <small>(rarely needed: your position, vehicles, aiming, off hand{{#if do}}, Do{{/if}}…)</small></summary>
+    {{#if ranged}}
+    <div class="mta-form-row">
+    <label data-tooltip="Cover and Concealment chart (M20 p. 419): firing from cover, or on the move, is harder too">You
+      <select name="shooterId">{{#each shooterCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
+    </label>
+    <label data-tooltip="Shooting at someone in a vehicle (M20 p. 459): the vehicle protects them unless the shot rolls 4+ successes, or aim through a window">Vehicle
+      <select name="inVehicle">{{#each inVehicle}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
+    </label>
+    </div>
+    <div class="mta-form-row">
+    <label>Aim turns <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
+    <label class="mta-check"><input type="checkbox" name="scope"/><span>Scope (+2)</span></label>
+    </div>
+    {{/if}}
+    <div class="mta-form-row checks">
+    <label class="mta-check" data-tooltip="Fighting with the weapon in your other hand (M20 p. 420)"><input type="checkbox" name="offHand"/><span>Off-hand weapon (+1 difficulty)</span></label>
+      {{#unless focusOf}}<label class="mta-check" data-tooltip="Violence enhances magick (M20 p. 414): each success on this attack lowers your next casting's difficulty by 1, up to 3."><input type="checkbox" name="powerMagick"/><span>This act of violence powers my next casting</span></label>{{/unless}}
+    </div>
   {{#if weaponLength}}
   <label class="mta-check" data-tooltip="Optional rule Weapon Length (M20 p. 420): the fighter with the shorter weapon loses one die from the attack."><input type="checkbox" name="shorterWeapon"/><span>Opponent's weapon is longer (−1 die)</span></label>
   {{/if}}
@@ -59,14 +76,7 @@
     </div>
   </fieldset>
   {{/if}}
-  {{#if boostAttack}}
-  <label class="mta-check mta-good" data-tooltip="Magick enhances violence (M20 p. 414): one less difficulty per success of the Effect, up to 3."><input type="checkbox" name="useBoost" checked/><span>Magick enhances this attack: −{{boostAttack.n}} difficulty from {{boostAttack.from}}</span></label>
-  {{/if}}
-  {{#if focusOf}}
-  <p class="mta-note"><i class="fa-solid fa-wand-sparkles"></i> This attack focuses <b>{{focusOf}}</b> (one action with the casting).</p>
-  {{else}}
-  <label class="mta-check" data-tooltip="Violence enhances magick (M20 p. 414): each success on this attack lowers your next casting's difficulty by 1, up to 3."><input type="checkbox" name="powerMagick"/><span>This act of violence powers my next casting</span></label>
-  {{/if}}
+  </details>
   <p class="mta-hint">Target tokens first to have damage applied to them automatically.</p>
   {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the attack to the turn's tray. Target tokens when you roll it.</p>{{/if}}
 </form>

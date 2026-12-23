@@ -194,6 +194,39 @@ MTA.shooterCover = [
   { id: "wall", diff: 1, label: "Firing from behind a wall (+1)" }, { id: "head", diff: 2, label: "Only your head exposed (+2)" }
 ];
 
+/** Book of Secrets Secondary Abilities (pp. 18-34), with short reminders of what each covers (not the book's text). */
+MTA.secondaryAbilities = {
+  talent: {
+    Cooking: "Making good food from whatever's at hand", Diplomacy: "Smoothing over disputes and keeping the peace",
+    Instruction: "Teaching others a skill or idea", Intrigue: "Reading and playing the hidden politics of a group",
+    Intuition: "Gut feelings that turn out right", Mimicry: "Copying voices, accents and sounds",
+    Negotiation: "Striking deals and haggling", Newspeak: "Corporate and bureaucratic doublespeak",
+    Scan: "Taking in a scene at a glance", Scrounging: "Finding what you need among junk and odds and ends",
+    Style: "Looking good and setting the tone"
+  },
+  skill: {
+    "Blind Fighting": "Fighting without sight", Climbing: "Getting up walls, cliffs and ropes",
+    Disguise: "Changing how you look to pass as someone else", Elusion: "Shaking a tail, slipping away",
+    Escapology: "Getting out of bonds, locks and traps", "Fast-Draw": "Getting a weapon into play instantly",
+    "Fast-Talk": "Talking your way past someone before they think", "Fencing / Kenjutsu": "Formal swordplay",
+    "Fortune-Telling": "Readings that sound right (Technocrats: Assessment Analysis)", Gambling: "Games of chance and reading the table",
+    Gunsmith: "Building, fixing and modifying firearms", "Heavy Weapons": "Mounted guns, launchers and other big weapons",
+    Hunting: "Tracking and taking game", Hypnotism: "Trance and suggestion without magick",
+    "Jury-Rigging": "Makeshift repairs that hold for now", "Microgravity Operations": "Working and moving in free fall",
+    Misdirection: "Drawing eyes away from what matters", Networking: "Knowing someone who knows someone",
+    Pilot: "Flying aircraft (specialties: helicopters, jets, jetpacks)", "Psychology": "Understanding minds (Technocrats: Psychoanalysis)",
+    Security: "Locks, alarms and getting past them", "Speed-Reading": "Taking in text quickly", Swimming: "Moving and surviving in water"
+  },
+  knowledge: {
+    "Conspiracy Theory": "The hidden patterns, real and imagined", "Chantry Politics": "The factions of a Chantry (Technocrats: Construct Politics)",
+    "Covert Culture": "Spies, safehouses and tradecraft", "Cultural Savvy": "Getting along in other cultures",
+    Helmsman: "Steering ships and boats", History: "The past and its lessons",
+    "Power-Brokering": "Who holds power, and the price of it", Propaganda: "Shaping what people believe",
+    Theology: "Religions, their doctrines and conflicts", "Unconventional Warfare": "Guerrilla fighting and dirty war",
+    Vice: "The underworld of sex, drugs and gambling"
+  }
+};
+
 /* Vehicles (M20 pp. 457-462). */
 /**
  * Vehicle classes: mass = extra dice in a collision; shield = extra protection for the people inside; exposed = the
@@ -206,7 +239,7 @@ MTA.vehicleClasses = {
   truck: { label: "Truck", mass: 3, shield: 3, exposed: false, skill: "drive", minSkill: 3 },
   military: { label: "Military vehicle", mass: 5, shield: 0, exposed: false, skill: "drive", minSkill: 3 },
   aircraft: { label: "Aircraft", mass: 0, shield: 0, exposed: false, skill: "pilot", minSkill: 1 },
-  boat: { label: "Boat", mass: 0, shield: 0, exposed: false, skill: "drive", minSkill: 1 },
+  boat: { label: "Boat", mass: 0, shield: 0, exposed: false, skill: "helmsman", minSkill: 1 },
   other: { label: "Other", mass: 0, shield: 0, exposed: false, skill: "drive", minSkill: 0 }
 };
 /** The M20 vehicle charts' numbers (speeds in mph; "3x" means three times the rider's Strength). */

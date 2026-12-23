@@ -34,7 +34,7 @@
         {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
         <span class="mta-item-ctls">
           {{#if item.system.spells}}<a data-action="sorcCast" data-tooltip="Cast a spell"><i class="fa-solid fa-wand-sparkles"></i></a>{{/if}}
-          <a data-action="sorcNewRitual" data-tooltip="Create a ritual from a description (AI)"><i class="fa-solid fa-scroll"></i></a>
+          {{#if @root.aiText}}<a data-action="sorcNewRitual" data-tooltip="Create a ritual from a description (AI)"><i class="fa-solid fa-scroll"></i></a>{{/if}}
           <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
           <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
           <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>

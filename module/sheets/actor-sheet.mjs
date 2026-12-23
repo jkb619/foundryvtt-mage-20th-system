@@ -249,7 +249,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const s = actor.system;
     Object.assign(ctx, {
       actor, system: s, type: actor.type, isMage: actor.type === "mage", isMortal: actor.type === "mortal", isSorcerer: actor.type === "sorcerer",
-      isSpirit: actor.type === "spirit", isCreature: actor.type === "creature", scales: MTA.creatureScales, editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM,
+      isSpirit: actor.type === "spirit", isCreature: actor.type === "creature", scales: MTA.creatureScales, editable: this.isEditable, owner: actor.isOwner, isGM: game.user.isGM, aiText: aiReady(),
       config: MTA
     });
     if (actor.type !== "spirit") {
@@ -505,6 +505,28 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
 
   static async #onItemCreate(event, target) {
     const type = target.dataset.type;
+    // A Secondary Ability: offer the Book of Secrets list (Pilot, Security, History...) before a blank one.
+    if (type === "ability" && target.dataset.group) {
+      const group = target.dataset.group;
+      const list = MTA.secondaryAbilities?.[group] ?? {};
+      const have = new Set(this.actor.items.filter(i => i.type === "ability").map(i => i.name.toLowerCase()));
+      const esc = foundry.utils.escapeHTML;
+      const opts = Object.entries(list).filter(([n]) => !have.has(n.toLowerCase()))
+        .map(([n, d]) => `<option value="${esc(n)}">${esc(n)}: ${esc(d)}</option>`).join("");
+      const pick = await foundry.applications.api.DialogV2.prompt({
+        window: { title: `${this.actor.name}: Secondary ${group === "talent" ? "Talent" : group === "skill" ? "Skill" : "Knowledge"}`, icon: "fa-solid fa-plus" },
+        classes: ["mta20", "mta-dialog"],
+        content: `<form class="mta-roll-form"><label>Ability <select name="name"><option value="">— A new one of my own —</option>${opts ? `<optgroup label="Book of Secrets">${opts}</optgroup>` : ""}</select></label>
+          <p class="mta-hint">The Book of Secrets' Secondary Abilities (pp. 18-34). Pilot also drives aircraft on a vehicle's sheet.</p></form>`,
+        ok: { label: "Add", icon: "fa-solid fa-plus", callback: (e, b) => b.form.elements.name.value }, rejectClose: false
+      });
+      if (pick === null || pick === undefined) return;
+      if (pick) {
+        const [item] = await this.actor.createEmbeddedDocuments("Item", [{ name: pick, type: "ability",
+          system: { group, value: 1, source: "Book of Secrets", description: `<p>${foundry.utils.escapeHTML(list[pick] ?? "")}.</p>` } }]);
+        return item;
+      }
+    }
     const sub = target.dataset.group ? { group: target.dataset.group } : target.dataset.kind ? { kind: target.dataset.kind } : {};
     const names = { ability: "New Ability", background: "New Background", merit: "New Merit", flaw: "New Flaw", rote: "New Rote",
       weapon: "New Weapon", armor: "New Armor", wonder: "New Wonder", power: "New Power", gear: "New Item", vehicle: "New Vehicle" };

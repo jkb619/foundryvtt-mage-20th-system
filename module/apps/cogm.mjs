@@ -9,6 +9,7 @@
  * The conversation is kept per world (a flag on the Storyteller's user), pictures and long results trimmed.
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
+import { voiceReady } from "../ai/voice.mjs";
 import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -376,7 +377,7 @@ export class CogmWindow extends ApplicationV2 {
         ${pendingCount() > 1 ? `<div class="cg-allbar"><button type="button" data-act="all"><i class="fa-solid fa-check-double"></i> Approve all ${pendingCount()} in order</button></div>` : ""}
         ${busy ? `<div class="cg-busy"><i class="fa-solid fa-spinner fa-spin"></i> Thinking… <a data-act="stop">Stop</a></div>` : ""}
       </div>
-      <div class="cg-quick">
+      <div class="cg-quick" ${ready ? "" : "hidden"}>
         <button type="button" data-q="What's happening at the table right now? Brief me.">What's happening?</button>
         <button type="button" data-q="Suggest a twist that fits this scene and the characters.">Suggest a twist</button>
         <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
@@ -413,7 +414,7 @@ export class CogmWindow extends ApplicationV2 {
     else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
         <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "Post" : "Do it"}</button>
-        ${d.tool === "narrate" ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
+        ${d.tool === "narrate" && voiceReady() ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
         ${["narrate", "npc_say", "request_roll", "roll_for_npc", "whisper_player"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>` : ""}
         <button type="button" data-discard="${d.id}">Discard</button></div>`;
     return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> Draft: ${esc(d.title ?? d.tool)}${from} ${status}</div>${body}${buttons}</div>`;

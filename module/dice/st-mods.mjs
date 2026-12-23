@@ -177,6 +177,9 @@ export function registerStorytellerMods() {
     const gd = { name: "mtaGroupDamage", order: 97, title: "Damage the selected tokens (Mage)", icon: "fa-solid fa-burst", button: true,
       onChange: () => import("./combat-extras.mjs").then(m => m.openGroupDamage()) };
     if (Array.isArray(tokens.tools)) tokens.tools.push(gd); else tokens.tools.mtaGroupDamage = gd;
+    const ch = { name: "mtaChase", order: 98, title: "Chase: the selected tokens and their vehicles (Mage)", icon: "fa-solid fa-person-running", button: true,
+      onChange: () => import("../apps/chase.mjs").then(m => m.openChase()) };
+    if (Array.isArray(tokens.tools)) tokens.tools.push(ch); else tokens.tools.mtaChase = ch;
   });
   Hooks.on("chatMessage", (log, message) => {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();

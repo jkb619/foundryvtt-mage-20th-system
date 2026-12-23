@@ -1,6 +1,8 @@
 /**
  * Mage: The Ascension (M20) for Foundry Virtual Tabletop.
  */
+import { registerHub, openHub } from "./module/apps/st-hub.mjs";
+import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
@@ -111,6 +113,7 @@ Hooks.once("init", () => {
   registerSettings();
   registerEra();
   registerTokenRingSettings();
+  registerHub();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
   themeTextureVars();
@@ -148,6 +151,7 @@ Hooks.once("init", () => {
   registerStorytellerMods();
   registerConditionStatuses();
   registerCombatExtras();
+  registerChase();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
@@ -190,6 +194,8 @@ Hooks.once("init", () => {
     aiSettings: () => new AiSettingsApp().render(true),
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
+    chase: () => openChase(),
+    hub: () => openHub(),
     /** Hotbar and macro entry point: use an owned item by UUID. */
     useItem: async uuid => (await fromUuid(uuid))?.use(),
     /** Macro helper: cast magick with the selected token's actor. */

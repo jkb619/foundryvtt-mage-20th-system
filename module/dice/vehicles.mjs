@@ -23,15 +23,17 @@ export function speedValue(text, actor = null) {
 function skillKey(actor, v) {
   const want = v.skill || "drive";
   if (want === "drive") return { key: "ability.drive", label: "Drive", value: actor.system.abilities?.drive?.value ?? 0 };
-  const re = new RegExp(want, "i");
-  const item = actor.items.find(i => i.type === "ability" && re.test(i.name));
+  // Book of Secrets Secondary Abilities: Pilot (jetpacks are a Pilot specialty unless there's a Jetpack Ability), Helmsman for boats.
+  const re = { pilot: /pilot/i, jetpack: /jetpack|pilot/i, helmsman: /helmsman/i }[want] ?? new RegExp(want, "i");
+  const item = actor.items.filter(i => i.type === "ability" && re.test(i.name)).sort((a, b) => (/jetpack/i.test(b.name) ? 1 : 0) - (/jetpack/i.test(a.name) ? 1 : 0))[0];
   if (item) return { key: `item.${item.id}`, label: item.name, value: item.system.value ?? 0 };
+  const label = { pilot: "Pilot", jetpack: "Pilot (or Jetpack)", helmsman: "Helmsman" }[want] ?? want;
   return { key: "ability.drive", label: "Drive", value: actor.system.abilities?.drive?.value ?? 0,
-    missing: `${actor.name} has no ${want === "pilot" ? "Pilot" : "Jetpack"} Ability (a Secondary Ability from the Book of Secrets): rolling Drive instead. Add it as an Ability to use it.` };
+    missing: `${actor.name} has no ${label} Ability (a Book of Secrets Secondary Ability: add it with + Secondary Skill or Knowledge): rolling Drive instead.` };
 }
 
 /** Drive or stunt: Dexterity + Drive (or Pilot), the pool capped by Maneuverability, +1 difficulty per 10 mph over the safe speed. */
-export async function driveVehicle(actor, item, { queue = false } = {}) {
+export async function driveVehicle(actor, item, { queue = false, difficulty = 6, chase = "", hint = "", direct = false } = {}) {
   const v = item.system;
   if (v.wrecked) return ui.notifications.warn(`${item.name} is wrecked: its Structure is gone (M20 p. 458).`);
   const sk = skillKey(actor, v);
@@ -44,9 +46,9 @@ export async function driveVehicle(actor, item, { queue = false } = {}) {
   if (ruleOn("minimum-driving-skill") && sk.value < min)
     notes.push(`Minimum Driving Skill (optional rule): this needs ${min} dots; below that ${actor.name} can only creep along in calm conditions (M20 p. 459).`);
   return rollTrait(actor, {
-    first: "attribute.dexterity", second: sk.key, difficulty: 6, title: `${item.name}: driving`, queue,
+    first: "attribute.dexterity", second: sk.key, difficulty, title: `${item.name}: driving`, queue, direct, chase: chase || undefined,
     maxPool: v.maneuver, extraConds,
-    hint: [`Maneuverability ${v.maneuver}: at most ${v.maneuver} dice for driving it. Stunts start at difficulty 4 and go up with the craziness and the conditions (M20 p. 459). Don't botch.`, ...notes].join(" ")
+    hint: [hint, `Maneuverability ${v.maneuver}: at most ${v.maneuver} dice for driving it. Stunts start at difficulty 4 and go up with the craziness and the conditions (M20 p. 459). Don't botch.`, ...notes].filter(Boolean).join(" ")
   });
 }
 
