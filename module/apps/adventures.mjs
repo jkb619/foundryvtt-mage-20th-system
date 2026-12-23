@@ -15,6 +15,7 @@
  *    taken to know the earlier adventures' people, items and places already.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { chronicleAfterClose, chronicleText, chronicle } from "./chronicle.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -164,6 +165,8 @@ export async function closeAdventure(folder) {
   if (!o) return;
   await saveOutcome(folder, o, draft.recaps);
   ui.notifications.info(`${folder.name} is played: its outcome is in the folder, and new adventures can follow it.`);
+  // The chronicle takes it in, then you review what it did to the wider world.
+  await chronicleAfterClose(folder, o, { follows: advFlag(folder)?.follows ?? null });
 }
 
 /** The draft, editable. Returns the outcome as saved, or null. */
@@ -218,7 +221,11 @@ export function followContext(folder, picks = {}) {
     leave.length ? `Leave out: ${leave.map(c => c.name).join(", ")}.` : "",
     "The players already know the earlier adventures' people, items and places: build on them as known, don't introduce them again. Give this adventure its own new threat or mystery that grows out of the open threads and ripples, so it feels connected but stands on its own.",
     "</follows_adventure>"].filter(Boolean).join("\n\n");
-  return { text, returning: [...bring, ...maybe].filter(c => c.actor) };
+  // The wider chronicle: consequences due now, schemes in motion, the factions, who's alive or dead.
+  const world = chronicleText(chronicle());
+  const due = world ? `<chronicle>\nThe wider chronicle this adventure is part of. Pick up one or two consequences that are due ("in the next adventure", or whose condition this story meets) and let a scheme in motion show its next stage, where they fit. Never contradict it: the dead stay dead.\n${world}\n</chronicle>` : "";
+  const full = [text, due].filter(Boolean).join("\n\n");
+  return { text: full, returning: [...bring, ...maybe].filter(c => c.actor) };
 }
 
 /**
@@ -254,7 +261,7 @@ export function registerAdventures() {
       { label: "Adventure outcome", icon: "fa-solid fa-scroll", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: (ev, h) => outcomeJournal(folderOf(h))?.sheet?.render(true) },
       { label: "Edit the adventure outcome…", icon: "fa-solid fa-pen", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
-        onClick: async (ev, h) => { const f = folderOf(h); const o = await reviewOutcome(f, advFlag(f).outcome ?? {}); if (o) await saveOutcome(f, o); } },
+        onClick: async (ev, h) => { const f = folderOf(h); const o = await reviewOutcome(f, advFlag(f).outcome ?? {}); if (o) { await saveOutcome(f, o); await chronicleAfterClose(f, o, { follows: advFlag(f)?.follows ?? null, review: false }); } } },
       { label: "Not played after all", icon: "fa-solid fa-rotate-left", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: async (ev, h) => { const f = folderOf(h); await f.setFlag("mta20", "adventure", { ...advFlag(f), status: "running" }); } }
     );

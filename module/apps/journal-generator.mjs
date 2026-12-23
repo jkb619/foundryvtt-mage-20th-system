@@ -29,6 +29,7 @@ import { AiSettingsApp } from "../ai/settings.mjs";
 import { JournalBuilder } from "./journal-build.mjs";
 import { eraArt } from "../era.mjs";
 import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag } from "./adventures.mjs";
+import { chronicle, chronicleText } from "./chronicle.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -116,7 +117,7 @@ export function aiJournalFlag(d, kind, description) {
  * comes next, and the NPCs brought back are linked to their existing actors. Returns { doc, res, note }.
  * @param {{kind?: string, description: string, picture?: boolean, follow?: string|null, picks?: object, signal?: AbortSignal, onStep?: (text) => void}} o
  */
-export async function composeJournal({ kind = "story", description, picture = true, follow = null, picks = {}, signal = null, onStep = () => {} }) {
+export async function composeJournal({ kind = "story", description, picture = true, follow = null, picks = {}, useWorld = false, signal = null, onStep = () => {} }) {
   const desc = String(description ?? "").trim();
   const followed = follow ? game.folders.get(follow) : null;
   if (follow && advFlag(followed)?.status !== "played") throw new Error("Only an adventure that has been played (closed, with its outcome) can be followed.");
@@ -124,7 +125,9 @@ export async function composeJournal({ kind = "story", description, picture = tr
   if (!aiReady()) throw new Error("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).");
   onStep("Searching your PDF library and the Book Guides…");
   const fc = followed ? followContext(followed, picks) : null;
-  const context = [await storyContext(kind, desc || followed.name), fc?.text].filter(Boolean).join("\n\n");
+  // A new seed set in this chronicle's world: its factions, places and people (the dead stay dead), but no threads to follow.
+  const world = !followed && useWorld && kind === "story" ? chronicleText({ ...chronicle(), consequences: [], schemes: [] }) : "";
+  const context = [await storyContext(kind, desc || followed.name), fc?.text, world ? `<chronicle_world>\nA fresh story, set in the world of this chronicle: don't contradict it, but don't continue its threads.\n${world}\n</chronicle_world>` : ""].filter(Boolean).join("\n\n");
   onStep(`Waiting for ${aiConfig().model}…`);
   const ask = desc || `What comes next after "${followed.name}": grow it from the open threads and ripples.`;
   const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
@@ -162,7 +165,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-generator.hbs" } };
 
-  inputs = { kind: "story", description: "", picture: true, buildAll: false, seed: "new", follow: "", picks: {} };
+  inputs = { kind: "story", description: "", picture: true, buildAll: false, seed: "new", follow: "", picks: {}, useWorld: false };
   busy = false; error = ""; created = null;
   progress = new AiProgress(this);
 
@@ -173,6 +176,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     const followed = this.inputs.seed === "follow" ? game.folders.get(this.inputs.follow) : null;
     const RET = { bring: "Bring back", maybe: "May appear", leave: "Leave out" };
     return {
+      hasChronicle: !!chronicleText(chronicle()), useWorld: this.inputs.useWorld,
       story: this.inputs.kind === "story", played: played.map(f => ({ id: f.id, name: f.name, selected: f.id === this.inputs.follow })), following: !!followed,
       followSummary: followed ? String(advFlag(followed)?.outcome?.summary ?? "").slice(0, 400) : "",
       cast: followed ? followCast(followed).map(c => ({ name: c.name, fate: c.fate, now: c.now, hasActor: !!c.actor,
@@ -207,7 +211,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     P.start("Searching your PDF library…");
     await this.render();
     try {
-      const { doc, res, note, folder } = await composeJournal({ kind, description: desc, picture: this.inputs.picture, follow, picks: this.inputs.picks, signal: P.signal, onStep: t => P.set(t) });
+      const { doc, res, note, folder } = await composeJournal({ kind, description: desc, picture: this.inputs.picture, follow, picks: this.inputs.picks, useWorld: !!this.inputs.useWorld, signal: P.signal, onStep: t => P.set(t) });
       this.created = { uuid: doc.uuid, name: doc.name, usage: usageText(res) };
       if (note) this.error = `${doc.name} was created.${note}`;
       doc.sheet?.render(true);

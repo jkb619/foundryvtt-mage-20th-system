@@ -1053,6 +1053,11 @@ Object.assign(CHECKS, {
   }
 });
 TALK.add("create_adventure");
+Object.assign(TOOLS, {
+  /** The chronicle: what the adventures have done to the world. */
+  async read_chronicle() { const { chronicle, chronicleText } = await import("./chronicle.mjs"); return { chronicle: chronicleText(chronicle(), { max: 20000 }) || "(The chronicle is empty: no adventure has been closed yet.)" }; }
+});
+TOOL_DEFS.push({ name: "read_chronicle", description: "Read the chronicle: what earlier adventures did to the world (factions, schemes in motion, consequences waiting to land, the recurring cast and their fates, places, the adventures played). Use it to keep a story consistent with what came before.", parameters: obj() });
 Object.assign(ACTION_NAMES, { create_adventure: "create adventures" });
 TOOL_DEFS.push({ name: "create_adventure", description: "Create a whole new adventure: writes the story (journal entry), then builds its NPCs (with portraits), items and battle maps, with the NPCs placed on them. Takes 10 to 20 minutes in the background; a [Table update] says when it's ready. Use it when the world has no adventure yet, or when the Storyteller asks. (Level 3.)",
   parameters: obj({ idea: str("The Storyteller's idea, if any; otherwise leave empty and one is invented around the player characters."), tone: str("Optional tone, e.g. 'creeping horror', 'heist', 'investigation'."),

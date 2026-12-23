@@ -8,6 +8,7 @@ import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { registerVoiceInput } from "./module/apps/voice-input.mjs";
 import { registerVoiceLearn } from "./module/apps/voice-learn.mjs";
 import { registerAdventures } from "./module/apps/adventures.mjs";
+import { registerChronicle, openChronicle } from "./module/apps/chronicle.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
@@ -167,6 +168,7 @@ Hooks.once("init", () => {
   registerVoiceInput();
   registerVoiceLearn();
   registerAdventures();
+  registerChronicle();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
@@ -174,6 +176,7 @@ Hooks.once("init", () => {
   registerZoneOverlay();
 
   game.mta20 = {
+    chronicle: openChronicle,
     config: MTA, rolls, evaluatePool, RealityLedger, creation,
     quickRoll: (opts = {}) => quickRoll(opts),
     builder: (spec = null) => new CharacterBuilder({ spec }).render(true),

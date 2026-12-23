@@ -722,6 +722,56 @@ try {
             for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
           }
         });
+        await check("AI (mock): the Chronicle: closing an adventure adds it (timeline, cast, places), the reviewed world changes go in, follow-ups read it, rumours for the players", async () => {
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const C = await import("/systems/mta20/module/apps/chronicle.mjs");
+          const J = await import("/systems/mta20/module/apps/journal-generator.mjs");
+          const keptJ = C.chronicleJournal(), keptData = keptJ ? foundry.utils.deepClone(keptJ.getFlag("mta20", "chronicle")) : null;
+          const street = () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"));
+          const hadStreet = !!street();
+          const made = [];
+          try {
+            if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); await keptJ.setFlag("mta20", "chronicle", {}); }
+            const folder = await Folder.implementation.create({ name: "Smoke Test Adventure C", type: "JournalEntry" }); made.push(folder);
+            await JournalEntry.implementation.create({ name: "Smoke Test plan C", folder: folder.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Odile and the ledger.</p>" } }] });
+            const { outcome, recaps } = await A.draftOutcome(folder, "Odile escaped.");
+            await A.saveOutcome(folder, outcome, recaps);
+            // Taken in without review first: the timeline, cast and places.
+            let c = (await C.chronicleAfterClose(folder, outcome, { review: false }), C.chronicle());
+            must(c.timeline.some(t => t.folderId === folder.id) && c.cast.some(p => p.name === "Sister Odile" && p.fate === "escaped") && c.places.some(p => p.name === "The Chantry"), `merged: ${JSON.stringify({ t: c.timeline.length, cast: c.cast.map(p => p.name), places: c.places.map(p => p.name) })}`);
+            must(C.chronicleJournal()?.ownership?.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE && C.chronicleJournal().pages.getName("Timeline"), "the Chronicle journal isn't Storyteller-only with its pages");
+            // The world changes: proposed, then approved as reviewed (all ticked; the new scheme too).
+            const u = await C.proposeUpdate(folder, outcome, c);
+            C.applyUpdate(c, folder, { timeline: u.timeline, factions: u.factions, schemes: [], new_schemes: u.new_schemes, new_consequences: u.new_consequences, old: {} });
+            await C.saveChronicle(c); c = C.chronicle();
+            must(c.factions.some(f => f.name === "The Syndicate") && c.schemes.some(s => s.name === "The Ledger Gambit" && s.stage === 0) && c.consequences.some(x => x.status === "pending" && x.when === "next"), "the world changes didn't go in");
+            // The review form opens with the proposal (closed without saving).
+            const rp = C.reviewUpdate(folder, u, c); let dlg;
+            for (let i = 0; i < 30 && !(dlg = [...foundry.applications.instances.values()].find(a => /The chronicle after/.test(a.title))); i++) await sleep(100);
+            must(dlg?.element.querySelector("input[name=c0effect]")?.value?.includes("Syndicate buyer"), "the review doesn't show the new consequence");
+            await dlg.close(); await rp;
+            // A follow-up reads it: the consequence that's due is in what the writer is told.
+            const fc = A.followContext(folder, {});
+            must(/<chronicle>/.test(fc.text) && /Syndicate buyer approaches/.test(fc.text) && /Ledger Gambit/.test(fc.text), "the follow-up isn't told the chronicle");
+            // The window: its tabs, the timeline with the adventure.
+            const app = await C.openChronicle(); await sleep(500); app.tab = "timeline"; await app.render(); await sleep(300);
+            must(app.element.textContent.includes("Smoke Test Adventure C"), "the timeline doesn't list it");
+            app.tab = "schemes"; await app.render(); await sleep(200);
+            app.element.querySelector("[data-action=stage][data-d='1']").click(); await sleep(500);
+            must(C.chronicle().schemes[0].stage === 1, "the scheme didn't advance");
+            await app.close();
+            // Word on the street: in a journal the players can read.
+            const r = await C.wordOnTheStreet();
+            must(r.rumours.length >= 2 && r.journal.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER, "no rumours for the players");
+            return `${c.consequences.length} consequence(s), ${c.schemes.length} scheme(s); ${r.rumours.length} rumours`;
+          } finally {
+            for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
+            const j = C.chronicleJournal();
+            if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); }
+            else await j?.delete();
+            if (!hadStreet) await street()?.delete();
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

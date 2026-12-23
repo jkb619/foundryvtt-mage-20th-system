@@ -6,6 +6,7 @@
   <fieldset class="mta-fieldset mta-seed" data-seed>
     <legend>Adventure seed</legend>
     <label class="mta-check"><input type="radio" name="seed" data-field="seed" value="new" {{#unless following}}checked{{/unless}}/> <b>New adventure seed</b>: starts from scratch</label>
+    {{#unless following}}{{#if hasChronicle}}<label class="mta-check mta-indent" data-tooltip="Its factions, places and people stay as the chronicle has them (the dead stay dead); its threads aren't continued."><input type="checkbox" data-field="useWorld" {{checked useWorld}}/> Set it in this chronicle's world</label>{{/if}}{{/unless}}
     <label class="mta-check" {{#unless played.length}}data-tooltip="Only played adventures can be followed: right-click an adventure's folder in the Journal sidebar → Close the adventure."{{/unless}}><input type="radio" name="seed" data-field="seed" value="follow" {{#if following}}checked{{/if}} {{#unless played.length}}disabled{{/unless}}/> <b>Follow adventure seed</b>: what comes next after a played adventure{{#unless played.length}} <small>(none played yet)</small>{{/unless}}</label>
     {{#if following}}
     <label class="grow">Follow <select data-field="follow">{{#each played}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>

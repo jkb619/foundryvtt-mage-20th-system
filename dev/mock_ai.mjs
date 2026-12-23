@@ -56,6 +56,10 @@ function answerFor(schema) {
   if ("legs" in p && "escaped" in p) return chasePlan;
   if ("vehicle" in p && "image_prompt" in p) return vehicleItem;
   if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };
+  if ("new_consequences" in p) return { factions: [{ name: "The Syndicate", now: "Buying up the blocks around the Chantry." }],
+    schemes: [], new_schemes: [{ name: "The Ledger Gambit", goal: "Odile sells the Chantry's secrets to the highest bidder.", stages: ["Odile goes quiet", "Bidders gather", "The sale", "The Chantry is exposed"] }],
+    new_consequences: [{ effect: "A Syndicate buyer approaches the cabal with an offer for the Chantry.", when: "next", condition: "" }], landed: [], dropped: [], timeline: "The Chantry held, but the ledger walked." };
+  if ("rumours" in p) return { title: "Talk at the Chantry", rumours: ["Someone's paying cash for old Chantry deeds.", "A nun was seen boarding the night ferry with a locked case."] };
   if ("ripples" in p && "cast" in p) return { summary: "The cabal saved the Chantry, but Sister Odile slipped away with the ledger.", resolved: ["The wards hold again."],
     open_threads: ["Where did Odile take the ledger?"], ripples: ["A Syndicate buyer starts asking about the cabal."],
     cast: [{ name: "Sister Odile", fate: "escaped", now: "Hiding across the river with the ledger.", attitude: "Resents the cabal.", return: "bring" },
