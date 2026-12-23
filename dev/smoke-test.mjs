@@ -189,7 +189,7 @@ try {
         await canvas.scene.unsetFlag("mta20", "chase"); await ca.close(); await canvas.scene.deleteEmbeddedDocuments("Token", tok.map(t => t.id));
         return `lead ${st3.lead}`;
       });
-      await check("Chase: prepared ahead on the scene (actors dragged in, a leg edited), then started at the table", async () => {
+      await check("Chase: prepared for the scene ahead (legs written, one edited); at the table, people from their tokens, then run it", async () => {
         const C = await import("/systems/mta20/module/apps/chase.mjs");
         const kept = canvas.scene.getFlag("mta20", "chasePrep");
         let toks = [];
@@ -197,41 +197,36 @@ try {
           await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.unsetFlag("mta20", "chasePrep"); await canvas.scene.unsetFlag("mta20", "chaseRoster");
           canvas.tokens.releaseAll(); for (const t of [...game.user.targets]) t.setTarget(false, { releaseOthers: false });
           await C.ChaseApp.instance?.close(); C.openChase(); await sleep(800); let ca = C.ChaseApp.instance; await ca.render(); await sleep(400);
-          ca.element.querySelector("[data-action=prepare]").click(); for (let i = 0; i < 20 && !C.chasePrep(); i++) await sleep(200);
-          must(C.chasePrep(), "nothing saved on the scene"); await sleep(400);
-          must(ca.element.querySelector("form[data-prep]"), "no prepared-chase editor");
-          // Drag the two actors in from the sidebar: no tokens on the scene yet.
-          const rows = () => ca.element.querySelectorAll("select[name$='.side']").length;
-          for (const [k, a] of [mage, npc].entries()) {
-            const dt = new DataTransfer(); dt.setData("text/plain", JSON.stringify({ type: "Actor", uuid: a.uuid }));
-            ca.element.querySelector("form[data-prep]").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
-            for (let i = 0; i < 40 && rows() < k + 1; i++) await sleep(150);
-            await sleep(400);
-          }
-          must(C.chasePrep().participants.length === 2, `${C.chasePrep().participants.length} people`);
-          const sides = [...ca.element.querySelectorAll("select[name$='.side']")]; sides[0].value = "quarry"; sides[1].value = "pursuer";
-          sides[1].dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
-          ca.element.querySelector("[data-action=prepPlan]").click(); for (let i = 0; i < 30 && !C.chasePrep().legs.length; i++) await sleep(200);
-          await sleep(400); must(C.chasePrep().legs.length >= 2, "no legs filled in");
-          // Edit the first leg by hand and add one: saved as typed.
+          // Before the game: no one in it, no tokens; write the chase.
+          must(!ca.element.querySelector("[data-action=prepRun]"), "a Run button with nothing prepared");
+          ca.element.querySelector("[data-action=prepEdit]").click(); await sleep(700);
+          must(ca.element.querySelector("form[data-prep]"), "no editor");
+          must(!ca.element.querySelector("form[data-prep] select[name$='.side']"), "the editor asks who's in it");
+          const title = ca.element.querySelector("input[name=title]"); title.value = "Down to the docks"; title.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
+          ca.element.querySelector("[data-action=prepPlan]").click(); for (let i = 0; i < 30 && !C.chasePrep()?.legs?.length; i++) await sleep(200);
+          await sleep(500); must(C.chasePrep().legs.length >= 2, "no legs filled in");
           const name = ca.element.querySelector("input[name='leg.0.name']"); name.value = "Over the canal bridge"; name.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
           must(C.chasePrep().legs[0].name === "Over the canal bridge", `leg 0 is ${C.chasePrep().legs[0].name}`);
           const n = C.chasePrep().legs.length; ca.element.querySelector("[data-action=prepAddLeg]").click(); await sleep(600);
           const last = ca.element.querySelector(`input[name='leg.${n}.name']`); must(last, "no new leg"); last.value = "The ferry ramp";
           const ob = ca.element.querySelector(`input[name='leg.${n}.obstacle']`); ob.value = "Jump the gap"; ob.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
-          // Close the window: it's all still there when it opens again.
+          ca.element.querySelector("[data-action=prepDone]").click(); await sleep(600);
+          // Close the window: the scene keeps it.
           await ca.close(); C.openChase(); await sleep(800); ca = C.ChaseApp.instance;
-          must(ca.element.querySelector("input[name='leg.0.name']")?.value === "Over the canal bridge", "the edit didn't survive closing the window");
-          // At the table: tokens are on the scene now; start it.
-          toks = await place([mage, 200, 200], [npc, 300, 200]);
-          ca.element.querySelector("[data-action=prepStart]").click(); for (let i = 0; i < 30 && !C.chaseState(); i++) await sleep(200);
+          must(/Down to the docks/.test(ca.element.querySelector(".mta-chase-prepared")?.textContent ?? ""), "the setup doesn't show the prepared chase");
+          // At the table: the people come from their tokens, as for any chase; then run the prepared one.
+          toks = await place([mage, 200, 200], [npc, 300, 200]); select(toks); await ca.render(); await sleep(500);
+          const rows = [...ca.element.querySelectorAll("form[data-setup] tr")].slice(1);
+          must(rows.length === 2, `${rows.length} people`);
+          for (const r of rows) r.querySelector("select[name$='.side']").value = r.textContent.includes(mage.name) ? "quarry" : "pursuer";
+          ca.element.querySelector("[data-action=prepRun]").click(); for (let i = 0; i < 30 && !C.chaseState(); i++) await sleep(200);
           const st = C.chaseState(); must(st, "the chase didn't start");
-          must(st.legs.length === n + 1 && st.legs[0].name === "Over the canal bridge" && st.legs[n].name === "The ferry ramp", `legs ${st.legs.map(l => l.name).join(" / ")}`);
-          must(st.participants.every(p => toks.some(t => t.uuid === p.token)), "participants not matched to their tokens");
-          must(st.participants.find(p => p.token === toks.find(t => t.actorId === mage.id)?.uuid)?.side === "quarry", `sides lost: ${JSON.stringify(st.participants.map(p => [p.name, p.side]))}; prepared ${JSON.stringify(C.chasePrep().participants.map(p => [p.name, p.side]))}`);
-          must(C.chasePrep(), "the prepared chase was used up");
+          must(st.title === "Down to the docks" && st.legs.length === n + 1 && st.legs[0].name === "Over the canal bridge" && st.legs[n].name === "The ferry ramp", `${st.title}: ${st.legs.map(l => l.name).join(" / ")}`);
+          must(st.participants.length === 2 && st.participants.every(p => toks.some(t => t.uuid === p.token)), "not the chosen tokens");
+          must(st.participants.find(p => p.token === toks.find(t => t.actorId === mage.id)?.uuid)?.side === "quarry", `sides: ${JSON.stringify(st.participants.map(p => [p.name, p.side]))}`);
+          must(C.chasePrep()?.legs?.length === n + 1, "the prepared chase was used up");
           await sleep(300); must(ca.element.querySelector(".mta-chase-run"), "the window didn't switch to the running chase");
-          return `${st.legs.length} legs, both on their tokens`;
+          return `${st.legs.length} written legs, run with 2 tokens`;
         } finally {
           await canvas.scene.unsetFlag("mta20", "chase");
           if (kept) await canvas.scene.setFlag("mta20", "chasePrep", kept); else await canvas.scene.unsetFlag("mta20", "chasePrep");

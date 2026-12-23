@@ -113,7 +113,8 @@ async function planChase({ participants, brief, legs }) {
     const mods = (scene?.getFlag("mta20", "stMods") ?? []).map(m => m.label).filter(Boolean);
     const weather = scene?.weather ? (CONFIG.weatherEffects?.[scene.weather]?.label ? game.i18n.localize(CONFIG.weatherEffects[scene.weather].label) : scene.weather) : "";
     const context = [`Scene: ${scene?.name ?? "unknown"}${weather ? `; weather: ${weather}` : ""}${mods.length ? `; Storyteller modifiers: ${mods.join(", ")}` : ""}.`,
-      `Participants:\n${participants.map(p => `- ${describe(p)}`).join("\n")}`,
+      participants.length ? `Participants:\n${participants.map(p => `- ${describe(p)}`).join("\n")}`
+        : "Who's in it isn't known yet (the chase is being prepared ahead): make legs that work on foot or in a vehicle.",
       brief ? `The Storyteller's notes: ${brief}` : ""].filter(Boolean).join("\n\n");
     const res = await generateStructured({ system: [TASK], context, prompt: `Plan ${legs} legs.`, schema: SCHEMA, name: "chase", maxTokens: 3000, feature: "Chase" });
     const d = res.data;
@@ -128,10 +129,10 @@ async function planChase({ participants, brief, legs }) {
 
 /* ---------------- a chase prepared ahead of time (a scene flag) ---------------- */
 /**
- * The Storyteller can fill a chase in before the game: who's in it (by actor, so no tokens are needed yet), which side
- * and what they ride, the notes, and the legs (planned by the AI or the built-in set, then edited, or written by hand).
- * At the table, "Start the prepared chase" finds each actor's token on the scene and starts at once: no waiting on the AI.
- * Kept as one JSON string, like the running chase. Starting it leaves it in place, so it can be run again.
+ * The Storyteller can write a chase before the game: its title, notes, setting, legs (planned by the AI or the built-in
+ * set, then edited, or written by hand) and endings. Not who's in it: that's only known at the table. There, the people
+ * go in from their tokens as for any chase, and "Run the prepared chase" starts it with these legs at once.
+ * Kept as one JSON string, like the running chase. Running it leaves it in place, so it can be run again.
  */
 const PREP = "chasePrep";
 const getPrep = () => { const v = canvas.scene?.getFlag("mta20", PREP); if (!v) return null; try { return typeof v === "string" ? JSON.parse(v) : v; } catch { return null; } };
@@ -141,34 +142,17 @@ async function setPrep(prep) {
   if (prep) await canvas.scene.setFlag("mta20", PREP, JSON.stringify(prep)); else await canvas.scene.unsetFlag("mta20", PREP);
 }
 const blankLeg = () => ({ name: "", narration: "", obstacle: "", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, botch: "", damage: 0 });
-/** The world actor behind a token or actor (an unlinked token's actor is a copy of it). */
-const baseActor = doc => { const a = doc?.actor ?? doc; return a?.isToken ? (game.actors.get(a.token?.actorId ?? a.id) ?? a) : a; };
-/** A prepared participant: by world actor; the token is found when the chase starts. */
-function prepParticipant(actor, side, vehicle = "") {
-  const a = baseActor(actor); if (!a) return null;
-  const v = vehicle || (a.items.filter(i => i.type === "vehicle" && !i.system.wrecked).length === 1 ? a.items.find(i => i.type === "vehicle" && !i.system.wrecked).id : "");
-  return { actor: a.uuid, name: a.name, side: side ?? (a.hasPlayerOwner ? "quarry" : "pursuer"), vehicle: v };
-}
-/** A prepared participant as a running one: their token on this scene if there is one, else the actor alone. */
-function fromPrep(p) {
-  const a = fromUuidSync(p.actor); if (!a) return null;
-  const tok = canvas.scene?.tokens.find(t => t.actorId === a.id);
-  const actor = tok?.actor ?? a;
-  return { token: tok?.uuid ?? "", actor: actor.uuid, name: tok?.name ?? a.name, side: p.side, vehicle: p.vehicle && actor.items.get(p.vehicle) ? p.vehicle : "" };
-}
-/** Start the scene's prepared chase. Legs left empty are planned now. */
-export async function startPrepared(prep = getPrep()) {
+const blankPrep = () => ({ title: "", brief: "", setting: "", escaped: "", caught: "", legCount: 4, legs: [] });
+/** Run the scene's prepared chase with these people. Without written legs, they're planned now from its notes. */
+export async function runPrepared(participants, prep = getPrep()) {
   if (!prep) throw new Error("This scene has no prepared chase.");
-  const people = prep.participants.filter(p => p.side).map(fromPrep).filter(Boolean);
-  if (!people.some(p => p.side === "quarry") || !people.some(p => p.side === "pursuer")) throw new Error("A chase needs someone running and someone chasing.");
-  const away = people.filter(p => !p.token).map(p => p.name);
-  if (away.length) ui.notifications.info(`No token on this scene for ${away.join(", ")}: they're in the chase from their sheet.`);
+  if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) throw new Error("A chase needs someone running and someone chasing.");
   const legs = (prep.legs ?? []).filter(l => l.name || l.obstacle || l.narration);
   const plan = legs.length
     ? { title: prep.title || "The chase", setting: prep.setting || "", escaped: prep.escaped || "They're gone.", caught: prep.caught || "Cornered, with nowhere left to run.", ai: false,
       legs: legs.map(l => ({ ...blankLeg(), ...l, name: l.name || l.obstacle || "A leg", obstacle: l.obstacle || l.name, botch: l.botch || "A crash" })) }
     : null;
-  return startChase({ participants: people, brief: prep.brief ?? "", legs: clamp(prep.legCount || 4, 2, 8), plan });
+  return startChase({ participants, brief: prep.brief ?? "", legs: clamp(prep.legCount || 4, 2, 8), plan });
 }
 
 /** Start a chase with the chosen participants (and a plan, if it was made ahead). */
@@ -292,15 +276,20 @@ export class ChaseApp extends ApplicationV2 {
     id: "mta20-chase", classes: ["mta20", "mta-chase"],
     window: { title: "Chase", icon: "fa-solid fa-person-running", resizable: true },
     position: { width: 560, height: "auto" },
-    actions: { plan: ChaseApp.#onPlan, prepare: ChaseApp.#onPrepare, prepStart: ChaseApp.#onPrepStart, prepPlan: ChaseApp.#onPrepPlan,
-      prepAddLeg: ChaseApp.#onPrepAddLeg, prepDropLeg: ChaseApp.#onPrepDropLeg, prepDropWho: ChaseApp.#onPrepDropWho, prepDiscard: ChaseApp.#onPrepDiscard,
-      prepOpen: function () { this.#fresh = false; this.render(); }, fresh: function () { this.#fresh = true; this.render(); },
+    actions: { plan: ChaseApp.#onPlan, prepRun: ChaseApp.#onPrepRun, prepEdit: ChaseApp.#onPrepEdit, prepPlan: ChaseApp.#onPrepPlan,
+      prepAddLeg: ChaseApp.#onPrepAddLeg, prepDropLeg: ChaseApp.#onPrepDropLeg, prepDiscard: ChaseApp.#onPrepDiscard,
+      prepDone: async function () {
+        const prep = this.#readPrep();
+        // Nothing written: no prepared chase.
+        await setPrep(prep.title || prep.brief || prep.setting || prep.legs.length ? prep : null);
+        this.#editing = false; this.render();
+      },
       narrate: ChaseApp.#onNarrate, ask: ChaseApp.#onAsk, rollOne: ChaseApp.#onRollOne, resolve: ChaseApp.#onResolve,
       lead: ChaseApp.#onLead, end: ChaseApp.#onEnd, swap: ChaseApp.#onSwap, refresh: function () { this.render(); } }
   };
 
-  /** Show the blank setup even though the scene has a prepared chase. */
-  #fresh = false;
+  /** Writing the scene's prepared chase (rather than choosing who's in a chase). */
+  #editing = false;
 
   constructor(...args) { super(...args); ChaseApp.instance = this; }
   _onClose(o) { super._onClose?.(o); if (ChaseApp.instance === this) ChaseApp.instance = null; }
@@ -317,7 +306,7 @@ export class ChaseApp extends ApplicationV2 {
     const div = document.createElement("div");
     const state = getState();
     const prep = state ? null : getPrep();
-    if (prep && !this.#fresh) { div.innerHTML = this.#prepHtml(prep); return div; }
+    if (!state && this.#editing) { div.innerHTML = this.#prepHtml(prep ?? blankPrep()); return div; }
     if (!state) {
       const c = this.#candidates();
       div.innerHTML = `<form class="mta-roll-form" data-setup>
@@ -331,11 +320,13 @@ export class ChaseApp extends ApplicationV2 {
         <div class="mta-form-row"><label>Legs <input type="number" name="legs" value="4" min="2" max="8"/></label></div>
         <div class="mta-form-row">
           <button type="button" class="mta-btn" data-action="plan" ${c.length ? "" : "disabled"}><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "flag-checkered"}"></i> ${aiReady() ? "Plan the chase (AI)" : "Start the chase"}</button>
-          <button type="button" class="mta-btn" data-action="prepare" data-tooltip="Save this chase with the scene and fill in its legs now; start it at the table in one click"><i class="fa-solid fa-floppy-disk"></i> Prepare for later</button>
+          ${prep ? `<button type="button" class="mta-btn active" data-action="prepRun" ${c.length ? "" : "disabled"} data-tooltip="These people, with the legs written for this scene: starts at once"><i class="fa-solid fa-flag-checkered"></i> Run the prepared chase</button>` : ""}
           <a data-action="refresh" class="mta-btn"><i class="fa-solid fa-rotate"></i> Use the current selection</a>
         </div>
         ${aiReady() ? "" : `<p class="mta-hint">No AI text model set up: the legs come from a built-in set.</p>`}
-        ${prep ? `<p class="mta-hint"><i class="fa-solid fa-floppy-disk"></i> This scene has a prepared chase, "${esc(prep.title || "The chase")}". <a data-action="prepOpen">Back to it</a></p>` : ""}
+        <p class="mta-hint mta-chase-prepared"><i class="fa-solid fa-floppy-disk"></i> ${prep
+          ? `Prepared for this scene: <b>${esc(prep.title || "The chase")}</b>, ${prep.legs?.length ? `${prep.legs.length} legs written` : "legs planned when it runs"}. <a data-action="prepEdit">Edit it</a>`
+          : `Write a chase for this scene before the game (its legs, setting and endings), then run it here with whoever's in it. <a data-action="prepEdit">Prepare a chase</a>`}</p>
       </form>`;
       return div;
     }
@@ -363,16 +354,6 @@ export class ChaseApp extends ApplicationV2 {
   /** The prepared chase, all editable; every change is saved to the scene as it's made. */
   #prepHtml(prep) {
     const sel = (name, opts, cur) => `<select name="${name}">${Object.entries(opts).map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const who = prep.participants.map((p, i) => {
-      const a = fromUuidSync(p.actor);
-      const vs = Object.fromEntries([["", "On foot"], ...(a?.items.filter(it => it.type === "vehicle").map(v => [v.id, v.name]) ?? [])]);
-      const tok = a && canvas.scene?.tokens.some(t => t.actorId === a.id);
-      return `<tr class="side-${p.side || "out"}"><td>${esc(p.name)}${a ? "" : ` <span class="mta-warn">(gone)</span>`}${tok ? "" : ` <i class="fa-regular fa-circle-question" data-tooltip="No token on this scene yet: one is used if it's there when the chase starts"></i>`}
-        <input type="hidden" name="pp.${i}.actor" value="${esc(p.actor)}"><input type="hidden" name="pp.${i}.name" value="${esc(p.name)}"></td>
-        <td>${sel(`pp.${i}.side`, { quarry: "🏃 Being chased", pursuer: "🎯 Chasing", "": "Not in it" }, p.side)}</td>
-        <td>${sel(`pp.${i}.vehicle`, vs, p.vehicle)}</td>
-        <td><a data-action="prepDropWho" data-i="${i}" data-tooltip="Take out"><i class="fa-solid fa-xmark"></i></a></td></tr>`;
-    }).join("");
     const legs = (prep.legs ?? []).map((l, i) => `<fieldset class="mta-fieldset mta-chase-prep-leg"><legend>Leg ${i + 1} <a data-action="prepDropLeg" data-i="${i}" data-tooltip="Remove this leg"><i class="fa-solid fa-trash"></i></a></legend>
         <label>Name <input type="text" name="leg.${i}.name" value="${esc(l.name)}"></label>
         <label>What the table sees <textarea name="leg.${i}.narration" rows="2">${esc(l.narration)}</textarea></label>
@@ -382,11 +363,10 @@ export class ChaseApp extends ApplicationV2 {
         <div class="mta-form-row"><label>A botch <input type="text" name="leg.${i}.botch" value="${esc(l.botch)}"></label><label>Damage <input type="number" name="leg.${i}.damage" value="${l.damage}" min="0" max="10"></label></div>
       </fieldset>`).join("");
     return `<form class="mta-roll-form" data-prep>
-      <p class="mta-hint"><i class="fa-solid fa-floppy-disk"></i> A chase prepared for <b>${esc(canvas.scene?.name ?? "this scene")}</b>, saved with the scene as you type. Drag actors here from the Actors sidebar to add them; no tokens are needed yet. At the table, start it: each one's token on the scene is used, and the legs you wrote run as they are.</p>
+      <p class="mta-hint"><i class="fa-solid fa-floppy-disk"></i> A chase prepared for <b>${esc(canvas.scene?.name ?? "this scene")}</b>, saved with the scene as you type. Who's in it is chosen at the table: put them in from their tokens as for any chase, then <b>Run the prepared chase</b>.</p>
       <label>Title <input type="text" name="title" value="${esc(prep.title)}" placeholder="The chase"></label>
       <label>What's going on? <small>(for the AI, if it plans the legs)</small><textarea name="brief" rows="2">${esc(prep.brief)}</textarea></label>
       <label>Setting <small>(read out at the start)</small><textarea name="setting" rows="2">${esc(prep.setting)}</textarea></label>
-      ${who ? `<table class="mta-chase-who"><tr><th>Who</th><th>Side</th><th>In</th><th></th></tr>${who}</table>` : `<p class="mta-warn mta-chase-drop">No one yet. Drag actors here from the Actors sidebar.</p>`}
       <div class="mta-form-row">
         <button type="button" class="mta-btn" data-action="prepPlan"><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "dice"}"></i> ${aiReady() ? "Plan the legs (AI)" : "Fill in built-in legs"}</button>
         <label>Legs <input type="number" name="legCount" value="${prep.legCount ?? 4}" min="2" max="8"></label>
@@ -396,8 +376,7 @@ export class ChaseApp extends ApplicationV2 {
       <label>If they get away <input type="text" name="escaped" value="${esc(prep.escaped)}"></label>
       <label>If they're caught <input type="text" name="caught" value="${esc(prep.caught)}"></label>
       <div class="mta-form-row">
-        <button type="button" class="mta-btn active" data-action="prepStart"><i class="fa-solid fa-flag-checkered"></i> Start the prepared chase</button>
-        <a data-action="fresh" class="mta-btn"><i class="fa-solid fa-person-running"></i> A different chase</a>
+        <button type="button" class="mta-btn active" data-action="prepDone"><i class="fa-solid fa-check"></i> Done</button>
         <button type="button" class="mta-btn mta-danger" data-action="prepDiscard"><i class="fa-solid fa-trash"></i> Discard</button>
       </div>
     </form>`;
@@ -405,38 +384,21 @@ export class ChaseApp extends ApplicationV2 {
 
   /** The prepared chase as the form shows it now. */
   #readPrep() {
-    const form = this.element?.querySelector("form[data-prep]"); const old = getPrep() ?? { participants: [], legs: [] };
+    const form = this.element?.querySelector("form[data-prep]"); const old = getPrep() ?? blankPrep();
     if (!form) return old;
     const f = new foundry.applications.ux.FormDataExtended(form).object;
-    const participants = [], legs = [];
-    for (let i = 0; f[`pp.${i}.actor`]; i++) participants.push({ actor: f[`pp.${i}.actor`], name: f[`pp.${i}.name`], side: f[`pp.${i}.side`] ?? "", vehicle: f[`pp.${i}.vehicle`] ?? "" });
+    const legs = [];
     for (let i = 0; `leg.${i}.name` in f; i++) legs.push({ name: String(f[`leg.${i}.name`] ?? "").trim(), narration: String(f[`leg.${i}.narration`] ?? "").trim(), obstacle: String(f[`leg.${i}.obstacle`] ?? "").trim(),
       foot: FOOT[f[`leg.${i}.foot`]] ? f[`leg.${i}.foot`] : "attribute.dexterity|ability.athletics", footDiff: clamp(f[`leg.${i}.footDiff`] || 6, 3, 10),
       vehicleDiff: clamp(f[`leg.${i}.vehicleDiff`] || 6, 3, 10), botch: String(f[`leg.${i}.botch`] ?? "").trim(), damage: clamp(f[`leg.${i}.damage`], 0, 10) });
     return { ...old, title: String(f.title ?? "").trim(), brief: String(f.brief ?? "").trim(), setting: String(f.setting ?? "").trim(),
-      escaped: String(f.escaped ?? "").trim(), caught: String(f.caught ?? "").trim(), legCount: clamp(f.legCount || 4, 2, 8), participants, legs };
+      escaped: String(f.escaped ?? "").trim(), caught: String(f.caught ?? "").trim(), legCount: clamp(f.legCount || 4, 2, 8), legs };
   }
   async #savePrep(prep = this.#readPrep(), render = true) { await setPrep(prep); if (render) await this.render(); return prep; }
-  /** Add an actor dropped from the sidebar (or a token's actor) to the prepared chase. */
-  async #dropActor(event) {
-    if (!this.element.querySelector("form[data-prep]")) return;
-    event.preventDefault();
-    const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
-    if (data?.type !== "Actor") return;
-    const a = await fromUuid(data.uuid);
-    if (!a || a.pack) return ui.notifications.warn("Drag an actor from this world's Actors sidebar (import it from the compendium first).");
-    const prep = this.#readPrep();
-    const p = prepParticipant(a); if (!p) return;
-    if (prep.participants.some(x => x.actor === p.actor)) return ui.notifications.info(`${p.name} is already in it.`);
-    prep.participants.push(p); await this.#savePrep(prep);
-  }
-
   _onRender(context, options) {
     super._onRender?.(context, options);
     if (this._mtaDrop) return;
     this._mtaDrop = true;
-    this.element.addEventListener("dragover", ev => { if (ev.currentTarget.querySelector("form[data-prep]")) ev.preventDefault(); });
-    this.element.addEventListener("drop", ev => this.#dropActor(ev));
     // Prepared chases save as they're typed: no Save button to forget.
     this.element.addEventListener("change", ev => { if (ev.target.closest("form[data-prep]")) this.#savePrep(undefined, false); });
   }
@@ -446,53 +408,49 @@ export class ChaseApp extends ApplicationV2 {
     for (const sel of content.querySelectorAll("select.mta-chase-side")) sel.addEventListener("change", () => { sel.closest("tr").className = `side-${sel.value || "out"}`; });
   }
 
-  static async #onPlan(event, el) {
+  /** Who's in the chase, from the setup form. */
+  #readWho() {
     const form = this.element.querySelector("form[data-setup]");
-    const f = new foundry.applications.ux.FormDataExtended(form).object;
+    const f = form ? new foundry.applications.ux.FormDataExtended(form).object : {};
     const participants = [];
     for (let i = 0; f[`p.${i}.actor`]; i++) if (f[`p.${i}.side`]) participants.push({ token: f[`p.${i}.token`], actor: f[`p.${i}.actor`], name: f[`p.${i}.name`], side: f[`p.${i}.side`], vehicle: f[`p.${i}.vehicle`] || "" });
+    return { f, participants };
+  }
+  static async #onPlan(event, el) {
+    const { f, participants } = this.#readWho();
     if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn("A chase needs someone running and someone chasing.");
     el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Planning…`;
     try { await startChase({ participants, brief: String(f.brief ?? "").trim(), legs: clamp(f.legs || 4, 2, 8) }); }
     catch (err) { ui.notifications.error(`The chase couldn't be planned: ${err.message}`); this.render(); }
   }
-  /** Save the setup as a prepared chase on this scene. */
-  static async #onPrepare() {
-    const form = this.element.querySelector("form[data-setup]");
-    const f = form ? new foundry.applications.ux.FormDataExtended(form).object : {};
-    const participants = [];
-    for (let i = 0; f[`p.${i}.actor`]; i++) {
-      if (!f[`p.${i}.side`]) continue;
-      const p = prepParticipant(fromUuidSync(f[`p.${i}.actor`]), f[`p.${i}.side`], f[`p.${i}.vehicle`] || "");
-      if (p && !participants.some(x => x.actor === p.actor)) participants.push(p);
-    }
-    const old = getPrep();
-    if (old && !await DialogV2.confirm({ window: { title: "Replace the prepared chase?" }, content: `<p>This scene already has a prepared chase, "${esc(old.title || "The chase")}". Replace it?</p>` })) return;
-    await setPrep({ title: "", brief: String(f.brief ?? "").trim(), setting: "", escaped: "", caught: "", legCount: clamp(f.legs || 4, 2, 8), participants, legs: [] });
-    this.#fresh = false; await canvas.scene?.unsetFlag("mta20", "chaseRoster"); this.render();
+  /** Run the scene's prepared chase with the people chosen in the setup. */
+  static async #onPrepRun(event, el) {
+    const { participants } = this.#readWho();
+    if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn("A chase needs someone running and someone chasing.");
+    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Starting…`;
+    try { await runPrepared(participants); }
+    catch (err) { ui.notifications.error(`The chase couldn't start: ${err.message}`); this.render(); }
+  }
+  /** Write (or go on writing) the scene's prepared chase. */
+  static async #onPrepEdit() {
+    if (!getPrep()) await setPrep(blankPrep());
+    this.#editing = true; this.render();
   }
   static async #onPrepPlan(event, el) {
     const prep = this.#readPrep();
-    const people = prep.participants.filter(p => p.side);
-    if (prep.legs.some(l => l.name || l.obstacle) && !await DialogV2.confirm({ window: { title: "Plan the legs again?" }, content: "<p>This replaces the legs you have, and the title, setting and endings.</p>" })) return;
+    if (prep.legs.some(l => l.name || l.obstacle) && !await DialogV2.confirm({ window: { title: "Plan the legs again?" }, content: "<p>This replaces the legs you have. The title, setting and endings you wrote stay.</p>" })) return;
     el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Planning…`;
     try {
-      const plan = await planChase({ participants: people, brief: prep.brief, legs: prep.legCount });
-      await this.#savePrep({ ...prep, title: plan.title, setting: plan.setting, escaped: plan.escaped, caught: plan.caught, legs: plan.legs.map(l => ({ ...blankLeg(), ...l })) });
+      const plan = await planChase({ participants: [], brief: prep.brief, legs: prep.legCount });
+      // What the Storyteller already wrote stays; the plan fills in the rest.
+      await this.#savePrep({ ...prep, title: prep.title || plan.title, setting: prep.setting || plan.setting, escaped: prep.escaped || plan.escaped, caught: prep.caught || plan.caught, legs: plan.legs.map(l => ({ ...blankLeg(), ...l })) });
     } catch (err) { ui.notifications.error(`The legs couldn't be planned: ${err.message}`); this.render(); }
   }
   static async #onPrepAddLeg() { const prep = this.#readPrep(); prep.legs.push(blankLeg()); await this.#savePrep(prep); }
   static async #onPrepDropLeg(event, el) { const prep = this.#readPrep(); prep.legs.splice(Number(el.dataset.i), 1); await this.#savePrep(prep); }
-  static async #onPrepDropWho(event, el) { const prep = this.#readPrep(); prep.participants.splice(Number(el.dataset.i), 1); await this.#savePrep(prep); }
   static async #onPrepDiscard() {
     if (!await DialogV2.confirm({ window: { title: "Discard the prepared chase?" }, content: "<p>The prepared chase on this scene is deleted.</p>" })) return;
-    await setPrep(null); this.render();
-  }
-  static async #onPrepStart(event, el) {
-    const prep = await this.#savePrep(undefined, false);
-    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Starting…`;
-    try { await startPrepared(prep); }
-    catch (err) { ui.notifications.warn(err.message); this.render(); }
+    await setPrep(null); this.#editing = false; this.render();
   }
   static async #onNarrate() {
     const s = getState(); const leg = s?.legs[s.leg]; if (!leg) return;
