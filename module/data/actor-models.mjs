@@ -15,7 +15,9 @@ function characterSchema() {
   return {
     identity: new F.SchemaField({
       player: str(), chronicle: str(), concept: str(), nature: str(), demeanor: str(),
-      essence: str(), affiliation: str(), sect: str(), rank: str()
+      essence: str(), affiliation: str(), sect: str(), rank: str(),
+      // Ages on the story's clock (clock.mjs): a birth date "YYYY-MM-DD"; someone who doesn't age keeps ageFixed.
+      born: str(), ageless: new F.BooleanField({ initial: false }), ageFixed: int(0, 0, 9999)
     }),
     attributes: new F.SchemaField(attributes),
     abilities: new F.SchemaField(abilities),

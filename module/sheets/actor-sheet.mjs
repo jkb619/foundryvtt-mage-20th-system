@@ -306,6 +306,12 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const enrich = h => TextEditor().enrichHTML(h ?? "", { relativeTo: actor, secrets: actor.isOwner });
     ctx.enriched = { biography: await enrich(s.biography), notes: await enrich(s.notes) };
     ctx.xpLeft = s.experience ? s.experience.total - s.experience.spent : 0;
+    if (s.identity) {
+      const K = await import("../apps/clock.mjs");
+      const age = K.ageOf(actor);
+      ctx.ageInfo = { born: s.identity.born, ageless: s.identity.ageless, age, today: K.fmtDay(),
+        text: age == null ? "Set a birth date, or type an age." : s.identity.ageless ? `${age}, and doesn't age` : `${age} on ${K.fmtDay()}` };
+    }
     ctx.xpSpend = game.mta20?.paysXp?.(actor) ?? false;
     ctx.xpAffinity = actor.getFlag("mta20", "affinity") ?? "";
     ctx.xpSphereChoices = Object.fromEntries([["", "(none)"], ...MTA.spheres.map(k => [k, actor.sphereLabel(k)])]);

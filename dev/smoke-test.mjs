@@ -851,6 +851,44 @@ try {
             await game.settings.set("mta20", "chronicleStart", start);
           }
         });
+        await check("Ages and downtime recovery: an age becomes a birth date; healing by the M20 chart (its own example), Willpower, Paradox, a Node", async () => {
+          const K = await import("/systems/mta20/module/apps/clock.mjs");
+          const t0 = game.time.worldTime, start = game.settings.get("mta20", "chronicleStart");
+          const kept = foundry.utils.deepClone(mage.system), node = [];
+          try {
+            await game.settings.set("mta20", "chronicleStart", "2026-12-23T20:00");
+            // Ages: typing 30 makes a birth date; a year on, they're 31; "doesn't age" keeps it.
+            await mage.update({ "flags.mta20.setAge": 30 });
+            must(mage.system.identity.born === K.bornForAge(30) && /^19\d\d-/.test(mage.system.identity.born) && K.ageOf(mage) === 30, `born ${mage.system.identity.born}, age ${K.ageOf(mage)}`);
+            must(K.ageOf(mage, t0 + 366 * 86400) === 31, "a year on isn't 31");
+            await mage.sheet.render(true); await sleep(700); mage.sheet.changeTab?.("bio", "primary"); await sleep(300);
+            must(/30 on/.test(mage.sheet.element.querySelector(".mta-age")?.textContent ?? ""), "the Bio tab doesn't show the age");
+            await mage.update({ "system.identity.ageless": true });
+            must(mage.system.identity.ageFixed === 30 && K.ageOf(mage, t0 + 5 * 366 * 86400) === 30, "doesn't age, but did");
+            await mage.update({ "system.identity.ageless": false, "system.identity.ageFixed": 0 });
+            await mage.sheet.close();
+            // M20 p. 409's example: three lethal and two bashing heal in four hours (the bashing) plus eleven days.
+            await mage.update({ "system.health.lethal": 3, "system.health.bashing": 2, "system.health.aggravated": 0, "flags.mta20.healProgress": 0,
+              "system.willpower.value": 2, "system.willpower.max": 5, "system.wheel.paradox": 3, "system.wheel.permanent": 0, "system.wheel.quintessence": 2 });
+            const h4 = K.downtimeFor(mage, 4 * 3600);
+            must(h4.heal.bashing === 2 && h4.heal.lethal === 0, `4 hours: ${JSON.stringify(h4.heal)}`);
+            const all = K.downtimeFor(mage, 4 * 3600 + 11 * 86400);
+            must(all.heal.bashing === 2 && all.heal.lethal === 3, `4 hours + 11 days: ${JSON.stringify(all.heal)}`);
+            const alone = K.downtimeFor(mage, 30 * 86400, { care: false });
+            must(alone.heal.bashing === 0 && /needs medical care/.test(alone.blocked ?? ""), `without care: ${JSON.stringify(alone)}`);
+            // Willpower a night, Paradox under 5 a week, a Node's Quintessence.
+            node.push(...await mage.createEmbeddedDocuments("Item", [{ name: "Node", type: "background", system: { value: 2 } }]));
+            const wk = K.downtimeFor(mage, 14 * 86400);
+            must(wk.wp === 3 && wk.paradox === 2 && wk.quint === 4 && wk.tass === 4, `two weeks: ${JSON.stringify({ wp: wk.wp, px: wk.paradox, q: wk.quint, t: wk.tass })}`);
+            await K.applyDowntime(mage, wk);
+            must(mage.system.health.lethal === 0 && mage.system.willpower.value === 5 && mage.system.wheel.paradox === 1 && mage.system.wheel.quintessence === 6, "the recovery wasn't applied");
+            return "age 30 → 31; healed as the book's example; +3 Willpower, −2 Paradox, +4 Quintessence";
+          } finally {
+            if (node.length) await mage.deleteEmbeddedDocuments("Item", node.map(i => i.id));
+            await mage.update({ "system.health": kept.health, "system.willpower": kept.willpower, "system.wheel": kept.wheel, "system.identity.born": "", "system.identity.ageless": false, "system.identity.ageFixed": 0, "flags.mta20.healProgress": 0 });
+            await game.time.set(t0); await game.settings.set("mta20", "chronicleStart", start);
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

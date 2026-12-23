@@ -11,6 +11,17 @@
     {{#if xpLog.length}}<details class="mta-xp-log"><summary>Experience log</summary><ul>{{#each xpLog}}<li>{{this}}</li>{{/each}}</ul></details>{{/if}}
   </div>
   {{/unless}}
+  {{#if ageInfo}}
+  <div class="mta-panel mta-age">
+    <h3 class="mta-panel-title">Age <small>(on the story's clock)</small></h3>
+    <div class="mta-form-row">
+      <label>Born <input type="date" name="system.identity.born" value="{{ageInfo.born}}" {{#unless editable}}disabled{{/unless}}/></label>
+      <label data-tooltip="Type an age: the birth date is worked out from the story's date ({{ageInfo.today}})">or age <input type="number" name="flags.mta20.setAge" min="0" max="9999" placeholder="{{ageInfo.age}}" style="width:5em" {{#unless editable}}disabled{{/unless}}/></label>
+      <label class="mta-check" data-tooltip="Life magick, a spirit, an Avatar's quirk: the age stays where it is"><input type="checkbox" name="system.identity.ageless" {{#if ageInfo.ageless}}checked{{/if}} {{#unless editable}}disabled{{/unless}}/> Doesn't age</label>
+      <b class="mta-age-now">{{ageInfo.text}}</b>
+    </div>
+  </div>
+  {{/if}}
   <div class="mta-panel mta-prose">
     <h3 class="mta-panel-title">Biography</h3>
     <prose-mirror name="system.biography" value="{{system.biography}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.biography}}}</prose-mirror>

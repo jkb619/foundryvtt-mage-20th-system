@@ -8,6 +8,14 @@
  *  - Schemes can have a pace (a stage every so many days, unless foiled), and consequences a date. When time passes
  *    (any way), what came due in between is shown to the Storyteller to approve: schemes advancing, consequences
  *    landing; optionally Word on the street. Nothing changes until it's approved.
+ *  - Ages: a character's birth date (or an age typed in, turned into one), the age from the clock, "doesn't age";
+ *    birthdays show up when time passes.
+ *  - Downtime recovery (world setting, off by default), by the M20 rules, for player characters, also in "While time
+ *    passed": healing on the Healing Damage chart (p. 407; times add up, the worst level first; medical care needed for
+ *    bashing at Wounded or worse and lethal or aggravated at Injured or worse, p. 409); a point of Willpower a day for a
+ *    good night's sleep (p. 332); Paradox under 5 fading a point a week if the mage does nothing overtly magickal
+ *    (p. 550; permanent Paradox stays); a Node's Quintessence each week (p. 321: the Storyteller sets the rate, 2 per
+ *    dot suggested, half as free Quintessence, half as Tass).
  */
 const { DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -54,6 +62,106 @@ export async function setDate(d) {
   await game.time.set(Math.max(0, timeOf(d)));
 }
 
+/* ---------------- ages ---------------- */
+
+/** Whole years between two Dates (UTC). */
+function yearsBetween(a, b) {
+  let y = b.getUTCFullYear() - a.getUTCFullYear();
+  if (b.getUTCMonth() < a.getUTCMonth() || (b.getUTCMonth() === a.getUTCMonth() && b.getUTCDate() < a.getUTCDate())) y--;
+  return y;
+}
+const bornDate = actor => { const b = actor?.system?.identity?.born; return b ? new Date(`${String(b).slice(0, 10)}T00:00:00Z`) : null; };
+/** A character's age now (or at a world time): null without a birth date; fixed if they don't age. */
+export function ageOf(actor, t = game.time?.worldTime ?? 0) {
+  const id = actor?.system?.identity; const b = bornDate(actor); if (!b || !id) return null;
+  if (id.ageless && id.ageFixed > 0) return id.ageFixed;
+  return Math.max(0, yearsBetween(b, dateAt(t)));
+}
+/** The birth date for an age typed in: that many years before the story's date (same day). */
+export function bornForAge(age, t = game.time?.worldTime ?? 0) {
+  const d = dateAt(t); return `${String(d.getUTCFullYear() - Math.max(0, Math.round(age))).padStart(4, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+/** Player characters whose birthday came between two world times: { actor, age }. */
+export function birthdaysBetween(from, to) {
+  if (to <= from) return [];
+  return game.actors.filter(a => a.hasPlayerOwner && bornDate(a) && !a.system.identity.ageless).map(a => ({ actor: a, was: ageOf(a, from), now: ageOf(a, to) }))
+    .filter(x => x.now > x.was).map(x => ({ actor: x.actor, age: x.now }));
+}
+
+/* ---------------- downtime recovery (M20) ---------------- */
+
+const HOUR = 3600;
+/** Healing Damage chart (M20 p. 407), seconds per health level. */
+const HEAL = {
+  bashing: { bruised: HOUR, hurt: HOUR, injured: HOUR, wounded: HOUR, mauled: 3 * HOUR, crippled: 6 * HOUR, incapacitated: 12 * HOUR },
+  lethal: { bruised: DAY, hurt: 3 * DAY, injured: 7 * DAY, wounded: 30 * DAY, mauled: 60 * DAY, crippled: 90 * DAY, incapacitated: 150 * DAY }
+};
+/** Levels that heal only with medical care (Medicine 2+) or Life magick (M20 p. 409). */
+const NEEDS_CARE = { bashing: new Set(["wounded", "mauled", "crippled", "incapacitated"]), lethal: new Set(["injured", "wounded", "mauled", "crippled", "incapacitated"]) };
+export const recoveryOn = () => !!S("downtimeRecovery");
+
+/**
+ * What an actor recovers over some seconds of downtime. Pure: reads the actor.
+ * @returns {{ heal: {bashing, lethal, aggravated}, progress: number, blocked: string|null, wp: number, paradox: number, quint: number, tass: number }}
+ */
+export function downtimeFor(actor, seconds, { care = true } = {}) {
+  const sys = actor.system, h = sys.health ?? {};
+  const out = { heal: { bashing: 0, lethal: 0, aggravated: 0 }, progress: 0, blocked: null, wp: 0, paradox: 0, quint: 0, tass: 0 };
+  if (!(seconds > 0)) return out;
+  // Healing: the worst (lowest) level first, each taking its own time; time part-way through a level carries over.
+  const keys = (h.levels ?? []).map(l => /^extra/.test(l.key) ? "bruised" : l.key);
+  let a = h.aggravated ?? 0, l = h.lethal ?? 0, b = h.bashing ?? 0;
+  let left = seconds + (actor.getFlag?.("mta20", "healProgress") ?? 0);
+  while (a + l + b > 0) {
+    const i = Math.min(a + l + b, keys.length) - 1, key = keys[i] ?? "incapacitated";
+    const type = b > 0 ? "bashing" : l > 0 ? "lethal" : "aggravated", table = type === "bashing" ? "bashing" : "lethal";
+    if (!care && NEEDS_CARE[table].has(key)) { out.blocked = `${type} at ${key} needs medical care`; left = 0; break; }
+    const need = HEAL[table][key] ?? HEAL[table].incapacitated;
+    if (left < need) break;
+    left -= need; out.heal[type]++;
+    if (type === "bashing") b--; else if (type === "lethal") l--; else a--;
+  }
+  out.progress = a + l + b > 0 ? left : 0;
+  const days = Math.floor(seconds / DAY), weeks = Math.floor(seconds / (7 * DAY));
+  // Willpower: a point for each night's sleep.
+  if (sys.willpower) out.wp = Math.max(0, Math.min(days, (sys.willpower.max ?? 0) - (sys.willpower.value ?? 0)));
+  // Paradox under 5 fades a point a week (permanent Paradox stays).
+  const w = sys.wheel;
+  if (w) {
+    const fading = (w.paradox ?? 0) - (w.permanent ?? 0);
+    if (fading > 0 && fading < 5) out.paradox = Math.min(fading, weeks);
+    // A Node's Quintessence each week: half free (onto the wheel, if there's room), half as Tass.
+    const node = actor.items?.filter(it => it.type === "background" && /\bnode\b/i.test(it.name)).reduce((n, it) => n + (Number(it.system?.value) || 0), 0) ?? 0;
+    if (node > 0 && weeks > 0) {
+      const total = Math.round((Number(S("nodeQuintessence")) || 2) * node * weeks);
+      const room = Math.max(0, 20 - (w.quintessence ?? 0) - Math.max(0, (w.paradox ?? 0) - out.paradox));
+      out.quint = Math.min(room, Math.ceil(total / 2)); out.tass = Math.floor(total / 2);
+    }
+  }
+  return out;
+}
+/** What it means, in words. */
+export function downtimeText(r) {
+  const heal = Object.entries(r.heal).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ");
+  return [heal ? `heals ${heal}` : "", r.blocked ? `(${r.blocked})` : "", r.wp ? `+${r.wp} Willpower` : "", r.paradox ? `−${r.paradox} Paradox (if no overt magick)` : "",
+    r.quint ? `+${r.quint} Quintessence from their Node` : "", r.tass ? `${r.tass} Tass gathered` : ""].filter(Boolean).join("; ");
+}
+const hasAny = r => Object.values(r.heal).some(Boolean) || r.wp || r.paradox || r.quint || r.tass || r.blocked;
+/** Apply one character's recovery. */
+export async function applyDowntime(actor, r, { health = true, wp = true, paradox = true, quint = true } = {}) {
+  const sys = actor.system, upd = {};
+  if (health) {
+    upd["system.health.bashing"] = Math.max(0, sys.health.bashing - r.heal.bashing);
+    upd["system.health.lethal"] = Math.max(0, sys.health.lethal - r.heal.lethal);
+    upd["system.health.aggravated"] = Math.max(0, sys.health.aggravated - r.heal.aggravated);
+    upd["flags.mta20.healProgress"] = r.progress;
+  }
+  if (wp && r.wp) upd["system.willpower.value"] = Math.min(sys.willpower.max, sys.willpower.value + r.wp);
+  if (paradox && r.paradox) upd["system.wheel.paradox"] = Math.max(sys.wheel.permanent ?? 0, sys.wheel.paradox - r.paradox);
+  if (quint && r.quint) upd["system.wheel.quintessence"] = Math.min(20, sys.wheel.quintessence + r.quint);
+  if (Object.keys(upd).length) await actor.update(upd);
+}
+
 /* ---------------- what came due ---------------- */
 
 /**
@@ -75,7 +183,7 @@ export function dueBetween(c, from, to) {
 }
 
 /** Show what came due; apply what's approved. Returns true when the chronicle changed. */
-export async function reviewDue(due, from, to) {
+export async function reviewDue(due, from, to, { downtime = [], birthdays = [] } = {}) {
   const C = await import("./chronicle.mjs");
   const c = C.chronicle();
   const box = (n, on = true) => `<input type="checkbox" name="${n}" ${on ? "checked" : ""}>`;
@@ -84,14 +192,22 @@ export async function reviewDue(due, from, to) {
   const ai = (await import("../ai/providers.mjs")).aiReady();
   const a = await DialogV2.prompt({
     window: { title: "While time passed", icon: "fa-solid fa-hourglass-half", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 720 },
-    content: `<p><b>${esc(fmt(from))}</b> → <b>${esc(fmt(to))}</b>. What the chronicle says happened in between. Untick a scheme the characters held back (its next stage is put off by its pace).</p>
-      ${sch ? `<h3>Schemes</h3><table class="mta-outcome-cast">${sch}</table>` : ""}
-      ${con ? `<h3>Consequences due</h3><table class="mta-outcome-cast">${con}</table>` : ""}
+    content: `<p><b>${esc(fmt(from))}</b> → <b>${esc(fmt(to))}</b>.${sch || con ? " What the chronicle says happened in between." : ""}${sch ? " Untick a scheme the characters held back (its next stage is put off by its pace)." : ""}</p>
+      ${sch ? `<h4 class="mta-subhead">Schemes</h4><table class="mta-outcome-cast">${sch}</table>` : ""}
+      ${con ? `<h4 class="mta-subhead">Consequences due</h4><table class="mta-outcome-cast">${con}</table>` : ""}
+      ${downtime.length ? `<h4 class="mta-subhead">Downtime <small>(M20 recovery)</small></h4><table class="mta-outcome-cast mta-downtime">${downtime.map((d, i) => `<tr><td>${box(`d${i}`)}</td><td><b>${esc(d.actor.name)}</b></td>
+        <td><span data-care-on>${esc(downtimeText(d.care) || "nothing")}</span><span data-care-off hidden>${esc(downtimeText(d.alone) || "nothing")}</span>
+        <br><label class="mta-check"><input type="checkbox" name="care${i}" checked data-care="${i}"> Rest and medical care</label></td></tr>`).join("")}</table>` : ""}
+      ${birthdays.length ? `<p><i class="fa-solid fa-cake-candles"></i> ${birthdays.map(b => `${esc(b.actor.name)} turns ${b.age}`).join("; ")}.</p>` : ""}
       ${ai ? `<label class="mta-check"><input type="checkbox" name="rumours"> Then write Word on the street for the players</label>` : ""}`,
     ok: { label: "Apply", icon: "fa-solid fa-check", callback: (ev, btn) => {
       const f = btn.form.elements;
-      return { schemes: due.schemes.map((s, i) => ({ ...s, apply: !!f[`s${i}`]?.checked })), consequences: due.consequences.map((x, i) => ({ ...x, set: f[`c${i}`]?.value ?? "keep" })), rumours: !!f.rumours?.checked };
-    } }, rejectClose: false
+      return { schemes: due.schemes.map((s, i) => ({ ...s, apply: !!f[`s${i}`]?.checked })), consequences: due.consequences.map((x, i) => ({ ...x, set: f[`c${i}`]?.value ?? "keep" })), rumours: !!f.rumours?.checked,
+        downtime: downtime.map((d, i) => ({ ...d, apply: !!f[`d${i}`]?.checked, care: !!f[`care${i}`]?.checked })) };
+    } }, rejectClose: false,
+    render: (ev, dlg) => dlg.element.querySelectorAll("[data-care]").forEach(cb => cb.addEventListener("change", () => {
+      const row = cb.closest("td"); row.querySelector("[data-care-on]").hidden = !cb.checked; row.querySelector("[data-care-off]").hidden = cb.checked;
+    }))
   });
   if (!a) {
     // Closed without deciding: the schemes' next dates still move on, so the same stages don't ask again.
@@ -111,6 +227,8 @@ export async function reviewDue(due, from, to) {
     x.status = k.set; if (k.set === "landed") x.landedIn = fmtDay(to);
   }
   await C.saveChronicle(c);
+  // Recovery as the box said: with rest and medical care, or without.
+  for (const d of a.downtime ?? []) if (d.apply) await applyDowntime(d.actor, downtimeFor(d.actor, to - from, { care: d.care }));
   if (a.rumours) { try { const r = await C.wordOnTheStreet(); r.journal.sheet?.render(true); } catch (err) { ui.notifications.warn(`No rumours: ${err.message}`); } }
   return true;
 }
@@ -126,7 +244,10 @@ function onTime(worldTime, dt) {
     const { from, to } = pending; pending = null;
     const { chronicle } = await import("./chronicle.mjs");
     const due = dueBetween(chronicle(), from, to);
-    if (due.schemes.length || due.consequences.length) await reviewDue(due, from, to);
+    const downtime = recoveryOn() && to - from >= 3600 ? game.actors.filter(a => a.hasPlayerOwner && a.system?.health)
+      .map(a => ({ actor: a, care: downtimeFor(a, to - from, { care: true }), alone: downtimeFor(a, to - from, { care: false }) })).filter(d => hasAny(d.care) || hasAny(d.alone)) : [];
+    const birthdays = birthdaysBetween(from, to);
+    if (due.schemes.length || due.consequences.length || downtime.length || birthdays.length) await reviewDue(due, from, to, { downtime, birthdays });
     (await import("./chronicle.mjs")).ChronicleApp.instance?.render();
   }, 900);
 }
@@ -153,6 +274,24 @@ function stamp() {
 
 export function registerClock() {
   game.settings.register("mta20", "chronicleStart", { scope: "world", config: false, type: String, default: "" });
+  game.settings.register("mta20", "downtimeRecovery", {
+    name: "Downtime recovery (M20)", hint: "When the story's clock moves on, player characters recover by the M20 rules: healing (Healing Damage chart, with or without medical care), a point of Willpower a night, small Paradox fading a point a week, and their Node's Quintessence. You approve it in While time passed.",
+    scope: "world", config: true, type: Boolean, default: false
+  });
+  game.settings.register("mta20", "nodeQuintessence", {
+    name: "Node Quintessence per dot, per week", hint: "M20 p. 321 leaves it to the Storyteller: 2 suggested (half free Quintessence, half Tass); a high-magick chronicle might give 5 or 10, a dying one 1.",
+    scope: "world", config: true, type: Number, default: 2, range: { min: 0, max: 10, step: 1 }
+  });
+  // An age typed on the sheet becomes a birth date; "Doesn't age" keeps the age it had.
+  Hooks.on("preUpdateActor", (actor, changes) => {
+    const set = foundry.utils.getProperty(changes, "flags.mta20.setAge");
+    if (set !== undefined && set !== null && set !== "") {
+      foundry.utils.setProperty(changes, "system.identity.born", bornForAge(Number(set)));
+      foundry.utils.setProperty(changes, "flags.mta20.setAge", null);
+    }
+    const ageless = foundry.utils.getProperty(changes, "system.identity.ageless");
+    if (ageless === true && !actor.system.identity?.ageless) foundry.utils.setProperty(changes, "system.identity.ageFixed", ageOf(actor) ?? 0);
+  });
   // An M20 turn is about three seconds: combat moves the clock.
   CONFIG.time.roundTime = 3;
   stamp();
