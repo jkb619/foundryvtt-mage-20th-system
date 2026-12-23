@@ -205,11 +205,11 @@ function onChat(m) {
   if (!roll && m.author?.isGM) return;
   const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
   const body = `${m.flavor ?? ""} ${m.content ?? ""}`;
-  const textOnly = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
+  const textOnly = (f.spoken ? m.content ?? "" : body).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
   const toGM = m.whisper?.length && m.whisper.every(id => game.users.get(id)?.isGM);
   const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : "";
   listenQueue.push(roll ? `${who}${player} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).`
-    : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : `${who}${player}: ${textOnly}`);
+    : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : `${who}${player}${f.spoken ? " said aloud" : ""}: ${textOnly}`);
   scheduleListen();
 }
 

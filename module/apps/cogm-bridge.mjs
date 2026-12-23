@@ -124,6 +124,7 @@ function chatSummary(m) {
     author: m.author?.name ?? "",
     whisper: m.whisper?.length ? m.whisper.map(id => game.users.get(id)?.name).filter(Boolean) : null,
     ...(roll ? { roll } : {}),
+    ...(f.spoken ? { spoken: true } : {}),
     text: cut(strip(m.flavor ? `${m.flavor}\n${m.content}` : m.content), 900)
   };
 }

@@ -1292,3 +1292,9 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 .mta20.mta-chase .mta-chase-prep-leg legend a { margin-left: .4em; opacity: .7; }
 .mta20.mta-chase .mta-chase-prep-leg input[type=number] { width: 3.5em; }
 .mta20.mta-chase .mta-chase-drop { border: 1px dashed rgba(201, 179, 234, .5); border-radius: 8px; padding: .6em; text-align: center; }
+/* Push-to-talk */
+#mta-ptt-indicator { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 10000; padding: .4em 1em; border-radius: 999px;
+  background: rgba(150, 25, 25, .9); color: #fff; border: 1px solid #f3b0b0; box-shadow: 0 0 12px rgba(255, 60, 60, .6); pointer-events: none; }
+#mta-ptt-indicator i { animation: mta-ptt-pulse 1s ease-in-out infinite; }
+@keyframes mta-ptt-pulse { 50% { opacity: .35; } }
+#chat-controls .mta-ptt-btn.active { color: #ff6b6b; text-shadow: 0 0 6px #ff3b3b; }

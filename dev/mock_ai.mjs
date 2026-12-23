@@ -92,6 +92,15 @@ const server = http.createServer((req, res) => {
   let raw = "";
   req.on("data", c => raw += c);
   req.on("end", () => {
+    // Speech to text (multipart): xAI /stt, OpenAI /audio/transcriptions, ElevenLabs /speech-to-text.
+    if (/\/(stt|audio\/transcriptions|speech-to-text)$/.test(req.url)) {
+      fs.appendFileSync(LOG, JSON.stringify({ url: req.url, multipart: /form-data/.test(req.headers["content-type"] ?? ""), fields: [...raw.matchAll(/; name="([^"]+)"/g)].map(m => m[1]) }) + "\n");
+      const fields = [...raw.matchAll(/; name="([^"]+)"/g)].map(m => m[1]);
+      const ok = /form-data/.test(req.headers["content-type"] ?? "") && fields.includes("file") && (fields.includes("model") || fields.includes("model_id"))
+        && (!req.url.endsWith("/stt") || fields[fields.length - 1] === "file");
+      res.writeHead(ok ? 200 : 400, { ...cors, "Content-Type": "application/json" });
+      return res.end(JSON.stringify(ok ? { text: "I check the door for wards before anyone touches it.", language: "en", duration: 2.5 } : { error: { message: `bad request: fields ${fields.join(",")}` } }));
+    }
     const body = JSON.parse(raw || "{}");
     fs.appendFileSync(LOG, JSON.stringify({ url: req.url, headers: { "anthropic-version": req.headers["anthropic-version"], "x-api-key": req.headers["x-api-key"] ? "(set)" : undefined, authorization: req.headers.authorization ? "(set)" : undefined, "anthropic-dangerous-direct-browser-access": req.headers["anthropic-dangerous-direct-browser-access"], "anthropic-beta": req.headers["anthropic-beta"] }, body }) + "\n");
     // Pictures: OpenAI-style /images/generations (xAI and OpenAI), Imagen :predict, Gemini image :generateContent.

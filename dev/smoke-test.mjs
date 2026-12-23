@@ -38,13 +38,15 @@ const headless = process.env.SMOKE_HEADLESS === "1";
 // the test); its AI settings are put back afterwards.
 const CDP = process.env.SMOKE_CDP;
 const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ channel: process.env.SMOKE_CHANNEL ?? "msedge", headless,
-  args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", ...(headless ? ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] : ["--window-position=40,40", "--window-size=1600,1000"])], slowMo: headless ? 0 : Number(process.env.SMOKE_SLOW ?? 0) });
+  // A fake microphone (a tone), allowed without asking: push-to-talk records from it.
+  args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", ...(headless ? ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] : ["--window-position=40,40", "--window-size=1600,1000"])], slowMo: headless ? 0 : Number(process.env.SMOKE_SLOW ?? 0) });
 const page = CDP ? browser.contexts()[0].pages().find(p => /\/game/.test(p.url())) ?? browser.contexts()[0].pages()[0]
   : await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
 const AI_KEYS = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel"];
 const consoleErrors = [];
 page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext/i.test(m.text())) consoleErrors.push(`${m.text()}${m.location()?.url ? ` (${m.location().url})` : ""}`); });
-page.on("pageerror", e => consoleErrors.push(`pageerror: ${e.message}`));
+// Where it came from (the first frames), and which check was running.
+page.on("pageerror", async e => consoleErrors.push(`pageerror: ${e.message} [${await page.evaluate(() => window.__smokeCheck ?? "").catch(() => "")}] ${String(e.stack ?? "").split("\n").slice(1, 4).map(l => l.trim().replace(/^at /, "")).join(" < ")}`));
 
 let failed = 0;
 const results = [];
@@ -516,6 +518,75 @@ try {
             await ca.close(); return `${st.legs.length} AI legs`;
           } finally { await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
         });
+        await check("AI (mock): speech to text is set up in AI Assistant and transcribes a recording", async () => {
+          const T = await import("/systems/mta20/module/ai/stt.mjs");
+          const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          let app;
+          try {
+            // xAI as the text model (pointed at the mock): speech to text uses the same key and address.
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
+            app = new AiSettingsApp(); await app.render(true); await sleep(1200);
+            const fs = app.element.querySelector("fieldset[data-stt]"); must(fs, "no Speech to text section");
+            const opts = [...fs.querySelectorAll("select[name=aiSttProvider] option")].map(o => o.value).filter(Boolean);
+            must(["grok", "openai", "gemini", "elevenlabs"].every(p => opts.includes(p)) && !opts.includes("anthropic"), `providers ${opts.join(",")}`);
+            must(/Uses your xAI key/.test(fs.textContent), "the xAI key isn't picked up");
+            must(!fs.querySelector("[data-action=micTest]")?.disabled, "the microphone test is off");
+            must(T.sttReady(), "not ready");
+            const text = await T.transcribe(new Blob([new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4])], { type: "audio/webm;codecs=opus" }), { seconds: 2.5 });
+            must(/door for wards/.test(text), `heard "${text}"`);
+            return `"${text}"`;
+          } finally {
+            await app?.close();
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
+        await check("AI (mock): push-to-talk: hold the key or the chat mic, speak, and it's words in chat as the character", async () => {
+          const V = await import("/systems/mta20/module/apps/voice-input.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "sttEnabled", "sttSendNow"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          let toks = [], msg;
+          const box = () => document.querySelector("#chat-message");
+          const clearBox = () => { const pm = box()?.querySelector(".ProseMirror[contenteditable=true]"); if (pm) { pm.focus(); document.execCommand("selectAll"); document.execCommand("delete"); pm.blur(); } else if (box()) box().value = ""; };
+          try {
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", sttEnabled: true, sttSendNow: false }))
+              await game.settings.set("mta20", k, v);
+            must(game.keybindings.actions.has("mta20.pushToTalk"), "no push-to-talk key");
+            await ui.chat.render(); await sleep(600);
+            const btn = document.querySelector("#chat-controls .mta-ptt-btn"); must(btn, "no microphone button by the chat box");
+            // 1. Hold the key: the words land in the chat box to check.
+            clearBox(); document.activeElement?.blur?.();
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "`", code: "Backquote", bubbles: true }));
+            for (let i = 0; i < 20 && !document.getElementById("mta-ptt-indicator"); i++) await sleep(100);
+            must(document.getElementById("mta-ptt-indicator"), "no listening sign while the key is held");
+            await sleep(1200);
+            window.dispatchEvent(new KeyboardEvent("keyup", { key: "`", code: "Backquote", bubbles: true }));
+            for (let i = 0; i < 50 && !/door for wards/.test(String(box()?.value ?? "")); i++) await sleep(100);
+            must(/door for wards/.test(String(box()?.value ?? "")), `chat box has "${box()?.value}"`);
+            must(!document.getElementById("mta-ptt-indicator"), "the listening sign stayed");
+            clearBox();
+            // 2. Send at once, from the chat mic button, with the mage's token selected: a spoken line as the mage.
+            await game.settings.set("mta20", "sttSendNow", true);
+            toks = await place([mage, 0, 300]); select(toks);
+            const before = game.messages.size;
+            btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1 })); await sleep(1200);
+            btn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+            for (let i = 0; i < 50 && !(msg = game.messages.contents.slice(before).find(m => m.getFlag("mta20", "spoken"))); i++) await sleep(100);
+            must(msg, "no spoken chat line");
+            must(/door for wards/.test(msg.content) && msg.speaker.actor === mage.id, `"${msg.content}" from ${msg.speaker.alias}`);
+            // 3. A player's clip, as the Storyteller's browser gets it over the socket.
+            const reply = await V.answerRequest({ action: "stt-request", id: "smoke", from: game.user.id, type: "audio/webm", seconds: 1, data: btoa("\x1a\x45\xdf\xa3fake") });
+            must(/door for wards/.test(reply.text ?? "") && reply.to === game.user.id, `reply ${JSON.stringify(reply)}`);
+            return `chat box, then "${msg.speaker.alias}" said it`;
+          } finally {
+            clearBox();
+            // Foundry's chat pop-up animates a new message in; deleting it mid-way throws inside Foundry.
+            if (msg) { await sleep(800); await msg.delete(); }
+            if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);
@@ -568,7 +639,7 @@ try {
         return `${types.length} item types`;
       });
 
-    window.__smokeRun = async idx => { const c = window.__smokeChecks[idx]; await runOne(c.name, c.fn); return results.at(-1); };
+    window.__smokeRun = async idx => { const c = window.__smokeChecks[idx]; window.__smokeCheck = c.name; await runOne(c.name, c.fn); return results.at(-1); };
     window.__smokeCleanup = async () => {
       CONFIG.Dice.randomUniform = realDice;
       await Actor.implementation.deleteDocuments([mage.id, npc.id]);

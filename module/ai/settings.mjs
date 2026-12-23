@@ -4,6 +4,7 @@ import { MUSIC_PROVIDERS, SFX_PROVIDERS, musicConfig, sfxConfig, registerAudioGe
 import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { showCostTracker } from "./session-usage.mjs";
+import { STT_PROVIDERS, sttConfig, sttKeyNote, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -34,6 +35,7 @@ export function registerAiSettings() {
   registerVideoSettings();
   registerVoiceSettings();
   registerAudioGenSettings();
+  registerSttSettings();
 
   game.settings.registerMenu("mta20", "pdfLibraryMenu", {
     name: "PDF library", label: "Your Mage PDFs", icon: "fa-solid fa-book",
@@ -42,7 +44,7 @@ export function registerAiSettings() {
   });
   game.settings.registerMenu("mta20", "aiMenu", {
     name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
-    hint: "Providers, keys and models for the AI tools: text, pictures, video, voice, music and sound effects.",
+    hint: "Providers, keys and models for the AI tools: text, pictures, video, voice, music, sound effects and speech to text.",
     type: AiSettingsApp, restricted: false
   });
   game.settings.registerMenu("mta20", "welcomeMenu", {
@@ -57,7 +59,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { micTest: AiSettingsApp.#onMicTest, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -136,6 +138,14 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeGmToken")
         };
       })(),
+      ...(() => {
+        const c = sttConfig();
+        return {
+          sttProviders: Object.fromEntries([["", "None (no speech to text)"], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          sttProvider: c.provider, sttModel: g("aiSttModel"), sttModelPlaceholder: c.def?.model ?? "", sttLanguage: g("aiSttLanguage"),
+          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? `about $${c.def.perHour.toFixed(2)} an hour of speech` : "", micProblem: micProblem()
+        };
+      })(),
       effort: g("aiEffort"),
       efforts: { low: "Low (cheapest, recommended)", medium: "Medium", high: "High (slower, costlier)" },
       isAnthropic: provider === "anthropic",
@@ -179,10 +189,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._autoImages = false;
       this.render();
     });
-    for (const n of ["aiMusicProvider", "aiSfxProvider"]) this.element.querySelector(`select[name=${n}]`)?.addEventListener("change", async ev => {
+    for (const n of ["aiMusicProvider", "aiSfxProvider", "aiSttProvider"]) this.element.querySelector(`select[name=${n}]`)?.addEventListener("change", async ev => {
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", n, ev.target.value);
       if (n === "aiMusicProvider") await game.settings.set("mta20", "aiMusicModel", "");
+      if (n === "aiSttProvider") await game.settings.set("mta20", "aiSttModel", "");
       this.render();
     });
     this.element.querySelector("select[name=aiVoiceProvider]")?.addEventListener("change", async ev => {
@@ -221,7 +232,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
       "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
-      "aiMusicProvider", "aiMusicModel", "aiSfxProvider",
+      "aiMusicProvider", "aiMusicModel", "aiSfxProvider", "aiSttProvider", "aiSttModel", "aiSttLanguage",
       "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceForNew", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
       const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
@@ -281,6 +292,25 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Check the Syrinscape token by downloading the library list. */
+  /** Record a few seconds and show what the speech-to-text provider heard. */
+  static async #onMicTest(event, el) {
+    await AiSettingsApp.#save(this.element);
+    const out = this.element.querySelector("[data-stt-result]");
+    const say = t => { if (out) out.textContent = t; };
+    let rec;
+    try {
+      rec = await startRecording({ maxSeconds: 5 });
+      el.disabled = true; say("Listening for 5 seconds: say something…");
+      await new Promise(r => setTimeout(r, 5000));
+      const { blob, seconds } = await rec.stop();
+      say("Transcribing…");
+      const text = await transcribe(blob, { seconds });
+      say(text ? `Heard: "${text}"` : "Heard nothing. Is the right microphone chosen in the browser?");
+    } catch (err) {
+      rec?.cancel();
+      say(err.name === "NotAllowedError" ? "The browser was refused the microphone. Allow it for this site and try again." : `Didn't work: ${err.message}`);
+    } finally { el.disabled = false; }
+  }
   static async #onSyrinscapeTest() {
     const out = this.element.querySelector("[data-syr-result]");
     try {

@@ -1,0 +1,137 @@
+/**
+ * Speech to text (AI Assistant → Speech to text): turns a short recording into words, so a player can talk to the table
+ * (and the co-GM) instead of typing. The Storyteller's browser does the transcribing, with its own key.
+ *  - xAI:        POST {grok}/stt, multipart: options first, `file` last; model grok-voice-transcribe-2.0 → { text }. ~$0.10 an hour.
+ *  - OpenAI:     POST https://api.openai.com/v1/audio/transcriptions, multipart: file, model (gpt-transcribe) → { text }.
+ *  - Gemini:     POST {gemini}/models/{model}:generateContent, the audio inline with "transcribe this" → the text part.
+ *  - ElevenLabs: POST https://api.elevenlabs.io/v1/speech-to-text, multipart: model_id (scribe_v2), file; xi-api-key → { text }.
+ * All four take the WebM/Opus audio browsers record. Anthropic's models don't take audio, so Claude isn't offered.
+ * Keys come from the other AI sections (Text, Pictures, Video or Voice), as for music and sound effects.
+ */
+import { aiConfig, AiError, creditError, PROVIDERS } from "./providers.mjs";
+import { voiceKey, VOICE_PROVIDERS } from "./voice.mjs";
+import { addUsage, featureFromStack } from "./session-usage.mjs";
+
+export const STT_PROVIDERS = {
+  grok: { label: "xAI (Grok speech to text)", model: "grok-voice-transcribe-2.0", perHour: 0.10 },
+  openai: { label: "OpenAI (transcription)", model: "gpt-transcribe", perHour: null },
+  gemini: { label: "Google Gemini (audio understanding)", model: "gemini-2.5-flash", perHour: null },
+  elevenlabs: { label: "ElevenLabs Scribe", model: "scribe_v2", perHour: null }
+};
+const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
+
+export function registerSttSettings() {
+  const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
+  reg("aiSttProvider", { type: String, default: "" });
+  reg("aiSttModel", { type: String, default: "" });
+  // ISO 639-1 (en, de, fr…); empty lets the provider detect it.
+  reg("aiSttLanguage", { type: String, default: "en" });
+}
+
+/** Where each company's key came from, for the settings window. */
+export const sttKeyNote = p => ({ grok: "your xAI key (Text, Pictures, Video or Voice)", openai: "your OpenAI key (Text, Pictures or Voice)",
+  gemini: "your Gemini key (Text, Pictures, Video or Voice)", elevenlabs: "the ElevenLabs key in Voice" }[p] ?? "");
+
+export function sttConfig() {
+  const provider = S("aiSttProvider"), def = STT_PROVIDERS[provider] ?? null;
+  const text = aiConfig();
+  // xAI follows the text model's address when that's xAI too (a proxy, or the test's mock).
+  const url = provider === "grok" ? (text.provider === "grok" && text.url ? text.url : PROVIDERS.grok.url)
+    : provider === "openai" ? VOICE_PROVIDERS.openai.url : provider === "gemini" ? VOICE_PROVIDERS.gemini.url : provider === "elevenlabs" ? VOICE_PROVIDERS.elevenlabs.url : "";
+  return { provider, def, apiKey: def ? voiceKey(provider) : "", url: String(url).replace(/\/+$/, ""), model: S("aiSttModel") || def?.model || "",
+    language: String(S("aiSttLanguage") ?? "").trim().toLowerCase() };
+}
+export const sttReady = () => { const c = sttConfig(); return !!(c.def && c.apiKey); };
+
+const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); };
+const baseType = blob => String(blob.type || "audio/webm").split(";")[0];
+const ext = blob => ({ "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav" }[baseType(blob)] ?? "webm");
+
+async function send(url, init, label, signal) {
+  let res;
+  try { res = await fetch(url, { method: "POST", signal, ...init }); }
+  catch { if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" }); throw new AiError(`Could not reach ${label} (network, or the browser blocked it).`, { kind: "network" }); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const m = data?.detail?.message ?? data?.detail?.[0]?.msg ?? data?.detail ?? data?.error?.message ?? data?.error ?? res.statusText;
+    { const c = creditError(label, res.status, data); if (c) throw c; }
+    throw new AiError(`${label} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
+  }
+  return data;
+}
+
+/**
+ * The words in a recording.
+ * @param {Blob} blob     audio (WebM/Opus from MediaRecorder, or ogg, m4a, mp3, wav)
+ * @param {object} [o]
+ * @param {number} [o.seconds]  its length, for the cost
+ * @param {AbortSignal} [o.signal]
+ * @returns {Promise<string>}
+ */
+export async function transcribe(blob, { seconds = null, signal, cfg = sttConfig() } = {}) {
+  const feature = featureFromStack();
+  if (!cfg.def) throw new AiError("No speech-to-text provider is set up (AI Assistant → Speech to text).", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError(`Speech to text needs ${sttKeyNote(cfg.provider)}.`, { kind: "config" });
+  const label = cfg.def.label;
+  let text = "";
+  if (cfg.provider === "gemini") {
+    const data = await send(`${cfg.url}/models/${cfg.model}:generateContent`, {
+      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [
+        { inline_data: { mime_type: baseType(blob), data: await b64(blob) } },
+        { text: `Transcribe this recording exactly as spoken${cfg.language ? ` (language: ${cfg.language})` : ""}. Reply with the words only: no quotes, labels or notes. If nothing is said, reply with nothing.` }] }],
+        generationConfig: { temperature: 0 } })
+    }, label, signal);
+    text = (data.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? "").join("");
+  } else {
+    const form = new FormData();
+    if (cfg.provider === "elevenlabs") {
+      form.append("model_id", cfg.model);
+      if (cfg.language) form.append("language_code", cfg.language);
+      form.append("tag_audio_events", "false");
+    } else {
+      form.append("model", cfg.model);
+      if (cfg.language) form.append("language", cfg.language);
+    }
+    // xAI wants the file last.
+    form.append("file", blob, `speech.${ext(blob)}`);
+    const path = cfg.provider === "grok" ? "/stt" : cfg.provider === "openai" ? "/audio/transcriptions" : "/speech-to-text";
+    const headers = cfg.provider === "elevenlabs" ? { "xi-api-key": cfg.apiKey } : { Authorization: `Bearer ${cfg.apiKey}` };
+    const data = await send(`${cfg.url}${path}`, { headers, body: form }, label, signal);
+    text = data.text ?? data.transcripts?.map(t => t.text).join(" ") ?? "";
+    if (seconds == null && Number(data.duration)) seconds = Number(data.duration);
+  }
+  const rate = cfg.def.perHour;
+  addUsage({ provider: cfg.provider, feature, cost: rate != null && seconds != null ? rate * seconds / 3600 : null });
+  return String(text).trim();
+}
+
+/** Can this page use the microphone? (Browsers allow it only on https or localhost.) */
+export function micProblem() {
+  if (!window.isSecureContext) return "The browser only allows the microphone on secure pages (https:// or localhost). Serve Foundry over https to talk.";
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return "This browser can't record from the microphone.";
+  return "";
+}
+
+/**
+ * Record from the microphone until stopped (or `maxSeconds`).
+ * @returns {{ stop: () => Promise<{blob: Blob, seconds: number}>, cancel: () => void }}
+ */
+export async function startRecording({ maxSeconds = 30 } = {}) {
+  const problem = micProblem(); if (problem) throw new AiError(problem, { kind: "config" });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm", "audio/mp4"].find(t => MediaRecorder.isTypeSupported?.(t)) ?? "";
+  const rec = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  const chunks = [], t0 = performance.now();
+  rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+  const done = new Promise(resolve => { rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); resolve(); }; });
+  rec.start(250);
+  const timer = setTimeout(() => { if (rec.state === "recording") rec.stop(); }, maxSeconds * 1000);
+  return {
+    async stop() {
+      clearTimeout(timer); if (rec.state === "recording") rec.stop(); await done;
+      return { blob: new Blob(chunks, { type: rec.mimeType || type || "audio/webm" }), seconds: (performance.now() - t0) / 1000 };
+    },
+    cancel() { clearTimeout(timer); chunks.length = 0; if (rec.state === "recording") rec.stop(); }
+  };
+}
