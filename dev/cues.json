@@ -1,0 +1,324 @@
+{
+ "note": "The mta20 system's cue examples (Item type cue). Original text; the example files are AI-made with xAI (voice, pictures, video) or made in code (music, sound effect). Built into packs/mta20-cues by dev/build-cues.mjs.",
+ "folders": [
+  {
+   "name": "Examples, ready to play",
+   "hint": "One of each kind, already made: play them as they are, or open one to see how it was made.",
+   "cues": [
+    {
+     "name": "Arriving at the Chantry",
+     "kind": "voice",
+     "origin": "ai",
+     "src": "systems/mta20/assets/cues/arriving-at-the-chantry.mp3",
+     "prompt": "Arrival narration for a Chantry sanctum",
+     "text": "You pass the last ward and the air changes. Candle smoke, old paper, a trace of ozone. Shelves climb into shadow, every spine stamped with a sigil you half recognize. In the center of the floor a circle of brass is set into the stone, polished by centuries of careful feet. Somewhere above, a clock ticks, slightly out of time with your heartbeat.",
+     "notes": "A voice cue: the words below, voiced by the AI in the narrator's voice (xAI)."
+    },
+    {
+     "name": "A Node at dawn",
+     "kind": "image",
+     "origin": "ai",
+     "src": "systems/mta20/assets/cues/node-at-dawn.webp",
+     "prompt": "An ancient ring of standing stones at dawn on a misty hill, faint golden light rising from the grass at the center, painterly, mysterious, no people, no text",
+     "notes": "A picture cue painted by the AI from the description below (xAI)."
+    },
+    {
+     "name": "A torn grimoire page",
+     "kind": "image",
+     "origin": "ai",
+     "src": "systems/mta20/assets/cues/torn-grimoire-page.webp",
+     "prompt": "A torn page from an old handwritten grimoire on aged parchment, ink diagrams of interlocking circles and planetary symbols, marginal sketches, lit by candlelight, no legible words",
+     "notes": "A handout: show it when the cabal finds it."
+    },
+    {
+     "name": "The street, across the Gauntlet",
+     "kind": "image",
+     "origin": "ai",
+     "src": "systems/mta20/assets/cues/street-across-the-gauntlet.webp",
+     "prompt": "A rain-wet city street at night seen from the spirit world: buildings lean and breathe, streetlights glow like watching eyes, colors too bright and old, translucent spirits drifting between cars, painterly dark fantasy, no text",
+     "notes": "The Penumbra: show it as they step sideways."
+    },
+    {
+     "name": "The city at night",
+     "kind": "video",
+     "origin": "ai",
+     "src": "systems/mta20/assets/cues/city-at-night.mp4",
+     "seconds": 6,
+     "prompt": "Slow aerial push over a rain-wet modern city at night, neon reflections on the streets, traffic light trails, a single lit window high in a dark tower, moody and cinematic",
+     "notes": "A video cue: a 6-second clip made by the AI (xAI), shown over the map with its sound."
+    },
+    {
+     "name": "The Chantry at night (music)",
+     "kind": "music",
+     "origin": "file",
+     "src": "systems/mta20/assets/cues/chantry-at-night.ogg",
+     "loop": true,
+     "notes": "A music cue that loops until stopped: a slow drone and a celesta figure, made in code for this example. To have the AI compose music, set up a music service and use the Music (AI) cues."
+    },
+    {
+     "name": "Reality tears (sound)",
+     "kind": "sound",
+     "origin": "file",
+     "src": "systems/mta20/assets/cues/reality-tears.ogg",
+     "notes": "A sound-effect cue: a rising rip, a boom and a ringing tail, made in code for this example. The Sound effects (AI) folder has cues for the AI to make."
+    }
+   ]
+  },
+  {
+   "name": "Ready to play: sounds",
+   "hint": "Foundry's own door and ward sounds: they play as soon as the cue is in your world.",
+   "cues": [
+    {
+     "name": "A heavy door slides open",
+     "kind": "sound",
+     "src": "sounds/doors/metal/heavy-sliding-open.ogg",
+     "notes": "A loading dock, a vault, a Construct's freight lift."
+    },
+    {
+     "name": "A heavy door slides shut",
+     "kind": "sound",
+     "src": "sounds/doors/metal/heavy-sliding-close.ogg",
+     "notes": "The way out just closed."
+    },
+    {
+     "name": "A cell door slams",
+     "kind": "sound",
+     "src": "sounds/doors/jail/close-heavy.ogg",
+     "notes": "Holding cells, an asylum ward, a Technocratic detention block."
+    },
+    {
+     "name": "A door creaks open",
+     "kind": "sound",
+     "src": "sounds/doors/industrial/open-creaky.ogg",
+     "notes": "Someone, or something, is coming in."
+    },
+    {
+     "name": "A lock clicks",
+     "kind": "sound",
+     "src": "sounds/doors/industrial/lock.ogg",
+     "notes": "Quietly, behind them."
+    },
+    {
+     "name": "A security door hisses open",
+     "kind": "sound",
+     "src": "sounds/doors/futuristic/open-hydraulic.ogg",
+     "notes": "Technocratic facilities, labs, a Void Engineer hangar."
+    },
+    {
+     "name": "A force field drops",
+     "kind": "sound",
+     "src": "sounds/doors/futuristic/open-forcefield.ogg",
+     "notes": "A Device shield, a Construct's inner door, a Hypertech cage."
+    },
+    {
+     "name": "A ward parts",
+     "kind": "sound",
+     "src": "sounds/doors/magic/wall-open.ogg",
+     "notes": "A Chantry's wards let them through, or fail."
+    },
+    {
+     "name": "A ward seals",
+     "kind": "sound",
+     "src": "sounds/doors/magic/wall-close.ogg",
+     "notes": "The circle closes; nothing gets in or out."
+    },
+    {
+     "name": "A hidden door opens",
+     "kind": "sound",
+     "src": "sounds/doors/magic/door-open.ogg",
+     "notes": "A Sanctum's secret door, a bookcase that swings aside."
+    }
+   ]
+  },
+  {
+   "name": "Narration: places",
+   "hint": "Arrival narration for this module's maps and places. The words are written; Make it voices them in the narrator's voice.",
+   "cues": [
+    {
+     "name": "Arriving: the Construct lab",
+     "kind": "voice",
+     "text": "White light, no shadows. The lab hums at a pitch you feel in your teeth. Steel benches, sealed cabinets, a wall of monitors showing the corridor you just walked down, from three angles. Everything is labeled. Everything is clean. On the nearest bench, a coffee cup is still warm, and the chair behind it is still turning."
+    },
+    {
+     "name": "Arriving: the standing stones",
+     "kind": "voice",
+     "text": "The path ends at a ring of standing stones, black against a sky going gray. The grass inside the circle is greener than it has any right to be, and silver with dew. The wind drops as you step between the stones. Your skin prickles. Every breath tastes cold and clean, and something old and patient is paying attention."
+    },
+    {
+     "name": "Arriving: the nightclub",
+     "kind": "voice",
+     "text": "The bass hits you before the door is fully open. Strobes cut the crowd into frozen moments: a raised hand, a thrown head, a smile with too many teeth. The air is hot and sweet with fog machine and spilled drinks. Up on the balcony, behind tinted glass, someone is watching the dance floor the way a farmer watches a field."
+    },
+    {
+     "name": "Arriving: the warehouse",
+     "kind": "voice",
+     "text": "The warehouse smells of rust and candle wax. Pallets have been dragged into rough rows, like pews, facing a far wall painted with symbols that hurt to follow. The floor is swept clean in a wide circle. Inside it, the concrete is scorched black. Water drips somewhere in the dark, steady as a countdown."
+    },
+    {
+     "name": "Arriving: the alley",
+     "kind": "voice",
+     "text": "The alley is narrow and wet, lit by one flickering sodium lamp. Steam leaks from a grate. Dumpsters, fire escapes, a door with no handle on this side. The noise of the street fades behind you faster than it should, as if the city has decided this place is none of its business."
+    },
+    {
+     "name": "Stepping sideways",
+     "kind": "voice",
+     "text": "The world thins like paper held to a light. Colors drain, then return wrong: brighter, older, alive. The street is still here, but the buildings lean and breathe, and the streetlights have become patient, watching things. You have crossed the Gauntlet. Every sound has an echo, and some of the echoes are answering."
+    }
+   ]
+  },
+  {
+   "name": "Narration: moments",
+   "hint": "The big moments of a Mage game, ready to voice and play when they happen.",
+   "cues": [
+    {
+     "name": "Paradox gathers",
+     "kind": "voice",
+     "text": "Reality has noticed. The air around you tightens, the way a room goes quiet when someone says the wrong thing. Lights buzz. A dog barks three streets away and does not stop. You know, the way you know you are being stared at, that the bill for what you just did is coming due."
+    },
+    {
+     "name": "The backlash",
+     "kind": "voice",
+     "text": "It breaks all at once. The world snaps back like a rubber band pulled too far, and you are standing where it lands. Pain, light, a sound like every window in the city cracking together. When it passes, you are still standing. Mostly. And reality is very, very still, as if daring you to try that again."
+    },
+    {
+     "name": "A Seeking begins",
+     "kind": "voice",
+     "text": "You close your eyes, and the room falls away. There is a door in the dark ahead of you, one you have seen in dreams. Your Avatar is waiting on the other side. It wants to show you something about yourself, and it will not let you leave until you have looked."
+    },
+    {
+     "name": "Awakening",
+     "kind": "voice",
+     "text": "For one moment, everything is true at once. You see the threads beneath the world, the pattern in the noise, the reason behind the reasons. You understand that you can touch them. Then the moment ends, and the world is ordinary again. But you are not. You will never be ordinary again."
+    },
+    {
+     "name": "The sweep team arrives",
+     "kind": "voice",
+     "text": "Three black vans turn into the street at once, lights off, perfectly spaced. They stop without a sound. The doors open together. Men and women in identical gray step out, already moving, already knowing exactly where you are. None of them looks surprised. One of them is already speaking into his sleeve."
+    },
+    {
+     "name": "Slipping into Quiet",
+     "kind": "voice",
+     "text": "Something is wrong with the edges of things. Faces repeat. Words on signs rearrange themselves when you look away. A voice you know very well, your own, is explaining that everything is fine, everything makes sense, you only need to keep going. The others are talking to you. You cannot quite hear them."
+    },
+    {
+     "name": "The Gauntlet thins",
+     "kind": "voice",
+     "text": "Tonight the wall between worlds is thin. Shadows move half a beat after the things that cast them. Your breath fogs in a warm room. Out of the corner of your eye, the spirit of this place is leaning close, curious, and very nearly here."
+    }
+   ]
+  },
+  {
+   "name": "Sound effects (AI)",
+   "hint": "Described for the AI sound-effects service; Make it creates them.",
+   "cues": [
+    {
+     "name": "A Paradox spirit arrives",
+     "kind": "sound",
+     "prompt": "A rising, inhuman shriek that bends in pitch like tape slowing down, layered with breaking glass and a deep sub-bass thud, eerie and supernatural",
+     "seconds": 6
+    },
+    {
+     "name": "Reality tears",
+     "kind": "sound",
+     "prompt": "The sound of the air itself ripping like heavy canvas, crackling static, a low resonant boom, then a ringing silence",
+     "seconds": 5
+    },
+    {
+     "name": "Power armor powers up",
+     "kind": "sound",
+     "prompt": "Servos whirring, hydraulic pistons locking, a rising electrical whine, heavy metallic footsteps, sci-fi powered armor",
+     "seconds": 6
+    },
+    {
+     "name": "Umbral wind",
+     "kind": "sound",
+     "prompt": "Otherworldly wind through an empty spirit landscape, distant whispering voices, soft chimes, seamless ambient loop",
+     "seconds": 20,
+     "loop": true
+    },
+    {
+     "name": "A ward hums",
+     "kind": "sound",
+     "prompt": "A low steady magical hum with faint crystalline overtones, like a wineglass rim being rubbed, seamless loop",
+     "seconds": 15,
+     "loop": true
+    },
+    {
+     "name": "Time slows",
+     "kind": "sound",
+     "prompt": "Ambient city sounds slowing down and dropping in pitch, a heartbeat stretching out, then a deep reversed whoosh",
+     "seconds": 6
+    }
+   ]
+  },
+  {
+   "name": "Music (AI)",
+   "hint": "Described for the AI music service; Make it creates them. Loop them under a scene.",
+   "cues": [
+    {
+     "name": "The Chantry at night",
+     "kind": "music",
+     "prompt": "Slow, mysterious chamber music: low cello, celesta, distant choir pads, candlelit and scholarly, quietly magical",
+     "seconds": 90,
+     "loop": true
+    },
+    {
+     "name": "Inside the Construct",
+     "kind": "music",
+     "prompt": "Cold minimal electronic ambient: steady pulse, clinical synth tones, sterile and watchful, subtle tension",
+     "seconds": 90,
+     "loop": true
+    },
+    {
+     "name": "The chase",
+     "kind": "music",
+     "prompt": "Driving urban chase music: fast drums, distorted bass, tense string ostinato, relentless momentum",
+     "seconds": 90,
+     "loop": true
+    },
+    {
+     "name": "Drifting in the Umbra",
+     "kind": "music",
+     "prompt": "Ethereal dreamlike ambient: shimmering pads, soft bells, slow evolving textures, wonder with an undercurrent of danger",
+     "seconds": 90,
+     "loop": true
+    },
+    {
+     "name": "Before the storm",
+     "kind": "music",
+     "prompt": "Low brooding tension music: sustained strings, a slow heartbeat drum, rising dread before a fight",
+     "seconds": 60,
+     "loop": true
+    }
+   ]
+  },
+  {
+   "name": "Pictures (AI)",
+   "hint": "Handouts and views described for the AI picture service; Make it paints them.",
+   "cues": [
+    {
+     "name": "A surveillance photo",
+     "kind": "image",
+     "prompt": "A grainy black and white surveillance photograph of a rain-soaked city street at night, a figure in a long coat caught mid-step under a streetlight, timestamp overlay digits only"
+    },
+    {
+     "name": "A symbol carved into a door",
+     "kind": "image",
+     "prompt": "A deep, crude occult symbol carved into an old wooden apartment door, splinters, dim hallway light, unsettling, no text"
+    }
+   ]
+  },
+  {
+   "name": "Videos (AI)",
+   "hint": "Short clips described for the AI video service; Make it creates them (they cost the most).",
+   "cues": [
+    {
+     "name": "A Paradox flare",
+     "kind": "video",
+     "prompt": "Night rooftop, a figure raises a hand and the air around them cracks with white light like shattering glass, streetlights below flicker and die, cinematic",
+     "seconds": 6
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1934 @@
+{
+ "folders": [
+  {
+   "_id": "VjrZWGNMOHc3fUpS",
+   "name": "Examples, ready to play",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 100000,
+   "color": "#5b2f8f",
+   "description": "One of each kind, already made: play them as they are, or open one to see how it was made.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "OsAv7YYUwQ96w34x",
+   "name": "Ready to play: sounds",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 200000,
+   "color": null,
+   "description": "Foundry's own door and ward sounds: they play as soon as the cue is in your world.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "Sa0cjDgviB0adwVa",
+   "name": "Narration: places",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 300000,
+   "color": null,
+   "description": "Arrival narration for this module's maps and places. The words are written; Make it voices them in the narrator's voice.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "eD4HxR2aGFhGWVho",
+   "name": "Narration: moments",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 400000,
+   "color": null,
+   "description": "The big moments of a Mage game, ready to voice and play when they happen.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "npPe263rU4wHztW9",
+   "name": "Sound effects (AI)",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 500000,
+   "color": null,
+   "description": "Described for the AI sound-effects service; Make it creates them.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "W3wVWfwK7BkKpFGA",
+   "name": "Music (AI)",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 600000,
+   "color": null,
+   "description": "Described for the AI music service; Make it creates them. Loop them under a scene.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "3VFA0MXJrZfn4cjO",
+   "name": "Pictures (AI)",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 700000,
+   "color": null,
+   "description": "Handouts and views described for the AI picture service; Make it paints them.",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "igmnMm0M3dgKrtYW",
+   "name": "Videos (AI)",
+   "type": "Item",
+   "folder": null,
+   "sorting": "a",
+   "sort": 800000,
+   "color": null,
+   "description": "Short clips described for the AI video service; Make it creates them (they cost the most).",
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  }
+ ],
+ "items": [
+  {
+   "_id": "niWiHywCI7Kq0rQY",
+   "name": "Arriving at the Chantry",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "systems/mta20/assets/cues/arriving-at-the-chantry.mp3",
+    "prompt": "Arrival narration for a Chantry sanctum",
+    "text": "You pass the last ward and the air changes. Candle smoke, old paper, a trace of ozone. Shelves climb into shadow, every spine stamped with a sigil you half recognize. In the center of the floor a circle of brass is set into the stone, polished by centuries of careful feet. Somewhere above, a clock ticks, slightly out of time with your heartbeat.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "[\"voice\",\"You pass the last ward and the air changes. Candle smoke, old paper, a trace of ozone. Shelves climb into shadow, every spine stamped with a sigil you half recognize. In the center of the floor a circle of brass is set into the stone, polished by centuries of careful feet. Somewhere above, a clock ticks, slightly out of time with your heartbeat.\",\"\"]",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A voice cue: the words below, voiced by the AI in the narrator's voice (xAI).</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "Yr5r820K7QzUsaZ0",
+   "name": "A Node at dawn",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "image",
+    "origin": "ai",
+    "src": "systems/mta20/assets/cues/node-at-dawn.webp",
+    "prompt": "An ancient ring of standing stones at dawn on a misty hill, faint golden light rising from the grass at the center, painterly, mysterious, no people, no text",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "[\"image\",\"An ancient ring of standing stones at dawn on a misty hill, faint golden light rising from the grass at the center, painterly, mysterious, no people, no text\"]",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A picture cue painted by the AI from the description below (xAI).</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "Tc8WXxGhpgDilGUA",
+   "name": "A torn grimoire page",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "image",
+    "origin": "ai",
+    "src": "systems/mta20/assets/cues/torn-grimoire-page.webp",
+    "prompt": "A torn page from an old handwritten grimoire on aged parchment, ink diagrams of interlocking circles and planetary symbols, marginal sketches, lit by candlelight, no legible words",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "[\"image\",\"A torn page from an old handwritten grimoire on aged parchment, ink diagrams of interlocking circles and planetary symbols, marginal sketches, lit by candlelight, no legible words\"]",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A handout: show it when the cabal finds it.</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "se4oC6cB9ixgoSY8",
+   "name": "The street, across the Gauntlet",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "image",
+    "origin": "ai",
+    "src": "systems/mta20/assets/cues/street-across-the-gauntlet.webp",
+    "prompt": "A rain-wet city street at night seen from the spirit world: buildings lean and breathe, streetlights glow like watching eyes, colors too bright and old, translucent spirits drifting between cars, painterly dark fantasy, no text",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "[\"image\",\"A rain-wet city street at night seen from the spirit world: buildings lean and breathe, streetlights glow like watching eyes, colors too bright and old, translucent spirits drifting between cars, painterly dark fantasy, no text\"]",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>The Penumbra: show it as they step sideways.</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mPsrSfgSoBMCRGFI",
+   "name": "The city at night",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "video",
+    "origin": "ai",
+    "src": "systems/mta20/assets/cues/city-at-night.mp4",
+    "prompt": "Slow aerial push over a rain-wet modern city at night, neon reflections on the streets, traffic light trails, a single lit window high in a dark tower, moody and cinematic",
+    "text": "",
+    "speaker": "",
+    "seconds": 6,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "[\"video\",\"Slow aerial push over a rain-wet modern city at night, neon reflections on the streets, traffic light trails, a single lit window high in a dark tower, moody and cinematic\",6]",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A video cue: a 6-second clip made by the AI (xAI), shown over the map with its sound.</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "31Spwzjy3VJfRaZQ",
+   "name": "The Chantry at night (music)",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "file",
+    "src": "systems/mta20/assets/cues/chantry-at-night.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A music cue that loops until stopped: a slow drone and a celesta figure, made in code for this example. To have the AI compose music, set up a music service and use the Music (AI) cues.</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "AHEbLbzZJh3fTMm2",
+   "name": "Reality tears (sound)",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "systems/mta20/assets/cues/reality-tears.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A sound-effect cue: a rising rip, a boom and a ringing tail, made in code for this example. The Sound effects (AI) folder has cues for the AI to make.</p>"
+   },
+   "effects": [],
+   "folder": "VjrZWGNMOHc3fUpS",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "AA9qtecLPcmav7XX",
+   "name": "A heavy door slides open",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/metal/heavy-sliding-open.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A loading dock, a vault, a Construct's freight lift.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "bTuoo2AIY0irwFgA",
+   "name": "A heavy door slides shut",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/metal/heavy-sliding-close.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>The way out just closed.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "orZnsH1l90scegXd",
+   "name": "A cell door slams",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/jail/close-heavy.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>Holding cells, an asylum ward, a Technocratic detention block.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "azHn40jKvbOtqrff",
+   "name": "A door creaks open",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/industrial/open-creaky.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>Someone, or something, is coming in.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "4MApCW6WxnCuVqrI",
+   "name": "A lock clicks",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/industrial/lock.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>Quietly, behind them.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "FMhRLotkebfRRkeS",
+   "name": "A security door hisses open",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/futuristic/open-hydraulic.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>Technocratic facilities, labs, a Void Engineer hangar.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "UHWF5pxwDQZsZVHd",
+   "name": "A force field drops",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/futuristic/open-forcefield.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A Device shield, a Construct's inner door, a Hypertech cage.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "NE08eEaLJo82VXPd",
+   "name": "A ward parts",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/magic/wall-open.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A Chantry's wards let them through, or fail.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "6vppNM6Oro694MVV",
+   "name": "A ward seals",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/magic/wall-close.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>The circle closes; nothing gets in or out.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "3R66akb1urFMiInY",
+   "name": "A hidden door opens",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "file",
+    "src": "sounds/doors/magic/door-open.ogg",
+    "prompt": "",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p>A Sanctum's secret door, a bookcase that swings aside.</p>"
+   },
+   "effects": [],
+   "folder": "OsAv7YYUwQ96w34x",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "ham2QjynJwqAY57b",
+   "name": "Arriving: the Construct lab",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "White light, no shadows. The lab hums at a pitch you feel in your teeth. Steel benches, sealed cabinets, a wall of monitors showing the corridor you just walked down, from three angles. Everything is labeled. Everything is clean. On the nearest bench, a coffee cup is still warm, and the chair behind it is still turning.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "z7L1WTilWsIRMDFW",
+   "name": "Arriving: the standing stones",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "The path ends at a ring of standing stones, black against a sky going gray. The grass inside the circle is greener than it has any right to be, and silver with dew. The wind drops as you step between the stones. Your skin prickles. Every breath tastes cold and clean, and something old and patient is paying attention.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "FXY21H0CbJdQmNdQ",
+   "name": "Arriving: the nightclub",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "The bass hits you before the door is fully open. Strobes cut the crowd into frozen moments: a raised hand, a thrown head, a smile with too many teeth. The air is hot and sweet with fog machine and spilled drinks. Up on the balcony, behind tinted glass, someone is watching the dance floor the way a farmer watches a field.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "Mc5Jjk0FB9G5zwxy",
+   "name": "Arriving: the warehouse",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "The warehouse smells of rust and candle wax. Pallets have been dragged into rough rows, like pews, facing a far wall painted with symbols that hurt to follow. The floor is swept clean in a wide circle. Inside it, the concrete is scorched black. Water drips somewhere in the dark, steady as a countdown.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "iI1k2nloc5qBl3Ac",
+   "name": "Arriving: the alley",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "The alley is narrow and wet, lit by one flickering sodium lamp. Steam leaks from a grate. Dumpsters, fire escapes, a door with no handle on this side. The noise of the street fades behind you faster than it should, as if the city has decided this place is none of its business.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "ptA0bwv1en3Somcm",
+   "name": "Stepping sideways",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "The world thins like paper held to a light. Colors drain, then return wrong: brighter, older, alive. The street is still here, but the buildings lean and breathe, and the streetlights have become patient, watching things. You have crossed the Gauntlet. Every sound has an echo, and some of the echoes are answering.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "Sa0cjDgviB0adwVa",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "mZrQ9HEvDmQlEqCz",
+   "name": "Paradox gathers",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "Reality has noticed. The air around you tightens, the way a room goes quiet when someone says the wrong thing. Lights buzz. A dog barks three streets away and does not stop. You know, the way you know you are being stared at, that the bill for what you just did is coming due.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "9bOmGJnUnUyt2Qa6",
+   "name": "The backlash",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "It breaks all at once. The world snaps back like a rubber band pulled too far, and you are standing where it lands. Pain, light, a sound like every window in the city cracking together. When it passes, you are still standing. Mostly. And reality is very, very still, as if daring you to try that again.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "JbexKmUI4W8rVbsa",
+   "name": "A Seeking begins",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "You close your eyes, and the room falls away. There is a door in the dark ahead of you, one you have seen in dreams. Your Avatar is waiting on the other side. It wants to show you something about yourself, and it will not let you leave until you have looked.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "eoktXznfeH6pF4re",
+   "name": "Awakening",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "For one moment, everything is true at once. You see the threads beneath the world, the pattern in the noise, the reason behind the reasons. You understand that you can touch them. Then the moment ends, and the world is ordinary again. But you are not. You will never be ordinary again.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "NBC9bO8A0MkV7ozA",
+   "name": "The sweep team arrives",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "Three black vans turn into the street at once, lights off, perfectly spaced. They stop without a sound. The doors open together. Men and women in identical gray step out, already moving, already knowing exactly where you are. None of them looks surprised. One of them is already speaking into his sleeve.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "Yxth6py3C0dri9LO",
+   "name": "Slipping into Quiet",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "Something is wrong with the edges of things. Faces repeat. Words on signs rearrange themselves when you look away. A voice you know very well, your own, is explaining that everything is fine, everything makes sense, you only need to keep going. The others are talking to you. You cannot quite hear them.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "s5YNFKwJVJSHw4I2",
+   "name": "The Gauntlet thins",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "voice",
+    "origin": "ai",
+    "src": "",
+    "prompt": "",
+    "text": "Tonight the wall between worlds is thin. Shadows move half a beat after the things that cast them. Your breath fogs in a warm room. Out of the corner of your eye, the spirit of this place is leaning close, curious, and very nearly here.",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the voice service speaks the words below (edit them first if you like)), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "eD4HxR2aGFhGWVho",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "RYEQun2AfKw8K3zp",
+   "name": "A Paradox spirit arrives",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "A rising, inhuman shriek that bends in pitch like tape slowing down, layered with breaking glass and a deep sub-bass thud, eerie and supernatural",
+    "text": "",
+    "speaker": "",
+    "seconds": 6,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "0V0KwSCaZdWcEfxr",
+   "name": "Reality tears",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "The sound of the air itself ripping like heavy canvas, crackling static, a low resonant boom, then a ringing silence",
+    "text": "",
+    "speaker": "",
+    "seconds": 5,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "qkeYjM4yLHMbo1AQ",
+   "name": "Power armor powers up",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Servos whirring, hydraulic pistons locking, a rising electrical whine, heavy metallic footsteps, sci-fi powered armor",
+    "text": "",
+    "speaker": "",
+    "seconds": 6,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "oKVGkQrDrV0ROBBR",
+   "name": "Umbral wind",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Otherworldly wind through an empty spirit landscape, distant whispering voices, soft chimes, seamless ambient loop",
+    "text": "",
+    "speaker": "",
+    "seconds": 20,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "ZPwV7xVm7sQtbHRG",
+   "name": "A ward hums",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "A low steady magical hum with faint crystalline overtones, like a wineglass rim being rubbed, seamless loop",
+    "text": "",
+    "speaker": "",
+    "seconds": 15,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "82wfkC3EKmH3NcJp",
+   "name": "Time slows",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "sound",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Ambient city sounds slowing down and dropping in pitch, a heartbeat stretching out, then a deep reversed whoosh",
+    "text": "",
+    "speaker": "",
+    "seconds": 6,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the sound-effects service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "npPe263rU4wHztW9",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "kGF1Eebit58jKvaw",
+   "name": "The Chantry at night",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Slow, mysterious chamber music: low cello, celesta, distant choir pads, candlelit and scholarly, quietly magical",
+    "text": "",
+    "speaker": "",
+    "seconds": 90,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the music service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "W3wVWfwK7BkKpFGA",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "1W6njE0DngWkNDlk",
+   "name": "Inside the Construct",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Cold minimal electronic ambient: steady pulse, clinical synth tones, sterile and watchful, subtle tension",
+    "text": "",
+    "speaker": "",
+    "seconds": 90,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the music service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "W3wVWfwK7BkKpFGA",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "seTIPRmXFxNIErzh",
+   "name": "The chase",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Driving urban chase music: fast drums, distorted bass, tense string ostinato, relentless momentum",
+    "text": "",
+    "speaker": "",
+    "seconds": 90,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the music service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "W3wVWfwK7BkKpFGA",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "OFKEHMkb4bGkwMte",
+   "name": "Drifting in the Umbra",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Ethereal dreamlike ambient: shimmering pads, soft bells, slow evolving textures, wonder with an undercurrent of danger",
+    "text": "",
+    "speaker": "",
+    "seconds": 90,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the music service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "W3wVWfwK7BkKpFGA",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "QzeM5eCj80qlm6zD",
+   "name": "Before the storm",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "music",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Low brooding tension music: sustained strings, a slow heartbeat drum, rising dread before a fight",
+    "text": "",
+    "speaker": "",
+    "seconds": 60,
+    "loop": true,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the music service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "W3wVWfwK7BkKpFGA",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "ZyRu01O0y7tv88fZ",
+   "name": "A surveillance photo",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "image",
+    "origin": "ai",
+    "src": "",
+    "prompt": "A grainy black and white surveillance photograph of a rain-soaked city street at night, a figure in a long coat caught mid-step under a streetlight, timestamp overlay digits only",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the picture service paints it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "3VFA0MXJrZfn4cjO",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "LHAEimo8cDc7ErPi",
+   "name": "A symbol carved into a door",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "image",
+    "origin": "ai",
+    "src": "",
+    "prompt": "A deep, crude occult symbol carved into an old wooden apartment door, splinters, dim hallway light, unsettling, no text",
+    "text": "",
+    "speaker": "",
+    "seconds": 8,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the picture service paints it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "3VFA0MXJrZfn4cjO",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  },
+  {
+   "_id": "tDierCWLX5O8vkMp",
+   "name": "A Paradox flare",
+   "type": "cue",
+   "img": "systems/mta20/assets/icons/cue.svg",
+   "system": {
+    "kind": "video",
+    "origin": "ai",
+    "src": "",
+    "prompt": "Night rooftop, a figure raises a hand and the air around them cracks with white light like shattering glass, streetlights below flicker and die, cinematic",
+    "text": "",
+    "speaker": "",
+    "seconds": 6,
+    "loop": false,
+    "volume": 0.8,
+    "audience": "all",
+    "madeFrom": "",
+    "scene": "",
+    "source": "",
+    "detail": "",
+    "description": "<p><em>Made by AI: import it into your world, then press <b>Make it</b> on its sheet (the video service makes it), or make every cue in a folder at once from the Cues board. Or choose a file of your own instead.</em></p>"
+   },
+   "effects": [],
+   "folder": "igmnMm0M3dgKrtYW",
+   "sort": 0,
+   "ownership": {
+    "default": 0
+   },
+   "flags": {},
+   "_stats": {
+    "coreVersion": "14.371",
+    "systemId": "mta20",
+    "systemVersion": "1.8.84",
+    "createdTime": 1798416000000,
+    "modifiedTime": 1798416000000,
+    "lastModifiedBy": null,
+    "compendiumSource": null,
+    "duplicateSource": null
+   }
+  }
+ ]
+}

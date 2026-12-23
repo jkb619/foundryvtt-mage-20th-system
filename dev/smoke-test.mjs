@@ -340,6 +340,20 @@ try {
         } finally { await Item.implementation.deleteDocuments(made.map(c => c.id)); await tidyFolders(had); }
       });
 
+      await check("Cues: the Mage Cues pack: one example of each kind, ready, every file there", async () => {
+        const pack = game.packs.get("mta20.mta20-cues"); must(pack, "no Mage Cues pack");
+        const docs = await pack.getDocuments(); must(docs.length >= 40 && docs.every(d => d.type === "cue"), `${docs.length} cues`);
+        const C = await import("/systems/mta20/module/apps/cue-plan.mjs");
+        const ex = docs.filter(d => d.folder?.name === "Examples, ready to play");
+        const kinds = new Set(ex.map(d => d.system.kind));
+        must(["voice", "sound", "music", "video", "image"].every(k => kinds.has(k)), `example kinds: ${[...kinds]}`);
+        must(ex.every(d => C.cueStatus(d.system) === "ready"), `not ready: ${ex.filter(d => C.cueStatus(d.system) !== "ready").map(d => d.name)}`);
+        const files = [...new Set(docs.map(d => d.system.src).filter(Boolean))];
+        const missing = (await Promise.all(files.map(async f => (await fetch(f, { method: "HEAD" })).ok ? null : f))).filter(Boolean);
+        must(!missing.length, `missing files: ${missing.join(", ")}`);
+        return `${docs.length} cues, ${ex.length} examples, ${files.length} files`;
+      });
+
       /* ---------- AI features, answered by the mock AI ---------- */
       if (window.MOCK) {
         await check("AI (mock): the Effect Translator", async () => {
