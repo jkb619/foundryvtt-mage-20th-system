@@ -14,7 +14,7 @@ import { generateStructured, aiReady, aiConfig, AiError } from "../ai/providers.
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { advFlag, journalsIn, outcomeJournal, adventureRecaps } from "./adventures.mjs";
 import { chronicle } from "./chronicle.mjs";
-import { eraArt } from "../era.mjs";
+import { eraArt, eraVisual, isVictorian } from "../era.mjs";
 import { namesOf } from "./voice-input.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -107,11 +107,14 @@ export async function writeBook(folder, { picture = false, players = false, leng
     if (picture && imagesReady() && canUpload()) {
       onStep(`Chapter ${i + 1}: painting a picture…`);
       try {
-        const { images } = await generateImages({ prompt: `Atmospheric painted book illustration for a ${eraArt()}, no text, no letters. A scene from this chapter: ${cut(ch.continuity, 500)}`, n: 1, aspect: "16:9", signal });
+        // "Book illustration" pulls image models toward the 19th century: a modern world says so plainly.
+        const when = isVictorian() ? "" : " Present day: modern clothes, cars, electric light, phones; no top hats, gas lamps, carriages or 19th-century dress.";
+        const { images } = await generateImages({ prompt: eraVisual(`Atmospheric painted illustration for a ${eraArt()}, no text, no letters.${when} A scene from this chapter: ${cut(ch.continuity, 500)}`), n: 1, aspect: "16:9", signal });
         if (images[0]) img = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(ch.title || f.name));
       } catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | book picture", err); }
     }
-    const html = `${img ? `<p><img src="${img}" alt=""></p>` : ""}<h1>Chapter ${i + 1}: ${esc(ch.title)}</h1>${ch.played ? "" : `<p><em>(So far: ${esc(f.name)} is still being played.)</em></p>`}${paras(ch.prose_chapter)}`;
+    // The page's name is the chapter's heading (Foundry shows it): no second one in the text.
+    const html = `${img ? `<p><img src="${img}" alt=""></p>` : ""}${ch.played ? "" : `<p><em>(So far: ${esc(f.name)} is still being played.)</em></p>`}${paras(ch.prose_chapter)}`;
     const name = `Chapter ${i + 1}: ${ch.title}${ch.played ? "" : " (so far)"}`;
     let pageId;
     if (page) { await page.update({ name, "text.content": html }); pageId = page.id; }
