@@ -1,0 +1,150 @@
+/**
+ * Voice learning (off by default): at one shared computer, Speech to chat learns which player character each voice
+ * belongs to, so an unnamed "I attack the alligator" can still go to the right character.
+ *
+ *  - It learns as you play: every spoken line whose speaker is known (the name said first, or a selected token) adds
+ *    a voiceprint for that character: 512 numbers that describe how the voice sounds, not what was said.
+ *  - An unnamed line is compared with them. A clear match (and at least MIN_LINES examples) is posted as that
+ *    character and marked "recognised by voice"; a near one is only a suggestion; otherwise it stays unnamed.
+ *  - "Spoken by…" on a spoken chat line (right-click) corrects the speaker and teaches the voice.
+ *  - Voiceprints are made on this computer by a speech model running in the browser (WavLM speaker verification,
+ *    Xenova/wavlm-base-plus-sv, ~100 MB, downloaded once from Hugging Face and kept by the browser) and kept only in
+ *    this browser's settings. Nothing about voices is sent anywhere or saved in the world. "Forget all voices" clears them.
+ */
+const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
+
+export const MODEL = "Xenova/wavlm-base-plus-sv";
+export const LIBRARY = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+export const MODEL_SIZE = "about 100 MB";
+const KEEP = 20;              // voiceprints kept per character (the newest)
+export const MIN_LINES = 3;   // examples a character needs before a line is given to them by voice
+const SURE = 0.86, MARGIN = 0.04, MAYBE = 0.75, MIN_SECONDS = 1;
+
+export function registerVoiceLearn() {
+  const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
+  reg("voiceLearn", { type: Boolean, default: false });
+  reg("voicePrints", { type: Object, default: {} });
+  Hooks.on("getChatMessageContextOptions", (app, options) => options.push({
+    name: "Spoken by…", icon: '<i class="fa-solid fa-microphone"></i>',
+    condition: li => { const m = game.messages.get(li.dataset.messageId); return !!m?.getFlag("mta20", "spoken") && (m.isAuthor || game.user.isGM); },
+    callback: li => chooseSpeaker(game.messages.get(li.dataset.messageId))
+  }));
+}
+export const learning = () => !!S("voiceLearn");
+
+/* ---------------- the model ---------------- */
+
+let loading = null;
+/** Turns a clip into a voiceprint; tests swap `fn`. */
+export const EMBED = { fn: null };
+
+/** Load the library and the model (once; the browser keeps the files afterwards). */
+export function loadModel(progress = () => {}) {
+  loading ??= (async () => {
+    const T = await import(LIBRARY);
+    const opts = { progress_callback: p => { if (p.status === "progress" && p.total) progress(Math.round(100 * p.loaded / p.total), p.file); } };
+    const processor = await T.AutoProcessor.from_pretrained(MODEL, opts);
+    const model = await T.AutoModel.from_pretrained(MODEL, { ...opts, dtype: "q8" });
+    return { processor, model };
+  })().catch(err => { loading = null; throw err; });
+  return loading;
+}
+
+/** 16 kHz mono samples from a recording. */
+async function samples(blob) {
+  const ctx = new OfflineAudioContext(1, 16000, 16000);
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+  if (buf.numberOfChannels === 1) return buf.getChannelData(0);
+  const out = new Float32Array(buf.length);
+  for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => { out[i] += v / buf.numberOfChannels; });
+  return out;
+}
+
+const unit = v => { let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n) || 1; return Array.from(v, x => Math.round(1000 * x / n) / 1000); };
+const cos = (a, b) => { let s = 0, na = 0, nb = 0; for (let i = 0; i < a.length; i++) { s += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return s / (Math.sqrt(na * nb) || 1); };
+
+/** A voiceprint for a clip, or null (learning off, too short, or the model couldn't run). */
+export async function voiceprint(blob, seconds = null) {
+  if (!learning() || (seconds != null && seconds < MIN_SECONDS)) return null;
+  try {
+    if (EMBED.fn) return unit(await EMBED.fn(blob));
+    const { processor, model } = await loadModel();
+    const inputs = await processor(await samples(blob));
+    const { embeddings } = await model(inputs);
+    return unit(embeddings.data);
+  } catch (err) { console.warn("mta20 | voiceprint", err); return null; }
+}
+
+/* ---------------- what it knows ---------------- */
+
+const prints = () => foundry.utils.deepClone(S("voicePrints") ?? {});
+/** Who it knows: [{ uuid, name, lines }]. */
+export const known = () => Object.entries(S("voicePrints") ?? {}).map(([uuid, v]) => ({ uuid, name: v.name, lines: v.prints?.length ?? 0 }));
+
+/** Saves one after another, so two quick lines don't overwrite each other's voiceprints. */
+let queue = Promise.resolve();
+const inTurn = fn => (queue = queue.then(fn, fn));
+
+/** This voiceprint is this character's (a named line, a selected token, or a correction). */
+export function learn(actor, print) { return inTurn(() => learnNow(actor, print)); }
+async function learnNow(actor, print) {
+  if (!print || !actor) return;
+  const a = actor.isToken ? (game.actors.get(actor.token?.actorId) ?? actor) : actor;
+  const all = prints();
+  const e = all[a.uuid] ??= { name: a.name, prints: [] };
+  e.name = a.name; e.prints = [...e.prints, print].slice(-KEEP);
+  await game.settings.set("mta20", "voicePrints", all);
+}
+function unlearn(actorUuid, print) { return inTurn(() => unlearnNow(actorUuid, print)); }
+async function unlearnNow(actorUuid, print) {
+  const all = prints(), e = all[actorUuid]; if (!e || !print) return;
+  const i = e.prints.findIndex(p => cos(p, print) > 0.9999); if (i < 0) return;
+  e.prints.splice(i, 1); if (!e.prints.length) delete all[actorUuid];
+  await game.settings.set("mta20", "voicePrints", all);
+}
+export function forgetVoices() { return inTurn(() => game.settings.set("mta20", "voicePrints", {})); }
+
+/**
+ * Whose voice this is: { actor, name, score, sure } for the best match, or null. A character's score is the mean of
+ * its three closest voiceprints. Sure: clear of the next one, and with enough examples.
+ */
+export function recognise(print) {
+  if (!print) return null;
+  const scored = [];
+  for (const [uuid, e] of Object.entries(S("voicePrints") ?? {})) {
+    const sims = (e.prints ?? []).map(p => cos(p, print)).sort((x, y) => y - x).slice(0, 3);
+    if (!sims.length) continue;
+    const actor = fromUuidSync(uuid); if (!actor) continue;
+    scored.push({ actor, name: e.name, score: sims.reduce((s, v) => s + v, 0) / sims.length, lines: e.prints.length });
+  }
+  scored.sort((x, y) => y.score - x.score);
+  const [best, next] = scored;
+  if (!best || best.score < MAYBE) return null;
+  return { ...best, sure: best.score >= SURE && best.lines >= MIN_LINES && (!next || best.score - next.score >= MARGIN) };
+}
+
+/* ---------------- corrections ---------------- */
+
+/** The voiceprints of this session's spoken lines (by message), so a correction can move one. */
+export const linePrints = new Map();
+
+/** "Spoken by…": give a spoken line to the right character, and teach the voice. */
+export async function setSpeaker(message, actor) {
+  const tok = canvas?.scene?.tokens.find(t => t.actorId === actor.id);
+  const was = message.speaker?.actor ? game.actors.get(message.speaker.actor) : null;
+  await message.update({ speaker: ChatMessage.implementation.getSpeaker(tok ? { token: tok, actor: tok.actor } : { actor }),
+    "flags.mta20.unnamed": false, "flags.mta20.voice": null });
+  const print = linePrints.get(message.id);
+  if (print && learning()) { if (was && was.id !== actor.id) await unlearn(was.uuid, print); await learn(actor, print); }
+}
+async function chooseSpeaker(message) {
+  if (!message) return;
+  const pcs = game.actors.filter(a => a.hasPlayerOwner && a.isOwner || (a.hasPlayerOwner && game.user.isGM));
+  if (!pcs.length) return ui.notifications.warn("There are no player characters to choose from.");
+  const id = await foundry.applications.api.DialogV2.prompt({
+    window: { title: "Spoken by…" },
+    content: `<p>Who said this?${learning() ? " The voice is learned for next time." : ""}</p><select name="who">${pcs.map(a => `<option value="${a.id}" ${a.id === message.speaker?.actor ? "selected" : ""}>${foundry.utils.escapeHTML(a.name)}</option>`).join("")}</select>`,
+    ok: { label: "That's who", callback: (ev, btn) => btn.form.elements.who.value }, rejectClose: false
+  });
+  if (id) await setSpeaker(message, game.actors.get(id));
+}

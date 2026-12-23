@@ -202,14 +202,17 @@ function onChat(m) {
   if (f.cogm || isActing()) return;
   const roll = f.successes !== undefined || f.outcome;
   // Players' messages and everyone's rolls; the Storyteller's own chat lines are left alone.
-  if (!roll && m.author?.isGM) return;
+  // (Spoken lines count even from the Storyteller's account: at a shared computer the players talk through it.)
+  if (!roll && m.author?.isGM && !f.spoken) return;
   const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
   const body = `${m.flavor ?? ""} ${m.content ?? ""}`;
   const textOnly = (f.spoken ? m.content ?? "" : body).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
   const toGM = m.whisper?.length && m.whisper.every(id => game.users.get(id)?.isGM);
-  const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : "";
+  const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : f.spoken && !f.unnamed ? " (spoken at the shared computer)" : "";
   listenQueue.push(roll ? `${who}${player} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).`
-    : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : `${who}${player}${f.spoken ? " said aloud" : ""}: ${textOnly}`);
+    : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : f.spoken && f.unnamed ? `Someone at the table, spoken without saying who (speech to text; "I" is unknown${f.voice?.name ? `; by voice it's probably ${f.voice.name} (${f.voice.score}% alike), not certain` : ""}: ask which character, or work it out from the situation): ${textOnly}`
+    : f.spoken ? `${who}${player}, spoken${f.voice?.sure ? " (recognised by voice)" : ""} (speech to text; their words in character, or what they do: "I…" is ${who} acting): ${textOnly}`
+    : `${who}${player}: ${textOnly}`);
   scheduleListen();
 }
 

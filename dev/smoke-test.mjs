@@ -542,7 +542,7 @@ try {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
-        await check("AI (mock): push-to-talk: hold the key or the chat mic, speak, and it's words in chat as the character", async () => {
+        await check("AI (mock): speech to chat: hold the key (not Foundry's voice-chat key) or the chat mic, speak, and it's words in chat as the character", async () => {
           const V = await import("/systems/mta20/module/apps/voice-input.mjs");
           const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "sttEnabled", "sttSendNow"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
@@ -552,16 +552,18 @@ try {
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", sttEnabled: true, sttSendNow: false }))
               await game.settings.set("mta20", k, v);
-            must(game.keybindings.actions.has("mta20.pushToTalk"), "no push-to-talk key");
+            must(game.keybindings.actions.has("mta20.pushToTalk"), "no speech-to-chat key");
+            const ours = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key, voice = game.keybindings.get("core", "pushToTalk")?.[0]?.key;
+            must(ours && ours !== voice, `the key ${ours} is also Foundry's voice-chat push-to-talk`);
             await ui.chat.render(); await sleep(600);
             const btn = document.querySelector("#chat-controls .mta-ptt-btn"); must(btn, "no microphone button by the chat box");
             // 1. Hold the key: the words land in the chat box to check.
             clearBox(); document.activeElement?.blur?.();
-            window.dispatchEvent(new KeyboardEvent("keydown", { key: "`", code: "Backquote", bubbles: true }));
+            window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: ours, bubbles: true }));
             for (let i = 0; i < 20 && !document.getElementById("mta-ptt-indicator"); i++) await sleep(100);
             must(document.getElementById("mta-ptt-indicator"), "no listening sign while the key is held");
             await sleep(1200);
-            window.dispatchEvent(new KeyboardEvent("keyup", { key: "`", code: "Backquote", bubbles: true }));
+            window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: ours, bubbles: true }));
             for (let i = 0; i < 50 && !/door for wards/.test(String(box()?.value ?? "")); i++) await sleep(100);
             must(/door for wards/.test(String(box()?.value ?? "")), `chat box has "${box()?.value}"`);
             must(!document.getElementById("mta-ptt-indicator"), "the listening sign stayed");
@@ -585,6 +587,93 @@ try {
             if (msg) { await sleep(800); await msg.delete(); }
             if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
+        await check("Speech to chat at a shared computer: a line that starts with a character's name is theirs; \"I…\" alone is flagged", async () => {
+          const V = await import("/systems/mta20/module/apps/voice-input.mjs");
+          const kept = { sttSendNow: game.settings.get("mta20", "sttSendNow") };
+          let player, toks = [], msgs = [];
+          const box = () => document.querySelector("#chat-message");
+          const clearBox = () => { const pm = box()?.querySelector(".ProseMirror[contenteditable=true]"); if (pm) { pm.focus(); document.execCommand("selectAll"); document.execCommand("delete"); pm.blur(); } };
+          try {
+            // The mage is a player's character; the NPC's token is called "Guard".
+            player = await User.implementation.create({ name: "Smoke Test Player", role: CONST.USER_ROLES.PLAYER });
+            await mage.update({ [`ownership.${player.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+            toks = await place([mage, 0, 400], [npc, 100, 400]); await toks[1].update({ name: "Guard" }); canvas.tokens.releaseAll();
+            const a = V.detectSpeaker("Smoke Test Mage: I attack the alligator");
+            must(a?.actor?.id === mage.id && a.text === "I attack the alligator", `full name: ${JSON.stringify({ actor: a?.actor?.name, text: a?.text })}`);
+            const b = V.detectSpeaker("smoke attacks the alligator");
+            must(b?.actor?.id === mage.id && b.text === "smoke attacks the alligator", `first name: ${JSON.stringify({ actor: b?.actor?.name, text: b?.text })}`);
+            must(!V.detectSpeaker("I attack the alligator"), "\"I…\" was given to someone");
+            must(!V.detectSpeaker("Guard the door!"), "an NPC token's name took the line");
+            // Send at once, nothing selected: the named line goes to the mage's token, without the "Name,".
+            await game.settings.set("mta20", "sttSendNow", true);
+            const m1 = await V.deliver("Smoke Test Mage, I climb the fence"); msgs.push(m1);
+            must(m1.speaker.actor === mage.id && m1.speaker.token === toks[0].id && /^<p>I climb the fence<\/p>$/.test(m1.content) && m1.getFlag("mta20", "spoken"), `sent: ${m1.speaker.alias} "${m1.content}"`);
+            if (!game.user.character) {
+              const m2 = await V.deliver("I look around"); msgs.push(m2);
+              must(m2.getFlag("mta20", "unnamed"), "an unnamed \"I…\" isn't flagged");
+            }
+            // Check first: the line sent from the chat box is spoken and goes to the named character too.
+            await game.settings.set("mta20", "sttSendNow", false);
+            clearBox(); await V.deliver("Smoke Test Mage: I jump the gap"); await sleep(200);
+            const m3 = await ChatMessage.implementation.create({ content: "<p>Smoke Test Mage: I jump the gap</p>", speaker: ChatMessage.implementation.getSpeaker() }); msgs.push(m3);
+            must(m3.getFlag("mta20", "spoken") && m3.speaker.actor === mage.id && /^<p>I jump the gap<\/p>$/.test(m3.content), `from the box: ${m3.speaker.alias} "${m3.content}"`);
+            return `"${a.text}" as ${a.actor.name}; unnamed lines flagged`;
+          } finally {
+            clearBox();
+            await sleep(800); for (const m of msgs) await m?.delete();
+            if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            if (player) { const o = { ...mage.ownership }; delete o[player.id]; await mage.update({ ownership: o }, { diff: false, recursive: false }).catch(() => {}); }
+            await player?.delete();
+            await game.settings.set("mta20", "sttSendNow", kept.sttSendNow);
+          }
+        });
+        await check("Voice learning (off by default): learns a voice from named lines, then gives an unnamed \"I…\" to it; a stranger stays unnamed; a correction teaches", async () => {
+          const V = await import("/systems/mta20/module/apps/voice-input.mjs");
+          const L = await import("/systems/mta20/module/apps/voice-learn.mjs");
+          const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+          must(!game.settings.get("mta20", "voiceLearn"), "voice learning is on by default");
+          const kept = { sttSendNow: game.settings.get("mta20", "sttSendNow"), voicePrints: game.settings.get("mta20", "voicePrints"), aiSttProvider: game.settings.get("mta20", "aiSttProvider") };
+          let player, toks = [], msgs = [], app;
+          // Stand-in voices: two directions in 512 numbers, with a little noise each time (the real model isn't downloaded here).
+          const voice = k => Array.from({ length: 512 }, (_, i) => (i % 2 === k ? 1 : 0) + (Math.random() - 0.5) * 0.15);
+          let speaking = 0;
+          L.EMBED.fn = async () => voice(speaking);
+          const say = async text => { const m = await V.deliver(text, { print: await L.voiceprint(new Blob([new Uint8Array(8)]), 3) }); msgs.push(m); await sleep(250); return m; };
+          try {
+            await game.settings.set("mta20", "aiSttProvider", "grok");
+            app = new AiSettingsApp(); await app.render(true); await sleep(1000);
+            must(/Turn on voice learning/.test(app.element.querySelector("[data-voice-learn]")?.textContent ?? ""), "no voice learning switch in AI Assistant");
+            await app.close(); app = null;
+            await game.settings.set("mta20", "voiceLearn", true); await L.forgetVoices();
+            await game.settings.set("mta20", "sttSendNow", true);
+            player = await User.implementation.create({ name: "Smoke Test Player", role: CONST.USER_ROLES.PLAYER });
+            await mage.update({ [`ownership.${player.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+            toks = await place([mage, 0, 500]); canvas.tokens.releaseAll();
+            // The mage's player names themselves three times: their voice is learned.
+            speaking = 0;
+            for (const t of ["Smoke Test Mage: I check the window", "Smoke Test Mage: I listen at the door", "Smoke Test Mage, I light a candle"]) await say(t);
+            const k = L.known(); must(k.length === 1 && k[0].lines === 3 && k[0].name === mage.name, `learned ${JSON.stringify(k)}`);
+            // Then an unnamed "I…" in the same voice: given to the mage, marked as recognised.
+            const m1 = await say("I draw my knife");
+            must(m1.speaker.actor === mage.id && m1.getFlag("mta20", "voice")?.sure && !m1.getFlag("mta20", "unnamed"), `same voice: ${m1.speaker.alias} ${JSON.stringify(m1.flags.mta20)}`);
+            // A voice it doesn't know: not given to anyone.
+            speaking = 1;
+            const m2 = await say("I run for the car");
+            if (!game.user.character) must(m2.getFlag("mta20", "unnamed") && !m2.getFlag("mta20", "voice")?.sure, `stranger: ${m2.speaker.alias} ${JSON.stringify(m2.flags.mta20)}`);
+            // Corrected with "Spoken by…": the line is the mage's, and that voice is learned for them too.
+            await L.setSpeaker(m2, mage); await sleep(300);
+            must(game.messages.get(m2.id).speaker.actor === mage.id && L.known()[0].lines === 4, `after the correction: ${game.messages.get(m2.id).speaker.alias}, ${L.known()[0]?.lines} lines`);
+            await L.forgetVoices(); must(!L.known().length, "voices not forgotten");
+            return `learned from 3 named lines; "I draw my knife" → ${m1.speaker.alias} (${m1.flags.mta20.voice.score}%)`;
+          } finally {
+            L.EMBED.fn = null; await app?.close();
+            await sleep(800); for (const m of msgs) await m?.delete?.();
+            if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            if (player) { const o = { ...mage.ownership }; delete o[player.id]; await mage.update({ ownership: o }, { diff: false, recursive: false }).catch(() => {}); await player.delete(); }
+            await game.settings.set("mta20", "voiceLearn", false);
+            for (const [k2, v] of Object.entries(kept)) await game.settings.set("mta20", k2, v);
           }
         });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {

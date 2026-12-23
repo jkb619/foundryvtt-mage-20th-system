@@ -5,6 +5,7 @@ import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { showCostTracker } from "./session-usage.mjs";
 import { STT_PROVIDERS, sttConfig, sttKeyNote, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
+import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, MIN_LINES } from "../apps/voice-learn.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -59,7 +60,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { micTest: AiSettingsApp.#onMicTest, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -143,7 +144,9 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
           sttProviders: Object.fromEntries([["", "None (no speech to text)"], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
           sttProvider: c.provider, sttModel: g("aiSttModel"), sttModelPlaceholder: c.def?.model ?? "", sttLanguage: g("aiSttLanguage"),
-          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? `about $${c.def.perHour.toFixed(2)} an hour of speech` : "", micProblem: micProblem()
+          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? `about $${c.def.perHour.toFixed(2)} an hour of speech` : "", micProblem: micProblem(),
+          voiceLearn: !!g("voiceLearn"), voiceModelSize: MODEL_SIZE, voiceMinLines: MIN_LINES,
+          voicesKnown: knownVoices().map(v => `${v.name} (${v.lines} line${v.lines === 1 ? "" : "s"})`).join(", ")
         };
       })(),
       effort: g("aiEffort"),
@@ -292,6 +295,34 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Check the Syrinscape token by downloading the library list. */
+  /** Voice learning on (after saying what it downloads and keeps) or off. */
+  static async #onVoiceLearn(event, el) {
+    const on = !game.settings.get("mta20", "voiceLearn");
+    if (on) {
+      const ok = await DialogV2.confirm({ window: { title: "Learn who's speaking by voice?" }, content: `
+        <p>For one computer shared by several players. Speech to chat learns each player character's voice from the lines whose speaker is known (the name said first, or a selected token), then recognises an unnamed "I…".</p>
+        <ul><li>This browser downloads a speech model once (${MODEL_SIZE}, from Hugging Face, with the Transformers.js library from jsDelivr) and runs it on this computer.</li>
+        <li>Voiceprints (numbers describing how each voice sounds, not recordings) are kept only in this browser. Nothing about voices is sent anywhere or saved in the world.</li>
+        <li>Tell your players, and get their OK: a voiceprint is personal data. "Forget all voices" clears them.</li></ul>` });
+      if (!ok) return;
+      const out = this.element.querySelector("[data-voice-learn-result]");
+      el.disabled = true;
+      try {
+        await game.settings.set("mta20", "voiceLearn", true);
+        if (out) out.textContent = "Loading the speech model…";
+        await loadModel((pct, file) => { if (out) out.textContent = `Downloading the speech model: ${pct}%${file ? ` (${String(file).split("/").pop()})` : ""}`; });
+        ui.notifications.info("Voice learning is on: name yourselves (or select your token) for the first few lines.");
+      } catch (err) {
+        await game.settings.set("mta20", "voiceLearn", false);
+        ui.notifications.error(`The speech model couldn't load: ${err.message}`);
+      }
+    } else await game.settings.set("mta20", "voiceLearn", false);
+    this.render();
+  }
+  static async #onForgetVoices() {
+    if (!await DialogV2.confirm({ window: { title: "Forget all voices?" }, content: "<p>Every voiceprint kept in this browser is deleted. Voice learning starts again from nothing.</p>" })) return;
+    await forgetVoices(); this.render();
+  }
   /** Record a few seconds and show what the speech-to-text provider heard. */
   static async #onMicTest(event, el) {
     await AiSettingsApp.#save(this.element);

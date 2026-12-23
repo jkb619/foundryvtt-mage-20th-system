@@ -1,6 +1,9 @@
 /**
- * Push-to-talk: a player holds a key (default `) or the microphone button by the chat box, speaks, and lets go. What
+ * Push-to-talk: a player holds a key (default \) or the microphone button by the chat box, speaks, and lets go. What
  * they said becomes a chat line from their character, which the co-GM reads like any other.
+ *
+ * It only records for the text: it never mutes or unmutes anyone. Voice chat (Foundry's own, Discord…) carries on, and
+ * the default key isn't ` because that is Foundry's own voice-chat push-to-talk key.
  *
  *  - The player's browser records (WebM/Opus). The Storyteller's browser transcribes it with its speech-to-text key
  *    (AI Assistant → Speech to text): players' browsers have no keys. A player's clip travels over Foundry's socket.
@@ -9,6 +12,7 @@
  *  - Nothing is kept: the clip is only in memory while it's transcribed.
  */
 import { transcribe, sttReady, startRecording, micProblem } from "../ai/stt.mjs";
+import { voiceprint, recognise, learn, learning, linePrints } from "./voice-learn.mjs";
 
 const SOCKET = "system.mta20";
 const MAX_SECONDS = 30, MIN_SECONDS = 0.4;
@@ -31,7 +35,7 @@ function indicator(on, text = "Listening… let go to send") {
 /** Start listening (key or button down). */
 export async function pttStart() {
   if (rec || starting) return;
-  if (!game.users.activeGM) return ui.notifications.warn("Talking needs the Storyteller online: their browser turns speech into text.");
+  if (!game.users.activeGM) return ui.notifications.warn("Speech to chat needs the Storyteller online: their browser turns speech into text.");
   const problem = micProblem(); if (problem) return ui.notifications.warn(problem);
   starting = startRecording({ maxSeconds: MAX_SECONDS }).then(r => { rec = r; indicator(true); }, err => {
     ui.notifications.warn(err.name === "NotAllowedError" ? "The browser was refused the microphone: allow it for this site." : `The microphone didn't start: ${err.message}`);
@@ -80,7 +84,7 @@ export async function clipToText(blob, seconds) {
 export async function answerRequest(msg) {
   let reply;
   try {
-    if (!S("sttEnabled")) throw new Error("the Storyteller has push-to-talk turned off.");
+    if (!S("sttEnabled")) throw new Error("the Storyteller has speech to chat turned off.");
     if (!sttReady()) throw new Error("the Storyteller hasn't set up speech to text (AI Assistant → Speech to text).");
     if (typeof msg.data !== "string" || msg.data.length > 4_000_000) throw new Error("that recording is too long.");
     const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(MAX_SECONDS, Number(msg.seconds) || 0) || null });
@@ -92,19 +96,85 @@ export async function answerRequest(msg) {
 
 /* ---------------- the words: into the chat box, or to chat ---------------- */
 
-/** Who's speaking: the selected token's actor, else the player's character. */
-function speaker() {
-  const tok = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner);
-  return ChatMessage.implementation.getSpeaker(tok ? { token: tok.document, actor: tok.actor } : { actor: game.user.character ?? undefined });
-}
-
-export async function deliver(text) {
-  text = String(text ?? "").trim();
-  if (!text) return ui.notifications.info("Nothing was heard. Hold the key while you speak.");
-  if (S("sttSendNow")) {
-    return ChatMessage.implementation.create({ speaker: speaker(), content: `<p>${esc(text)}</p>`,
-      flavor: `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i>`, flags: { mta20: { spoken: true } } });
+/**
+ * Who's speaking. "I" means the person whose microphone it was: their selected token, else their character. At one shared
+ * computer that isn't enough, so a line can start with who it is: "Pip: I attack the alligator" or "Pip attacks the
+ * alligator". A character's full or first name (player characters, and the tokens on this scene) at the start makes it
+ * theirs; "Pip:" (or "Pip,") is taken off, "Pip attacks…" is kept as said. Only player characters' names count.
+ */
+const norm = s => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+function nameCandidates() {
+  const out = [];
+  // Player characters only: an NPC token called "Guard" mustn't take "Guard the door". First names of 3+ letters.
+  const add = (label, who) => { const n = norm(label); if (n.length >= 3 && !out.some(o => o.n === n)) out.push({ n, who }); };
+  for (const t of canvas?.scene?.tokens ?? []) if (t.actor?.hasPlayerOwner) { add(t.name, { token: t, actor: t.actor }); add(t.name.split(/\s+/)[0], { token: t, actor: t.actor }); }
+  for (const a of game.actors ?? []) if (a.hasPlayerOwner) {
+    const tok = canvas?.scene?.tokens.find(t => t.actorId === a.id);
+    const who = tok ? { token: tok, actor: tok.actor } : { actor: a };
+    add(a.name, who); add(a.name.split(/\s+/)[0], who);
   }
+  return out.sort((x, y) => y.n.length - x.n.length);   // "Pip Hollis" before "Pip"
+}
+/** The character a line names at its start, and the line without a "Name:" in front. */
+export function detectSpeaker(text) {
+  const raw = String(text ?? "").trim();
+  const words = raw.split(/\s+/);
+  for (const c of nameCandidates()) {
+    const k = c.n.split(" ").length;
+    if (words.length < k || norm(words.slice(0, k).join(" ")) !== c.n) continue;
+    const head = words.slice(0, k).join(" "), rest = raw.slice(raw.indexOf(head) + head.length);
+    // "Pip: I attack" / "Pip, I attack" / "Pip says, …" → the words after; "Pip attacks…" → as said.
+    const addressed = /[:,;]$/.test(head) || /^\s*[:,;\-–—]/.test(rest) || /^\s*says\b/i.test(rest);
+    const after = rest.replace(/^\s*(says\b)?\s*[:,;\-–—]?\s*/i, "").trim();
+    return { ...c.who, text: addressed && after ? after.replace(/^./, ch => ch.toUpperCase()) : raw, named: true };
+  }
+  return null;
+}
+/**
+ * The chat speaker, text and flags for a spoken line. A known speaker (named, or a selected token / own character)
+ * teaches the voice; an unknown one is looked up by voice when voice learning is on.
+ */
+export function spokenLine(text, print = null) {
+  const named = detectSpeaker(text);
+  // Learn only from a name said or a token selected: an account's own character could be anyone at a shared computer.
+  const sel = canvas?.tokens?.controlled?.find(t => t.actor?.isOwner);
+  let who = named ?? (sel ? { token: sel.document, actor: sel.actor } : null), voice = null;
+  if (who && print) learn(who.actor, print);
+  else if (!who && print) {
+    const g = recognise(print);
+    if (g) {
+      voice = { name: g.name, score: Math.round(100 * g.score), sure: g.sure };
+      if (g.sure) { const tok = canvas?.scene?.tokens.find(t => t.actorId === g.actor.id); who = tok ? { token: tok, actor: tok.actor } : { actor: g.actor }; }
+    }
+  }
+  if (!who && game.user.character) who = { actor: game.user.character };
+  const speaker = who ? ChatMessage.implementation.getSpeaker({ token: who.token, actor: who.actor }) : ChatMessage.implementation.getSpeaker();
+  const flags = { spoken: true, ...(who ? {} : { unnamed: true }), ...(voice ? { voice } : {}) };
+  const mic = voice?.sure ? `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i> <i class="fa-solid fa-wave-square" data-tooltip="Recognised by voice (${voice.score}%). Wrong? Right-click → Spoken by…"></i>`
+    : voice ? `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i> <span class="mta-voice-guess" data-tooltip="By voice, ${voice.score}% like ${esc(voice.name)}: not sure enough to say. Right-click → Spoken by…">${esc(voice.name)}?</span>`
+    : `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i>`;
+  return { speaker, text: named?.text ?? String(text ?? "").trim(), named: !!named, anonymous: !who, flags, flavor: mic, print };
+}
+const SAY_WHO = "Say who's speaking first at a shared computer, e.g. \"Pip: I attack the alligator\" or \"Pip attacks the alligator\".";
+const startsWithI = t => /^(i|i'm|im|me|my)\b/i.test(t);
+
+/** Transcripts put in this browser's chat box, so the line sent from it is known as spoken. */
+const recent = [];
+/** Voiceprints waiting for their message's id (lines sent from the chat box). */
+const byKey = new Map();
+
+export async function deliver(text, { print = null } = {}) {
+  text = String(text ?? "").trim();
+  if (!text) return ui.notifications.info("Nothing was heard. Hold the key (or the microphone button) while you speak.");
+  if (S("sttSendNow")) {
+    const line = spokenLine(text, print);
+    if (line.anonymous && startsWithI(line.text)) ui.notifications.info(SAY_WHO);
+    const m = await ChatMessage.implementation.create({ speaker: line.speaker, content: `<p>${esc(line.text)}</p>`, flavor: line.flavor, flags: { mta20: line.flags } });
+    if (m && print) linePrints.set(m.id, print);
+    return m;
+  }
+  recent.push({ text: norm(text), at: Date.now(), print });
+  if (recent.length > 10) recent.shift();
   const box = document.querySelector("#chat-message");
   if (!box) return ui.notifications.info(`Heard: ${text}`);
   const before = String(box.value ?? "").replace(/<[^>]+>/g, "").trim();
@@ -121,10 +191,35 @@ export async function deliver(text) {
   return null;
 }
 
-/** A recorded clip, end to end. */
+/**
+ * A line sent from the chat box that holds a transcript (checked, maybe edited): mark it spoken and give it to the
+ * character it names (or whose voice it is), as "send at once" would.
+ */
+function onPreCreate(message, data, options, userId) {
+  if (userId !== game.user.id || !recent.length || message.getFlag("mta20", "spoken") || message.isRoll || message.whisper?.length) return;
+  const plain = String(message.content ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
+  if (!plain || plain.startsWith("/")) return;
+  const n = norm(plain), cutoff = Date.now() - 10 * 60 * 1000;
+  const hit = recent.findIndex(r => r.at > cutoff && r.text && (n.includes(r.text.slice(0, 24)) || r.text.includes(n.slice(0, 24))));
+  if (hit < 0) return;
+  const [{ print }] = recent.splice(hit, 1);
+  const line = spokenLine(plain, print);
+  const key = print ? foundry.utils.randomID() : null;
+  if (key) byKey.set(key, print);
+  const update = { flavor: line.flavor, flags: { mta20: { ...line.flags, ...(key ? { lineKey: key } : {}) } } };
+  if (!line.anonymous && (line.named || line.flags.voice?.sure)) Object.assign(update, { speaker: line.speaker, content: `<p>${esc(line.text)}</p>` });
+  if (line.anonymous && startsWithI(line.text)) ui.notifications.info(SAY_WHO);
+  message.updateSource(update);
+}
+function onCreate(message) {
+  const key = message.getFlag("mta20", "lineKey");
+  if (key && byKey.has(key)) { linePrints.set(message.id, byKey.get(key)); byKey.delete(key); }
+}
+
+/** A recorded clip, end to end: the words, and (with voice learning on) the voiceprint, made side by side. */
 export async function handleClip(blob, seconds) {
-  const text = await clipToText(blob, seconds);
-  return deliver(text);
+  const [text, print] = await Promise.all([clipToText(blob, seconds), learning() ? voiceprint(blob, seconds) : null]);
+  return deliver(text, { print });
 }
 
 /* ---------------- the chat box button ---------------- */
@@ -135,8 +230,8 @@ function addButton(root = document) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "ui-control icon fa-solid fa-microphone mta-ptt-btn";
   const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "";
-  b.dataset.tooltip = `Hold to talk${key ? ` (or hold ${key.replace(/^Key/, "").replace("Backquote", "`")})` : ""}: what you say goes into chat as your character`;
-  b.setAttribute("aria-label", "Hold to talk");
+  b.dataset.tooltip = `Hold to speak into chat${key ? ` (or hold ${key.replace(/^Key/, "").replace("Backquote", "`").replace("Backslash", "\\")})` : ""}: what you say goes into chat as your character (voice chat isn't affected)`;
+  b.setAttribute("aria-label", "Hold to speak into chat");
   b.addEventListener("pointerdown", ev => { ev.preventDefault(); b.setPointerCapture?.(ev.pointerId); pttStart(); });
   const up = () => { if (rec || starting) pttStop(); };
   b.addEventListener("pointerup", up);
@@ -146,19 +241,21 @@ function addButton(root = document) {
 
 export function registerVoiceInput() {
   game.settings.register("mta20", "sttEnabled", {
-    name: "Push-to-talk", hint: "Players (and you) can hold a key or the microphone button by the chat box and speak instead of typing. Your browser turns the speech into text, with the speech-to-text provider in AI Assistant.",
+    name: "Speech to chat", hint: "Players (and you) can hold a key (\\ by default) or the microphone button by the chat box and speak instead of typing. Your browser turns the speech into text, with the speech-to-text provider in AI Assistant. It never mutes anyone: voice chat carries on.",
     scope: "world", config: true, type: Boolean, default: true, onChange: () => ui.chat?.render?.()
   });
   game.settings.register("mta20", "sttSendNow", {
-    name: "Push-to-talk: send at once", hint: "Off: what you said goes into your chat box to check, then Enter sends it. On: it goes straight to chat as your character.",
+    name: "Speech to chat: send at once", hint: "Off: what you said goes into your chat box to check, then Enter sends it. On: it goes straight to chat as your character.",
     scope: "client", config: true, type: Boolean, default: false
   });
   game.keybindings.register("mta20", "pushToTalk", {
-    name: "Push-to-talk (hold)", hint: "Hold while you speak; let go to turn it into a chat line as your character.",
-    editable: [{ key: "Backquote" }], repeat: false, precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
+    name: "Speech to chat (hold)", hint: "Hold while you speak; let go to turn it into a chat line as your character. It doesn't mute or unmute you: voice chat carries on. (Foundry's own voice-chat push-to-talk is a separate key.)",
+    editable: [{ key: "Backslash" }], repeat: false, precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
     onDown: () => { if (!S("sttEnabled")) return false; pttStart(); return true; },
     onUp: () => { if (rec || starting) { pttStop(); return true; } return false; }
   });
+  Hooks.on("preCreateChatMessage", onPreCreate);
+  Hooks.on("createChatMessage", onCreate);
   Hooks.on("renderChatLog", (app, html) => addButton(html?.nodeType === 1 ? html : html?.[0]));
   Hooks.on("renderChatInput", (app, parts) => addButton(Object.values(parts ?? {}).find(el => el?.id === "chat-controls")?.parentElement));
   Hooks.once("ready", () => {

@@ -124,7 +124,8 @@ function chatSummary(m) {
     author: m.author?.name ?? "",
     whisper: m.whisper?.length ? m.whisper.map(id => game.users.get(id)?.name).filter(Boolean) : null,
     ...(roll ? { roll } : {}),
-    ...(f.spoken ? { spoken: true } : {}),
+    // Spoken through Speech to chat: the character's words, or the player saying what the character does ("I…").
+    ...(f.spoken ? { spoken: true, ...(f.unnamed ? { speaker_unknown: true } : {}), ...(f.voice ? { by_voice: { name: f.voice.name, likeness: f.voice.score, sure: !!f.voice.sure } } : {}) } : {}),
     text: cut(strip(m.flavor ? `${m.flavor}\n${m.content}` : m.content), 900)
   };
 }

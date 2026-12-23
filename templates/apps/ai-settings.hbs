@@ -169,6 +169,13 @@
       <button type="button" class="mta-btn" data-action="micTest" {{#unless sttKeyOk}}disabled{{/unless}}><i class="fa-solid fa-microphone"></i> Test the microphone</button>
       <span class="mta-hint" data-stt-result></span>
     </div>
+    <h4 class="mta-subhead">Learn who's speaking (one shared computer)</h4>
+    <p class="mta-hint">Off by default. At a computer several players talk into, it learns each character's voice from lines whose speaker is known (the name said first, or a selected token), then gives an unnamed "I…" to the matching character once it has {{voiceMinLines}}+ examples and is sure; otherwise it only suggests. Right-click a spoken line → <b>Spoken by…</b> to correct it. Runs a {{voiceModelSize}} speech model in this browser; voiceprints stay in this browser.</p>
+    <div class="mta-form-row" data-voice-learn>
+      <button type="button" class="mta-btn{{#if voiceLearn}} active{{/if}}" data-action="voiceLearn"><i class="fa-solid fa-wave-square"></i> {{#if voiceLearn}}Voice learning is on (turn off){{else}}Turn on voice learning{{/if}}</button>
+      {{#if voicesKnown}}<button type="button" class="mta-btn mta-danger" data-action="forgetVoices"><i class="fa-solid fa-eraser"></i> Forget all voices</button>{{/if}}
+      <span class="mta-hint" data-voice-learn-result>{{#if voicesKnown}}Knows: {{voicesKnown}}{{/if}}</span>
+    </div>
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">

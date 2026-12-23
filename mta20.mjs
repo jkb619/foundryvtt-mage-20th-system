@@ -6,6 +6,7 @@ import { registerSphereSounds } from "./module/apps/sphere-sound.mjs";
 import { registerHub, openHub } from "./module/apps/st-hub.mjs";
 import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { registerVoiceInput } from "./module/apps/voice-input.mjs";
+import { registerVoiceLearn } from "./module/apps/voice-learn.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
@@ -163,6 +164,7 @@ Hooks.once("init", () => {
   registerChase();
   registerCues();
   registerVoiceInput();
+  registerVoiceLearn();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
