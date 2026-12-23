@@ -143,7 +143,7 @@ function onMove(doc, movement, operation, user) {
 function onRegionConfig(app, html) {
   const region = app.document;
   if (!game.user.isGM || !isZone(region)) return;
-  const root = html instanceof HTMLElement ? html : html[0];
+  const root = html?.nodeType === 1 ? html : html[0];
   if (root.querySelector(".mta-zone-crowd")) return;
   const box = document.createElement("div");
   box.className = "form-group mta-zone-crowd";
@@ -161,7 +161,7 @@ function onRegionConfig(app, html) {
 function onTokenHud(hud, html) {
   const doc = hud.object?.document;
   if (!doc?.isOwner || !hasZones(doc.parent)) return;
-  const root = html instanceof HTMLElement ? html : html[0];
+  const root = html?.nodeType === 1 ? html : html[0];
   const col = root.querySelector(".col.left") ?? root.querySelector(".left");
   if (!col || col.querySelector(".mta-zone-btn")) return;
   const zone = tokenZone(doc);

@@ -29,7 +29,7 @@ const SCHEMA = { type: "object", additionalProperties: false, required: ["prose"
 
 export function registerNarrate() {
   game.settings.register("mta20", "proseAudience", { scope: "world", config: false, type: String, default: "gm" });
-  Hooks.on("renderChatLog", (app, html) => addSwitches(html instanceof HTMLElement ? html : html[0]));
+  Hooks.on("renderChatLog", (app, html) => addSwitches(html?.nodeType === 1 ? html : html[0]));
   Hooks.on("renderChatMessageHTML", (message, html) => addButton(message, html));
 }
 

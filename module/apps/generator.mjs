@@ -9,6 +9,7 @@ import { roteIndex, libraryPassages, formatPassages } from "../ai/retrieval.mjs"
 import { CharacterBuilder } from "./builder.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
+import { withoutSorcerer } from "../rules/books.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -57,7 +58,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       };
     }
     return {
-      form: this.inputs, types: typeLabels(), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
+      form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
       aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
       busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step

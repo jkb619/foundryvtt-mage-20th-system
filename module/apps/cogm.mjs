@@ -11,6 +11,7 @@
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
 import { voiceReady } from "../ai/voice.mjs";
 import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
+import { onEveryDocument } from "../detached.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -277,7 +278,7 @@ export function registerCogm() {
     return false;
   });
   // "Open the Co-GM window" links in whispered answers.
-  document.addEventListener("click", ev => {
+  onEveryDocument("click", ev => {
     if (!ev.target.closest?.("[data-cogm-open]")) return;
     ev.preventDefault();
     openCogm();

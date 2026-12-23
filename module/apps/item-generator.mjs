@@ -204,7 +204,7 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
 export function registerItemGenerator() {
   Hooks.on("renderItemDirectory", (app, html) => {
     if (!game.user.can("ITEM_CREATE") || !aiReady()) return;
-    const root = html instanceof HTMLElement ? html : html[0];
+    const root = html?.nodeType === 1 ? html : html[0];
     if (root.querySelector(".mta-itemgen-btn")) return;
     const btn = document.createElement("button");
     btn.type = "button";

@@ -14,6 +14,7 @@ import { ruleOn } from "../rules/optional-rules.mjs";
 import { autoConditions, mountConditions, readConditions, showConditionTotal, painPushed, pushThroughPain } from "./conditions.mjs";
 import { storytellerConditions, useUpStorytellerMods } from "./st-mods.mjs";
 import { maneuverAfterHit, setStatusOn, resistRoll, joinIn } from "./combat-extras.mjs";
+import { onEveryDocument } from "../detached.mjs";
 
 /** Open a form dialog and resolve with its form data (or null if closed). */
 async function formDialog({ title, template, data, label = "Roll", icon = "fa-solid fa-dice-d10", render: onRender, width = 440 }) {
@@ -1408,7 +1409,7 @@ export async function promptDamage(actor) {
 
 export function registerChatListeners() {
   // "Reference" links in any window (Cast Magick, attacks): open the Mage Reference at that page.
-  document.addEventListener("click", ev => {
+  onEveryDocument("click", ev => {
     const a = ev.target.closest?.("a[data-reference]");
     if (!a) return;
     ev.preventDefault();

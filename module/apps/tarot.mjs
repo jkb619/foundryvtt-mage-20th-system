@@ -21,6 +21,7 @@ import { zoomAttrs, hideZoom } from "./card-zoom.mjs";
 import { revealToTable } from "./tarot-reveal.mjs";
 import { voiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
+import { withoutSorcerer, hasSorcerer } from "../rules/books.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Suits                                                              */
@@ -162,6 +163,9 @@ const SPHERES = ["Correspondence", "Entropy", "Forces", "Life", "Matter", "Mind"
 
 let _deck = null;
 export async function loadDeck() {
+  // The deck's art comes with the compendium module; only while it's active in this world (a disabled module's files are
+  // still served, but the world is meant to run without it).
+  if (!game.modules.get("mta-compendium")?.active) return null;
   if (_deck) return _deck;
   const res = await fetch(foundry.utils.getRoute(`${DECK_DIR}/deck.json`)).catch(() => null);
   if (!res?.ok) return null;
@@ -320,7 +324,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
       allRevealed: this.dealt.length > 0 && this.dealt.every(d => d.revealed), readingHtml: this.#readingHtml(),
       aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, shuffles: this.shuffles,
       createKinds: { actor: "Character (Actor)", journal: "Journal entry (story)", rote: "Rote (Item)", wonder: "Wonder (Item)" },
-      actorTypes: { auto: "Let the cards decide", mage: "Mage", technocrat: "Technocrat", sleeper: "Sleeper", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster" },
+      actorTypes: await withoutSorcerer({ auto: "Let the cards decide", mage: "Mage", technocrat: "Technocrat", sleeper: "Sleeper", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster" }),
       isActor: this.opts.create === "actor", canPaint: portraitsReady(), created: this.created
     };
   }
@@ -484,7 +488,9 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       let doc = null, usage = "";
       if (what === "actor") {
-        const type = this.opts.actorType === "auto" ? actorTypeFromCards(this.dealt, this.opts.reading) : this.opts.actorType;
+        let type = this.opts.actorType === "auto" ? actorTypeFromCards(this.dealt, this.opts.reading) : this.opts.actorType;
+        // The cards can call for a sorcerer; without M20 Sorcerer in the library, a mage instead.
+        if (type === "sorcerer" && !(await hasSorcerer())) type = "mage";
         const description = `Build this character from the Mage Tarot reading below (${r.label}). Let the cards shape their concept, look, temperament, faction, Essence, Backgrounds, Merits, Flaws, magick and destiny, and mention in the biography which cards inspired what.\n\n${reading}`;
         const { spec, fixes, res } = await aiCharacter({ type, description, signal: P.signal, onStep: t => P.set(t) });
         const cards = this.dealt.map((d, i) => `${LAYS[this.opts.lay].positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`);

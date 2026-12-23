@@ -57,6 +57,7 @@ import * as syrinscapeApi from "./module/apps/syrinscape.mjs";
 import { registerUsageTracker } from "./module/ai/session-usage.mjs";
 import { registerDo } from "./module/rules/do.mjs";
 import { registerOptionalRules } from "./module/rules/optional-rules.mjs";
+import { registerBooks } from "./module/rules/books.mjs";
 import { registerStorytellerMods } from "./module/dice/st-mods.mjs";
 import { registerConditionStatuses } from "./module/dice/conditions.mjs";
 import { registerCombatExtras } from "./module/dice/combat-extras.mjs";
@@ -154,6 +155,7 @@ Hooks.once("init", () => {
   registerUsageTracker();
   registerDo();
   registerOptionalRules();
+  registerBooks();
   registerStorytellerMods();
   registerConditionStatuses();
   registerCombatExtras();
@@ -349,7 +351,7 @@ Hooks.on("preUpdateScene", (scene, changes) => {
 /** Storyteller: Scene Builder button at the top of the Scenes sidebar (needs a text or picture AI key). */
 Hooks.on("renderSceneDirectory", (app, html) => {
   if (!game.user.isGM || !(aiReady() || imagesReady())) return;
-  const root = html instanceof HTMLElement ? html : html[0];
+  const root = html?.nodeType === 1 ? html : html[0];
   if (root.querySelector(".mta-maptest-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";
@@ -362,7 +364,7 @@ Hooks.on("renderSceneDirectory", (app, html) => {
 
 Hooks.on("renderActorDirectory", (app, html) => {
   if (!game.user.isGM) return;
-  const root = html instanceof HTMLElement ? html : html[0];
+  const root = html?.nodeType === 1 ? html : html[0];
   if (root.querySelector(".mta-ledger-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";
@@ -376,7 +378,7 @@ Hooks.on("renderActorDirectory", (app, html) => {
 /** Journal Generator button in the Journal sidebar, for anyone who may create journal entries. */
 Hooks.on("renderJournalDirectory", (app, html) => {
   if (!game.user.can("JOURNAL_CREATE") || !aiReady()) return;
-  const root = html instanceof HTMLElement ? html : html[0];
+  const root = html?.nodeType === 1 ? html : html[0];
   if (root.querySelector(".mta-journalgen-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";

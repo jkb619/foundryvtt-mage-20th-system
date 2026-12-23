@@ -32,7 +32,7 @@ export function registerPaintArt() {
   // Item sheets: a brush on the picture.
   Hooks.on("renderDocumentSheetV2", (app, html) => {
     if (!(app.document instanceof Item)) return;
-    const img = (html instanceof HTMLElement ? html : html[0])?.querySelector("img.mta-item-portrait");
+    const img = (html?.nodeType === 1 ? html : html[0])?.querySelector("img.mta-item-portrait");
     if (img) mountPaintButton(app.document, img);
   });
 }

@@ -165,7 +165,7 @@ function sceneConfigBox(app, root) {
 }
 
 export function registerStorytellerMods() {
-  Hooks.on("renderSceneConfig", (app, html) => { if (game.user.isGM) sceneConfigBox(app, html instanceof HTMLElement ? html : html[0]); });
+  Hooks.on("renderSceneConfig", (app, html) => { if (game.user.isGM) sceneConfigBox(app, html?.nodeType === 1 ? html : html[0]); });
   Hooks.on("getSceneControlButtons", controls => {
     const tokens = controls.tokens ?? (Array.isArray(controls) ? controls.find(c => c.name === "token" || c.name === "tokens") : null);
     if (!tokens?.tools || !game.user.isGM) return;

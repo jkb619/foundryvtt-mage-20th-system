@@ -8,6 +8,7 @@
  * character, so the adventure's history stays whole. The Storyteller may delete lines from the journal by hand.
  */
 import { MTA } from "../config.mjs";
+import { onEveryDocument } from "../detached.mjs";
 
 const FLAG = "improvLog";
 const NAME = "Improvised Effects";
@@ -29,7 +30,7 @@ export function registerImprovLog() {
     if (casters.length) chain = chain.then(() => syncActors(casters, { quiet: true })).catch(err => console.error("mta20 | improvised log", err));
   });
   // "Cast again" links in the journal.
-  document.addEventListener("click", async ev => {
+  onEveryDocument("click", async ev => {
     const a = ev.target.closest?.("a.mta-improv-cast");
     if (!a) return;
     ev.preventDefault();

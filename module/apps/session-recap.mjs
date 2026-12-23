@@ -20,7 +20,7 @@ const plain = html => { const d = document.createElement("div"); d.innerHTML = h
 const CATEGORIES = ["Automatic", "Learning Curve", "Roleplaying", "Focus", "Heroism", "Wisdom", "Drama", "Success", "Danger"];
 
 export function registerSessionRecap() {
-  Hooks.on("renderChatLog", (app, html) => addButtons(html instanceof HTMLElement ? html : html[0]));
+  Hooks.on("renderChatLog", (app, html) => addButtons(html?.nodeType === 1 ? html : html[0]));
   Hooks.on("renderChatMessageHTML", decorateRecapCard);
 }
 

@@ -137,7 +137,7 @@ export function registerEra() {
   // The scene's Territory, in the Scene configuration (Basics tab).
   Hooks.on("renderSceneConfig", (app, html) => {
     if (!game.user.isGM) return;
-    const root = html instanceof HTMLElement ? html : html[0];
+    const root = html?.nodeType === 1 ? html : html[0];
     if (root.querySelector(".mta-territory")) return;
     const cur = app.document.getFlag("mta20", "territory") ?? "";
     const box = document.createElement("div");

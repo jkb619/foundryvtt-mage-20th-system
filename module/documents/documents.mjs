@@ -2,6 +2,12 @@ import { MTA } from "../config.mjs";
 import * as XP from "../rules/experience.mjs";
 
 export class MtaActor extends Actor {
+  /** The Create Actor dialog: Sorcerers only with M20 Sorcerer in the PDF library. */
+  static async createDialog(data = {}, createOptions = {}, options = {}) {
+    const { creatableActorTypes } = await import("../rules/books.mjs");
+    return super.createDialog(data, createOptions, { ...options, types: await creatableActorTypes(options.types ?? this.TYPES) });
+  }
+
   /** Label a Sphere using Technocratic names when the actor is a Technocrat. */
   sphereLabel(key) {
     if (this.system.technocratic && MTA.sphereTechLabels[key]) return MTA.sphereTechLabels[key];
@@ -129,6 +135,12 @@ export class MtaActor extends Actor {
 }
 
 export class MtaItem extends Item {
+  /** The Create Item dialog: Sorcerer Paths, rituals, psychic powers, societies and tools only with M20 Sorcerer. */
+  static async createDialog(data = {}, createOptions = {}, options = {}) {
+    const { creatableItemTypes } = await import("../rules/books.mjs");
+    return super.createDialog(data, createOptions, { ...options, types: await creatableItemTypes(options.types ?? this.TYPES) });
+  }
+
   async _preCreate(data, options, user) {
     if ((await super._preCreate(data, options, user)) === false) return false;
     if (!data.img) this.updateSource({ img: `systems/mta20/assets/icons/${this.type}.svg` });

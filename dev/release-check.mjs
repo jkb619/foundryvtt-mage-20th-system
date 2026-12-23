@@ -12,12 +12,15 @@
  *   FOUNDRY_DATA   the user data folder      (default %LOCALAPPDATA%/FoundryVTT)
  *   SMOKE_WORLD    the throwaway world id    (default mta-resonance-test; never a world you play in)
  *   SMOKE_PORT     the port for the server   (default 30000)
+ *   SMOKE_PASSES   1 to run the smoke test once (default: twice when the compendium is installed: with it on, then off,
+ *                  switched in the world's settings between two server starts, because the system must work without it)
  * plus the smoke test's own SMOKE_HEADLESS and SMOKE_SLOW.
  */
 import { spawn, execSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import net from "node:net";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,31 +78,82 @@ if (rules !== 0) fail("the rules tests failed. Don't release.");
 // 3. The install matches the repo.
 if (SYNC) say(`synced ${sync()} changed file(s) into ${INSTALL}`);
 
-// 4. A private server on the throwaway world.
-say(`starting Foundry on port ${PORT} with the world ${WORLD}…`);
-const server = spawn(process.execPath, [MAIN, `--dataPath=${DATA}`, `--port=${PORT}`, "--noupnp", `--world=${WORLD}`], { stdio: ["ignore", "pipe", "pipe"] });
-let log = "";
-server.stdout.on("data", d => { log += d; }); server.stderr.on("data", d => { log += d; });
-const stop = () => { try { server.kill(); } catch { /* gone */ } };
+// 4. A private server on the throwaway world, started fresh for each smoke pass.
+let server = null, log = "";
+const stop = () => { try { server?.kill(); } catch { /* gone */ } };
 process.on("exit", stop); process.on("SIGINT", () => { stop(); process.exit(130); });
-const started = await new Promise(ok => {
-  const t = setTimeout(() => ok(false), 120000);
-  const watch = () => { if (/Server started and listening/.test(log)) { clearTimeout(t); ok(true); } else if (server.exitCode !== null) { clearTimeout(t); ok(false); } else setTimeout(watch, 300); };
-  watch();
-});
-if (!started) { stop(); fail(`Foundry didn't start:\n${log.slice(-1500)}`); }
-if (/error/i.test(log.split("\n").filter(l => /migrat|system|mta20/i.test(l)).join("\n"))) say("note: the server log mentions errors while loading the system; see below if the test fails.");
+async function startServer(retry = true) {
+  log = "";
+  server = spawn(process.execPath, [MAIN, `--dataPath=${DATA}`, `--port=${PORT}`, "--noupnp", `--world=${WORLD}`], { stdio: ["ignore", "pipe", "pipe"] });
+  server.stdout.on("data", d => { log += d; }); server.stderr.on("data", d => { log += d; });
+  const ok = await new Promise(done => {
+    const t = setTimeout(() => done(false), 120000);
+    const watch = () => { if (/Server started and listening/.test(log)) { clearTimeout(t); done(true); } else if (server.exitCode !== null) { clearTimeout(t); done(false); } else setTimeout(watch, 300); };
+    watch();
+  });
+  if (!ok) {
+    stop();
+    // A server that just stopped can hold its data lock a little longer: wait, then try once more.
+    if (retry) { say("Foundry didn't start; trying again in 15 seconds…"); await new Promise(r => setTimeout(r, 15000)); return startServer(false); }
+    throw new Error(`Foundry didn't start:\n${log.slice(-1500)}`);
+  }
+  if (/error/i.test(log.split("\n").filter(l => /migrat|system|mta20/i.test(l)).join("\n"))) say("note: the server log mentions errors while loading the system; see below if the test fails.");
+}
+async function stopServer() {
+  if (!server || server.exitCode !== null) return;
+  const gone = new Promise(r => server.once("exit", r));
+  stop(); await Promise.race([gone, new Promise(r => setTimeout(r, 15000))]);
+  for (let i = 0; i < 30 && await portBusy(PORT); i++) await new Promise(r => setTimeout(r, 1000));
+  await new Promise(r => setTimeout(r, 5000));   // Foundry lets go of its data lock a moment after it exits
+}
 
-// 5. The smoke test.
-say("running the smoke test…");
-const code = await new Promise(ok => {
-  const t = spawn(process.execPath, [join(REPO, "dev", "smoke-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
-  t.on("exit", c => ok(c ?? 1));
-});
+/**
+ * Switch the compendium module on or off in the throwaway world's saved settings, with the server stopped: Foundry
+ * loads a world's compendium packs at launch, so switching it in a running game isn't the same as a world without it.
+ * Returns what it was, or null when the world has no module settings to change.
+ */
+async function setWorldCompendium(on) {
+  const { ClassicLevel } = createRequire(import.meta.url)(join(dirname(MAIN), "node_modules", "classic-level"));
+  const db = new ClassicLevel(join(DATA, "Data", "worlds", WORLD, "data", "settings"), { valueEncoding: "json" });
+  try {
+    for await (const [k, doc] of db.iterator()) {
+      if (doc?.key !== "core.moduleConfiguration") continue;
+      const cfg = JSON.parse(doc.value || "{}");
+      const was = !!cfg["mta-compendium"];
+      if (was !== on) { cfg["mta-compendium"] = on; await db.put(k, { ...doc, value: JSON.stringify(cfg) }); }
+      return was;
+    }
+    return null;
+  } finally { await db.close(); }
+}
+
+// 5. The smoke test: with the compendium, then without it (the system must stand on its own with only the core book).
+const hasComp = existsSync(join(DATA, "Data", "modules", "mta-compendium"));
+const passes = hasComp && process.env.SMOKE_PASSES !== "1" ? [true, false] : [null];
+const compWas = passes[0] === null ? null : await setWorldCompendium(true);
+if (compWas === null && passes[0] !== null) say("note: the world has no module settings yet; running once, as it is.");
+let code = 0;
+try {
+  for (const comp of compWas === null ? [null] : passes) {
+    if (comp !== null) await setWorldCompendium(comp);
+    say(`starting Foundry on port ${PORT} with the world ${WORLD}${comp === null ? "" : `, the compendium ${comp ? "on" : "off"}`}…`);
+    await startServer();
+    say(`running the smoke test${comp === null ? "" : ` with the compendium ${comp ? "on" : "off"}`}…`);
+    const c = await new Promise(ok => {
+      const t = spawn(process.execPath, [join(REPO, "dev", "smoke-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
+      t.on("exit", x => ok(x ?? 1));
+    });
+    await stopServer();
+    if (c !== 0) { code = c; say(`the smoke test failed${comp === null ? "" : ` with the compendium ${comp ? "on" : "off"}`}.`); break; }
+  }
+} catch (err) {
+  say(err.message); code = 2;
+} finally {
+  await stopServer();
+  if (compWas !== null) await setWorldCompendium(compWas);   // the world as it was
+}
 
 // 6. Done.
-stop();
-await new Promise(r => setTimeout(r, 1500));
 if (code !== 0) { say(`FAILED (smoke test exit ${code}). Don't release.`); if (/error/i.test(log)) console.log(log.split("\n").filter(l => /error/i.test(l)).slice(-10).join("\n")); process.exit(1); }
 say("all checks passed. OK to release.");
 process.exit(0);

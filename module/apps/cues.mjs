@@ -7,6 +7,7 @@
  */
 import { CUE_KINDS, isAudioKind, cueSignature, cueStatus, cueNeeds, cueCantMake, cueFileName } from "./cue-plan.mjs";
 import { aiCan } from "../ai/caps.mjs";
+import { onEveryDocument } from "../detached.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -408,7 +409,10 @@ export async function playNarration(scene = canvas.scene) {
 export function registerCues() {
   // Journal links: @Cue[uuid]{label} → a play link.
   CONFIG.TextEditor.enrichers.push({
+    id: "mta20Cue",
     pattern: /@Cue\[([^\]]+)\](?:\{([^}]+)\})?/g,
+    // On the link itself, so it also plays from a journal moved to its own window (another monitor).
+    onRender: el => el.querySelector("a.mta-cue-link")?.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); playCue(ev.currentTarget.dataset.uuid); }),
     enricher: async match => {
       const a = document.createElement("a");
       a.className = "mta-cue-link"; a.dataset.uuid = match[1];
@@ -419,7 +423,7 @@ export function registerCues() {
       return a;
     }
   });
-  document.addEventListener("click", ev => {
+  onEveryDocument("click", ev => {
     const a = ev.target.closest?.(".mta-cue-link");
     if (!a) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -431,7 +435,7 @@ export function registerCues() {
     else if (msg?.action === "cue-stop") { if (msg.id) stopHere(msg.id); else for (const k of [...PLAYING.keys()]) stopHere(k); }
   }));
 
-  Hooks.on("renderSceneConfig", (app, html) => { if (game.user.isGM) narrationBox(app, html instanceof HTMLElement ? html : html[0]); });
+  Hooks.on("renderSceneConfig", (app, html) => { if (game.user.isGM) narrationBox(app, html?.nodeType === 1 ? html : html[0]); });
   for (const h of ["createItem", "updateItem", "deleteItem"]) Hooks.on(h, item => { if (item.type === "cue") CueBoard.instance?.render(); });
 
   Hooks.on("chatMessage", (log, message) => {

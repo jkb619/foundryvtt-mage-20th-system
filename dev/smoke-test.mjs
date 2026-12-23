@@ -60,6 +60,8 @@ try {
   if (CDP) await page.evaluate(keys => { window.__smokeAiWas = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)])); }, AI_KEYS);
   await page.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 });
   await page.waitForTimeout(3000);
+  // dev/release-check.mjs runs this once with the compendium module on and once with it off.
+  console.log(`Compendium (mta-compendium): ${await page.evaluate(() => game.modules.get("mta-compendium")?.active ? "on" : "off")} for this run`);
   // A key press counts as the user's first gesture: Foundry holds sound until there is one.
   await page.keyboard.press("Shift"); await page.waitForTimeout(300);
 
@@ -307,8 +309,41 @@ try {
         const d = await dialog(/Secondary Skill/); set(d, "name", "Pilot"); submit(d); await sleep(800); await mage.sheet.close();
         must(mage.items.some(i => i.type === "ability" && i.name === "Pilot"), "no Pilot ability"); return "Pilot added";
       });
+      await check("Books: Sorcerers and the Victorian era only with their PDFs in the library", async () => {
+        const B = await import("/systems/mta20/module/rules/books.mjs");
+        /** The type choices in the Create Actor or Create Item dialog. */
+        const createTypes = async cls => {
+          const p = cls.implementation.createDialog(); let d = null;
+          for (let i = 0; i < 60 && !d; i++) { d = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.('select[name="type"]')); if (!d) await sleep(100); }
+          must(d, `no Create ${cls.documentName} dialog`);
+          const types = [...d.element.querySelectorAll('select[name="type"] option')].map(o => o.value); await d.close(); await p.catch(() => null); return types;
+        };
+        const eraOptions = async () => {
+          const sc = game.settings.sheet; await sc.render({ force: true }); await sleep(1800);
+          const sel = sc.element.querySelector('select[name="mta20.era"]'); must(sel, "no Era setting");
+          const v = [...sel.options].map(o => o.value); await sc.close(); return v;
+        };
+        try {
+          B.BOOKS.override = new Set();   // the core book only
+          must(!(await createTypes(Actor)).includes("sorcerer"), "Sorcerer offered without M20 Sorcerer");
+          must(!(await createTypes(Item)).some(t => B.SORCERER_ITEMS.includes(t)), "Sorcerer items offered without M20 Sorcerer");
+          must(game.settings.get("mta20", "era") === "victorian" || !(await eraOptions()).includes("victorian"), "the Victorian era offered without its book");
+          B.BOOKS.override = new Set(["M20 Sorcerer", "M20 Victorian Age"]);
+          must((await createTypes(Actor)).includes("sorcerer"), "no Sorcerer with M20 Sorcerer");
+          must((await createTypes(Item)).includes("path"), "no Sorcerer Path with M20 Sorcerer");
+          must((await eraOptions()).includes("victorian"), "no Victorian era with its book");
+          return "hidden without the books, offered with them";
+        } finally { B.BOOKS.override = null; }
+      });
       await check("Tarot: the deck loads and the reader opens", async () => {
         const T = await import("/systems/mta20/module/apps/tarot.mjs");
+        if (!game.modules.get("mta-compendium")?.active) {
+          // Without the compendium there's no deck: the reader must still open and say where the cards come from.
+          must(!(await T.loadDeck()), "a deck without the compendium");
+          const app = new T.TarotReader(); await app.render({ force: true }); await sleep(1500);
+          must(app.element?.isConnected && /compendium/i.test(app.element.textContent), "the reader doesn't explain the missing deck"); await app.close();
+          return "no compendium: the reader opens and explains the deck comes with it";
+        }
         const deck = await T.loadDeck(); must(deck?.cards?.length >= 22, `deck: ${deck ? deck.cards?.length + " cards" : "not found (needs the compendium's tarot art)"}`);
         const app = new T.TarotReader(); await app.render({ force: true }); await sleep(1500); must(app.element?.isConnected, "no reader"); await app.close();
         return `${deck.cards.length} cards`;
@@ -352,6 +387,40 @@ try {
         const missing = (await Promise.all(files.map(async f => (await fetch(f, { method: "HEAD" })).ok ? null : f))).filter(Boolean);
         must(!missing.length, `missing files: ${missing.join(", ")}`);
         return `${docs.length} cues, ${ex.length} examples, ${files.length} files`;
+      });
+
+      await check("Windows detach to their own window (another monitor) and keep working there", async () => {
+        const Q = await import("/systems/mta20/module/apps/cues.mjs");
+        const H = await import("/systems/mta20/module/apps/st-hub.mjs");
+        const had = game.folders.map(f => f.id);
+        const cue = await Q.createCue({ name: "Smoke Test cue detach", system: { kind: "sound", origin: "file", src: "sounds/notify.wav", volume: 0.2, loop: true } });
+        const journal = await JournalEntry.implementation.create({ name: "Smoke Test journal detach", pages: [{ name: "Cue", type: "text", text: { content: `<p>@Cue[${cue.uuid}]{Play it}</p>` } }] });
+        const away = app => app.element && app.element.ownerDocument !== document;
+        const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+        const done = [];
+        try {
+          const apps = [["Storyteller tools", new H.StorytellerHub()], ["Cues board", Q.CueBoard.instance ?? new Q.CueBoard()], ["cue sheet", cue.sheet], ["character sheet", mage.sheet], ["journal", journal.sheet]];
+          for (const [label, app] of apps) {
+            await app.render({ force: true }); await sleep(600);
+            must(app.element.querySelector(".window-header [data-action=detach]") || app._canDetach?.(), `${label}: no Detach control`);
+            await app.detachWindow(); await until(() => away(app), `${label}: didn't move to its own window`);
+            await sleep(500); must(app.element.isConnected && app.element.textContent.trim().length > 10, `${label}: empty in its own window`);
+            if (label === "cue sheet") {
+              app.element.querySelector("[data-action=preview]").click(); await sleep(800);
+              must(Q.playing().includes(cue.id), "the cue sheet's Preview didn't play from its own window"); await Q.stopCue(cue);
+            }
+            if (label === "journal") {
+              const link = app.element.querySelector("a.mta-cue-link"); must(link, "no cue link in the detached journal");
+              link.click(); await sleep(800); must(Q.playing().includes(cue.id), "the journal's cue link didn't play from its own window"); await Q.stopCue(cue);
+            }
+            await app.attachWindow(); await until(() => app.element?.ownerDocument === document, `${label}: didn't come back`);
+            await app.close(); done.push(label);
+          }
+          return done.join(", ");
+        } finally {
+          for (const a of [...foundry.applications.instances.values()]) if (away(a)) try { await a.close(); } catch { /* gone */ }
+          await journal.delete(); await cue.delete(); await tidyFolders(had);
+        }
       });
 
       /* ---------- AI features, answered by the mock AI ---------- */

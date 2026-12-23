@@ -1,6 +1,7 @@
 import { MTA } from "../config.mjs";
 import { TEMPLATES, AFFINITY, TECHNOCRACY, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avatarRating } from "../rules/creation.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
+import { withoutSorcerer } from "../rules/books.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -45,7 +46,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       spec: s, step: this.step, kind: s.kind, isMage: s.kind === "mage", isSpirit: s.kind === "spirit", isSorcerer: s.kind === "sorcerer",
       steps: this.steps.map(([id, label], i) => ({ id, label, n: i + 1, active: id === this.step })),
       isFirst: this.steps[0][0] === this.step, isLast: this.steps.at(-1)[0] === this.step,
-      kinds: { mage: "Mage (Tradition, Technocrat or Disparate)", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer / Psychic", spirit: "Spirit" },
+      kinds: await withoutSorcerer({ mage: "Mage (Tradition, Technocrat or Disparate)", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer / Psychic", spirit: "Spirit" }),
       template: T, analysis: a,
       affiliations: Object.fromEntries([...Object.keys(AFFINITY), ...(s.affiliation && !(s.affiliation in AFFINITY) ? [s.affiliation] : [])].map(k => [k, k])),
       affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),

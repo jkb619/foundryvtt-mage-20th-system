@@ -66,7 +66,7 @@ function booksInIndex(data) {
  * The supplements in the AI Assistant's library (Storyteller only; null if the library can't be read), and how many
  * PDFs were judged by file name because they aren't indexed yet.
  */
-async function ownedBooks() {
+export async function ownedBooks() {
   try {
     const { libraryStatus, libraryData } = await import("../ai/retrieval.mjs");
     const st = await libraryStatus();

@@ -420,7 +420,7 @@ export function registerNpcVoice() {
   // Cast voices button in the Actors sidebar (Storyteller, with a voice provider set up).
   Hooks.on("renderActorDirectory", (app, html) => {
     if (!game.user.isGM || !anyVoiceReady()) return;
-    const root = html instanceof HTMLElement ? html : html[0];
+    const root = html?.nodeType === 1 ? html : html[0];
     if (root.querySelector(".mta-voicecast-btn")) return;
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "mta-voicecast-btn mta-ai";
@@ -431,7 +431,7 @@ export function registerNpcVoice() {
   Hooks.on("renderTokenHUD", (hud, html) => {
     if (!game.user.isGM || !(aiReady() || anyVoiceReady())) return;
     const doc = hud.object?.document; if (!doc?.actor) return;
-    const root = html instanceof HTMLElement ? html : html[0];
+    const root = html?.nodeType === 1 ? html : html[0];
     const col = root.querySelector(".col.right") ?? root.querySelector(".right");
     if (!col || col.querySelector(".mta-talk-btn")) return;
     const b = document.createElement("button");

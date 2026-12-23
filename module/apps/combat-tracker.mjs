@@ -20,7 +20,7 @@ export function registerCombatTracker() {
     hint: "Under each fighter you can see (your own characters, or everyone for the Storyteller): health, Willpower, Paradox, defences held in reserve and zone; and under the acting character, its planned actions.",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => rerender()
   });
-  Hooks.on("renderCombatTracker", (app, html) => decorate(html instanceof HTMLElement ? html : html[0], app));
+  Hooks.on("renderCombatTracker", (app, html) => decorate(html?.nodeType === 1 ? html : html[0], app));
   // Things the tracker doesn't redraw for by itself: a fighter's sheet changing, a turn plan or reserved defence.
   Hooks.on("updateActor", actor => { if (game.combat?.combatants.some(c => c.actor === actor || c.actorId === actor.id)) rerender(); });
   Hooks.on("mta20TurnPlan", rerender);

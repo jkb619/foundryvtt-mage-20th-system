@@ -11,6 +11,7 @@
  *  - Each player sets their own volume (System Settings → "Scene ambience volume"; 0 turns it off).
  */
 import { generateStructured, aiReady } from "../ai/providers.mjs";
+import { onEveryDocument } from "../detached.mjs";
 
 export const LAYERS = {
   room: "Room tone", rain: "Rain", wind: "Wind", city: "City rumble", hum: "Electrical hum", drip: "Dripping water",
@@ -39,7 +40,7 @@ export function registerAmbience() {
     if (Array.isArray(sounds.tools)) sounds.tools.push(tool); else sounds.tools.mtaAmbience = tool;
   });
   // Browsers only start sound after the player has clicked something: resume then.
-  document.addEventListener("pointerdown", () => engine.resume(), { capture: true });
+  onEveryDocument("pointerdown", () => engine.resume(), { capture: true });
 }
 
 const mixOf = scene => scene?.getFlag("mta20", "ambience") ?? null;

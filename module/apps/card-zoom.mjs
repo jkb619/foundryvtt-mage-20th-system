@@ -9,11 +9,14 @@
  *  - any chat message itself: a larger, easier-to-read copy appears beside the chat panel.
  * Each player chooses how much of this they want with the "chatZoom" client setting (all / pictures / off).
  */
+import { onEveryDocument } from "../detached.mjs";
 
 const DELAY = 500;          // ms the cursor must rest on a card
 const CHAT_IMG = ".chat-message img";
 const SKIP = ".message-header img, .mta-card-head img, .mta-die, img.mta-glyph";
 let box = null, timer = null, current = null;
+/** The window the zoom shows in (the main page, or a detached window). */
+let win = window;
 const mode = () => { try { return game.settings.get("mta20", "chatZoom"); } catch { return "all"; } };
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -78,16 +81,16 @@ function showMessage(t) {
   box.replaceChildren(Object.assign(document.createElement("ol"), { className: "chat-log mta-zoom-msg" }));
   box.firstChild.append(copy);
   const scale = 1.5, baseW = Math.max(260, t.getBoundingClientRect().width);
-  const w = Math.min(Math.round(baseW * scale), Math.round(window.innerWidth * 0.6));
+  const w = Math.min(Math.round(baseW * scale), Math.round(win.innerWidth * 0.6));
   box.style.setProperty("--zw", `${w}px`); box.style.setProperty("--zscale", scale);
-  box.style.maxHeight = `${Math.round(window.innerHeight * 0.85)}px`;
+  box.style.maxHeight = `${Math.round(win.innerHeight * 0.85)}px`;
   box.style.left = "0px"; box.style.top = "0px"; box.classList.add("measuring");
-  const r = t.getBoundingClientRect(), bh = Math.min(box.offsetHeight, window.innerHeight * 0.85), gap = 14;
+  const r = t.getBoundingClientRect(), bh = Math.min(box.offsetHeight, win.innerHeight * 0.85), gap = 14;
   box.classList.remove("measuring");
   // The chat panel is usually on the right, so open to the left of the message (or the right if there is no room).
   let left = r.left - gap - w;
-  if (left < 8) left = Math.min(r.right + gap, window.innerWidth - w - 8);
-  const top = Math.max(8, Math.min(r.top, window.innerHeight - bh - 8));
+  if (left < 8) left = Math.min(r.right + gap, win.innerWidth - w - 8);
+  const top = Math.max(8, Math.min(r.top, win.innerHeight - bh - 8));
   box.style.left = `${Math.max(8, left)}px`; box.style.top = `${top}px`;
   box.classList.add("show");
   current = t;
@@ -99,7 +102,10 @@ function show(t) {
   box ??= document.createElement("div");
   box.className = "mta20 mta-card-zoom";
   box.style.maxHeight = "";
-  if (!box.isConnected) document.body.append(box);
+  // In the card's own window: the main page, or a window detached to another monitor.
+  const doc = t.ownerDocument ?? document;
+  if (!box.isConnected || box.ownerDocument !== doc) doc.body.append(box);
+  win = doc.defaultView ?? window;
   if (d.message) return showMessage(t);
   box.innerHTML = '<img alt=""/><div class="cap"></div>';
   const img = box.querySelector("img");
@@ -108,16 +114,16 @@ function show(t) {
   const cap = box.querySelector(".cap");
   cap.textContent = d.caption; cap.hidden = !d.caption;
   // Tarot cards: about 2.5 times the table card. Other pictures keep their shape, within most of the screen.
-  const maxH = Math.min(d.w ? 480 : 360, Math.round(window.innerHeight * 0.8) - 40), maxW = Math.min(560, Math.round(window.innerWidth * 0.9) - 20);
+  const maxH = Math.min(d.w ? 480 : 360, Math.round(win.innerHeight * 0.8) - 40), maxW = Math.min(560, Math.round(win.innerWidth * 0.9) - 20);
   const ratio = d.w && d.h ? d.w / d.h : 0.6;
   let h = Math.min(maxH, d.h || maxH), w = Math.round(h * ratio);
   if (w > maxW) { w = maxW; h = Math.round(w / ratio); }
   box.style.setProperty("--zw", `${w}px`); box.style.setProperty("--zh", `${h}px`);
   const r = t.getBoundingClientRect(), gap = 14, boxH = h + (d.caption ? 34 : 14);
   let left = r.right + gap;
-  if (left + w > window.innerWidth - 8) left = r.left - gap - w;
-  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
-  const top = Math.max(8, Math.min(r.top + r.height / 2 - boxH / 2, window.innerHeight - boxH - 8));
+  if (left + w > win.innerWidth - 8) left = r.left - gap - w;
+  left = Math.max(8, Math.min(left, win.innerWidth - w - 8));
+  const top = Math.max(8, Math.min(r.top + r.height / 2 - boxH / 2, win.innerHeight - boxH - 8));
   box.style.left = `${left}px`; box.style.top = `${top}px`;
   box.classList.add("show");
   current = t;
@@ -126,14 +132,14 @@ function show(t) {
 /** Document-wide listeners, set up once at init. */
 export function registerCardZoom() {
   let touch = false;
-  document.addEventListener("pointerdown", ev => {
+  onEveryDocument("pointerdown", ev => {
     touch = ev.pointerType === "touch" || ev.pointerType === "pen";
     const t = touch ? zoomTarget(ev.target) : null;
     if (t && t === current && box?.classList.contains("show")) return hideZoom();   // second tap on the same card hides it
     hideZoom();
     if (t) show(t);                                                                    // touch: show at once, no hover delay
   }, { capture: true, passive: true });
-  document.addEventListener("mouseover", ev => {
+  onEveryDocument("mouseover", ev => {
     if (touch) return;   // browsers fake a mouseover after a tap; the tap already handled it
     const t = zoomTarget(ev.target);
     if (t && t === current) return;
@@ -142,11 +148,11 @@ export function registerCardZoom() {
     current = t;
     timer = setTimeout(() => { if (current === t) show(t); }, DELAY);
   });
-  document.addEventListener("mouseout", ev => {
+  onEveryDocument("mouseout", ev => {
     if (touch || !current) return;
     if (ev.relatedTarget && current.contains(ev.relatedTarget)) return;
     if (ev.target === current || current.contains(ev.target)) hideZoom();
   });
-  document.addEventListener("mousemove", ev => { if (ev.movementX || ev.movementY) touch = false; }, { passive: true });
-  for (const type of ["wheel", "keydown"]) document.addEventListener(type, hideZoom, { capture: true, passive: true });
+  onEveryDocument("mousemove", ev => { if (ev.movementX || ev.movementY) touch = false; }, { passive: true });
+  for (const type of ["wheel", "keydown"]) onEveryDocument(type, hideZoom, { capture: true, passive: true });
 }

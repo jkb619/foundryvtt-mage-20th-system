@@ -53,6 +53,8 @@ https://raw.githubusercontent.com/jkb619/foundryvtt-mage-20th-system/main/system
 
 Foundry then offers updates whenever a new version is released. Your PDF library lives in the system's persistent storage folder, so updates keep it (uninstalling the system deletes it).
 
+**What you need:** the Mage 20th core book. Supplement content appears when its PDF is in your PDF library (Storyteller tools → PDF library): the Victorian era with *M20 Victorian Age*, Sorcerer characters and their Paths, rituals, psychic powers, societies and tools with *M20 Sorcerer*, and each book's optional rules with that book. A world already set to the Victorian era, and sorcerers you already have, keep working. The companion compendium is optional: without it the system works in full except the Tarot deck's card art.
+
 **With git:** clone this repository into your Foundry Data folder as `systems/mta20` (the folder name must match the system id):
 
 ```

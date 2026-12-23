@@ -352,7 +352,7 @@ export function registerChase() {
   Hooks.on("renderTokenHUD", (hud, html) => {
     if (!game.user.isGM) return;
     const doc = hud.object?.document; if (!doc?.actor) return;
-    const root = html instanceof HTMLElement ? html : html[0];
+    const root = html?.nodeType === 1 ? html : html[0];
     const col = root.querySelector(".col.right") ?? root.querySelector(".right");
     if (!col || col.querySelector(".mta-chase-btn")) return;
     const on = inChase(doc);
