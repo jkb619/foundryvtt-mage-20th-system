@@ -1,5 +1,5 @@
 /**
- * Films from play (Storyteller): a "film kit" for an AI video maker (Dreamina / Seedance and the like), written into
+ * Films from play (Storyteller): a "film kit" for an AI video maker (Kling, Dreamina / Seedance, Higgsfield or a custom one; see filmProfile), written into
  * the world's own folder: Data/worlds/<world>/mta20-films/.
  *
  *  - Reference kits (kits/<name>/), made once and reused: four views of a character, item or place drawn from its own
@@ -12,7 +12,7 @@
  *  - Make a film of this fight (a card when a combat ends): the AI turns the fight's log (attacks, rolls, damage, magick,
  *    narration) into a shot list; each shot gets a prompt file (camera, action, who's in frame and which reference files
  *    to attach, dialogue, sound, music, length, transition) and its spoken lines as audio. Plus script.md (the
- *    storyboard), music.txt and README.txt (how to take it to Dreamina). Written to <story>/<fight>/: the story is the
+ *    storyboard), music.txt and README.txt (how to take it to that video maker). Written to <story>/<fight>/: the story is the
  *    adventure the fight belongs to.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
@@ -28,7 +28,53 @@ const cut = (t, n) => { t = String(t ?? ""); return t.length > n ? `${t.slice(0,
 export const slug = t => String(t ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "untitled";
 /** The world's film folder. */
 export const filmRoot = () => `worlds/${game.world.id}/mta20-films`;
-const MAX_REFS = 12;   // Seedance 2.0 takes up to 12 reference files a generation (Dreamina's FAQ)
+/**
+ * Video-maker profiles: how a kit is laid out for the maker the Storyteller uses (world setting "filmMaker").
+ *  - grouping: "elements" (each subject made once as a reusable character / Element; shots name them) or "files"
+ *    (each shot lists the image files to attach).
+ *  - maxRefs: Elements or files a generation; views: how many of a subject's four views it takes (1-4).
+ *  - voice: "bind" (a voice profile bound to the character), "attach" (each shot's spoken lines attached as audio) or
+ *    "none" (the maker makes no sound: the lines are laid over the take in an editor).
+ *  - promptMax: the prompt box's character limit (0: none); lengths: the clip lengths it offers ("5,10", "4-15", "" any).
+ * Kling: Elements of 4 images (1 main + 3) with a bound 5-30 s voice, up to 7 a generation, 2500-character prompts.
+ * Dreamina / Seedance 2.0: up to 12 reference files, 4-15 s. Higgsfield: limits differ by model; set for Seedance there. "custom" is the world setting "filmCustom".
+ */
+export const MAKERS = { kling: "Kling (Elements)", seedance: "Dreamina / Seedance", higgsfield: "Higgsfield", other: "Another video maker", custom: "Custom (Configure → Custom video maker)" };
+const PROFILES = {
+  kling: { label: "Kling", grouping: "elements", maxRefs: 7, views: 4, voice: "bind", promptMax: 2500, lengths: "5,10", notes: "" },
+  seedance: { label: "Dreamina / Seedance", grouping: "files", maxRefs: 12, views: 4, voice: "attach", promptMax: 0, lengths: "4-15", notes: "" },
+  higgsfield: { label: "Higgsfield", grouping: "files", maxRefs: 12, views: 4, voice: "attach", promptMax: 0, lengths: "4-15", notes:
+    "Higgsfield runs several video models, and each has its own limits; these suit Seedance there (it takes many more references, named in the prompt with @: type @ and pick the file). A model with fewer references takes the first ones listed. For a close-up of someone talking, Intone (a talking character, up to 30 s of speech) can use the shot's audio." },
+  other: { label: "your video maker", grouping: "files", maxRefs: 8, views: 4, voice: "attach", promptMax: 0, lengths: "", notes: "" }
+};
+export const CUSTOM_DEFAULT = { label: "My video maker", grouping: "files", maxRefs: 4, views: 2, voice: "attach", promptMax: 1500, lengths: "5,10", notes: "" };
+const maker = () => { try { return game.settings.get("mta20", "filmMaker") || "kling"; } catch { return "kling"; } };
+/** A profile, its values checked (a custom one can hold anything). */
+export function filmProfile(key = maker()) {
+  let raw = PROFILES[key];
+  if (key === "custom") { try { raw = { ...CUSTOM_DEFAULT, ...(game.settings.get("mta20", "filmCustom") ?? {}) }; } catch { raw = CUSTOM_DEFAULT; } }
+  raw ??= PROFILES.kling;
+  const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  return {
+    key: PROFILES[key] || key === "custom" ? key : "kling",
+    label: String(raw.label ?? "").trim() || "your video maker",
+    grouping: raw.grouping === "elements" ? "elements" : "files",
+    maxRefs: int(raw.maxRefs, 1, 50, 4), views: int(raw.views, 1, 4, 4),
+    voice: ["bind", "attach", "none"].includes(raw.voice) ? raw.voice : "attach",
+    promptMax: int(raw.promptMax, 0, 100000, 0), lengths: String(raw.lengths ?? "").trim(), notes: String(raw.notes ?? "").trim()
+  };
+}
+/** A shot's length snapped to one the maker offers: { sec, wanted }. */
+export function snapLength(seconds, lengths) {
+  const want = Math.max(1, Math.round(Number(seconds) || 5));
+  const range = String(lengths ?? "").match(/^\s*(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*$/);
+  if (range) return { sec: Math.min(Number(range[2]), Math.max(Number(range[1]), want)), wanted: want };
+  const opts = String(lengths ?? "").split(/[,\s]+/).map(Number).filter(n => n > 0);
+  if (!opts.length) return { sec: want, wanted: want };
+  return { sec: opts.reduce((b, n) => Math.abs(n - want) < Math.abs(b - want) ? n : b, opts[0]), wanted: want };
+}
+/** Cut text to `max` characters at a word, marked. */
+const cutWord = (t, max) => t.length <= max ? t : `${t.slice(0, Math.max(0, max - 1)).replace(/\s+\S*$/, "")}…`;
 const STYLE = "Photorealistic cinematic still, natural skin and material texture, real-world lighting, shot on 35mm film, shallow depth of field. No text, no captions, no watermarks.";
 
 /* ---------------- files ---------------- */
@@ -128,6 +174,12 @@ export async function makeKit(doc, { look = baseLook(), voices = true, onStep = 
       try { const { blob, ext } = await speak(line, { provider: p?.provider, voice: p?.voice, notes: p?.notes, speed: p?.speed, feature: "Films" }); voiceFiles.push(await saveFile(dir, `voice-${i + 1}.${ext}`, blob)); }
       catch (err) { console.warn("mta20 | film voice sample", err); break; }
     }
+    // One longer clip (the lines read together) for makers that learn a voice from 5-30 seconds (Kling's voice binding).
+    if (voiceFiles.length) {
+      onStep(`${doc.name}: voice profile…`);
+      try { const { blob, ext } = await speak(d.sample_lines.slice(0, 6).join(" … "), { provider: p?.provider, voice: p?.voice, notes: p?.notes, speed: p?.speed, feature: "Films" }); voiceFiles.push(await saveFile(dir, `voice-profile.${ext}`, blob)); }
+      catch (err) { console.warn("mta20 | film voice profile", err); }
+    }
     if (voiceFiles.length) await saveFile(dir, "voice.txt", `${doc.name}'s voice: ${d.voice_note}\n\n${d.sample_lines.slice(0, voiceFiles.length).map((l, i) => `voice-${i + 1}: ${l}`).join("\n")}\n`);
   }
   const kit = { kind, dir, images, prompt: describe, voices: voiceFiles, voiceNote: d.voice_note ?? "", made: Date.now() };
@@ -180,12 +232,35 @@ const filmSchema = places => ({ type: "object", additionalProperties: false, req
   } });
 
 /** The references for a shot, within the video maker's limit: two views of each person, then the place, then more views. */
-function shotRefs(shot, kits, placeKit) {
-  const out = [], people = shot.subjects.map(n => kits.get(n)).filter(Boolean);
-  for (const k of people) out.push(...k.images.slice(0, 2));
-  if (placeKit) out.push(...placeKit.images.slice(0, 2));
-  for (const k of people) out.push(...k.images.slice(2));
-  return [...new Set(out)].slice(0, MAX_REFS);
+function shotRefs(shot, kits, placeKit, prof = filmProfile()) {
+  const out = [], people = shot.subjects.map(n => kits.get(n)).filter(Boolean), first = Math.min(2, prof.views);
+  for (const k of people) out.push(...k.images.slice(0, first));
+  if (placeKit) out.push(...placeKit.images.slice(0, first));
+  for (const k of people) out.push(...k.images.slice(first, prof.views));
+  return [...new Set(out)].slice(0, prof.maxRefs);
+}
+
+/** The prompt to paste: everything the shot needs, cut down (least needed first) to the maker's limit. */
+function shotPrompt(s, { look, local, placeKit, placeName, prof }) {
+  const spoken = prof.voice !== "none";
+  const said = s.dialogue?.length ? (spoken ? `Dialogue: ${s.dialogue.map(l => `${l.speaker} (${l.delivery}): "${l.line}"`).join(" ")}` : `${[...new Set(s.dialogue.map(l => l.speaker))].join(" and ")} speak (mouths moving; no audio).`) : "";
+  const vo = spoken && String(s.narration ?? "").trim() ? `Voiceover (narrator): "${s.narration}"` : "";
+  const who = full => s.subjects.length ? `In frame: ${s.subjects.map(nm => full ? `${nm} (${local.get(nm)?.prompt ?? nm})` : nm).join("; ")}` : "";
+  const where = full => placeKit && full ? `Location: ${placeKit.prompt}` : placeName ? `Location: ${placeName}` : "";
+  const shortLook = `Look: ${STYLE.split(".")[0]}. ${look.era}; ${look.setting}; ${look.time_of_day}.`;
+  // Each level drops or shortens the least needed part.
+  const levels = [
+    { look: lookText(look), who: who(true), where: where(true), sfx: true, music: true },
+    { look: lookText(look), who: who(true), where: where(true), sfx: true, music: false },
+    { look: lookText(look), who: who(true), where: where(false), sfx: false, music: false },
+    { look: lookText(look), who: who(false), where: where(false), sfx: false, music: false },
+    { look: shortLook, who: who(false), where: where(false), sfx: false, music: false }
+  ];
+  const build = L => [L.look, `Camera: ${s.camera}`, `Action: ${s.action}`, L.who, L.where, said, vo,
+    L.sfx ? `Sound effects: ${s.sfx}` : "", L.music ? `Music: ${s.music}` : ""].filter(Boolean).join("\n");
+  if (!prof.promptMax) return build(levels[0]);
+  for (const L of levels) { const t = build(L); if (t.length <= prof.promptMax) return t; }
+  return cutWord(build(levels.at(-1)), prof.promptMax);
 }
 
 /** Kits for actors and scenes, made where missing (when asked). */
@@ -205,9 +280,10 @@ async function kitsFor(docs, { look, makeKits, voices, onStep }) {
  * voiceover spoken), script.md, music.txt, README.txt, and a Films journal. Returns { dir, title, shots, journal }.
  */
 async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, voices, header, onStep }) {
+  const prof = filmProfile();
   const copy = async (k, name) => {
     const out = [];
-    for (const p of k.images) { onStep(`Copying ${name}'s references…`); out.push(await saveFile(`${dir}/subjects/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob())); }
+    for (const p of k.images.slice(0, prof.views)) { onStep(`Copying ${name}'s references…`); out.push(await saveFile(`${dir}/subjects/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob())); }
     for (const p of k.voices ?? []) out.push(await saveFile(`${dir}/voices/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob()));
     await saveFile(`${dir}/subjects/${slug(name)}`, "prompt.txt", `${k.prompt}\n\n${lookText(look)}`);
     return { ...k, images: out.filter(p => /\.(webp|png|jpe?g)$/i.test(p)), voices: out.filter(p => /\.(mp3|wav|ogg)$/i.test(p)) };
@@ -226,7 +302,8 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
   for (const [i, s] of (f.shots ?? []).entries()) {
     const n = String(i + 1).padStart(2, "0");
     const placeName = sceneOf(s), placeKit = placeName ? places.get(placeName) : null;
-    const refs = shotRefs(s, local, placeKit);
+    const refs = shotRefs(s, local, placeKit, prof);
+    const len = snapLength(s.seconds, prof.lengths);
     const audio = [];
     if (voices && anyVoiceReady()) {
       for (const [j, l] of (s.dialogue ?? []).entries()) {
@@ -235,17 +312,24 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
       }
       if (String(s.narration ?? "").trim()) { onStep(`Shot ${n}: the voiceover…`); try { audio.push(await say(s.narration, { delivery: "a film trailer's narrator", file: `${n}-voiceover` })); } catch (err) { console.warn("mta20 | voiceover", err); } }
     }
-    const text = [`SHOT ${n} of ${f.shots.length}: ${s.title} (${s.seconds} s)`, "", lookText(look), "",
-      `Camera: ${s.camera}`, `Action: ${s.action}`,
-      s.subjects.length ? `In frame: ${s.subjects.map(nm => `${nm} (${local.get(nm)?.prompt ?? nm})`).join("; ")}` : "",
-      placeKit ? `Location: ${placeKit.prompt}` : placeName ? `Location: ${placeName}` : "",
-      s.dialogue?.length ? `Dialogue:\n${s.dialogue.map(l => `  ${l.speaker} (${l.delivery}): "${l.line}"`).join("\n")}` : "Dialogue: none",
-      String(s.narration ?? "").trim() ? `Voiceover (narrator): "${s.narration}"` : "",
-      `Sound effects: ${s.sfx}`, `Music: ${s.music}`, `Transition: ${s.transition}`, "",
-      `Attach these references (${refs.length}, of the ${MAX_REFS} allowed):\n${refs.map(p => `  ${rel(p)}`).join("\n") || "  (none)"}`,
-      audio.length ? `Attach this audio:\n${audio.map(p => `  ${rel(p)}`).join("\n")}` : ""].filter(x => x !== "").join("\n");
+    const prompt = shotPrompt(s, { look, local, placeKit, placeName, prof });
+    const elements = [...s.subjects.filter(nm => local.has(nm)).map(nm => `  ${nm}  (subjects/${slug(nm)}/)`), ...(placeKit ? [`  ${placeName}  (subjects/${slug(placeName)}/)`] : [])].slice(0, prof.maxRefs);
+    const audioHead = { bind: "Audio (the lines in the characters' game voices; for the edit, if the maker's bound voices miss):", attach: "Attach this audio:", none: "Audio, to lay over the take in an editor:" }[prof.voice];
+    const text = [`SHOT ${n} of ${f.shots.length}: ${s.title}`, `Length: ${len.sec} s${len.sec !== len.wanted ? ` (the shot wants ${len.wanted})` : ""}`, "§",
+      `PROMPT (paste this${prof.promptMax ? `; ${prompt.length} of ${prof.promptMax} characters` : ""}):`, prompt, "§",
+      "ATTACH",
+      prof.grouping === "elements"
+        ? `Elements to use (${elements.length}, of the ${prof.maxRefs} allowed; each made once in ${prof.key === "kling" ? "Kling's Element Library" : prof.label} from subjects/<name>/, the first view as the main image):\n${elements.join("\n") || "  (none)"}`
+        : `Attach these references (${refs.length}, of the ${prof.maxRefs} allowed):\n${refs.map(p => `  ${rel(p)}`).join("\n") || "  (none)"}`,
+      audio.length ? `${audioHead}\n${audio.map(p => `  ${rel(p)}`).join("\n")}` : "", "§",
+      "NOTES",
+      prof.voice === "none" && s.dialogue?.length ? `Dialogue:\n${s.dialogue.map(l => `  ${l.speaker} (${l.delivery}): "${l.line}"`).join("\n")}` : "",
+      prof.voice === "none" && String(s.narration ?? "").trim() ? `Voiceover (narrator): "${s.narration}"` : "",
+      prof.promptMax && !prompt.includes("Sound effects:") ? `Sound effects: ${s.sfx}` : "",
+      prof.promptMax && !prompt.includes("Music:") ? `Music: ${s.music}` : "",
+      `Transition: ${s.transition}`].filter(x => x !== "").join("\n").replace(/^§$/gm, "").replace(/\n{3,}/g, "\n\n");
     await saveFile(`${dir}/shots`, `${n}.txt`, text);
-    shots.push({ n, ...s, place: placeName, refs: refs.map(rel), audio: audio.map(rel) });
+    shots.push({ n, ...s, seconds: len.sec, place: placeName, refs: refs.map(rel), audio: audio.map(rel) });
   }
   onStep("Writing the script…");
   const total = shots.reduce((t, s) => t + (Number(s.seconds) || 0), 0);
@@ -253,7 +337,7 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
     ...shots.map(s => `## ${s.n}. ${s.title} (${s.seconds} s)\n**Camera:** ${s.camera}${s.place ? ` · *${s.place}*` : ""}\n\n${s.action}\n\n${s.dialogue?.length ? s.dialogue.map(l => `> **${l.speaker}** (${l.delivery}): ${l.line}`).join("\n") + "\n\n" : ""}${String(s.narration ?? "").trim() ? `> *Voiceover:* ${s.narration}\n\n` : ""}*Sound:* ${s.sfx} · *Music:* ${s.music} · *Then:* ${s.transition}\n`)].join("\n");
   await saveFile(dir, "script.md", script, "text/markdown");
   await saveFile(dir, "music.txt", `${f.title}: the score\n\n${f.music}\n\n${shots.map(s => `${s.n}: ${s.music}`).join("\n")}\n`);
-  await saveFile(dir, "README.txt", README(f.title, shots.length));
+  await saveFile(dir, "README.txt", readmeFor(prof, f.title, shots.length));
   const jf = game.folders.find(x => x.type === "JournalEntry" && x.name === "Films") ?? await Folder.implementation.create({ name: "Films", type: "JournalEntry", color: "#3a1d5e" });
   const journal = await JournalEntry.implementation.create({ name: `Film: ${f.title}`, folder: jf.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { film: { dir, from: header } } },
     pages: [{ name: "Storyboard", type: "text", text: { content: `<p><b>Folder:</b> <code>Data/${esc(dir)}</code></p><p><em>${esc(f.logline)}</em></p><p>${esc(lookText(look))}</p>${shots.map(s => `<h3>${s.n}. ${esc(s.title)} (${s.seconds} s)</h3><p><b>${esc(s.camera)}</b>${s.place ? ` · <em>${esc(s.place)}</em>` : ""}</p><p>${esc(s.action)}</p>${s.dialogue?.length ? `<blockquote>${s.dialogue.map(l => `<p><b>${esc(l.speaker)}</b>: ${esc(l.line)}</p>`).join("")}</blockquote>` : ""}${String(s.narration ?? "").trim() ? `<p><em>Voiceover: ${esc(s.narration)}</em></p>` : ""}`).join("")}` } }] });
@@ -361,23 +445,84 @@ export async function storyFilmDialog(folder) {
   finally { try { note?.remove?.(); ui.notifications.remove?.(note); } catch { /* gone */ } }
 }
 
-const README = (title, n) => `${title}: a film kit for an AI video maker
+/** README.txt for the kit, in the profile's terms. */
+function readmeFor(prof, title, n) {
+  const views = prof.views === 1 ? "its front view" : `its ${prof.views} views`;
+  const lengths = prof.lengths ? `Each shot's length is set to one ${prof.label} offers (${prof.lengths} s); "Length" in the shot says it.` : `Set the length to the shot's "Length".`;
+  const prompt = prof.promptMax ? `The PROMPT block fits ${prof.label}'s ${prof.promptMax}-character box (the least needed details were dropped first; they're under NOTES).` : `The PROMPT block holds the whole shot, with the "World and look" line that keeps every shot in the same world.`;
+  const voice = {
+    bind: `For a character, bind a voice: voices/<name>/voice-profile.mp3 (about 20 seconds of their game voice); the shorter voice-1…6 clips are there too.`,
+    attach: `If the shot lists audio, attach it: those are the lines spoken in that shot, in the characters' voices (and the narrator's voiceover). voices/<name>/ has samples of each voice, for tools that learn a voice from samples.`,
+    none: `${prof.label} makes no sound here: the shot's lines are spoken in the characters' voices as audio files; lay them over the take in an editor (the words are under NOTES).`
+  }[prof.voice];
+  const head = `${title}: a film kit for ${prof.label}
 
-Made by the Mage: The Ascension 20th system for Foundry VTT. ${n} shots, each a file in shots/.
-
-How to make it in Dreamina (Seedance), shot by shot:
- 1. New video, with references ("reference" or "all-round reference" mode).
- 2. Upload the files listed under "Attach these references" in the shot's .txt (all inside this folder;
-    Seedance 2.0 takes up to 12). They're views of the people and the place in the shot.
- 3. If the shot lists audio, attach it: those are the lines spoken in that shot, in the characters' voices.
-    voices/<name>/ has six samples of each voice, for tools that learn a voice from samples.
- 4. Paste the whole .txt as the prompt (the "World and look" block keeps every shot the same world).
- 5. Set the length to the shot's seconds; generate; keep the take you like.
- 6. Put the takes in order (01, 02, …) in any editor; music.txt is the brief for the score.
-
-subjects/<name>/: four reference views and prompt.txt (how it looks on screen).
-script.md: the whole storyboard.
+Made by the Mage: The Ascension 20th system for Foundry VTT. ${n} shots, each a file in shots/: PROMPT (paste it), ATTACH (what goes with it), NOTES.
 `;
+  const tail = ` Put the takes in order (01, 02, …) in any editor; music.txt is the brief for the score.
+
+subjects/<name>/: ${views} and prompt.txt (how it looks on screen). script.md: the whole storyboard.${prof.notes ? `\n\nNotes for ${prof.label}:\n${prof.notes}` : ""}
+`;
+  if (prof.grouping === "elements") return `${head}
+Once: make each folder in subjects/ a reusable ${prof.key === "kling" ? "Element (Kling → Element Library → new Element)" : `character / element in ${prof.label}`}:
+ 1. Name it as the folder's person, thing or place (the names the shots use).
+ 2. Upload ${views}: 1-front (or 1-wide for a place) as the main image${prof.views > 1 ? ", the others as additional images" : ""}.
+ 3. ${voice}
+
+Then, shot by shot (shots/01.txt, 02.txt, …):
+ 4. New video with ${prof.key === "kling" ? "Elements" : "your saved elements"}; pick the ones listed under "Elements to use" (up to ${prof.maxRefs}).
+ 5. Paste the PROMPT block. ${prompt}
+ 6. ${lengths} Generate; keep the take you like.
+ 7.${tail}`;
+  return `${head}
+${prof.key === "seedance" ? "How to make it in Dreamina (Seedance), shot by shot:" : `How to make it in ${prof.label}, shot by shot:`}
+ 1. New video, with references${prof.key === "seedance" ? ' ("reference" or "all-round reference" mode)' : ""}.
+ 2. Upload the files listed under "Attach these references" (all inside this folder; up to ${prof.maxRefs}). They're views of the people and the place in the shot.
+ 3. ${voice}
+ 4. Paste the PROMPT block. ${prompt}
+ 5. ${lengths} Generate; keep the take you like.
+ 6.${tail}`;
+}
+
+/* ---------------- the custom video maker ---------------- */
+
+const { ApplicationV2 } = foundry.applications.api;
+/** Configure → "Custom video maker": the values of the "custom" profile. */
+export class FilmCustomMaker extends ApplicationV2 {
+  static DEFAULT_OPTIONS = { id: "mta20-film-custom", tag: "form", classes: ["mta20", "mta-dialog", "mta-film-custom"], window: { title: "Custom video maker", icon: "fa-solid fa-clapperboard", resizable: true }, position: { width: 560, height: "auto" } };
+
+  async _renderHTML() {
+    const c = filmProfile("custom");
+    const sel = (name, opts, v) => `<select name="${name}">${Object.entries(opts).map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    const el = document.createElement("div");
+    el.className = "mta-film-custom-body";
+    el.innerHTML = `
+      <p>For a video maker the built-in profiles don't cover: say how it takes references, voices and prompts, and the film kits are laid out to match.</p>
+      <label>Name <input type="text" name="label" value="${esc(c.label)}"></label>
+      <label>References ${sel("grouping", { files: "Image files attached to each shot", elements: "Saved characters / elements, made once and named in each shot" }, c.grouping)}</label>
+      <label>Most references (files or elements) a generation <input type="number" name="maxRefs" min="1" max="50" value="${c.maxRefs}"></label>
+      <label>Views of each subject (of the four made) <input type="number" name="views" min="1" max="4" value="${c.views}"></label>
+      <label>Voices ${sel("voice", { attach: "Attach each shot's spoken lines as audio", bind: "Bind a voice sample to each character", none: "No audio: lay the lines over the takes in an editor" }, c.voice)}</label>
+      <label>Prompt limit, characters (0: none) <input type="number" name="promptMax" min="0" value="${c.promptMax}"></label>
+      <label>Clip lengths, seconds <input type="text" name="lengths" value="${esc(c.lengths)}" placeholder="5,10 or 4-15; empty: any"></label>
+      <label>Notes for the README <textarea name="notes" rows="3" placeholder="Anything else to remember when making the film there">${esc(c.notes)}</textarea></label>
+      <label class="mta-check"><input type="checkbox" name="use" checked> Lay this world's film kits out for it</label>
+      <footer class="form-footer"><button type="submit"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>`;
+    return el;
+  }
+
+  _replaceHTML(result, content) {
+    content.replaceChildren(result);
+    this.element.onsubmit = async ev => {
+      ev.preventDefault();
+      const f = this.element.elements;
+      await game.settings.set("mta20", "filmCustom", { label: f.label.value, grouping: f.grouping.value, maxRefs: Number(f.maxRefs.value), views: Number(f.views.value), voice: f.voice.value, promptMax: Number(f.promptMax.value), lengths: f.lengths.value, notes: f.notes.value });
+      if (f.use.checked) await game.settings.set("mta20", "filmMaker", "custom");
+      ui.notifications.info(`Film kits: ${filmProfile("custom").label} saved.`);
+      this.close();
+    };
+  }
+}
 
 /* ---------------- the end-of-combat card ---------------- */
 
@@ -390,7 +535,7 @@ export async function filmDialog(fight) {
   const missing = actors.filter(a => !kitOf(a));
   const r = await DialogV2.prompt({
     window: { title: `Make a film: ${fight.name}`, icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
-    content: `<p>The AI turns this fight into a shot list for an AI video maker (Dreamina / Seedance and the like): a prompt per shot, the references to attach, the lines spoken in the characters' voices, a storyboard and a music brief, in the world's folder.</p>
+    content: `<p>The AI turns this fight into a shot list for ${esc(filmProfile().label)} (change it in System Settings → Film kits are for): a prompt per shot, the references to attach, the lines spoken in the characters' voices, a storyboard and a music brief, in the world's folder.</p>
       <p><b>Cast:</b> ${actors.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ")}</p>
       ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${missing.length} without one (four photoreal views from their portrait, a description, six voice samples; roughly $0.30 each)</label>` : ""}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> Speak the shots' lines in the characters' voices</label>
@@ -411,6 +556,16 @@ export async function filmDialog(fight) {
 }
 
 export function registerFilm() {
+  game.settings.register("mta20", "filmMaker", {
+    name: "Film kits are for", hint: "The video maker the film kits are laid out for: Kling (each character, item and place an Element with a bound voice; shots name the Elements), Dreamina / Seedance (shots list up to 12 reference files), Higgsfield (the same, with its notes), another video maker (loose files), or Custom (set it up under Custom video maker).",
+    scope: "world", config: true, type: String, default: "kling", choices: MAKERS
+  });
+  game.settings.register("mta20", "filmCustom", { scope: "world", config: false, type: Object, default: { ...CUSTOM_DEFAULT } });
+  game.settings.registerMenu("mta20", "filmCustomMenu", {
+    name: "Custom video maker", label: "Set up a custom video maker", icon: "fa-solid fa-clapperboard",
+    hint: "For a video maker the built-in profiles don't cover: how it takes references, voices, prompt length and clip lengths.",
+    type: FilmCustomMaker, restricted: true
+  });
   // When a fight ends: a card for the Storyteller to make its film (the fight's cast, scene and time span kept on it).
   Hooks.on("deleteCombat", combat => {
     if (!game.user.isGM || game.users.activeGM?.id !== game.user.id || !combat.started) return;

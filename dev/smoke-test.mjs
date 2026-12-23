@@ -952,9 +952,10 @@ try {
         });
         await check("AI (mock): a fight's film: the end-of-fight card, reference kits (4 views, prompt, 6 voice samples), shot prompts with references and lines, in the world's folder", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let toks = [], combat, journal;
+          await game.settings.set("mta20", "filmMaker", "seedance");
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
               aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
@@ -969,7 +970,7 @@ try {
             must(fight && fight.actors.includes(mage.uuid) && fight.actors.includes(npc.uuid), `no film card: ${JSON.stringify(fight)}`);
             // A reference kit: four views, a description, six voice samples, in the world's folder.
             const kit = await F.makeKit(mage);
-            must(kit.images.length === 4 && kit.voices.length === 6 && kit.images.every(p => p.startsWith(`worlds/${game.world.id}/mta20-films/kits/`)), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices.length })}`);
+            must(kit.images.length === 4 && kit.voices.length === 7 && kit.voices.some(p => /voice-profile/.test(p)) && kit.images.every(p => p.startsWith(`worlds/${game.world.id}/mta20-films/kits/`)), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices })}`);
             // The film: the other kits made, shot prompts with the look, references within the limit, the lines spoken.
             const film = await F.makeFightFilm(fight, { makeKits: true, voices: true }); journal = film.journal;
             must(film.shots.length === 2 && film.dir.startsWith(`worlds/${game.world.id}/mta20-films/`), `film: ${film.dir}, ${film.shots.length} shots`);
@@ -989,9 +990,10 @@ try {
         await check("AI (mock): an adventure's film kit: a trailer from its sources, its cast's kits, the voiceover, under the story's folder", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const npcFolder = npc.folder?.id ?? null;
+          await game.settings.set("mta20", "filmMaker", "kling");
           let adv, af, journal;
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
@@ -1010,8 +1012,51 @@ try {
             must(F.kitOf(npc)?.images.length === 4, "the cast's kit wasn't made");
             const txt = await (await fetch(`${film.dir}/shots/02.txt`)).text();
             must(/Voiceover \(narrator\): "Some nights/.test(txt), `shot 02: ${txt.slice(0, 200)}`);
+            must(/Elements to use/.test(txt) && /Smoke Test NPC\s+\(subjects\/smoke-test-npc\/\)/.test(txt), `Kling elements: ${txt.slice(txt.indexOf("Elements"), txt.indexOf("Elements") + 200)}`);
+            must(/Element Library/.test(await (await fetch(`${film.dir}/README.txt`)).text()), "the README isn't Kling's");
             return `${film.shots.length} shots in Data/${film.dir}`;
           } finally {
+            await npc.update({ folder: npcFolder });
+            await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
+            await af?.delete(); await adv?.delete({ deleteSubfolders: true, deleteContents: true });
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
+        await check("AI (mock): video-maker profiles: Higgsfield built in; a custom maker (its window, 3 references, 2 views, no audio, a 600-character prompt, 5 s clips) shapes the kit", async () => {
+          const F = await import("/systems/mta20/module/apps/film.mjs");
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker", "filmCustom"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          const npcFolder = npc.folder?.id ?? null;
+          let adv, af, journal, win;
+          try {
+            const h = F.filmProfile("higgsfield");
+            must(h.label === "Higgsfield" && h.grouping === "files" && h.maxRefs === 12 && /Seedance/.test(h.notes), `higgsfield: ${JSON.stringify(h)}`);
+            must(F.snapLength(20, "4-15").sec === 15 && F.snapLength(7, "5,10").sec === 5 && F.snapLength(9, "").sec === 9, "length snapping");
+            // The window: fill it in and save; it becomes the world's maker.
+            await game.settings.set("mta20", "filmMaker", "kling");
+            win = new F.FilmCustomMaker(); await win.render(true); await sleep(300);
+            const f = win.element.elements;
+            f.label.value = "Smoke Maker"; f.grouping.value = "files"; f.maxRefs.value = "3"; f.views.value = "2"; f.voice.value = "none"; f.promptMax.value = "600"; f.lengths.value = "5"; f.notes.value = "Smoke notes."; f.use.checked = true;
+            win.element.requestSubmit(); for (let i = 0; i < 20 && game.settings.get("mta20", "filmMaker") !== "custom"; i++) await sleep(100);
+            must(game.settings.get("mta20", "filmMaker") === "custom" && F.filmProfile().maxRefs === 3, `custom not saved: ${JSON.stringify(game.settings.get("mta20", "filmCustom"))}`);
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+            adv = await A.adventureFolder("Smoke Test Custom Film");
+            await JournalEntry.implementation.create({ name: "Smoke plan custom", folder: adv.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Smoke Test NPC runs the laundromat drop.</p>" } }] });
+            af = await Folder.implementation.create({ name: adv.name, type: "Actor" }); await npc.update({ folder: af.id });
+            const film = await F.makeStoryFilm(adv, { form: "trailer" }); journal = film.journal;
+            must(film.shots.every(s => s.refs.length <= 3 && s.seconds === 5), `refs/lengths: ${JSON.stringify(film.shots.map(s => [s.refs.length, s.seconds]))}`);
+            const txt = await (await fetch(`${film.dir}/shots/01.txt`)).text();
+            const prompt = txt.split(/PROMPT \(paste this[^)]*\):\n/)[1]?.split("\n\nATTACH")[0] ?? "";
+            must(prompt && prompt.length <= 600 && /Length: 5 s/.test(txt) && /Attach these references \(\d, of the 3 allowed\)/.test(txt), `shot 01: ${txt.slice(0, 400)}`);
+            const t2 = await (await fetch(`${film.dir}/shots/02.txt`)).text();
+            must(/Audio, to lay over the take in an editor/.test(t2) && /NOTES[\s\S]*Voiceover \(narrator\)/.test(t2), `shot 02: ${t2.slice(t2.indexOf("ATTACH"), t2.indexOf("ATTACH") + 300)}`);
+            const readme = await (await fetch(`${film.dir}/README.txt`)).text();
+            must(/a film kit for Smoke Maker/.test(readme) && /Smoke notes\./.test(readme) && /lay them over the take/.test(readme), `README: ${readme.slice(0, 200)}`);
+            return `${film.shots.length} shots for Smoke Maker; prompt ${prompt.length} chars`;
+          } finally {
+            await win?.close().catch(() => {});
             await npc.update({ folder: npcFolder });
             await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
             await af?.delete(); await adv?.delete({ deleteSubfolders: true, deleteContents: true });
