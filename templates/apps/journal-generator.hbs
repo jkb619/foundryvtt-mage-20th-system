@@ -2,7 +2,22 @@
   <div class="mta-form-row">
     <label class="grow">Kind of entry <select data-field="kind">{{selectOptions kinds selected=form.kind}}</select></label>
   </div>
-  <label class="mta-stack"><span>Describe it (a sentence or a short paragraph)</span>
+  {{#if story}}
+  <fieldset class="mta-fieldset mta-seed" data-seed>
+    <legend>Adventure seed</legend>
+    <label class="mta-check"><input type="radio" name="seed" data-field="seed" value="new" {{#unless following}}checked{{/unless}}/> <b>New adventure seed</b>: starts from scratch</label>
+    <label class="mta-check" {{#unless played.length}}data-tooltip="Only played adventures can be followed: right-click an adventure's folder in the Journal sidebar → Close the adventure."{{/unless}}><input type="radio" name="seed" data-field="seed" value="follow" {{#if following}}checked{{/if}} {{#unless played.length}}disabled{{/unless}}/> <b>Follow adventure seed</b>: what comes next after a played adventure{{#unless played.length}} <small>(none played yet)</small>{{/unless}}</label>
+    {{#if following}}
+    <label class="grow">Follow <select data-field="follow">{{#each played}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+    {{#if followSummary}}<p class="mta-hint">{{followSummary}}…</p>{{/if}}
+    {{#if cast.length}}<table class="mta-seed-cast"><tr><th>NPC</th><th>Then</th><th>This time</th></tr>
+      {{#each cast}}<tr><td>{{name}}{{#unless hasActor}} <i class="fa-regular fa-circle-question" data-tooltip="No actor of this name: they can be written in, and Build makes one."></i>{{/unless}}</td><td data-tooltip="{{now}}">{{fate}}</td>
+        <td><select data-pick="{{name}}">{{#each options}}<option value="{{v}}" {{#if selected}}selected{{/if}}>{{l}}</option>{{/each}}</select></td></tr>{{/each}}</table>{{/if}}
+    <p class="mta-hint">The players are taken to know its people, items and places already. Returning NPCs keep their actors (no copies).</p>
+    {{/if}}
+  </fieldset>
+  {{/if}}
+  <label class="mta-stack"><span>Describe it (a sentence or a short paragraph){{#if following}} <small>(optional when following: it grows from the open threads)</small>{{/if}}</span>
     <textarea data-field="description" rows="5" placeholder="{{example}}">{{form.description}}</textarea>
   </label>
   <div class="mta-form-row">
@@ -15,5 +30,5 @@
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
   {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Journal entry created: <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}
     {{#if isGM}}<button type="button" class="mta-btn small" data-action="build"><i class="fa-solid fa-hammer"></i> Build everything, or pick what to build</button>{{/if}}</p>{{/if}}
-  <p class="mta-hint">Entries go in the <i>AI Journals</i> folder. Your PDF library, if set up, gives the AI facts and tone; the text is always new.</p>
+  <p class="mta-hint">{{#if story}}A story is an adventure: it gets its own folder. Close it when it's played (right-click the folder) so later ones can follow it.{{else}}Entries go in the <i>AI Journals</i> folder.{{/if}} Your PDF library, if set up, gives the AI facts and tone; the text is always new.</p>
 </div>

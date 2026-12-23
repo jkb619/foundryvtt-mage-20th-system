@@ -1009,13 +1009,17 @@ Object.assign(TOOLS, {
    * Write a story with the Journal Generator, then Build everything (NPCs, items, maps with the NPCs on them).
    * Runs in the background (10–20 minutes) and announces itself when ready (hook mta20CogmAdventure).
    */
-  async create_adventure({ idea = "", tone = "" } = {}) {
+  async create_adventure({ idea = "", tone = "", follow = "" } = {}) {
     if (adventureJob) throw new Error("An adventure is already being created; wait for it to finish.");
+    // Follow adventure seed: a played adventure, by name; its outcome, threads and returning NPCs carry on.
+    const { playedAdventures } = await import("./adventures.mjs");
+    const followed = String(follow ?? "").trim() ? playedAdventures().find(f => f.name.toLowerCase() === String(follow).trim().toLowerCase()) : null;
+    if (String(follow ?? "").trim() && !followed) throw new Error(`"${follow}" isn't a played adventure. Played: ${playedAdventures().map(f => f.name).join(", ") || "none yet (close one from its folder's right-click menu)"}.`);
     const party = partyLine();
     // With no idea from the Storyteller, build it around a lesser-known group from the books.
-    const seed = String(idea ?? "").trim() ? null : await pickGroupSeed().catch(() => null);
+    const seed = String(idea ?? "").trim() || followed ? null : await pickGroupSeed().catch(() => null);
     const description = [
-      String(idea ?? "").trim() || "Invent a fresh Mage: The Ascension adventure: an opening situation, a mystery or threat, and the places it leads to.",
+      String(idea ?? "").trim() || (followed ? `What comes next after "${followed.name}": a new threat or mystery grown from its open threads and ripples.` : "Invent a fresh Mage: The Ascension adventure: an opening situation, a mystery or threat, and the places it leads to."),
       seed ? `A suggested faction to feature (bring in others too if they fit the story better): ${seed}` : "",
       tone ? `Tone: ${tone}.` : "",
       party ? `The player characters: ${party}. Give each of them a reason to be involved.` : "",
@@ -1026,7 +1030,7 @@ Object.assign(TOOLS, {
       const { writeJournal } = await import("./journal-generator.mjs");
       const { JournalBuilder } = await import("./journal-build.mjs");
       ui.notifications.info("Co-GM: writing a new adventure. Building its NPCs, items and maps follows; it takes a while.");
-      const journal = await writeJournal({ kind: "story", description });
+      const journal = await writeJournal({ kind: "story", description, follow: followed?.id ?? null });
       const builder = new JournalBuilder({ journal });
       await builder.render(true);
       const r = await builder.buildAll({ confirm: false });
@@ -1042,13 +1046,14 @@ Object.assign(TOOLS, {
   }
 });
 Object.assign(CHECKS, {
-  create_adventure: ({ idea = "" } = {}) => {
+  create_adventure: ({ idea = "", follow = "" } = {}) => {
     if (adventureJob) throw new Error("An adventure is already being created.");
-    const t = String(idea ?? "").trim();
-    return `Create an adventure${t ? `: ${t.length > 90 ? t.slice(0, 89) + "…" : t}` : " around the player characters"} (about 10–20 minutes, roughly $0.50–$2)`;
+    const t = String(idea ?? "").trim(), f = String(follow ?? "").trim();
+    return `Create an adventure${f ? ` following "${f}"` : ""}${t ? `: ${t.length > 90 ? t.slice(0, 89) + "…" : t}` : f ? "" : " around the player characters"} (about 10–20 minutes, roughly $0.50–$2)`;
   }
 });
 TALK.add("create_adventure");
 Object.assign(ACTION_NAMES, { create_adventure: "create adventures" });
 TOOL_DEFS.push({ name: "create_adventure", description: "Create a whole new adventure: writes the story (journal entry), then builds its NPCs (with portraits), items and battle maps, with the NPCs placed on them. Takes 10 to 20 minutes in the background; a [Table update] says when it's ready. Use it when the world has no adventure yet, or when the Storyteller asks. (Level 3.)",
-  parameters: obj({ idea: str("The Storyteller's idea, if any; otherwise leave empty and one is invented around the player characters."), tone: str("Optional tone, e.g. 'creeping horror', 'heist', 'investigation'.") }) });
+  parameters: obj({ idea: str("The Storyteller's idea, if any; otherwise leave empty and one is invented around the player characters."), tone: str("Optional tone, e.g. 'creeping horror', 'heist', 'investigation'."),
+    follow: str("Follow adventure seed: the exact name of a played adventure this one continues (its outcome, open threads and returning NPCs carry on). Only when the Storyteller asks for a follow-up; empty for a new seed.") }) });

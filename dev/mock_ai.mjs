@@ -56,6 +56,11 @@ function answerFor(schema) {
   if ("legs" in p && "escaped" in p) return chasePlan;
   if ("vehicle" in p && "image_prompt" in p) return vehicleItem;
   if ("prose" in p) return { prose: "Vex came in low, the machete a pale arc in the sodium light. Mara twisted aside a heartbeat too late, and the blade bit through her sleeve and into the meat of her arm.\n\nShe staggered back against the cold brick, blood slicking her fingers." };
+  if ("ripples" in p && "cast" in p) return { summary: "The cabal saved the Chantry, but Sister Odile slipped away with the ledger.", resolved: ["The wards hold again."],
+    open_threads: ["Where did Odile take the ledger?"], ripples: ["A Syndicate buyer starts asking about the cabal."],
+    cast: [{ name: "Sister Odile", fate: "escaped", now: "Hiding across the river with the ledger.", attitude: "Resents the cabal.", return: "bring" },
+      { name: "Brother Kale", fate: "dead", now: "Buried under the Chantry.", attitude: "", return: "leave" }],
+    items: [{ name: "The ledger", now: "With Odile." }], places: [{ name: "The Chantry", now: "Cracked but warded." }] };
   if ("sections" in p) return tarotJournal;
   if ("cover" in p) return tarotRote;
   if ("quintessence" in p && "kind" in p) return tarotWonder;

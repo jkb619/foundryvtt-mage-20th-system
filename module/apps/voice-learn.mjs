@@ -24,10 +24,11 @@ export function registerVoiceLearn() {
   const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
   reg("voiceLearn", { type: Boolean, default: false });
   reg("voicePrints", { type: Object, default: {} });
+  const msgOf = li => game.messages.get(li?.closest?.("[data-message-id]")?.dataset.messageId ?? li?.dataset?.messageId);
   Hooks.on("getChatMessageContextOptions", (app, options) => options.push({
-    name: "Spoken by…", icon: '<i class="fa-solid fa-microphone"></i>',
-    condition: li => { const m = game.messages.get(li.dataset.messageId); return !!m?.getFlag("mta20", "spoken") && (m.isAuthor || game.user.isGM); },
-    callback: li => chooseSpeaker(game.messages.get(li.dataset.messageId))
+    label: "Spoken by…", icon: "fa-solid fa-microphone",
+    visible: li => { const m = msgOf(li); return !!m?.getFlag("mta20", "spoken") && (m.isAuthor || game.user.isGM); },
+    onClick: (ev, li) => chooseSpeaker(msgOf(li))
   }));
 }
 export const learning = () => !!S("voiceLearn");

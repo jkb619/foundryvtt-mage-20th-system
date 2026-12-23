@@ -117,9 +117,11 @@ try {
     /** Remove the cue folders a check made, if it left them empty. */
     const tidyFolders = async had => { for (const f of game.folders.filter(f => f.type === "Item" && ["Cues", "Scene narration"].includes(f.name) && !had.includes(f.id) && !f.contents.length)) await f.delete(); };
     // A temporary mage and an NPC to work on.
-    const [mage, npc] = await Actor.implementation.createDocuments([
+    // Found by name afterwards: createDocuments doesn't promise to return them in the order asked.
+    const created = await Actor.implementation.createDocuments([
       { name: "Smoke Test Mage", type: "mage", system: { arete: 3, spheres: { forces: { value: 3 }, correspondence: { value: 2 }, time: { value: 2 }, mind: { value: 2 } }, abilities: { drive: { value: 2 }, firearms: { value: 2 }, brawl: { value: 2 }, athletics: { value: 2 } } } },
       { name: "Smoke Test NPC", type: "mortal" }]);
+    const mage = created.find(a => a.name === "Smoke Test Mage"), npc = created.find(a => a.name === "Smoke Test NPC");
     const made = await mage.createEmbeddedDocuments("Item", [
       { name: "Smoke pistol", type: "weapon", system: { kind: "ranged", ability: "firearms", difficulty: 6, damage: { base: 4, strength: false, type: "lethal" }, range: 20, rate: 3, clip: 17, ammo: 17 } },
       { name: "Smoke knife", type: "weapon", system: { kind: "melee", ability: "melee", difficulty: 4, damage: { base: 1, strength: true, type: "lethal" } } },
@@ -674,6 +676,50 @@ try {
             if (player) { const o = { ...mage.ownership }; delete o[player.id]; await mage.update({ ownership: o }, { diff: false, recursive: false }).catch(() => {}); await player.delete(); }
             await game.settings.set("mta20", "voiceLearn", false);
             for (const [k2, v] of Object.entries(kept)) await game.settings.set("mta20", k2, v);
+          }
+        });
+        await check("AI (mock): close an adventure (outcome), then a new one follows it: own folder, linked, a returning NPC reuses their actor", async () => {
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const J = await import("/systems/mta20/module/apps/journal-generator.mjs");
+          const made = [];
+          let gen;
+          try {
+            // A played-to-be adventure: its journal folder, a plan, and its Actors folder with Sister Odile.
+            const folder = await Folder.implementation.create({ name: "Smoke Test Adventure A", type: "JournalEntry" }); made.push(folder);
+            await JournalEntry.implementation.create({ name: "Smoke Test plan", folder: folder.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Sister Odile guards the ledger in the Chantry.</p>" } }] });
+            const af = await Folder.implementation.create({ name: "Smoke Test Adventure A", type: "Actor" }); made.push(af);
+            const odile = await Actor.implementation.create({ name: "Sister Odile", type: "mortal", folder: af.id });
+            // The folder's right-click menu offers Close the adventure.
+            await ui.journal.render(); await sleep(300);
+            const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
+            const header = ui.journal.element.querySelector(`[data-uuid="${folder.uuid}"] .folder-header`);
+            const close = opts.find(o => /Close the adventure/.test(o.label)); must(close && header && close.visible(header), "no Close the adventure in the folder menu");
+            must(!A.playedAdventures().includes(folder), "played before it was closed");
+            // Following it isn't allowed yet: it hasn't been played.
+            let refused = false; try { await J.composeJournal({ kind: "story", description: "", follow: folder.id }); } catch { refused = true; }
+            must(refused, "an unplayed adventure was followed");
+            // Close it: the outcome is drafted, saved in the folder, and it counts as played.
+            const { outcome, recaps } = await A.draftOutcome(folder, "Odile got away with the ledger.");
+            must(outcome.cast?.some(c => c.name === "Sister Odile" && c.return === "bring"), `cast ${JSON.stringify(outcome.cast)}`);
+            await A.saveOutcome(folder, outcome, recaps);
+            must(A.playedAdventures().some(f => f.id === folder.id), "not played after closing");
+            must(game.journal.some(j => j.folder?.id === folder.id && j.getFlag("mta20", "adventureOutcome") === folder.id), "no Outcome journal in the folder");
+            // The Journal Generator: Follow adventure seed lists it, with Odile to bring back.
+            gen = new J.JournalGenerator(); gen.inputs.kind = "story"; gen.inputs.seed = "follow"; await gen.render(true); await sleep(600);
+            const sel = gen.element.querySelector("select[data-field=follow]");
+            must(sel && [...sel.options].some(o => o.value === folder.id), "the adventure isn't offered to follow");
+            const pick = gen.element.querySelector('select[data-pick="Sister Odile"]'); must(pick?.value === "bring", `Odile: ${pick?.value}`);
+            await gen.close(); gen = null;
+            // A follow-up: its own adventure folder, following A; Odile is the same actor, with what happened in her notes.
+            const { doc, folder: nf } = await J.composeJournal({ kind: "story", description: "", follow: folder.id, picture: false }); made.unshift(nf);
+            must(A.advFlag(nf)?.follows === folder.id && A.advFlag(nf).status === "running" && doc.folder?.id === nf.id, `new folder ${JSON.stringify(A.advFlag(nf))}`);
+            const row = doc.getFlag("mta20", "aiJournal").npcs.find(n => n.name === "Sister Odile");
+            must(row?.uuid === odile.uuid && row.returning, `Odile's row: ${JSON.stringify(row)}`);
+            must(/Since Smoke Test Adventure A/.test(game.actors.get(odile.id).system.notes), "her notes don't say what happened");
+            return `"${doc.name}" follows "${folder.name}"; Odile returns as herself`;
+          } finally {
+            await gen?.close();
+            for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
           }
         });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {

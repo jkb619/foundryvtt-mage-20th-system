@@ -1298,3 +1298,8 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 #mta-ptt-indicator i { animation: mta-ptt-pulse 1s ease-in-out infinite; }
 @keyframes mta-ptt-pulse { 50% { opacity: .35; } }
 #chat-controls .mta-ptt-btn.active { color: #ff6b6b; text-shadow: 0 0 6px #ff3b3b; }
+/* Adventure seeds and outcomes */
+.mta20 .mta-seed .mta-check { display: block; margin: .2em 0; }
+.mta20 .mta-seed-cast, .mta20 .mta-outcome-cast { width: 100%; border-collapse: collapse; margin: .4em 0; }
+.mta20 .mta-seed-cast td, .mta20 .mta-seed-cast th, .mta20 .mta-outcome-cast td, .mta20 .mta-outcome-cast th { padding: .15em .35em; text-align: left; }
+.mta20 .mta-outcome-cast input[type=text] { width: 100%; }

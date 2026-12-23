@@ -28,6 +28,7 @@ import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { JournalBuilder } from "./journal-build.mjs";
 import { eraArt } from "../era.mjs";
+import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag } from "./adventures.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -110,33 +111,47 @@ export function aiJournalFlag(d, kind, description) {
 }
 
 /**
- * Write an AI journal entry (a story, an NPC dossier...) without the window: the same prompt, picture and folder as the
- * Journal Generator. Returns the new JournalEntry.
- * @param {{kind?: string, description: string, picture?: boolean, signal?: AbortSignal, onStep?: (text) => void}} o
+ * Write an AI journal entry (a story, an NPC dossier...): the prompt, picture and folder the Journal Generator uses.
+ * A story is an adventure: it gets its own folder. With `follow` (a played adventure's folder id) it's written as what
+ * comes next, and the NPCs brought back are linked to their existing actors. Returns { doc, res, note }.
+ * @param {{kind?: string, description: string, picture?: boolean, follow?: string|null, picks?: object, signal?: AbortSignal, onStep?: (text) => void}} o
  */
-export async function writeJournal({ kind = "story", description, picture = true, signal = null, onStep = () => {} }) {
+export async function composeJournal({ kind = "story", description, picture = true, follow = null, picks = {}, signal = null, onStep = () => {} }) {
   const desc = String(description ?? "").trim();
-  if (!desc) throw new Error("Write a short description first.");
+  const followed = follow ? game.folders.get(follow) : null;
+  if (follow && advFlag(followed)?.status !== "played") throw new Error("Only an adventure that has been played (closed, with its outcome) can be followed.");
+  if (!desc && !followed) throw new Error("Write a short description first.");
   if (!aiReady()) throw new Error("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).");
   onStep("Searching your PDF library and the Book Guides…");
-  const context = await storyContext(kind, desc);
+  const fc = followed ? followContext(followed, picks) : null;
+  const context = [await storyContext(kind, desc || followed.name), fc?.text].filter(Boolean).join("\n\n");
   onStep(`Waiting for ${aiConfig().model}…`);
+  const ask = desc || `What comes next after "${followed.name}": grow it from the open threads and ripples.`;
   const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
-    prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}\n\nDescription from the Storyteller:\n${desc}`,
+    prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}${followed ? `\nThis follows the adventure "${followed.name}" (see <follows_adventure>).` : ""}\n\nDescription from the Storyteller:\n${ask}`,
     schema: SCHEMA, name: "journal_entry", maxTokens: 6000, signal });
   const d = res.data;
-  let image = null;
+  let image = null, note = "";
   if (picture && imagesReady() && canUpload() && d.image_prompt) {
     onStep("Painting a picture…");
     try {
       const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a ${eraArt()}, no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal });
       if (images[0]) image = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(d.title || "journal"));
-    } catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | journal picture", err); }
+    } catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | journal picture", err); note = ` The picture failed: ${err.message}`; }
   }
-  const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
-  return JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc }),
-    flags: { mta20: { aiJournal: aiJournalFlag(d, kind, desc) } } });
+  // A story is an adventure, in its own folder (linked to the one it follows); other kinds go in AI Journals.
+  const folder = kind === "story" ? await adventureFolder(d.title || "New adventure", { follows: followed?.id ?? null })
+    : game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
+  const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc || ask }),
+    flags: { mta20: { aiJournal: aiJournalFlag(d, kind, desc || ask) } } });
+  if (fc?.returning?.length) {
+    const n = await linkReturning(doc, fc.returning, followed);
+    if (n) note += ` ${n} returning NPC${n > 1 ? "s use their" : " uses their"} existing actor${n > 1 ? "s" : ""}.`;
+  }
+  return { doc, res, note, folder };
 }
+/** The same, returning the entry (for the co-GM). */
+export async function writeJournal(o) { return (await composeJournal(o)).doc; }
 
 export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
@@ -147,13 +162,21 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/journal-generator.hbs" } };
 
-  inputs = { kind: "story", description: "", picture: true, buildAll: false };
+  inputs = { kind: "story", description: "", picture: true, buildAll: false, seed: "new", follow: "", picks: {} };
   busy = false; error = ""; created = null;
   progress = new AiProgress(this);
 
   async _prepareContext() {
     const k = JOURNAL_KINDS[this.inputs.kind];
+    const played = playedAdventures();
+    if (this.inputs.seed === "follow" && !played.some(f => f.id === this.inputs.follow)) this.inputs.follow = played[0]?.id ?? "";
+    const followed = this.inputs.seed === "follow" ? game.folders.get(this.inputs.follow) : null;
+    const RET = { bring: "Bring back", maybe: "May appear", leave: "Leave out" };
     return {
+      story: this.inputs.kind === "story", played: played.map(f => ({ id: f.id, name: f.name, selected: f.id === this.inputs.follow })), following: !!followed,
+      followSummary: followed ? String(advFlag(followed)?.outcome?.summary ?? "").slice(0, 400) : "",
+      cast: followed ? followCast(followed).map(c => ({ name: c.name, fate: c.fate, now: c.now, hasActor: !!c.actor,
+        options: Object.entries(RET).map(([v, l]) => ({ v, l, selected: (this.inputs.picks[c.name] ?? c.return) === v })) })) : [],
       form: this.inputs, kinds: Object.fromEntries(Object.entries(JOURNAL_KINDS).map(([id, v]) => [id, v.label])), example: k.example,
       aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created, isGM: game.user.isGM
     };
@@ -161,9 +184,11 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
 
   _onRender() {
     this.element.querySelectorAll("[data-field]").forEach(el => el.addEventListener("change", () => {
+      if (el.type === "radio" && !el.checked) return;
       this.inputs[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value;
-      if (el.dataset.field === "kind") this.render();
+      if (["kind", "seed", "follow"].includes(el.dataset.field)) { if (el.dataset.field === "follow") this.inputs.picks = {}; this.render(); }
     }));
+    this.element.querySelectorAll("[data-pick]").forEach(el => el.addEventListener("change", () => { this.inputs.picks[el.dataset.pick] = el.value; }));
   }
 
   static #onCancel() { this.progress.cancel(); }
@@ -173,7 +198,8 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onGenerate() {
     const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
     this.inputs.description = desc;
-    if (!desc) { this.error = "Write a short description first."; return this.render(); }
+    const follow = this.inputs.kind === "story" && this.inputs.seed === "follow" ? this.inputs.follow : null;
+    if (!desc && !follow) { this.error = "Write a short description first."; return this.render(); }
     if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
     const kind = this.inputs.kind;
     this.busy = true; this.error = ""; this.created = null;
@@ -181,31 +207,11 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     P.start("Searching your PDF library…");
     await this.render();
     try {
-      const context = await storyContext(kind, desc);
-      P.set(`Waiting for ${aiConfig().model}…`);
-      const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
-        prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}\n\nDescription from the Storyteller:\n${desc}`,
-        schema: SCHEMA, name: "journal_entry", maxTokens: 6000, signal: P.signal });
-      const d = res.data;
-      let image = null, note = "";
-      if (this.inputs.picture && imagesReady() && canUpload() && d.image_prompt) {
-        P.set("Painting a picture…");
-        try {
-          const { images } = await generateImages({ prompt: `Atmospheric painted illustration for a ${eraArt()}, no text, no letters. ${d.image_prompt}`, n: 1, aspect: "16:9", signal: P.signal });
-          if (images[0]) image = await storeImage(await shrinkImage(images[0].src, { maxSide: 1280 }), IMAGE_DIR, imageFileName(d.title || "journal"));
-        } catch (err) {
-          if (err?.kind === "cancelled") throw err;
-          console.error("mta20 | journal picture", err);
-          note = ` The picture failed: ${err.message}`;
-        }
-      }
-      const folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
-      const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc }),
-        flags: { mta20: { aiJournal: aiJournalFlag(d, kind, desc) } } });
+      const { doc, res, note, folder } = await composeJournal({ kind, description: desc, picture: this.inputs.picture, follow, picks: this.inputs.picks, signal: P.signal, onStep: t => P.set(t) });
       this.created = { uuid: doc.uuid, name: doc.name, usage: usageText(res) };
       if (note) this.error = `${doc.name} was created.${note}`;
       doc.sheet?.render(true);
-      ui.notifications.info(`${doc.name} created in the ${FOLDER} folder.`);
+      ui.notifications.info(`${doc.name} created in the ${folder.name} folder.`);
       // Then build everything: the builder opens and starts at once (after its cost confirmation).
       if (this.inputs.buildAll && game.user.isGM) new JournalBuilder({ journal: doc, buildAll: true }).render(true);
     } catch (err) {
