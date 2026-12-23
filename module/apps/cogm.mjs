@@ -13,7 +13,8 @@ import { voiceReady } from "../ai/voice.mjs";
 import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
 import { onEveryDocument } from "../detached.mjs";
 import { playedAdventures } from "./adventures.mjs";
-import { chronicle, chronicleText } from "./chronicle.mjs";
+import { chronicle, chronicleText, chronicleEmpty } from "./chronicle.mjs";
+import { fmt as storyDate } from "./clock.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -143,9 +144,9 @@ function sceneLine() {
   const empty = cogmLevel() >= 3 && worldIsEmpty() ? (adventureRunning() ? "\nAn adventure is being created right now; wait for the [Table update] that it's ready." : "\nThis world has no adventure yet (no story journals or maps): create one with create_adventure first.") : "";
   // Adventures already played can be followed (create_adventure with follow), when the Storyteller wants a follow-up.
   const played = cogmLevel() >= 3 ? playedAdventures().map(f => f.name) : [];
-  const world = cogmLevel() >= 3 ? chronicleText(chronicle(), { cast: false, max: 2500 }) : "";
+  const world = cogmLevel() >= 3 && !chronicleEmpty() ? chronicleText(chronicle(), { cast: false, max: 2500 }) : "";
   const chain = (world ? `\n\nThe chronicle (what earlier adventures did to the world; read_chronicle has all of it):\n${world}` : "") + (played.length ? `\nPlayed adventures (a new one can follow one of these with create_adventure's follow, when the Storyteller wants a follow-up): ${played.map(n => `"${n}"`).join(", ")}.` : "");
-  return `${LEVEL_RULES[cogmLevel()]}${empty}${chain}${bible ? `\n\nStory bible (yours to keep up to date):\n${bible}` : cogmLevel() >= 3 ? "\n\nThe story bible is empty: offer to prepare it (from the journals and the scene) before running the game." : ""}\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
+  return `${LEVEL_RULES[cogmLevel()]}${empty}${chain}${bible ? `\n\nStory bible (yours to keep up to date):\n${bible}` : cogmLevel() >= 3 ? "\n\nThe story bible is empty: offer to prepare it (from the journals and the scene) before running the game." : ""}\nIn the story it is ${storyDate()}.\nNow: scene "${sc?.name ?? "none"}"${game.combat ? `, combat round ${game.combat.round}, ${game.combat.combatant?.name ?? "?"}'s turn` : ""}. Drafts first: ${S("cogmDrafts", true) ? "on (what you do waits for the Storyteller's approval)" : "off (what you do happens at once)"}.`;
 }
 
 /**

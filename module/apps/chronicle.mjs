@@ -16,12 +16,15 @@
  *    secrets.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { fmt, fmtDay, isoAt, timeOf, advance, setDate, parseSpan, DAY } from "./clock.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const id = () => foundry.utils.randomID(8);
 const cut = (t, n) => { t = String(t ?? ""); return t.length > n ? `${t.slice(0, n)}…` : t; };
-const WHEN = { next: "In the next adventure", later: "Later on", condition: "When something happens" };
+const WHEN = { next: "In the next adventure", later: "Later on", condition: "When something happens", date: "On a date" };
+/** When a consequence lands, in words. */
+const whenText = x => x.when === "condition" ? `when ${x.condition}` : x.when === "date" && x.due != null ? `on ${fmtDay(x.due)}` : WHEN[x.when] ?? x.when;
 const STATUS = { pending: "Waiting", landed: "Landed", dropped: "Dropped" };
 
 /* ---------------- the data ---------------- */
@@ -50,23 +53,26 @@ export async function saveChronicle(c) {
 const li = a => a.length ? `<ul>${a.join("")}</ul>` : "<p><em>Nothing yet.</em></p>";
 function chroniclePages(c) {
   const note = `<p class="mta-hint"><em>Edit in the Chronicle window (Storyteller tools → Chronicle, or /chronicle): this page is rewritten from it.</em></p>`;
-  const tl = timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.2}em"><b>${esc(t.name)}</b>${t.follows ? "" : " <small>(a new seed)</small>"}: ${esc(cut(t.summary, 400))}</li>`);
+  const tl = timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.2}em"><b>${esc(t.name)}</b>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"}: ${esc(cut(t.summary, 400))}</li>`);
   return [
     { name: "The world now", type: "text", text: { content: `${note}${li(c.factions.map(f => `<li><b>${esc(f.name)}</b>: ${esc(f.now)}</li>`))}` } },
     { name: "Recurring cast", type: "text", text: { content: `${note}${li(c.cast.map(p => `<li><b>${p.actorUuid ? `@UUID[${p.actorUuid}]{${esc(p.name)}}` : esc(p.name)}</b> (${esc(p.fate)}): ${esc(p.now)}${p.attitude ? ` <em>${esc(p.attitude)}</em>` : ""} <small>${esc((p.appearances ?? []).join(", "))}</small></li>`))}` } },
     { name: "Places", type: "text", text: { content: `${note}${li(c.places.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.now)}</li>`))}` } },
-    { name: "Consequences", type: "text", text: { content: `${note}${li(c.consequences.map(x => `<li>[${esc(STATUS[x.status] ?? x.status)}] ${esc(x.effect)} <small>(${esc(x.from || "")}; ${esc(x.when === "condition" ? `when ${x.condition}` : WHEN[x.when] ?? x.when)}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""})</small></li>`))}` } },
-    { name: "Schemes", type: "text", text: { content: `${note}${li(c.schemes.map(s => `<li><b>${esc(s.name)}</b> (${esc(s.status)}, stage ${s.stage + 1} of ${s.stages.length}): ${esc(s.goal)}<ol>${s.stages.map((st, i) => `<li${i === s.stage ? ' style="font-weight:bold"' : ""}>${esc(st)}</li>`).join("")}</ol></li>`))}` } },
+    { name: "Consequences", type: "text", text: { content: `${note}${li(c.consequences.map(x => `<li>[${esc(STATUS[x.status] ?? x.status)}] ${esc(x.effect)} <small>(${esc(x.from || "")}; ${esc(whenText(x))}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""})</small></li>`))}` } },
+    { name: "Schemes", type: "text", text: { content: `${note}${li(c.schemes.map(s => `<li><b>${esc(s.name)}</b> (${esc(s.status)}, stage ${s.stage + 1} of ${s.stages.length}${s.every > 0 ? `; a stage every ${s.every} days, next ${esc(fmtDay(s.next))}` : ""}): ${esc(s.goal)}<ol>${s.stages.map((st, i) => `<li${i === s.stage ? ' style="font-weight:bold"' : ""}>${esc(st)}</li>`).join("")}</ol></li>`))}` } },
     { name: "Timeline", type: "text", text: { content: `${note}${li(tl)}` } }
   ];
 }
 
+/** "23–24 Dec 2026" for a timeline entry. */
+export const spanText = t => t.on == null ? "" : t.off != null && fmtDay(t.off) !== fmtDay(t.on) ? `${fmtDay(t.on)} to ${fmtDay(t.off)}` : fmtDay(t.on);
 /** The timeline as a tree: each adventure under the one it follows. */
+const order = (a, b) => (a.on ?? Infinity) - (b.on ?? Infinity) || a.playedAt - b.playedAt;
 export function timelineTree(c = chronicle()) {
   const out = [], seen = new Set();
   const walk = (t, depth) => { if (seen.has(t.folderId)) return; seen.add(t.folderId); out.push({ t, depth });
-    c.timeline.filter(x => x.follows === t.folderId).sort((a, b) => a.playedAt - b.playedAt).forEach(x => walk(x, depth + 1)); };
-  c.timeline.filter(t => !t.follows || !c.timeline.some(x => x.folderId === t.follows)).sort((a, b) => a.playedAt - b.playedAt).forEach(t => walk(t, 0));
+    c.timeline.filter(x => x.follows === t.folderId).sort(order).forEach(x => walk(x, depth + 1)); };
+  c.timeline.filter(t => !t.follows || !c.timeline.some(x => x.folderId === t.follows)).sort(order).forEach(t => walk(t, 0));
   return out;
 }
 
@@ -76,7 +82,9 @@ export function timelineTree(c = chronicle()) {
 export function mergeOutcome(c, folder, outcome, { follows = null } = {}) {
   const name = folder.name;
   c.timeline = c.timeline.filter(t => t.folderId !== folder.id);
-  c.timeline.push({ folderId: folder.id, name, follows: follows || null, playedAt: Date.now(), summary: outcome.summary ?? "" });
+  const adv = folder.getFlag("mta20", "adventure") ?? {};
+  c.timeline.push({ folderId: folder.id, name, follows: follows || null, playedAt: Date.now(), summary: outcome.summary ?? "",
+    on: adv.startedOn ?? game.time?.worldTime ?? null, off: game.time?.worldTime ?? null });
   for (const m of outcome.cast ?? []) {
     const key = m.name.toLowerCase();
     let p = c.cast.find(x => x.name.toLowerCase() === key);
@@ -96,7 +104,8 @@ const UPDATE_TASK = `# Task: what a finished adventure did to the wider chronicl
 You get the chronicle so far (factions, schemes, consequences waiting to land) and the outcome of the adventure just played. Propose the changes to the wider world, for the Storyteller to approve.
 - factions: only those this adventure changed: the faction's name and how it stands now (one sentence). Use existing names where they match.
 - schemes: for each existing scheme, whether this adventure moved it: "advance" (it got closer: the players missed it, or helped it unknowingly), "setback" (they foiled a piece), or "none"; with why. new_schemes: at most one, only if the outcome clearly sets a long plan in motion: a name, its goal, three to five stages from first signs to the endgame.
-- new_consequences: two to five, from the outcome's ripples and anything it implies: the effect (a sentence a later adventure can pick up), and when it lands: "next" (the next adventure), "later", or "condition" (with the condition, e.g. "if the cabal returns to the Chantry").
+- new_consequences: two to five, from the outcome's ripples and anything it implies: the effect (a sentence a later adventure can pick up), and when it lands: "next" (the next adventure), "later", "condition" (with the condition, e.g. "if the cabal returns to the Chantry"), or "date" (it happens on its own after in_days days of story time, whatever the characters do; in_days 0 otherwise).
+- new_schemes' every_days: how many days of story time each stage takes if nobody stops it (0: it only moves when adventures move it).
 - landed: the ids of waiting consequences this adventure actually played out. dropped: ids that no longer make sense.
 - timeline: one sentence for the chronicle's timeline.
 Original prose; keep to what the outcome supports.`;
@@ -105,23 +114,25 @@ const UPDATE_SCHEMA = {
   properties: {
     factions: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "now"], properties: { name: { type: "string" }, now: { type: "string" } } } },
     schemes: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "move", "why"], properties: { name: { type: "string" }, move: { type: "string", enum: ["advance", "setback", "none"] }, why: { type: "string" } } } },
-    new_schemes: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "goal", "stages"], properties: { name: { type: "string" }, goal: { type: "string" }, stages: { type: "array", items: { type: "string" } } } } },
-    new_consequences: { type: "array", items: { type: "object", additionalProperties: false, required: ["effect", "when", "condition"], properties: { effect: { type: "string" }, when: { type: "string", enum: ["next", "later", "condition"] }, condition: { type: "string" } } } },
+    new_schemes: { type: "array", items: { type: "object", additionalProperties: false, required: ["name", "goal", "stages", "every_days"], properties: { name: { type: "string" }, goal: { type: "string" }, stages: { type: "array", items: { type: "string" } }, every_days: { type: "integer" } } } },
+    new_consequences: { type: "array", items: { type: "object", additionalProperties: false, required: ["effect", "when", "condition", "in_days"], properties: { effect: { type: "string" }, when: { type: "string", enum: ["next", "later", "condition", "date"] }, condition: { type: "string" }, in_days: { type: "integer" } } } },
     landed: { type: "array", items: { type: "string" } }, dropped: { type: "array", items: { type: "string" } }, timeline: { type: "string" }
   }
 };
 
+/** Nothing in it yet (no factions, schemes, consequences, cast, places or adventures). */
+export const chronicleEmpty = (c = chronicle()) => !["factions", "schemes", "consequences", "cast", "places", "timeline"].some(k => c[k]?.length);
 /** The chronicle as text for the AI. `due` limits consequences to those waiting. */
 export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {}) {
-  const parts = [];
+  const parts = [`Today, in the story: ${fmt()}.`];
   if (c.factions.length) parts.push(`The world now:\n${c.factions.map(f => `- ${f.name}: ${f.now}`).join("\n")}`);
   const sch = c.schemes.filter(s => s.status === "active");
-  if (sch.length) parts.push(`Schemes in motion:\n${sch.map(s => `- ${s.name} (${s.goal}): now at stage ${s.stage + 1} of ${s.stages.length}: ${s.stages[s.stage] ?? ""}; next: ${s.stages[s.stage + 1] ?? "the endgame"}`).join("\n")}`);
+  if (sch.length) parts.push(`Schemes in motion:\n${sch.map(s => `- ${s.name} (${s.goal}): now at stage ${s.stage + 1} of ${s.stages.length}: ${s.stages[s.stage] ?? ""}; next: ${s.stages[s.stage + 1] ?? "the endgame"}${s.every > 0 ? ` (it moves a stage every ${s.every} days unless foiled; next around ${fmtDay(s.next)})` : ""}`).join("\n")}`);
   const wait = c.consequences.filter(x => x.status === "pending");
-  if (wait.length) parts.push(`Consequences waiting to land:\n${wait.map(x => `- [${x.id}] ${x.effect} (from ${x.from || "earlier"}; ${x.when === "condition" ? `when ${x.condition}` : WHEN[x.when]})`).join("\n")}`);
+  if (wait.length) parts.push(`Consequences waiting to land:\n${wait.map(x => `- [${x.id}] ${x.effect} (from ${x.from || "earlier"}; ${whenText(x)})`).join("\n")}`);
   if (cast && c.cast.length) parts.push(`Recurring cast:\n${c.cast.map(p => `- ${p.name} (${p.fate}): ${p.now}${p.attitude ? ` ${p.attitude}` : ""}`).join("\n")}`);
   if (c.places.length) parts.push(`Places:\n${c.places.map(p => `- ${p.name}: ${p.now}`).join("\n")}`);
-  if (c.timeline.length) parts.push(`Adventures played: ${timelineTree(c).map(({ t }) => `"${t.name}"`).join(", ")}.`);
+  if (c.timeline.length) parts.push(`Adventures played: ${timelineTree(c).map(({ t }) => `"${t.name}"${t.on != null ? ` (${spanText(t)})` : ""}`).join(", ")}.`);
   return cut(parts.join("\n\n"), max);
 }
 
@@ -129,7 +140,7 @@ export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {})
 export async function proposeUpdate(folder, outcome, c = chronicle()) {
   if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
   const res = await generateStructured({ system: [UPDATE_TASK], name: "chronicle_update", schema: UPDATE_SCHEMA, maxTokens: 3000,
-    context: `<chronicle>\n${chronicleText(c) || "(empty: this is the first adventure in it)"}\n</chronicle>\n\n<outcome adventure="${esc(folder.name)}">\n${JSON.stringify(outcome)}\n</outcome>`,
+    context: `<chronicle>\n${chronicleEmpty(c) ? "(empty: this is the first adventure in it)" : chronicleText(c)}\n</chronicle>\n\n<outcome adventure="${esc(folder.name)}">\n${JSON.stringify(outcome)}\n</outcome>`,
     prompt: `The adventure "${folder.name}" has been played. Propose the chronicle changes.` });
   return res.data;
 }
@@ -144,8 +155,8 @@ export async function reviewUpdate(folder, u, c = chronicle()) {
   ];
   const schemes = u.schemes.filter(s => s.move !== "none" && c.schemes.some(x => x.name === s.name))
     .map((s, i) => `<tr><td>${box(`s${i}`)}</td><td><b>${esc(s.name)}</b><input type="hidden" name="s${i}name" value="${esc(s.name)}"><input type="hidden" name="s${i}move" value="${s.move}"></td><td>${s.move === "advance" ? "Advances" : "Falls back"} a stage: ${esc(s.why)}</td></tr>`);
-  const news = u.new_schemes.map((s, i) => `<tr><td>${box(`ns${i}`, false)}</td><td><b>New scheme:</b> <input type="text" name="ns${i}name" value="${esc(s.name)}"></td><td><input type="text" name="ns${i}goal" value="${esc(s.goal)}"><textarea name="ns${i}stages" rows="3">${esc(s.stages.join("\n"))}</textarea></td></tr>`);
-  const cons = u.new_consequences.map((x, i) => `<tr><td>${box(`c${i}`)}</td><td>${sel(`c${i}when`, WHEN, x.when)}<input type="text" name="c${i}cond" value="${esc(x.condition)}" placeholder="the condition"></td><td><input type="text" name="c${i}effect" value="${esc(x.effect)}"></td></tr>`);
+  const news = u.new_schemes.map((s, i) => `<tr><td>${box(`ns${i}`, false)}</td><td><b>New scheme:</b> <input type="text" name="ns${i}name" value="${esc(s.name)}"><label>A stage every <input type="number" name="ns${i}every" value="${Number(s.every_days) || 0}" min="0" style="width:4em"> days <small>(0: only adventures move it)</small></label></td><td><input type="text" name="ns${i}goal" value="${esc(s.goal)}"><textarea name="ns${i}stages" rows="3">${esc(s.stages.join("\n"))}</textarea></td></tr>`);
+  const cons = u.new_consequences.map((x, i) => `<tr><td>${box(`c${i}`)}</td><td>${sel(`c${i}when`, WHEN, x.when)}<input type="text" name="c${i}cond" value="${esc(x.condition)}" placeholder="the condition"><label>in <input type="number" name="c${i}days" value="${Number(x.in_days) || 0}" min="0" style="width:4em"> days <small>(On a date)</small></label></td><td><input type="text" name="c${i}effect" value="${esc(x.effect)}"></td></tr>`);
   const old = waiting.map(x => `<tr><td>${sel(`o_${x.id}`, { keep: "Keep waiting", landed: "Landed", dropped: "Drop" }, u.landed.includes(x.id) ? "landed" : u.dropped.includes(x.id) ? "dropped" : "keep")}</td><td colspan="2">${esc(x.effect)}</td></tr>`);
   return DialogV2.prompt({
     window: { title: `The chronicle after ${folder.name}`, icon: "fa-solid fa-timeline", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 760 },
@@ -161,8 +172,8 @@ export async function reviewUpdate(folder, u, c = chronicle()) {
         timeline: f.timeline.value.trim(),
         factions: u.factions.map((x, i) => on(`f${i}`) ? { name: f[`f${i}name`].value, now: f[`f${i}now`].value.trim() } : null).filter(Boolean),
         schemes: u.schemes.filter(s => s.move !== "none" && c.schemes.some(x => x.name === s.name)).map((s, i) => on(`s${i}`) ? { name: s.name, move: s.move } : null).filter(Boolean),
-        new_schemes: u.new_schemes.map((s, i) => on(`ns${i}`) ? { name: f[`ns${i}name`].value.trim(), goal: f[`ns${i}goal`].value.trim(), stages: f[`ns${i}stages`].value.split(/\n+/).map(x => x.trim()).filter(Boolean) } : null).filter(Boolean),
-        new_consequences: u.new_consequences.map((x, i) => on(`c${i}`) ? { effect: f[`c${i}effect`].value.trim(), when: f[`c${i}when`].value, condition: f[`c${i}cond`].value.trim() } : null).filter(Boolean),
+        new_schemes: u.new_schemes.map((s, i) => on(`ns${i}`) ? { name: f[`ns${i}name`].value.trim(), goal: f[`ns${i}goal`].value.trim(), stages: f[`ns${i}stages`].value.split(/\n+/).map(x => x.trim()).filter(Boolean), every: Math.max(0, Number(f[`ns${i}every`]?.value) || 0) } : null).filter(Boolean),
+        new_consequences: u.new_consequences.map((x, i) => on(`c${i}`) ? { effect: f[`c${i}effect`].value.trim(), when: f[`c${i}when`].value, condition: f[`c${i}cond`].value.trim(), days: Math.max(0, Number(f[`c${i}days`]?.value) || 0) } : null).filter(Boolean),
         old: Object.fromEntries(waiting.map(x => [x.id, f[`o_${x.id}`].value]))
       };
     } }, rejectClose: false
@@ -183,8 +194,11 @@ export function applyUpdate(c, folder, a) {
     (x.log ??= []).push(`${folder.name}: ${s.move}`);
     if (s.move === "advance" && x.stage === x.stages.length - 1) x.status = "done";
   }
-  for (const s of a.new_schemes ?? []) if (s.name && s.stages.length) c.schemes.push({ id: id(), name: s.name, goal: s.goal, stages: s.stages, stage: 0, status: "active", log: [] });
-  for (const x of a.new_consequences ?? []) if (x.effect) c.consequences.push({ id: id(), effect: x.effect, from: folder.name, when: x.when, condition: x.condition, status: "pending" });
+  const now = game.time?.worldTime ?? 0;
+  for (const s of a.new_schemes ?? []) if (s.name && s.stages.length) c.schemes.push({ id: id(), name: s.name, goal: s.goal, stages: s.stages, stage: 0, status: "active", log: [],
+    every: s.every > 0 ? s.every : 0, next: s.every > 0 ? now + s.every * DAY : null });
+  for (const x of a.new_consequences ?? []) if (x.effect) c.consequences.push({ id: id(), effect: x.effect, from: folder.name, when: x.when, condition: x.condition, status: "pending",
+    due: x.when === "date" ? now + Math.max(1, x.days || 0) * DAY : null });
   for (const [cid, v] of Object.entries(a.old ?? {})) {
     const x = c.consequences.find(y => y.id === cid); if (!x || v === "keep") continue;
     x.status = v; if (v === "landed") x.landedIn = folder.name;
@@ -214,8 +228,8 @@ Write rumours the player characters could pick up between adventures: from the c
 export async function wordOnTheStreet() {
   const c = chronicle();
   if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
+  if (chronicleEmpty(c)) throw new Error("The chronicle is empty: close an adventure first.");
   const ctx = chronicleText(c, { cast: true });
-  if (!ctx) throw new Error("The chronicle is empty: close an adventure first.");
   const res = await generateStructured({ system: [RUMOUR_TASK], name: "rumours", maxTokens: 1500, context: `<chronicle>\n${ctx}\n</chronicle>`, prompt: "Write this week's rumours.",
     schema: { type: "object", additionalProperties: false, required: ["title", "rumours"], properties: { title: { type: "string" }, rumours: { type: "array", items: { type: "string" } } } } });
   const d = res.data;
@@ -235,6 +249,7 @@ export class ChronicleApp extends ApplicationV2 {
     window: { title: "Chronicle", icon: "fa-solid fa-timeline", resizable: true },
     position: { width: 760, height: 720 },
     actions: { add: ChronicleApp.#onAdd, remove: ChronicleApp.#onRemove, stage: ChronicleApp.#onStage, rumours: ChronicleApp.#onRumours,
+      tick: (ev, el) => advance(Number(el.dataset.s)), advanceBy: ChronicleApp.#onAdvanceBy, setDate: ChronicleApp.#onSetDate,
       journal: () => chronicleJournal()?.sheet?.render(true), street: () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.sheet?.render(true),
       open: (ev, el) => game.folders.get(el.dataset.folder)?.contents?.[0]?.sheet?.render(true),
       book: (ev, el) => import("./book.mjs").then(m => m.bookDialog(game.folders.get(el.dataset.folder))) }
@@ -256,12 +271,14 @@ export class ChronicleApp extends ApplicationV2 {
       schemes: c.schemes.map((s, i) => `<fieldset class="mta-fieldset"><legend>${inp(`schemes.${i}.name`, s.name, "Scheme")} ${rm("schemes", i)}</legend>
         <label>Goal ${inp(`schemes.${i}.goal`, s.goal)}</label>
         <label class="mta-stack"><span>Stages <small>(one per line, first signs to endgame)</small></span><textarea data-path="schemes.${i}.stages" rows="4">${esc(s.stages.join("\n"))}</textarea></label>
+        <div class="mta-form-row"><label>A stage every <input type="number" min="0" data-path="schemes.${i}.every" data-kind="days" value="${s.every ?? 0}" style="width:4em"> days</label>
+          ${s.every > 0 ? `<label>next on <input type="date" data-path="schemes.${i}.next" data-kind="day" value="${s.next != null ? isoAt(s.next).slice(0, 10) : ""}"></label>` : `<span class="mta-hint">0: only adventures move it</span>`}</div>
         <div class="mta-form-row"><span>Now at stage <b>${s.stage + 1}</b> of ${s.stages.length}: ${esc(s.stages[s.stage] ?? "")}</span>
           <a class="mta-btn small" data-action="stage" data-i="${i}" data-d="-1"><i class="fa-solid fa-backward-step"></i> Falls back</a><a class="mta-btn small" data-action="stage" data-i="${i}" data-d="1"><i class="fa-solid fa-forward-step"></i> Advances</a>
           <select data-path="schemes.${i}.status">${["active", "foiled", "done"].map(v => `<option ${v === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></div></fieldset>`).join("")
         + `<a class="mta-btn" data-action="add" data-list="schemes"><i class="fa-solid fa-plus"></i> Add a scheme</a>`,
       consequences: `<table class="mta-chron-table">${c.consequences.map((x, i) => `<tr><td>${inp(`consequences.${i}.effect`, x.effect, "What happens")}<small>${esc(x.from ? `from ${x.from}` : "")}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""}</small></td>
-          <td><select data-path="consequences.${i}.when">${Object.entries(WHEN).map(([v, l]) => `<option value="${v}" ${v === x.when ? "selected" : ""}>${l}</option>`).join("")}</select>${x.when === "condition" ? inp(`consequences.${i}.condition`, x.condition, "the condition") : ""}</td>
+          <td><select data-path="consequences.${i}.when">${Object.entries(WHEN).map(([v, l]) => `<option value="${v}" ${v === x.when ? "selected" : ""}>${l}</option>`).join("")}</select>${x.when === "condition" ? inp(`consequences.${i}.condition`, x.condition, "the condition") : ""}${x.when === "date" ? `<input type="date" data-path="consequences.${i}.due" data-kind="day" value="${x.due != null ? isoAt(x.due).slice(0, 10) : ""}">` : ""}</td>
           <td><select data-path="consequences.${i}.status">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${v === x.status ? "selected" : ""}>${l}</option>`).join("")}</select></td><td>${rm("consequences", i)}</td></tr>`).join("")}</table>
         <a class="mta-btn" data-action="add" data-list="consequences"><i class="fa-solid fa-plus"></i> Add a consequence</a>`,
       cast: `<h3>Recurring cast</h3><table class="mta-chron-table">${c.cast.map((p, i) => `<tr><td><b>${esc(p.name)}</b><br><small>${esc((p.appearances ?? []).join(", "))}</small></td>
@@ -269,10 +286,13 @@ export class ChronicleApp extends ApplicationV2 {
           <td>${inp(`cast.${i}.now`, p.now, "Where they are, what they want")}${inp(`cast.${i}.attitude`, p.attitude, "How they feel about the characters")}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
         <h3>Places</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, "Its state now")}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
         <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> Add a place</a>`,
-      timeline: timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
+      timeline: timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
         : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`
     };
-    div.innerHTML = `<nav class="mta-chron-tabs">${Object.entries(tabs).map(([k, l]) => `<a data-tab="${k}" class="${k === this.tab ? "active" : ""}">${l}</a>`).join("")}</nav>
+    const clock = `<div class="mta-chron-clock"><i class="fa-solid fa-clock"></i> <b>${esc(fmt())}</b>
+      <a class="mta-btn small" data-action="tick" data-s="3600">+1 hour</a><a class="mta-btn small" data-action="tick" data-s="${DAY}">+1 day</a><a class="mta-btn small" data-action="tick" data-s="${7 * DAY}">+1 week</a>
+      <a class="mta-btn small" data-action="advanceBy"><i class="fa-solid fa-forward"></i> Advance…</a><a class="mta-btn small" data-action="setDate"><i class="fa-solid fa-calendar-day"></i> Set date…</a></div>`;
+    div.innerHTML = `${clock}<nav class="mta-chron-tabs">${Object.entries(tabs).map(([k, l]) => `<a data-tab="${k}" class="${k === this.tab ? "active" : ""}">${l}</a>`).join("")}</nav>
       <section class="mta-chron-body">${body[this.tab]}</section>
       <footer class="mta-form-row"><button type="button" class="mta-btn" data-action="rumours" ${aiReady() ? "" : "disabled"}><i class="fa-solid fa-comments"></i> Word on the street</button>
         <a class="mta-btn" data-action="street"><i class="fa-solid fa-newspaper"></i> Open the players' journal</a>
@@ -284,8 +304,16 @@ export class ChronicleApp extends ApplicationV2 {
     content.replaceChildren(result);
     content.querySelectorAll("[data-tab]").forEach(a => a.addEventListener("click", () => { this.tab = a.dataset.tab; this.render(); }));
     content.querySelectorAll("[data-path]").forEach(el => el.addEventListener("change", async () => {
-      const c = chronicle(), path = el.dataset.path;
-      foundry.utils.setProperty(c, path, path.endsWith(".stages") ? el.value.split(/\n+/).map(x => x.trim()).filter(Boolean) : el.value);
+      const c = chronicle(), path = el.dataset.path, kind = el.dataset.kind;
+      let v = path.endsWith(".stages") ? el.value.split(/\n+/).map(x => x.trim()).filter(Boolean) : el.value;
+      if (kind === "day") v = el.value ? timeOf(`${el.value}T12:00`) : null;
+      if (kind === "days") {
+        v = Math.max(0, Number(el.value) || 0);
+        // A pace set for the first time starts from today.
+        const s = foundry.utils.getProperty(c, path.replace(/\.every$/, ""));
+        if (s && v > 0 && s.next == null) s.next = (game.time?.worldTime ?? 0) + v * DAY;
+      }
+      foundry.utils.setProperty(c, path, v);
       await saveChronicle(c);
     }));
   }
@@ -294,6 +322,18 @@ export class ChronicleApp extends ApplicationV2 {
     const blankOf = { factions: { id: id(), name: "", now: "", history: [] }, schemes: { id: id(), name: "", goal: "", stages: ["First signs", "It grows", "The endgame"], stage: 0, status: "active", log: [] },
       consequences: { id: id(), effect: "", from: "", when: "later", condition: "", status: "pending" }, places: { name: "", now: "" } };
     c[list].push(blankOf[list]); await saveChronicle(c);
+  }
+  static async #onAdvanceBy() {
+    const t = await DialogV2.prompt({ window: { title: "Advance the clock" }, content: `<p>How much story time passes? e.g. <code>3d</code>, <code>2 weeks</code>, <code>6h</code>, <code>1 month</code>.</p><input type="text" name="span" value="1 week" autofocus>`,
+      ok: { label: "Advance", callback: (ev, btn) => btn.form.elements.span.value }, rejectClose: false });
+    if (!t) return;
+    const s = parseSpan(t); if (s == null) return ui.notifications.warn(`"${t}" isn't an amount of time.`);
+    await advance(s);
+  }
+  static async #onSetDate() {
+    const t = await DialogV2.prompt({ window: { title: "Set the date" }, content: `<p>The story's date and time now.</p><input type="datetime-local" name="d" value="${isoAt()}">`,
+      ok: { label: "Set", callback: (ev, btn) => btn.form.elements.d.value }, rejectClose: false });
+    if (t) await setDate(t);
   }
   static async #onRemove(ev, el) { const c = chronicle(); c[el.dataset.list].splice(Number(el.dataset.i), 1); await saveChronicle(c); }
   static async #onStage(ev, el) {

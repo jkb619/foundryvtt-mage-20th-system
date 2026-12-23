@@ -15,7 +15,7 @@
  *    taken to know the earlier adventures' people, items and places already.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { chronicleAfterClose, chronicleText, chronicle } from "./chronicle.mjs";
+import { chronicleAfterClose, chronicleText, chronicle, chronicleEmpty } from "./chronicle.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -228,7 +228,7 @@ export function followContext(folder, picks = {}) {
     "The players already know the earlier adventures' people, items and places: build on them as known, don't introduce them again. Give this adventure its own new threat or mystery that grows out of the open threads and ripples, so it feels connected but stands on its own.",
     "</follows_adventure>"].filter(Boolean).join("\n\n");
   // The wider chronicle: consequences due now, schemes in motion, the factions, who's alive or dead.
-  const world = chronicleText(chronicle());
+  const world = chronicleEmpty() ? "" : chronicleText(chronicle());
   const due = world ? `<chronicle>\nThe wider chronicle this adventure is part of. Pick up one or two consequences that are due ("in the next adventure", or whose condition this story meets) and let a scheme in motion show its next stage, where they fit. Never contradict it: the dead stay dead.\n${world}\n</chronicle>` : "";
   const full = [text, due].filter(Boolean).join("\n\n");
   return { text: full, returning: [...bring, ...maybe].filter(c => c.actor) };

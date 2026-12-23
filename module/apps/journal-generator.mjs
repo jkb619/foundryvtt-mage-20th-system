@@ -29,7 +29,7 @@ import { AiSettingsApp } from "../ai/settings.mjs";
 import { JournalBuilder } from "./journal-build.mjs";
 import { eraArt } from "../era.mjs";
 import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag } from "./adventures.mjs";
-import { chronicle, chronicleText } from "./chronicle.mjs";
+import { chronicle, chronicleText, chronicleEmpty } from "./chronicle.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -176,7 +176,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     const followed = this.inputs.seed === "follow" ? game.folders.get(this.inputs.follow) : null;
     const RET = { bring: "Bring back", maybe: "May appear", leave: "Leave out" };
     return {
-      hasChronicle: !!chronicleText(chronicle()), useWorld: this.inputs.useWorld,
+      hasChronicle: !chronicleEmpty(), useWorld: this.inputs.useWorld,
       story: this.inputs.kind === "story", played: played.map(f => ({ id: f.id, name: f.name, selected: f.id === this.inputs.follow })), following: !!followed,
       followSummary: followed ? String(advFlag(followed)?.outcome?.summary ?? "").slice(0, 400) : "",
       cast: followed ? followCast(followed).map(c => ({ name: c.name, fate: c.fate, now: c.now, hasActor: !!c.actor,

@@ -808,6 +808,49 @@ try {
             for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
           }
         });
+        await check("The clock: in-game dates; when time passes, scheme stages and dated consequences that came due are reviewed and applied", async () => {
+          const K = await import("/systems/mta20/module/apps/clock.mjs");
+          const C = await import("/systems/mta20/module/apps/chronicle.mjs");
+          const t0 = game.time.worldTime, start = game.settings.get("mta20", "chronicleStart");
+          const keptJ = C.chronicleJournal(), keptData = keptJ ? foundry.utils.deepClone(keptJ.getFlag("mta20", "chronicle")) : null;
+          let app;
+          try {
+            await game.settings.set("mta20", "chronicleStart", "2026-12-23T20:00");
+            must(/2026/.test(K.fmt(0)) && /Dec/.test(K.fmt(0)), `the start reads ${K.fmt(0)}`);
+            must(K.parseSpan("2 weeks") === 14 * 86400 && K.parseSpan("+6h") === 21600 && K.parseSpan("soon") === null, "amounts of time aren't read");
+            // A scheme that moves a stage a week, a consequence due in three days.
+            const c = C.chronicle();
+            c.schemes = [{ id: "smk1", name: "Smoke Test Scheme", goal: "test", stages: ["one", "two", "three", "four"], stage: 0, status: "active", every: 7, next: t0 + 7 * 86400, log: [] }];
+            c.consequences = [{ id: "smk2", effect: "Smoke test: the ferry stops", from: "test", when: "date", due: t0 + 3 * 86400, condition: "", status: "pending" }];
+            c.timeline = []; await C.saveChronicle(c);
+            const due = K.dueBetween(C.chronicle(), t0, t0 + 8 * 86400);
+            must(due.schemes[0]?.steps === 1 && due.consequences.length === 1, `due: ${JSON.stringify(due)}`);
+            // Eight days pass: the review appears; apply it.
+            await K.advance(8 * 86400);
+            let d; for (let i = 0; i < 50 && !(d = [...foundry.applications.instances.values()].find(a => /While time passed/.test(a.title))); i++) await sleep(100);
+            must(d, "no review of what came due");
+            must(/Smoke Test Scheme/.test(d.element.textContent) && /the ferry stops/.test(d.element.textContent), "the review doesn't list them");
+            d.element.querySelector("footer button")?.click();
+            for (let i = 0; i < 30 && C.chronicle().schemes[0]?.stage !== 1; i++) await sleep(100);
+            const after = C.chronicle();
+            must(after.schemes[0].stage === 1 && after.schemes[0].next === t0 + 14 * 86400 && after.consequences[0].status === "landed", `after: ${JSON.stringify({ s: after.schemes[0], c: after.consequences[0] })}`);
+            // The window: the clock bar moves it on.
+            app = await C.openChronicle(); await sleep(500);
+            must(app.element.querySelector(".mta-chron-clock"), "no clock in the Chronicle");
+            const before = game.time.worldTime; app.element.querySelector('[data-action=tick][data-s="3600"]').click(); await sleep(800);
+            must(game.time.worldTime === before + 3600, "+1 hour didn't move the clock");
+            // /time.
+            const n = game.messages.size; Hooks.call("chatMessage", ui.chat, "/time", {}); await sleep(600);
+            must(game.messages.contents.slice(n).some(m => /2027|2026/.test(m.content)), "/time didn't say the date");
+            return `${K.fmt()}: the scheme moved to stage 2, the ferry consequence landed`;
+          } finally {
+            await app?.close();
+            for (const a of [...foundry.applications.instances.values()]) if (/While time passed/.test(a.title)) await a.close();
+            await game.time.set(t0); await sleep(1200);
+            if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); } else await C.chronicleJournal()?.delete();
+            await game.settings.set("mta20", "chronicleStart", start);
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

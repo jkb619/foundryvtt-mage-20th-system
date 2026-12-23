@@ -1321,3 +1321,6 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 .mta20.mta-chronicle .mta-chron-tree li { margin: .35em 0; }
 .mta20 .mta-indent { margin-left: 1.6em; }
 .mta20.mta-chronicle-review textarea, .mta20.mta-chronicle-review input[type=text] { width: 100%; }
+.mta20.mta-chronicle .mta-chron-clock { display: flex; align-items: center; gap: .4em; flex-wrap: wrap; padding: .3em .2em .5em; border-bottom: 1px solid rgba(201, 179, 234, .25); margin-bottom: .3em; }
+.mta20.mta-chronicle .mta-chron-clock b { color: #e3c46d; margin-right: .5em; }
+.mta20.mta-chronicle input[type=date] { width: auto; }
