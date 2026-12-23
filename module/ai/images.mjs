@@ -46,8 +46,8 @@ async function call(cfg, path, { method = "GET", body = null, signal = null } = 
   let res;
   try {
     res = await fetch(url, { method, signal,
-      headers: { ...(gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` }), ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined });
+      headers: { ...(gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` }), ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) },
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined });
   } catch (err) {
     if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
     throw new AiError(`Could not reach ${name} (network, or the browser blocked it).`, { kind: "network" });
@@ -127,10 +127,32 @@ async function offerImageProvider(err, cfg) {
   return alt;
 }
 
-async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null, feature = "Other" }) {
+async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null, feature = "Other", reference = null }) {
   if (!cfg.def || !cfg.apiKey) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
   let images = [], cost = null;
-  if (cfg.provider === "grok") {
+  // From a reference picture (a data URL): the same person, place or thing, drawn again (xAI and OpenAI edits; Gemini
+  // with the picture attached). Imagen has no reference input: it paints from the words alone.
+  if (reference && cfg.provider === "grok") {
+    for (let i = 0; i < n; i++) {
+      const data = await call(cfg, "/images/edits", { method: "POST", signal, body: { model, prompt, image: { url: reference }, response_format: "b64_json" } });
+      for (const d of data?.data ?? []) if (d.b64_json || d.url) images.push({ src: d.b64_json ? b64(d.b64_json, d.mime_type ?? "image/jpeg") : d.url, revised: d.revised_prompt ?? "" });
+      const ticks = Number(data?.usage?.cost_in_usd_ticks); if (Number.isFinite(ticks) && ticks > 0) cost = (cost ?? 0) + ticks / 1e10;
+    }
+  } else if (reference && cfg.provider === "openai") {
+    const blob = await (await fetch(reference)).blob();
+    const form = new FormData();
+    form.append("model", /dall-e/i.test(model) ? "gpt-image-1" : model); form.append("prompt", prompt); form.append("n", String(n));
+    form.append("size", SIZES[aspect] ?? "1024x1024"); form.append("image[]", new File([blob], "reference.png", { type: blob.type || "image/png" }));
+    const data = await call(cfg, "/images/edits", { method: "POST", body: form, signal });
+    images = (data?.data ?? []).map(d => ({ src: d.b64_json ? b64(d.b64_json) : d.url, revised: "" })).filter(i => i.src);
+  } else if (reference && cfg.provider === "gemini" && !/imagen/i.test(model)) {
+    const [, mime, b] = String(reference).match(/^data:([^;]+);base64,(.*)$/) ?? [];
+    for (let i = 0; i < n; i++) {
+      const data = await call(cfg, `/models/${model}:generateContent`, { method: "POST", signal,
+        body: { contents: [{ role: "user", parts: [...(b ? [{ inlineData: { mimeType: mime, data: b } }] : []), { text: prompt }] }], generationConfig: { responseModalities: ["IMAGE"], ...(aspect ? { imageConfig: { aspectRatio: aspect } } : {}) } } });
+      for (const part of data?.candidates?.[0]?.content?.parts ?? []) { const d = part.inlineData ?? part.inline_data; if (d?.data) images.push({ src: b64(d.data, d.mimeType ?? d.mime_type ?? "image/png"), revised: "" }); }
+    }
+  } else if (cfg.provider === "grok") {
     // If the API refuses the aspect option, ask again without it.
     const base = { model, prompt, n, response_format: "b64_json" };
     let data;

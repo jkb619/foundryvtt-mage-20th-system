@@ -950,6 +950,42 @@ try {
             await canvas.scene.unsetFlag("mta20", "era");
           }
         });
+        await check("AI (mock): a fight's film: the end-of-fight card, reference kits (4 views, prompt, 6 voice samples), shot prompts with references and lines, in the world's folder", async () => {
+          const F = await import("/systems/mta20/module/apps/film.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          let toks = [], combat, journal;
+          try {
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+            // A fight ends: the card for the film.
+            toks = await place([mage, 0, 600], [npc, 100, 600]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            await combat.startCombat(); await sleep(300);
+            const n = game.messages.size; await combat.delete(); combat = null;
+            let card; for (let i = 0; i < 30 && !(card = game.messages.contents.slice(n).find(m => m.getFlag("mta20", "filmFight"))); i++) await sleep(100);
+            const fight = card?.getFlag("mta20", "filmFight");
+            must(fight && fight.actors.includes(mage.uuid) && fight.actors.includes(npc.uuid), `no film card: ${JSON.stringify(fight)}`);
+            // A reference kit: four views, a description, six voice samples, in the world's folder.
+            const kit = await F.makeKit(mage);
+            must(kit.images.length === 4 && kit.voices.length === 6 && kit.images.every(p => p.startsWith(`worlds/${game.world.id}/mta20-films/kits/`)), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices.length })}`);
+            // The film: the other kits made, shot prompts with the look, references within the limit, the lines spoken.
+            const film = await F.makeFightFilm(fight, { makeKits: true, voices: true }); journal = film.journal;
+            must(film.shots.length === 2 && film.dir.startsWith(`worlds/${game.world.id}/mta20-films/`), `film: ${film.dir}, ${film.shots.length} shots`);
+            const txt = await (await fetch(`${film.dir}/shots/01.txt`)).text();
+            must(/World and look \(identical in every shot\)/.test(txt) && /laundromat at midnight/.test(txt) && /Attach these references/.test(txt) && /subjects\/smoke-test-mage\//.test(txt), `shot 01: ${txt.slice(0, 300)}`);
+            must(film.shots[0].refs.length <= 12 && film.shots[0].audio.length === 1, `refs ${film.shots[0].refs.length}, audio ${film.shots[0].audio.length}`);
+            must(/Rinse Cycle/.test(await (await fetch(`${film.dir}/script.md`)).text()) && (await fetch(`${film.dir}/README.txt`)).ok, "no script or README");
+            return `${film.shots.length} shots in Data/${film.dir}`;
+          } finally {
+            await combat?.delete().catch(() => {});
+            if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
+            await canvas.scene.unsetFlag("mta20", "filmKit");
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
           const Q = await import("/systems/mta20/module/apps/cues.mjs");
           const had = game.folders.map(f => f.id);

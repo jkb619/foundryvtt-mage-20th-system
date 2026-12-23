@@ -104,7 +104,7 @@ export async function pickProfile(actor, { slot = "voice" } = {}) {
 }
 
 /** The profile to speak with: the saved one, else a new one picked by the AI, else the narrator voice. */
-async function profileFor(actor) {
+export async function profileFor(actor) {
   const saved = voiceProfile(actor);
   if (saved?.voice) return saved;
   if (aiReady()) { try { return await pickProfile(actor); } catch (err) { console.warn("mta20 | voice profile", err); } }

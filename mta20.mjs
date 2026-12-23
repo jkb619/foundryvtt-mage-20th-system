@@ -12,6 +12,7 @@ import { registerChronicle, openChronicle } from "./module/apps/chronicle.mjs";
 import { registerBook } from "./module/apps/book.mjs";
 import { registerClock } from "./module/apps/clock.mjs";
 import { registerTimeTravel } from "./module/apps/timetravel.mjs";
+import { registerFilm } from "./module/apps/film.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
@@ -175,6 +176,7 @@ Hooks.once("init", () => {
   registerBook();
   registerClock();
   registerTimeTravel();
+  registerFilm();
   registerCardZoom();
   registerJournalBuild();
   registerItemGenerator();
