@@ -29,10 +29,25 @@ export async function startTrip({ travellers, dest, scene = null }) {
   if (!travellers?.length) throw new Error("Choose who travels.");
   const now = game.time.worldTime;
   if (dest < now && S("backwardTravel") === "forbidden") throw new Error("This chronicle doesn't allow travel back in time.");
-  await game.settings.set("mta20", "timeTrip", { id: foundry.utils.randomID(8), travellers, home: now, dest, scene: scene?.id ?? null, back: dest < now });
+  // Home is the scene the Storyteller is looking at (and whether it was the one everyone was on).
+  const homeScene = canvas?.scene?.id ?? game.scenes.active?.id ?? null;
+  const homeActive = !!(homeScene && game.scenes.get(homeScene)?.active);
+  await game.settings.set("mta20", "timeTrip", { id: foundry.utils.randomID(8), travellers, home: now, dest, scene: scene?.id ?? null, homeScene, homeActive, back: dest < now });
   holdNextJump({ ignore: true });
   await game.time.set(dest);
-  if (scene && !scene.active) await scene.activate();
+  if (scene) {
+    // The travellers arrive there: their tokens side by side in the middle (anyone already on the scene stays put).
+    const d = scene.dimensions, grid = scene.grid?.size ?? 100;
+    const arriving = travellers.map(u => fromUuidSync(u)).filter(a => a && !scene.tokens.some(t => t.actorId === a.id));
+    const docs = [];
+    for (const [i, a] of arriving.entries()) {
+      const x = Math.round(d.sceneX + d.sceneWidth / 2 + (i - (arriving.length - 1) / 2) * grid * 1.2 - grid / 2);
+      const y = Math.round(d.sceneY + d.sceneHeight / 2 - grid / 2);
+      docs.push((await a.getTokenDocument({ x, y })).toObject());
+    }
+    if (docs.length) await scene.createEmbeddedDocuments("Token", docs);
+    if (!scene.active) await scene.activate();
+  }
   await ChatMessage.implementation.create({ speaker: { alias: "Time" }, flags: { mta20: { timeTrip: true } },
     content: `<p><i class="fa-solid fa-hourglass-half"></i> <b>${esc(list(names(travellers)))}</b> ${dest < now ? "step back" : "step forward"} in time: it's <b>${esc(fmt(dest))}</b>.</p>` });
 }
@@ -57,6 +72,11 @@ export async function returnHome({ mode = "spent", at = null } = {}) {
   // The jump home is reviewed from the moment they left (home schemes, consequences), the travellers' recovery aside.
   holdNextJump({ from: trip.home, skip: trip.travellers });
   await game.time.set(arrival);
+  // Back to the scene they left from (its era with it).
+  const home = trip.homeScene ? game.scenes.get(trip.homeScene) : null;
+  if (home && trip.homeActive && !home.active) await home.activate();
+  // Activating while the other scene is still drawing may not move the Storyteller's own view: view it too.
+  if (home && canvas?.scene?.id !== home.id) { await new Promise(r => setTimeout(r, 300)); if (canvas?.scene?.id !== home.id) await home.view(); }
   await ChatMessage.implementation.create({ speaker: { alias: "Time" }, flags: { mta20: { timeTrip: true } },
     content: `<p><i class="fa-solid fa-house"></i> <b>${esc(list(names(trip.travellers)))}</b> come home after ${esc(spanWords(spent))}: it's <b>${esc(fmt(arrival))}</b>.</p>` });
   return { spent, arrival };
@@ -77,7 +97,9 @@ export async function travelDialog() {
   const people = pcs();
   if (!people.length) return ui.notifications.warn("There are no player characters to send.");
   const timed = game.scenes.filter(sc => sceneTime(sc) != null);
-  const mages = people.filter(a => a.type === "mage");
+  // The caster may be one of them, or a mage of the Storyteller's on the scene who sends them (a mentor, a rival).
+  const onScene = (canvas?.scene?.tokens.contents ?? []).map(t => t.actor && (game.actors.get(t.actorId) ?? t.actor)).filter(a => a?.type === "mage" && !people.includes(a));
+  const mages = [...people.filter(a => a.type === "mage"), ...onScene.filter((a, i, all) => all.findIndex(b => b.id === a.id) === i)];
   const forbid = S("backwardTravel") === "forbidden";
   const r = await DialogV2.prompt({
     window: { title: "Travel in time", icon: "fa-solid fa-hourglass-half" }, classes: ["mta20", "mta-dialog"], position: { width: 600 },
@@ -85,7 +107,7 @@ export async function travelDialog() {
       <fieldset class="mta-fieldset"><legend>Who goes</legend>${people.map(a => `<label class="mta-check"><input type="checkbox" name="who" value="${a.uuid}" ${here.size ? here.has(a.uuid) ? "checked" : "" : "checked"}> ${esc(a.name)}${a.type === "mage" ? ` <small>(Time ${a.system.spheres?.time?.value ?? 0})</small>` : ""}</label>`).join("")}</fieldset>
       <label>To <input type="datetime-local" name="when" value="${isoAt()}"></label>
       ${timed.length ? `<label>or to a scene set in another time <select name="scene"><option value="">(none)</option>${timed.map(sc => `<option value="${sc.id}">${esc(sc.name)}: ${esc(fmtDay(sceneTime(sc)))}</option>`).join("")}</select></label>` : ""}
-      ${mages.length ? `<label class="mta-check"><input type="checkbox" name="cast" checked> First, Cast Magick (Time 5, vulgar)</label><label>Cast by <select name="caster">${mages.map(a => `<option value="${a.uuid}" ${a.system.spheres?.time?.value >= 5 ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>` : ""}`,
+      ${mages.length ? `<label class="mta-check"><input type="checkbox" name="cast" checked> First, Cast Magick (Time 5, vulgar)</label><label>Cast by <select name="caster">${mages.map(a => `<option value="${a.uuid}" ${a === mages.reduce((b, x) => (x.system.spheres?.time?.value ?? 0) > (b.system.spheres?.time?.value ?? 0) ? x : b, mages[0]) ? "selected" : ""}>${esc(a.name)} (Time ${a.system.spheres?.time?.value ?? 0})</option>`).join("")}</select></label>` : ""}`,
     ok: { label: "Travel", icon: "fa-solid fa-hourglass-half", callback: (ev, btn) => {
       const f = btn.form.elements;
       return { who: [...btn.form.querySelectorAll("input[name=who]:checked")].map(i => i.value), when: f.when.value, scene: f.scene?.value || "", cast: !!f.cast?.checked, caster: f.caster?.value ?? null };

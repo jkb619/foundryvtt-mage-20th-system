@@ -760,6 +760,9 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       // Background sound to match (one light AI request); the Storyteller can change or switch it off.
       try { const { pickAmbience } = await import("./ambience.mjs"); P.set("Choosing the ambience…"); await pickAmbience(scene, { on: true }); }
       catch (err) { console.warn("mta20 | ambience", err); }
+      // A player handout of the mood picture, when the world makes them (AI Assistant settings → Pictures).
+      try { const H = await import("./handouts.mjs"); if (H.autoHandouts()) { P.set("Making the players' handout…"); await H.handoutForScene(scene, { signal: P.signal }); } }
+      catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | scene handout", err); ui.notifications.warn(`No handout for the scene: ${err.message}`); }
       const known = costs.every(c => c != null);
       this.built = { sceneId: scene.id, name: scene.name, zones: plan.zones, lights: plan.lights.length, darkness: plan.darkness, mood,
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,

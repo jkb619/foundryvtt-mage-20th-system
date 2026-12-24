@@ -77,6 +77,7 @@
       <label class="grow">API URL <input type="text" name="aiImageBaseUrl" value="{{imageBaseUrl}}" placeholder="{{imageUrlPlaceholder}}"/></label>
     </div>
     {{/if}}
+    {{#if isGM}}<label class="mta-check" data-tooltip="A built scene gets a handout of its mood picture; a written adventure gets two or three handouts (painted) in its folder. Players see them only when you show them."><input type="checkbox" name="aiAutoHandouts" {{#if autoHandouts}}checked{{/if}}/><span>Make player handouts when the AI builds a scene or writes an adventure</span></label>{{/if}}
     <p class="mta-hint">Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.</p>
   </fieldset>
   <fieldset class="mta-fieldset">

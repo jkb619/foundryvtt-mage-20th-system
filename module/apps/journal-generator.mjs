@@ -30,6 +30,7 @@ import { JournalBuilder } from "./journal-build.mjs";
 import { eraArt } from "../era.mjs";
 import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag } from "./adventures.mjs";
 import { chronicle, chronicleText, chronicleEmpty } from "./chronicle.mjs";
+import { autoHandouts, ADVENTURE_HANDOUT_TASK, ADVENTURE_HANDOUT_FIELD, handoutsForAdventure } from "./handouts.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "AI Journals";
@@ -129,10 +130,13 @@ export async function composeJournal({ kind = "story", description, picture = tr
   const world = !followed && useWorld && kind === "story" ? chronicleText({ ...chronicle(), consequences: [], schemes: [] }) : "";
   const context = [await storyContext(kind, desc || followed.name), fc?.text, world ? `<chronicle_world>\nA fresh story, set in the world of this chronicle: don't contradict it, but don't continue its threads.\n${world}\n</chronicle_world>` : ""].filter(Boolean).join("\n\n");
   onStep(`Waiting for ${aiConfig().model}…`);
+  // With handouts on, a story also plans two or three for the players (in the same request).
+  const withHandouts = kind === "story" && autoHandouts() && game.user.isGM;
+  const schema = withHandouts ? { ...SCHEMA, required: [...SCHEMA.required, "handouts"], properties: { ...SCHEMA.properties, handouts: ADVENTURE_HANDOUT_FIELD } } : SCHEMA;
   const ask = desc || `What comes next after "${followed.name}": grow it from the open threads and ripples.`;
-  const res = await generateStructured({ system: [SHARED_RULES, TASK], context,
+  const res = await generateStructured({ system: [SHARED_RULES, TASK, ...(withHandouts ? [ADVENTURE_HANDOUT_TASK] : [])], context,
     prompt: `Kind of entry: ${JOURNAL_KINDS[kind].label}. It should hold ${JOURNAL_KINDS[kind].task}${followed ? `\nThis follows the adventure "${followed.name}" (see <follows_adventure>).` : ""}\n\nDescription from the Storyteller:\n${ask}`,
-    schema: SCHEMA, name: "journal_entry", maxTokens: 6000, signal });
+    schema, name: "journal_entry", maxTokens: withHandouts ? 7500 : 6000, signal });
   const d = res.data;
   let image = null, note = "";
   if (picture && imagesReady() && canUpload() && d.image_prompt) {
@@ -147,6 +151,10 @@ export async function composeJournal({ kind = "story", description, picture = tr
     : game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER) ?? await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#3a1d5e" });
   const doc = await JournalEntry.implementation.create({ name: d.title || JOURNAL_KINDS[kind].label, folder: folder.id, pages: journalPages(d, kind, { image, description: desc || ask }),
     flags: { mta20: { aiJournal: aiJournalFlag(d, kind, desc || ask) } } });
+  if (withHandouts && d.handouts?.length) {
+    try { const made = await handoutsForAdventure(doc, d.handouts, { folder, signal, onStep }); if (made.length) note += ` ${made.length} player handout${made.length > 1 ? "s" : ""} in its Handouts folder.`; }
+    catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | adventure handouts", err); note += ` The handouts failed: ${err.message}`; }
+  }
   if (fc?.returning?.length) {
     const n = await linkReturning(doc, fc.returning, followed);
     if (n) note += ` ${n} returning NPC${n > 1 ? "s use their" : " uses their"} existing actor${n > 1 ? "s" : ""}.`;

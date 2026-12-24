@@ -33,6 +33,8 @@ export function registerAiSettings() {
   reg("aiImageBaseUrl", { scope: "client", type: String, default: "" });
   reg("aiImageModelCache", { scope: "client", type: Object, default: {} });
   reg("welcomeShown", { scope: "world", type: Boolean, default: false });
+  // Player handouts made by the AI along with a built scene or a written adventure (off by default).
+  reg("aiAutoHandouts", { scope: "world", type: Boolean, default: false });
   registerVideoSettings();
   registerVoiceSettings();
   registerAudioGenSettings();
@@ -125,7 +127,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             shared: shared(id), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
           voiceList: list.some(v => v.id === vc.voice) || !vc.voice ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
           voiceSpeed: vc.speed, voiceNotes: g("aiVoiceNotes"), voiceTakesNotes: !!vc.def?.instructions,
-          voiceAuto: game.settings.get("mta20", "aiVoiceAuto"), voiceForNew: game.settings.get("mta20", "aiVoiceForNew")
+          voiceAuto: game.settings.get("mta20", "aiVoiceAuto"), autoHandouts: game.settings.get("mta20", "aiAutoHandouts"), voiceForNew: game.settings.get("mta20", "aiVoiceForNew")
         };
       })(),
       ...(() => {
@@ -248,6 +250,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await game.settings.set("mta20", "syrinscapeGmToken", token);     // this browser only; reloads it
     }
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
+    if (game.user.isGM && "aiAutoHandouts" in fd) await game.settings.set("mta20", "aiAutoHandouts", !!fd.aiAutoHandouts);
   }
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);

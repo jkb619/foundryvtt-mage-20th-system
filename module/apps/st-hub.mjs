@@ -41,6 +41,7 @@ const SECTIONS = [
     { label: "Item creator", icon: "fa-gem", hint: "Weapons, Wonders, vehicles, rotes… from a description", run: () => M().itemCreator(), needs: "text" },
     { label: "Adventure and journals", icon: "fa-book-open", hint: "Adventures, NPCs and handouts", run: () => M().journal(), needs: "text" },
     { label: "Chronicle", icon: "fa-timeline", hint: "What the adventures have done to the world: factions, schemes, consequences, the recurring cast (/chronicle)", run: () => import("./chronicle.mjs").then(m => m.openChronicle()) },
+    { label: "Player handout", icon: "fa-envelope-open-text", hint: "A picture or video clip with text, made by hand or with AI, shown to the players when you choose", run: () => M().handout() },
     { label: "Scene builder", icon: "fa-map", hint: "A map with walls, lights and zones", run: () => M().sceneBuilder(), needs: "text|images" },
     { label: "Effect translator", icon: "fa-language", hint: "What Spheres an idea takes", run: () => M().translator(), needs: "text" },
     { label: "Tarot", icon: "fa-star", hint: "A reading for the story", run: () => M().tarot() }

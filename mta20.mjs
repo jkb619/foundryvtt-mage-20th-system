@@ -35,6 +35,7 @@ import { TarotReader } from "./module/apps/tarot.mjs";
 import { tarotDraw } from "./module/apps/tarot-draw.mjs";
 import { JournalGenerator } from "./module/apps/journal-generator.mjs";
 import { registerJournalBuild } from "./module/apps/journal-build.mjs";
+import { registerHandouts, openHandoutMaker } from "./module/apps/handouts.mjs";
 import { registerItemGenerator, ItemGenerator } from "./module/apps/item-generator.mjs";
 import { registerTokenRingSettings, applyTokenRings } from "./module/documents/token-rings.mjs";
 import { SceneBuilder, realignBuiltScenes, fitSceneToWindow, removeGeneratedWalls, redoWalls, zonesFromWalls, rescaleScene } from "./module/apps/scene-builder.mjs";
@@ -179,6 +180,7 @@ Hooks.once("init", () => {
   registerFilm();
   registerCardZoom();
   registerJournalBuild();
+  registerHandouts();
   registerItemGenerator();
   registerMoodPanel();
   registerZoneOverlay();
@@ -198,6 +200,7 @@ Hooks.once("init", () => {
     askCogm: (q) => askCogm(q),
     paysXp,
     journal: () => new JournalGenerator().render(true),
+    handout: () => openHandoutMaker(),
     itemCreator: () => new ItemGenerator().render(true),
     sceneBuilder: () => new SceneBuilder().render(true),
     mapTest: () => new SceneBuilder().render(true),

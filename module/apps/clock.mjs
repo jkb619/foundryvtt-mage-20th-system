@@ -93,8 +93,9 @@ function yearsBetween(a, b) {
 const bornDate = actor => { const b = actor?.system?.identity?.born; return b ? new Date(`${String(b).slice(0, 10)}T00:00:00Z`) : null; };
 /** A character's age now (or at a world time): null without a birth date; fixed if they don't age. */
 export function ageOf(actor, t = game.time?.worldTime ?? 0) {
-  const id = actor?.system?.identity; const b = bornDate(actor); if (!b || !id) return null;
+  const id = actor?.system?.identity; if (!id) return null;
   if (id.ageless && id.ageFixed > 0) return id.ageFixed;
+  const b = bornDate(actor); if (!b) return null;
   return Math.max(0, yearsBetween(b, dateAt(personalTime(actor, t))));
 }
 /** The birth date for an age typed in: that many years before the story's date (same day). */
@@ -324,8 +325,16 @@ export function registerClock() {
       foundry.utils.setProperty(changes, "system.identity.born", bornForAge(Number(set)));
       foundry.utils.setProperty(changes, "flags.mta20.setAge", null);
     }
+    // Someone who doesn't age keeps the age they had when it was ticked, or the one typed in later.
     const ageless = foundry.utils.getProperty(changes, "system.identity.ageless");
-    if (ageless === true && !actor.system.identity?.ageless) foundry.utils.setProperty(changes, "system.identity.ageFixed", ageOf(actor) ?? 0);
+    const born = foundry.utils.getProperty(changes, "system.identity.born");
+    const staysAgeless = ageless ?? actor.system.identity?.ageless;
+    if (staysAgeless && ((ageless === true && !actor.system.identity?.ageless) || born !== undefined)) {
+      const b = born !== undefined ? born : actor.system.identity?.born;
+      const d = b ? new Date(`${String(b).slice(0, 10)}T00:00:00Z`) : null;
+      // A cleared birth date leaves the age where it was.
+      if (d && !isNaN(d)) foundry.utils.setProperty(changes, "system.identity.ageFixed", Math.max(0, yearsBetween(d, dateAt(personalTime(actor)))));
+    }
   });
   // An M20 turn is about three seconds: combat moves the clock.
   CONFIG.time.roundTime = 3;

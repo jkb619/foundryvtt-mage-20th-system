@@ -1,0 +1,47 @@
+<div class="mta-gen-wrap mta-handout">
+  {{#if canPaint}}
+  <fieldset class="mta-fieldset">
+    <legend>Make it with AI</legend>
+    <label class="mta-stack"><span>Describe the handout</span>
+      <textarea data-field="description" rows="3" placeholder="e.g. A water-damaged Polaroid of the laundromat at night, a figure in every dryer window.">{{inputs.description}}</textarea>
+    </label>
+    <div class="mta-form-row">
+      <label>Frame <select data-field="aspect">{{selectOptions aspects selected=inputs.aspect}}</select></label>
+      {{#if canVideo}}<label class="mta-check" data-tooltip="The picture is brought to life as a short clip with your Video provider (it costs more and takes a few minutes)."><input type="checkbox" data-field="video" {{checked inputs.video}}/> Also make a short clip</label>{{/if}}
+      <button type="button" class="mta-btn active" data-action="paint" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Working…{{else}}Make it{{/if}}</button>
+    </div>
+    <p class="mta-hint">{{#if canWrite}}The AI writes a title and the players' text, then paints the picture.{{else}}The picture is painted from your words; set up a text model too to have the title and text written.{{/if}} Files go in this world's folder.</p>
+  </fieldset>
+  {{else}}
+  <p class="mta-hint">To make handouts with AI, choose a picture provider in the <a data-action="settings">AI Assistant settings</a>. You can always make them by hand.</p>
+  {{/if}}
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+
+  <fieldset class="mta-fieldset">
+    <legend>The handout</legend>
+    <label class="mta-stack"><span>Title</span><input type="text" data-field="title" value="{{inputs.title}}" placeholder="The Polaroid from the darkroom"/></label>
+    <div class="mta-handout-media">
+      {{#each media}}<figure class="mta-handout-item">
+        {{#if video}}<video src="{{src}}" controls muted preload="metadata"></video>{{else}}<img src="{{src}}" alt=""/>{{/if}}
+        <figcaption><span class="mta-hint">{{src}}</span> <a data-action="clear" data-index="{{i}}" data-tooltip="Take it off this handout (the file stays)"><i class="fa-solid fa-xmark"></i></a></figcaption>
+      </figure>{{/each}}
+    </div>
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn" data-action="browse"><i class="fa-solid fa-photo-film"></i> Add a picture or video…</button>
+      {{#if canUpload}}<span class="mta-hint">In the file picker you can also upload one.</span>{{/if}}
+    </div>
+    <label class="mta-stack"><span>Text for the players <small>(optional: the words on it, or a caption)</small></span>
+      <textarea data-field="text" rows="5">{{inputs.text}}</textarea>
+    </label>
+    {{#if usage}}<p class="mta-hint">{{usage}}</p>{{/if}}
+  </fieldset>
+
+  <div class="mta-form-row">
+    <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-floppy-disk"></i> Create handout</button>
+    {{#if isGM}}<button type="button" class="mta-btn" data-action="createShow" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-eye"></i> Create and show to players…</button>{{/if}}
+  </div>
+  {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Created: <a data-action="open">{{created.name}}</a>
+    {{#if isGM}}<button type="button" class="mta-btn small" data-action="show"><i class="fa-solid fa-eye"></i> Show to players…</button>{{/if}}</p>{{/if}}
+  <p class="mta-hint">A handout is a journal entry in the <i>Handouts</i> folder. Players can't see it until you show it: here, or with the entry's <i>Show Players</i> button.{{#if isGM}}{{#if auto}} The AI also makes handouts when it builds a scene or writes an adventure.{{/if}}{{/if}}</p>
+</div>

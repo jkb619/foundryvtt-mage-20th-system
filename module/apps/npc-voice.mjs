@@ -81,7 +81,21 @@ Return JSON: { "voice": "<company:voice id from the list>", "notes": "...", "spe
 const PROFILE_SCHEMA = { type: "object", additionalProperties: false, required: ["voice", "notes", "speed", "sample"],
   properties: { voice: { type: "string" }, notes: { type: "string" }, speed: { type: "number" }, sample: { type: "string" } } };
 
-/** Let the AI choose a voice, notes and speed from the character's description. */
+/**
+ * Voices already spoken by others in this character's story: the actors in its folder, on the scenes it has tokens on,
+ * on the scene being viewed, and the players' characters. Two characters shouldn't sound alike. Returns "provider:id"s.
+ */
+export function voicesInUse(actor) {
+  const a = base(actor), near = new Set();
+  if (a?.folder) for (const x of a.folder.contents ?? []) near.add(x);
+  const scenes = new Set([canvas?.scene, ...game.scenes.filter(sc => sc.tokens.some(t => t.actorId === a?.id))].filter(Boolean));
+  for (const sc of scenes) for (const t of sc.tokens) if (t.actor) near.add(base(t.actor));
+  for (const x of game.actors) if (x.hasPlayerOwner) near.add(x);
+  near.delete(a);
+  return new Set([...near].map(x => voiceProfile(x)).filter(p => p?.voice).map(p => `${p.provider}:${p.voice}`));
+}
+
+/** Let the AI choose a voice, notes and speed from the character's description (one nobody else in the story uses). */
 export async function pickProfile(actor, { slot = "voice" } = {}) {
   if (!aiReady()) throw new AiError("Picking a voice needs the AI text model: Configure AI Assistant.", { kind: "config" });
   const providers = voiceProviders();
@@ -93,11 +107,16 @@ export async function pickProfile(actor, { slot = "voice" } = {}) {
   const list = allVoices();
   if (!list.length) throw new AiError("No voices are loaded yet: press the reload button next to a key in the Voice settings.", { kind: "config" });
   const acts = providers.filter(p => VOICE_PROVIDERS[p].instructions).map(PL);
+  const taken = slot === "voice" ? voicesInUse(actor) : new Set();
+  const free = list.filter(v => !taken.has(v.key));
   const res = await generateStructured({ system: [PROFILE_TASK], name: "voice_profile", schema: PROFILE_SCHEMA, maxTokens: 800, light: true,
-    context: `Voices available, as "company:voice" ids. ${acts.length ? `${acts.join(" and ")} act out the delivery notes (accent, mood); prefer them when an accent matters. ` : ""}ElevenLabs voices carry their own accents in their labels.\n${list.map(v => `- ${v.key}: ${PL(v.provider)} · ${v.label}`).join("\n")}`,
+    context: `Voices available, as "company:voice" ids. ${acts.length ? `${acts.join(" and ")} act out the delivery notes (accent, mood); prefer them when an accent matters. ` : ""}ElevenLabs voices carry their own accents in their labels.${taken.size && free.length ? " Voices other characters in this story already use are left out: this character must sound like no one else." : ""}\n${(free.length ? free : list).map(v => `- ${v.key}: ${PL(v.provider)} · ${v.label}`).join("\n")}`,
     prompt: `${slot === "avatar" ? "Speaker" : "Character"}: ${describe(actor, slot)}` });
   const d = res.data ?? {};
-  const hit = list.find(v => v.key === d.voice) ?? list.find(v => v.id === d.voice) ?? list[0];
+  const pool = free.length ? free : list;
+  let hit = pool.find(v => v.key === d.voice) ?? pool.find(v => v.id === d.voice);
+  // Asked for a taken voice anyway: the nearest free one of the same kind (by the label's gender).
+  if (!hit) { const want = list.find(v => v.key === d.voice || v.id === d.voice); const g = want?.label.match(/\((male|female)\)/i)?.[1]?.toLowerCase(); hit = (g && pool.find(v => v.label.toLowerCase().includes(`(${g})`))) ?? pool[0]; }
   const profile = { provider: hit.provider, voice: hit.id, notes: String(d.notes ?? "").slice(0, 300), speed: Math.max(0.7, Math.min(1.3, Number(d.speed) || 1)), sample: String(d.sample ?? "") };
   await saveProfile(actor, profile, slot);
   return profile;

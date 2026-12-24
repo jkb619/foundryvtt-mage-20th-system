@@ -193,7 +193,7 @@ async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null
  * Shrink a picture to WebP: a centred square of `square` pixels, or at most `maxSide` pixels on its long side.
  * @returns {Promise<Blob>}
  */
-export async function shrinkImage(src, { square = 0, maxSide = 1280, quality = 0.88 } = {}) {
+export async function shrinkImage(src, { square = 0, maxSide = 1280, quality = 0.88, type = "image/webp" } = {}) {
   const img = await new Promise((resolve, reject) => {
     const i = new Image(); i.crossOrigin = "anonymous";
     i.onload = () => resolve(i); i.onerror = () => reject(new Error("Could not load the picture."));
@@ -210,7 +210,7 @@ export async function shrinkImage(src, { square = 0, maxSide = 1280, quality = 0
     c.width = Math.round(W * k); c.height = Math.round(H * k);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   }
-  return new Promise(resolve => c.toBlob(resolve, "image/webp", quality));
+  return new Promise(resolve => c.toBlob(resolve, type, type === "image/png" ? undefined : quality));
 }
 
 /** A file name from a label: "Harbour Thing" → "harbour-thing-<time>.webp". */

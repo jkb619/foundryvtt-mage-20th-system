@@ -471,11 +471,11 @@
 .mta-ledger-table tr.high { box-shadow: inset 3px 0 0 var(--mta-paradox); background: rgba(120, 0, 30, 0.25); }
 .mta-ledger-table .mta-p { color: var(--mta-paradox); font-size: 16px; }
 .mta-ledger-table .nowrap { white-space: nowrap; }
-.mta-ledger-btn, .mta-maptest-btn, .mta-journalgen-btn, .mta-itemgen-btn {
+.mta-ledger-btn, .mta-maptest-btn, .mta-journalgen-btn, .mta-itemgen-btn, .mta-handout-btn {
   margin: 4px 8px; font-family: var(--mta-font-head); letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px;
   color: #e2d6f5; background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; width: calc(100% - 16px);
 }
-.mta-ledger-btn:hover, .mta-maptest-btn:hover, .mta-journalgen-btn:hover, .mta-itemgen-btn:hover { box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); color: #fff; }
+.mta-ledger-btn:hover, .mta-maptest-btn:hover, .mta-journalgen-btn:hover, .mta-itemgen-btn:hover, .mta-handout-btn:hover { box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); color: #fff; }
 
 /* Combat tracker */
 .combat-tracker .mta-paradox-mid .token-name, #combat .mta-paradox-mid .token-name { text-shadow: 0 0 6px #ffb36b; }
@@ -1325,3 +1325,9 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 .mta20.mta-chronicle .mta-chron-clock b { color: #e3c46d; margin-right: .5em; }
 .mta20.mta-chronicle input[type=date] { width: auto; }
 .mta20.mta-chronicle .mta-chron-home { color: #8fe6dc; margin-right: .6em; }
+
+/* Player handouts (Handout Maker) */
+.mta-handout-media { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.mta-handout-item { margin: 0; max-width: 280px; }
+.mta-handout-item img, .mta-handout-item video { display: block; max-width: 280px; max-height: 180px; border: 1px solid rgba(155, 106, 214, 0.5); border-radius: 4px; object-fit: contain; background: #000; }
+.mta-handout-item figcaption { display: flex; gap: 6px; align-items: center; font-size: 0.8em; word-break: break-all; }

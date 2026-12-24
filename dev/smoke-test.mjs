@@ -767,6 +767,10 @@ try {
             // Word on the street: in a journal the players can read.
             const r = await C.wordOnTheStreet();
             must(r.rumours.length >= 2 && r.journal.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER, "no rumours for the players");
+            // Dated in the story, not the real world.
+            const K = await import("/systems/mta20/module/apps/clock.mjs");
+            const pg = r.journal.pages.contents.reduce((a, b) => ((a.sort ?? 0) <= (b.sort ?? 0) ? a : b));
+            must(pg.name.startsWith(`${K.fmtDay()}:`), `rumours page not dated in the story: ${pg.name} (story: ${K.fmtDay()})`);
             return `${c.consequences.length} consequence(s), ${c.schemes.length} scheme(s); ${r.rumours.length} rumours`;
           } finally {
             for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
@@ -865,6 +869,12 @@ try {
             must(/30 on/.test(mage.sheet.element.querySelector(".mta-age")?.textContent ?? ""), "the Bio tab doesn't show the age");
             await mage.update({ "system.identity.ageless": true });
             must(mage.system.identity.ageFixed === 30 && K.ageOf(mage, t0 + 5 * 366 * 86400) === 30, "doesn't age, but did");
+            // Ticked first, age typed after: the typed age is the one kept; and it shows with no birth date at all.
+            await mage.update({ "flags.mta20.setAge": 81 });
+            must(mage.system.identity.ageFixed === 81 && K.ageOf(mage, t0 + 5 * 366 * 86400) === 81, `typed after ticking: fixed ${mage.system.identity.ageFixed}`);
+            await mage.update({ "system.identity.born": "" });
+            must(K.ageOf(mage) === 81, `no birth date: ${K.ageOf(mage)}`);
+            await mage.update({ "system.identity.born": K.bornForAge(30) });
             await mage.update({ "system.identity.ageless": false, "system.identity.ageFixed": 0 });
             await mage.sheet.close();
             // M20 p. 409's example: three lethal and two bashing heal in four hours (the bashing) plus eleven days.
@@ -909,6 +919,16 @@ try {
             await canvas.scene.sheet.render(true); await sleep(900);
             must(canvas.scene.sheet.element.querySelector(".mta-scene-time input[name='flags.mta20.setIn']"), "no Set in on Configure Scene");
             await canvas.scene.sheet.close();
+            // A mage of the Storyteller's on the scene can send the players (the Travel window offers the best Time).
+            const master = await Actor.implementation.create({ name: "Smoke Test Time Master", type: "mage", system: { spheres: { time: { value: 5 } } } });
+            const [mt] = await place([master, 300, 300]);
+            T.travelDialog();
+            let tw; for (let i = 0; i < 30 && !(tw = [...foundry.applications.instances.values()].find(x => x.title === "Travel in time")); i++) await sleep(100);
+            const opt = tw?.element.querySelector(`select[name=caster] option[value="${master.uuid}"]`);
+            const chosen = tw?.element.querySelector("select[name=caster] option:checked");
+            must(opt && /Time 5/.test(opt.textContent) && /Time 5/.test(chosen?.textContent ?? ""), `the scene's time master isn't offered, or the best Time isn't chosen: ${tw?.element.querySelector("select[name=caster]")?.innerHTML}`);
+            await tw.close(); await sleep(300);
+            await canvas.scene.deleteEmbeddedDocuments("Token", [mt.id]); await master.delete();
             // A home scheme due tomorrow; the mage is 30.
             const c = C.chronicle();
             c.schemes = [{ id: "tt1", name: "Smoke Test Home Scheme", goal: "test", stages: ["a", "b", "c"], stage: 0, status: "active", every: 1, next: t0 + 86400, log: [] }];
@@ -938,6 +958,24 @@ try {
             await game.settings.set("mta20", "backwardTravel", "forbidden");
             let refused = false; try { await T.startTrip({ travellers: [mage.uuid], dest }); } catch { refused = true; }
             must(refused && !K.tripNow(), "backward travel wasn't refused");
+            await game.settings.set("mta20", "backwardTravel", back);
+            // To a scene set in another time: the travellers arrive on it; home brings the view back where they left.
+            const homeScene = canvas.scene, wasActive = game.scenes.active;
+            const there = await Scene.implementation.create({ name: "Smoke Test 1888", width: 1000, height: 800, flags: { mta20: { setIn: "1888-10-01T21:00" } } });
+            try {
+              await T.startTrip({ travellers: [mage.uuid], dest: T.sceneTime(there), scene: there });
+              for (let i = 0; i < 50 && canvas.scene?.id !== there.id; i++) await sleep(100);
+              must(there.active && there.tokens.some(t => t.actorId === mage.id), `the traveller isn't on the scene: active ${there.active}, tokens ${there.tokens.size}`);
+              await T.returnHome({ mode: "left" }); await closeReviews();
+              for (let i = 0; i < 150 && canvas.scene?.id !== homeScene.id; i++) await sleep(100);
+              must(canvas.scene?.id === homeScene.id, `home didn't bring the view back: viewing ${canvas.scene?.name}, home ${homeScene.name} (was active: ${wasActive?.id === homeScene.id}), active now ${game.scenes.active?.name}`);
+            } finally {
+              // As it was: the same scene active, the same one viewed.
+              if (wasActive && !wasActive.active) await wasActive.activate();
+              if (canvas.scene?.id !== homeScene.id) await homeScene.view();
+              for (let i = 0; i < 50 && canvas.scene?.id !== homeScene.id; i++) await sleep(100);
+              await there.delete(); await sleep(500);
+            }
             return `1888 and back; ${C.chronicle().trips.length} trips on the Chronicle; the mage is ${K.ageOf(mage)}`;
           } finally {
             await app?.close(); await closeReviews();
@@ -971,13 +1009,49 @@ try {
             // A reference kit: four views, a description, six voice samples, in the world's folder.
             const kit = await F.makeKit(mage);
             must(kit.images.length === 4 && kit.voices.length === 7 && kit.voices.some(p => /voice-profile/.test(p)) && kit.images.every(p => p.startsWith(`worlds/${game.world.id}/mta20-films/kits/`)), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices })}`);
+            must(kit.images.every(p => /\.png$/.test(p)), `kit views aren't lossless PNG: ${kit.images}`);
+            // A kit from before voice profiles gets one (from voice.txt) when it's used.
+            const old = { ...kit, voices: kit.voices.filter(p => !/voice-profile/.test(p)) };
+            const fixed = await F.ensureVoiceProfile(mage, old);
+            must(fixed.voices.length === 7 && fixed.voices.some(p => /voice-profile/.test(p)) && F.kitOf(mage).voices.some(p => /voice-profile/.test(p)), `older kit: ${JSON.stringify(fixed.voices)}`);
             // The film: the other kits made, shot prompts with the look, references within the limit, the lines spoken.
             const film = await F.makeFightFilm(fight, { makeKits: true, voices: true }); journal = film.journal;
             must(film.shots.length === 2 && film.dir.startsWith(`worlds/${game.world.id}/mta20-films/`), `film: ${film.dir}, ${film.shots.length} shots`);
             const txt = await (await fetch(`${film.dir}/shots/01.txt`)).text();
             must(/World and look \(identical in every shot\)/.test(txt) && /laundromat at midnight/.test(txt) && /Attach these references/.test(txt) && /subjects\/smoke-test-mage\//.test(txt), `shot 01: ${txt.slice(0, 300)}`);
             must(film.shots[0].refs.length <= 12 && film.shots[0].audio.length === 1, `refs ${film.shots[0].refs.length}, audio ${film.shots[0].audio.length}`);
+            must(film.shots[0].refs.length && film.shots[0].refs.every(p => /\.png$/.test(p)), `references aren't PNG (lossless; Kling refuses WebP): ${film.shots[0].refs}`);
+            // The prompt leads with the story (who does what to whom, by name), then the camera, who and the timed beats; blocking and
+            // what is in whose hand follow; the world look comes after.
+            const pr = txt.split(/PROMPT \(paste this[^)]*\):\n/)[1] ?? "";
+            must(/^STORY: Smoke Test Mage and Smoke Test NPC square up/.test(pr) && /In hand from the first frame: a pool cue in Smoke Test NPC's right hand\./.test(pr) && /only the objects named, in the hands named; the events in exactly the order written/.test(pr), `story and props: ${pr.slice(0, 600)}`);
+            must(/\nslow push in, low angle on Smoke Test Mage and Smoke Test NPC\. 0-3s: The mage plants her feet\./.test(pr) && /FIRST FRAME: Both already squared up.*Blocking: The mage frame left/.test(pr) && pr.indexOf("FIRST FRAME") < pr.indexOf("World and look"), `prompt order: ${pr.slice(0, 300)}`);
+            // Sections from the film workflow: what each reference controls (by its Element id), acting, physics, what must hold.
+            must(/REFERENCES: char_smoke_mage_v1 = Smoke Test Mage: face, hair, build and clothes 100% as the reference/.test(pr) && /ACTING: The mage: calm/.test(pr) && /PHYSICS: Wet floor/.test(pr) && /MUST HOLD: Exactly 2 named people \(Smoke Test Mage, Smoke Test NPC\), no one else/.test(pr), `sections: ${pr.slice(0, 900)}`);
+            // Each kind of shot gets its own recipe (a dialogue shot: camera rules, not a shot plan).
+            must(/DIALOGUE SHOT: Camera rules, not a shot plan/.test(pr), `no dialogue recipe: ${pr.slice(0, 600)}`);
+            const t2f = await (await fetch(`${film.dir}/shots/02.txt`)).text();
+            must(/FIGHT SHOT: Each move lands on its named target/.test(t2f), `no fight recipe: ${t2f.slice(0, 600)}`);
+            // Clips (Seedance: up to 15 s): both shots in one multi-shot prompt, timed cuts, a start frame; the score as a timed map.
+            const clip = await (await fetch(`${film.dir}/clips/01.txt`)).text();
+            must(/Multi-shot video, 10 seconds, 2 shots, hard cut at 6 s\./.test(clip) && /^Shot 2 \(6–10 s\): /m.test(clip) && /START FRAME/.test(clip) && clip.split("\n\nATTACH")[0].length < 1800, `clip: ${clip.slice(0, 500)}`);
+            // Each clip is short: who is who, what is in whose hand from the start, each shot's story by name, then its camera.
+            must(/^Cast, each exactly as their reference: char_smoke_mage_v1 is Smoke Test Mage/m.test(clip) && /^In hand from the start: a pool cue in Smoke Test NPC's right hand\.\n/m.test(clip) && /Now held: a folding knife in Smoke Test Mage's left hand\./.test(clip) && /^Shot 2 \(6–10 s\): Smoke Test NPC lunges with the pool cue[^\n]*Action: The NPC lunges, then The mage sidesteps; he stumbles past\. Camera: handheld close-up\. Ends: Smoke Test NPC slams into a dryer, which rocks, and turns back dazed\./m.test(clip) && !/\.;|…\./.test(clip) && /In hand: a pool cue/.test(clip) && !/MUST HOLD|REFERENCES:/.test(clip), `clip story and props: ${clip.slice(0, 900)}`);
+            // A line that only repeats one already said in the clip (the overlap kept for separate takes) is said once: not in the
+            // clip's prompt and not in its audio, though shot 02 alone keeps it.
+            // One place: the clip carries the place's layout from its kit.
+            must(/^Place: loc_[a-z0-9_]+, [^:\n]+: \S/m.test(clip) && !/^Place:[^\n]*Element id/m.test(clip), `one place: ${clip.slice(0, 900)}`);
+            must(/only the quoted lines are spoken, each once/.test(clip) && /everyone keeps their eyes on who they act on, never on the lens/.test(clip) && /no words spoken but the lines in quotes; the shot ends on the result of its action/.test(pr), `words and endings: ${clip.slice(0, 1400)}`);
+            must(/Smoke Test Mage \(quiet\), once: "Walk away\."/.test(clip) && !/"Away\."/.test(clip) && !/02-1-smoke-test-mage/.test(clip) && /01-1-smoke-test-mage/.test(clip), `echo: ${clip.slice(0, 1400)}`);
+            must(/"Away\."/.test(t2f), "shot 02 alone lost its line");
+            const music = await (await fetch(`${film.dir}/music.txt`)).text();
+            must(/0:00–0:06\s+\(shot 01, dialogue\)/.test(music) && /0:06–0:10/.test(music), `music map: ${music.slice(0, 300)}`);
+            const vs = await (await fetch(`${film.dir}/subjects/smoke-test-mage/element-video.txt`)).text();
+            must(/char_smoke_mage_v1: video character sheet/.test(vs) && /voice-profile\.mp3/.test(vs) && /This is how I look, and this is how I sound/.test(vs), `element video: ${vs.slice(0, 200)}`);
             must(/Rinse Cycle/.test(await (await fetch(`${film.dir}/script.md`)).text()) && (await fetch(`${film.dir}/README.txt`)).ok, "no script or README");
+            const sNote = /A starting point: the story, the fight and its beats.*Edit it to your own taste/;
+            const rmd = await (await fetch(`${film.dir}/README.txt`)).text(), smd = await (await fetch(`${film.dir}/script.md`)).text();
+            must(sNote.test(txt) && sNote.test(clip) && sNote.test(smd) && /The prompts are a starting point, not a finished film\..*the creative choices are yours/.test(rmd), "the kit doesn't say its prompts are a starting point to edit");
             return `${film.shots.length} shots in Data/${film.dir}`;
           } finally {
             await combat?.delete().catch(() => {});
@@ -1013,7 +1087,14 @@ try {
             const txt = await (await fetch(`${film.dir}/shots/02.txt`)).text();
             must(/Voiceover \(narrator\): "Some nights/.test(txt), `shot 02: ${txt.slice(0, 200)}`);
             must(/Elements to use/.test(txt) && /Smoke Test NPC\s+\(subjects\/smoke-test-npc\/\)/.test(txt), `Kling elements: ${txt.slice(txt.indexOf("Elements"), txt.indexOf("Elements") + 200)}`);
-            must(/Element Library/.test(await (await fetch(`${film.dir}/README.txt`)).text()), "the README isn't Kling's");
+            const krm = await (await fetch(`${film.dir}/README.txt`)).text();
+            must(/Assets → Element → Create Element/.test(krm) && /\+ Voices → Upload voices\/<name>\/voice-profile\.mp3/.test(krm), "the README isn't Kling's");
+            // Kling clips: every shot of a clip is in its prompt (nothing cut off at the prompt limit).
+            const k1 = await (await fetch(`${film.dir}/clips/01.txt`)).text();
+            const said = Number(k1.match(/(\d+) shots?[,.]/)?.[1] ?? 0), lim = k1.match(/; (\d+) of (\d+) characters/);
+            must(said >= 1 && said <= F.filmProfile("kling").clipShots && [...k1.matchAll(/^Shot \d+ \(/gm)].length === said && /^Shot 1 \([^)]*\): \S/m.test(k1) && lim && Number(lim[1]) <= Number(lim[2]) && !/…\n\nATTACH/.test(k1), `clip cut off: ${k1.slice(0, 400)}`);
+            // Kling clips speak their lines (each once), and list each line in the game's voice with the second it starts: the backup.
+            must(/only the quoted lines are spoken, each once/.test(k1) && /Smoke Test Mage \(quiet\), once: "Walk away\."/.test(k1) && /Each line in the game's voice, from the start of the clip: the backup[^\n]*\n  0 s  [^\n]*01-1-smoke-test-mage/.test(k1) && /The maker speaks each clip's lines itself/.test(krm), `Kling clip speech: ${k1.slice(0, 1600)}`);
             return `${film.shots.length} shots in Data/${film.dir}`;
           } finally {
             await npc.update({ folder: npcFolder });
@@ -1022,7 +1103,7 @@ try {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
-        await check("AI (mock): video-maker profiles: Higgsfield built in; a custom maker (its window, 3 references, 2 views, no audio, a 600-character prompt, 5 s clips) shapes the kit", async () => {
+        await check("AI (mock): video-maker profiles: Higgsfield built in; a custom maker (its window, 3 references, 2 views, no audio, a 600-character prompt, 5 s shots, one shot per clip) shapes the kit", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");
           const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker", "filmCustom"];
@@ -1033,11 +1114,27 @@ try {
             const h = F.filmProfile("higgsfield");
             must(h.label === "Higgsfield" && h.grouping === "files" && h.maxRefs === 12 && /Seedance/.test(h.notes), `higgsfield: ${JSON.stringify(h)}`);
             must(F.snapLength(20, "4-15").sec === 15 && F.snapLength(7, "5,10").sec === 5 && F.snapLength(9, "").sec === 9, "length snapping");
+            // The time of day comes from the story's clock, not from how dark the map is.
+            const Kc = await import("/systems/mta20/module/apps/clock.mjs");
+            const hr = Kc.dateAt().getUTCHours(), tod = F.baseLook().time_of_day;
+            must((hr >= 20 || hr < 5) ? /night/.test(tod) : hr < 12 ? /morning|dawn/.test(tod) : hr < 17 ? /afternoon/.test(tod) : /evening/.test(tod), `time of day ${tod} at ${hr}:00`);
+            // Element ids fit a 20-character name box, using a nickname when there is one.
+            must(F.elementId('Dr. Philippa "Pip" Quillfeather') === "char_pip_v1" && F.elementId("Midnight Suds", "place") === "loc_midnight_suds_v1" && F.elementId("A Very Long Name Indeed For Testing").length <= 20, `ids: ${F.elementId("A Very Long Name Indeed For Testing")}`);
+            // The flow brief every film is written with: the hook first, escalation and a turn, rhythm, cutting on movement, ending on a turn.
+            must(/Open on the hook/.test(F.FLOW) && /End on a turn/.test(F.FLOW) && /Carry the energy across every cut/.test(F.FLOW), "no flow brief");
+            // The film style: neo-noir (anamorphic, low-key practical light) by default, natural when chosen.
+            const st = game.settings.get("mta20", "filmStyle");
+            try {
+              await game.settings.set("mta20", "filmStyle", "noir");
+              must(/anamorphic/.test(F.styleText()) && /own sources/.test(F.lookText(F.baseLook())), "the neo-noir style isn't in the look");
+              await game.settings.set("mta20", "filmStyle", "natural");
+              must(!/anamorphic lenses/.test(F.styleText()) && /real-world lighting/.test(F.lookText(F.baseLook())), "the natural style isn't in the look");
+            } finally { await game.settings.set("mta20", "filmStyle", st); }
             // The window: fill it in and save; it becomes the world's maker.
             await game.settings.set("mta20", "filmMaker", "kling");
             win = new F.FilmCustomMaker(); await win.render(true); await sleep(300);
             const f = win.element.elements;
-            f.label.value = "Smoke Maker"; f.grouping.value = "files"; f.maxRefs.value = "3"; f.views.value = "2"; f.voice.value = "none"; f.promptMax.value = "600"; f.lengths.value = "5"; f.notes.value = "Smoke notes."; f.use.checked = true;
+            f.label.value = "Smoke Maker"; f.grouping.value = "files"; f.maxRefs.value = "3"; f.views.value = "2"; f.voice.value = "none"; f.promptMax.value = "600"; f.clipMax.value = "30"; f.clipShots.value = "1"; f.lengths.value = "5"; f.notes.value = "Smoke notes."; f.use.checked = true;
             win.element.requestSubmit(); for (let i = 0; i < 20 && game.settings.get("mta20", "filmMaker") !== "custom"; i++) await sleep(100);
             must(game.settings.get("mta20", "filmMaker") === "custom" && F.filmProfile().maxRefs === 3, `custom not saved: ${JSON.stringify(game.settings.get("mta20", "filmCustom"))}`);
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
@@ -1052,6 +1149,9 @@ try {
             must(prompt && prompt.length <= 600 && /Length: 5 s/.test(txt) && /Attach these references \(\d, of the 3 allowed\)/.test(txt), `shot 01: ${txt.slice(0, 400)}`);
             const t2 = await (await fetch(`${film.dir}/shots/02.txt`)).text();
             must(/Audio, to lay over the take in an editor/.test(t2) && /NOTES[\s\S]*Voiceover \(narrator\)/.test(t2), `shot 02: ${t2.slice(t2.indexOf("ATTACH"), t2.indexOf("ATTACH") + 300)}`);
+            // At most the maker's shots per clip (here one): a clip per shot, even though 30 s would hold them all.
+            const c2 = await fetch(`${film.dir}/clips/02.txt`), c1 = await (await fetch(`${film.dir}/clips/01.txt`)).text();
+            must(F.filmProfile().clipShots === 1 && c2.ok && /1 shot[,.]/.test(c1) && [...c1.matchAll(/^Shot \d+ \(/gm)].length === 1, `clip cap: ${c1.slice(0, 300)}`);
             const readme = await (await fetch(`${film.dir}/README.txt`)).text();
             must(/a film kit for Smoke Maker/.test(readme) && /Smoke notes\./.test(readme) && /lay them over the take/.test(readme), `README: ${readme.slice(0, 200)}`);
             return `${film.shots.length} shots for Smoke Maker; prompt ${prompt.length} chars`;
@@ -1061,6 +1161,48 @@ try {
             await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
             await af?.delete(); await adv?.delete({ deleteSubfolders: true, deleteContents: true });
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
+        await check("AI (mock): a picked voice is one nobody else in the story uses", async () => {
+          const V = await import("/systems/mta20/module/apps/npc-voice.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiVoiceProvider"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          let folder;
+          try {
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+            folder = await Folder.implementation.create({ name: "Smoke Test Voices", type: "Actor" });
+            const [a, b] = await Actor.implementation.createDocuments([{ name: "Smoke Voice A", type: "mortal", folder: folder.id }, { name: "Smoke Voice B", type: "mortal", folder: folder.id }]);
+            const first = await V.pickProfile(a);
+            must(first?.voice, `no voice for A: ${JSON.stringify(first)}`);
+            must(V.voicesInUse(b).has(`${first.provider}:${first.voice}`), `A's voice isn't counted for B: ${[...V.voicesInUse(b)]}`);
+            const second = await V.pickProfile(b);
+            must(second?.voice && second.voice !== first.voice, `B got A's voice: ${first.voice} / ${second?.voice}`);
+            return `A ${first.voice}, B ${second.voice}`;
+          } finally {
+            await folder?.delete({ deleteContents: true });
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
+        await check("Film place kits start from the scene's mood picture (else its map, as a layout) and all its descriptions", async () => {
+          const F = await import("/systems/mta20/module/apps/film.mjs");
+          // A scene nobody is viewing, so the mood panel doesn't try to show the test pictures.
+          const sc = await Scene.implementation.create({ name: "Smoke Test Place Kit", active: false });
+          try {
+            await sc.unsetFlag("mta20", "mood");
+            const map = F.placePicture(sc);
+            must(!map || map.map === true, `without a mood picture: ${JSON.stringify(map)}`);
+            await sc.setFlag("mta20", "mood", { src: "icons/svg/house.svg" });
+            const mood = F.placePicture(sc);
+            must(mood?.src === "icons/svg/house.svg" && mood.map === false, `mood picture not used: ${JSON.stringify(mood)}`);
+            await sc.setFlag("mta20", "mood", { src: "smoke/loop.webm" });
+            must(F.placePicture(sc)?.src !== "smoke/loop.webm", "a mood video was taken as the picture");
+            await sc.setFlag("mta20", "builder", { prompt: "Smoke brief: a rundown laundromat", moodPrompt: "Smoke mood: rows of humming dryers under flickering tubes" });
+            await sc.setFlag("mta20", "description", "<p>Smoke description: the coin machine is broken.</p>");
+            const rec = F.placeRecord(sc);
+            must(/Smoke brief/.test(rec) && /Smoke mood/.test(rec) && /Smoke description/.test(rec) && !/<p>/.test(rec), `record: ${rec}`);
+            return "mood picture first; map as layout; brief, mood prompt and description read";
+          } finally {
+            await sc.delete();
           }
         });
         await check("AI (mock): a voice cue's words are written and voiced; an edit puts it out of date", async () => {
@@ -1097,7 +1239,118 @@ try {
             return "description, narration, voice cue";
           } finally { await cue?.delete(); await tidyFolders(had); if (before === undefined) await canvas.scene.unsetFlag("mta20", "narration"); }
         });
+        /** Player handouts: the mock pictures provider (and a video provider whose clip is stood in for), put back afterwards. */
+        const handoutAi = async fn => {
+          const keys = ["aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVideoProvider", "aiAutoHandouts"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          const hadFolders = game.folders.map(f => f.id), hadJournals = game.journal.map(j => j.id);
+          try {
+            for (const [k, v] of Object.entries({ aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVideoProvider: "grok" })) await game.settings.set("mta20", k, v);
+            return await fn();
+          } finally {
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+            const newJ = game.journal.filter(j => !hadJournals.includes(j.id) && j.getFlag("mta20", "handout")).map(j => j.id);
+            if (newJ.length) await JournalEntry.implementation.deleteDocuments(newJ);
+            for (const f of game.folders.filter(f => !hadFolders.includes(f.id) && f.type === "JournalEntry" && f.name === "Handouts" && !f.folder)) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
+          }
+        };
+        await check("AI (mock): a player handout from a description: its words written, its picture painted into the world's folder, a clip made from it", async () => handoutAi(async () => {
+          const H = await import("/systems/mta20/module/apps/handouts.mjs");
+          const was = H.makers.video;
+          let asked = null;
+          H.makers.video = async o => { asked = o; return { blob: await (await fetch("toolclips/tools/token-select.webm")).blob(), cost: 0 }; };
+          const app = new H.HandoutMaker();
+          try {
+            await app.render({ force: true }); await sleep(600);
+            must(app.element.querySelector("[data-action=paint]") && app.element.querySelector("input[data-field=video]"), "no Make it button or clip box (pictures and video are set up)");
+            app.element.querySelector("textarea[data-field=description]").value = "A water-damaged Polaroid of the laundromat at night";
+            const video = app.element.querySelector("input[data-field=video]"); video.checked = true;
+            app.element.querySelector("[data-action=paint]").click();
+            for (let i = 0; i < 100 && (app.busy || !app.media.length) && !app.error; i++) await sleep(150);
+            must(!app.error, app.error);
+            must(app.inputs.title === "The Polaroid from the Darkroom" && /Every dryer/.test(app.inputs.text), `words: ${app.inputs.title} / ${app.inputs.text}`);
+            const dir = `worlds/${game.world.id}/mta20-handouts/`;
+            must(app.media.length === 2 && app.media[0].startsWith(dir) && /\.webp$/.test(app.media[0]) && app.media[1].startsWith(dir) && /\.webm$/.test(app.media[1]), `files: ${app.media.join(", ")}`);
+            must(asked?.startImage?.data && /Polaroid/.test(asked.prompt), "the clip wasn't made from the picture");
+            app.element.querySelector("[data-action=create]").click();
+            for (let i = 0; i < 40 && !app.created; i++) await sleep(150);
+            const doc = await fromUuid(app.created?.uuid);
+            must(doc && H.handoutFlag(doc)?.source === "ai" && /laundromat/i.test(H.handoutFlag(doc).prompt), `flag ${JSON.stringify(H.handoutFlag(doc))}`);
+            must(doc.pages.contents.map(p => p.type).join(",") === "image,video,text", `pages ${doc.pages.contents.map(p => p.type)}`);
+            return `"${doc.name}": picture, clip, text`;
+          } finally { H.makers.video = was; await app.close(); }
+        }));
+        await check("AI (mock): handouts made automatically (setting on only): an adventure's, painted, in its folder and linked; a built scene's, from its mood picture", async () => handoutAi(async () => {
+          const H = await import("/systems/mta20/module/apps/handouts.mjs");
+          const J = await import("/systems/mta20/module/apps/journal-generator.mjs");
+          const made = [], scenes = [];
+          try {
+            // Off (the default): a story gets no handouts, a scene none.
+            await game.settings.set("mta20", "aiAutoHandouts", false);
+            const off = await J.composeJournal({ kind: "story", description: "Smoke Test: a Chantry under siege", picture: false }); made.push(off.folder);
+            must(!game.journal.some(j => H.handoutFlag(j)?.adventure === off.folder.id), "handouts were made with the setting off");
+            const sc = await Scene.implementation.create({ name: "Smoke Test Handout Scene", active: false, flags: { mta20: { mood: { src: "icons/svg/house.svg" }, builder: { moodPrompt: "Rows of humming dryers" }, narration: "Every dryer is turning." } } }); scenes.push(sc);
+            must(await H.handoutForScene(sc) === null, "a scene handout with the setting off");
+            // On: the story plans handouts in the same request; each is painted (if it has a picture) into a Handouts folder in the adventure's folder.
+            await game.settings.set("mta20", "aiAutoHandouts", true);
+            const on = await J.composeJournal({ kind: "story", description: "Smoke Test: a Chantry under siege", picture: false }); made.push(on.folder);
+            const hs = game.journal.filter(j => H.handoutFlag(j)?.adventure === on.folder.id);
+            must(hs.length === 2, `${hs.length} handouts`);
+            must(hs.every(h => h.folder?.name === "Handouts" && h.folder.folder?.id === on.folder.id), "not in the adventure's Handouts folder");
+            const flyer = hs.find(h => /Flyer/.test(h.name)), note = hs.find(h => /Note/.test(h.name));
+            must(flyer?.pages.contents[0]?.type === "image" && flyer.pages.contents[0].src.startsWith(`worlds/${game.world.id}/mta20-handouts/`), "the flyer wasn't painted");
+            must(note?.pages.contents.length === 1 && note.pages.contents[0].type === "text", "the text-only handout");
+            must(hs.every(h => h.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE), "handouts visible before they're shown");
+            must(hs.every(h => on.doc.pages.contents[0].text.content.includes(h.uuid)), "the adventure doesn't link its handouts");
+            // A built scene: its mood picture, its narration as the text; only one per scene.
+            const sh = await H.handoutForScene(sc);
+            must(sh?.pages.contents[0]?.src === "icons/svg/house.svg" && /dryer/.test(sh.pages.contents[1]?.text.content) && H.handoutFlag(sh).sceneId === sc.id, "the scene's handout");
+            must((await H.handoutForScene(sc))?.id === sh.id, "a second handout for the same scene");
+            // A scene with no mood picture: one is painted from its mood prompt.
+            const bare = await Scene.implementation.create({ name: "Smoke Test Handout Bare", active: false, flags: { mta20: { builder: { moodPrompt: "A flooded subway platform" } } } }); scenes.push(bare);
+            const bh = await H.handoutForScene(bare);
+            must(bh?.pages.contents[0]?.src.startsWith(`worlds/${game.world.id}/mta20-handouts/`), "no painted picture for a scene without a mood picture");
+            return `adventure: ${hs.map(h => h.name).join(", ")}; scenes: ${sh.name}, ${bh.name}`;
+          } finally {
+            for (const s of scenes) await s.delete().catch(() => {});
+            for (const f of made) await f.delete({ deleteSubfolders: true, deleteContents: true }).catch(() => {});
+          }
+        }));
       }
+
+      await check("Player handouts by hand (no AI needed): a picture, a clip and text in an entry the players can't see yet; the Handout Maker works detached", async () => {
+        const H = await import("/systems/mta20/module/apps/handouts.mjs");
+        const hadFolders = game.folders.map(f => f.id);
+        const away = app => app.element && app.element.ownerDocument !== document;
+        const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+        const app = new H.HandoutMaker();
+        let doc;
+        try {
+          await ui.journal.render({ force: true }); await sleep(400);
+          must(ui.journal.element.querySelector(".mta-handout-btn"), "no Player handout button in the Journal sidebar");
+          await app.render({ force: true }); await sleep(600);
+          await app.detachWindow(); await until(() => away(app), "the Handout Maker didn't move to its own window");
+          // What the file picker would add: a picture and a clip.
+          app.media.push("icons/svg/book.svg", "toolclips/tools/token-select.webm"); await app.render(); await sleep(500);
+          must(app.element.querySelectorAll(".mta-handout-item img").length === 1 && app.element.querySelectorAll(".mta-handout-item video").length === 1, "no preview of the picture and clip");
+          app.element.querySelector("input[data-field=title]").value = "Smoke Test handout";
+          app.element.querySelector("textarea[data-field=text]").value = "Lost: one ledger.\n\nReward.";
+          app.element.querySelector("[data-action=create]").click();
+          for (let i = 0; i < 40 && !app.created; i++) await sleep(150);
+          doc = await fromUuid(app.created?.uuid);
+          must(doc?.name === "Smoke Test handout" && doc.folder?.name === "Handouts" && H.handoutFlag(doc)?.source === "hand", "the handout wasn't created in Handouts");
+          must(doc.pages.contents.map(p => p.type).join(",") === "image,video,text" && /<p>Reward\.<\/p>/.test(doc.pages.contents[2].text.content), `pages ${doc.pages.contents.map(p => p.type)}`);
+          must(doc.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the players can see it before it's shown");
+          must(app.element.querySelector("[data-action=show]"), "no Show to players button");
+          await app.attachWindow(); await until(() => app.element?.ownerDocument === document, "the Handout Maker didn't come back");
+          let refused = false; try { await H.createHandout({ title: "Smoke Test empty" }); } catch { refused = true; }
+          must(refused, "an empty handout was created");
+          return "picture, clip and text; hidden until shown; detached and back";
+        } finally {
+          await app.close(); await doc?.delete();
+          for (const f of game.folders.filter(f => !hadFolders.includes(f.id) && f.type === "JournalEntry" && f.name === "Handouts" && !f.contents.length)) await f.delete();
+        }
+      });
 
       await check("Windows open: hub, PDF library, optional rules, AI settings", async () => {
         const opened = [];

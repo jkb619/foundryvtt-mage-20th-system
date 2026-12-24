@@ -241,7 +241,7 @@ export async function wordOnTheStreet() {
   const html = `<ul>${(d.rumours ?? []).map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
   let j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"));
   if (!j) j = await JournalEntry.implementation.create({ name: "Word on the street", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }, flags: { mta20: { wordOnTheStreet: true } } });
-  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: `${new Date().toLocaleDateString()}: ${d.title || "Rumours"}`, type: "text", text: { content: html }, sort: -Date.now() }]);
+  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: `${fmtDay()}: ${d.title || "Rumours"}`, type: "text", text: { content: html }, sort: -Date.now() }]);
   return { journal: j, page, rumours: d.rumours ?? [] };
 }
 
