@@ -271,10 +271,10 @@ export async function storyOf(scene) {
 
 const FILM_TASK = `# Task: a film of a fight from a Mage: The Ascension game, as shots for an AI video maker
 You turn the log of a fight into a short cinematic film: 10 to 20 shots of 2 to 8 seconds each (the exchanges short, the held moments longer), in order, that tell the fight as it happened (who did what, in turn; hits, misses, botches, magick and its cost), seamlessly, like an action film. Vary the camera: establishing wide, tracking, low angle, over the shoulder, close-ups on decisive moments, slow motion for the biggest hit or a botch, a closing shot.`;
-const STORY_TASK = form => `# Task: a ${form === "trailer" ? "trailer" : "film episode"} of an adventure from a Mage: The Ascension chronicle, as shots for an AI video maker
+const STORY_TASK = (form, n = 1) => `# Task: a ${form === "trailer" ? "trailer" : "film episode"} of ${n > 1 ? `a story arc of ${n} adventures` : "an adventure"} from a Mage: The Ascension chronicle, as shots for an AI video maker
 You turn what the group played (the session recaps win over the plan; the book chapter and the outcome tell how it went) into ${form === "trailer"
-  ? "a 60 to 90 second trailer: 8 to 14 shots of 3 to 8 seconds, cut for intrigue: the hook, rising stakes, glimpses of the key moments and people, a final beat that leaves it open; never give away the ending. A narrator's voiceover can carry it in a few short lines."
-  : "an episode that tells the adventure scene by scene: 14 to 24 shots of 4 to 10 seconds, in story order, each scene's key beat, the turning points and how it ended. A narrator's voiceover can bridge scenes, sparingly."}
+  ? (n > 1 ? `a 90 to 120 second trailer for the whole arc: 12 to 20 shots of 3 to 8 seconds, cut for intrigue: the hook of the first adventure, the threads that carry from one adventure to the next (the villain who got away, a debt, a place that keeps coming back), rising stakes across all ${n}, glimpses of each one's key moment, a final beat that leaves it open; never give away how the latest one ends. A narrator's voiceover can carry it in a few short lines.` : "a 60 to 90 second trailer: 8 to 14 shots of 3 to 8 seconds, cut for intrigue: the hook, rising stakes, glimpses of the key moments and people, a final beat that leaves it open; never give away the ending. A narrator's voiceover can carry it in a few short lines.")
+  : (n > 1 ? `one episode per adventure, the ${n} in story order (the adventures are given oldest first): 8 to 12 shots of 4 to 10 seconds each, ${Math.min(36, n * 12)} at most in all; each episode opens on its first place and its title in the shot's title ("1. <adventure>: …"), tells its key beats, turning points and how it ended, and hands its loose thread to the next. A narrator's voiceover bridges the episodes, sparingly.` : "an episode that tells the adventure scene by scene: 14 to 24 shots of 4 to 10 seconds, in story order, each scene's key beat, the turning points and how it ended. A narrator's voiceover can bridge scenes, sparingly.")}
 Vary the camera with intent (establishing wides for each place, close-ups for revelations, movement for action).`;
 /** How a film moves as a whole: the craft of a good flow, for fights, trailers and episodes alike. */
 export const FLOW = `# Flow: how the film moves as a whole
@@ -549,73 +549,95 @@ export async function makeFightFilm(fight, { story = null, makeKits = true, voic
 
 /* ---------------- an adventure's film ---------------- */
 
-/** What an adventure is made of, for its film: sources, its cast (its NPCs and the player characters it names), its places. */
-export async function storySources(folder) {
+/** The adventures a story film can reach back through: this one and those it followed, oldest first (as the book climbs it). */
+export async function storyChain(folder) { return (await import("./book.mjs")).chainOf(folder); }
+
+/**
+ * What an adventure (and, with `back`, the adventures it followed, up to `back` of them; Infinity for all, back to the
+ * first seed) is made of, for its film: sources per adventure (oldest first), the cast (its NPCs and the player
+ * characters it names, across them all), its places.
+ */
+export async function storySources(folder, { back = 0 } = {}) {
   const A = await import("./adventures.mjs");
   const { chronicle } = await import("./chronicle.mjs");
   const { namesOf } = await import("./voice-input.mjs");
+  const full = await storyChain(folder);
+  const chain = full.slice(Math.max(0, full.length - 1 - (Number.isFinite(back) ? Math.max(0, back) : full.length)));
+  const n = chain.length, share = x => Math.max(2500, Math.floor(x / n));
   const text = j => strip(j.pages.contents.map(p => p.text?.content ?? "").join(" "));
-  const plan = A.journalsIn(folder).filter(j => !j.getFlag("mta20", "adventureOutcome")).map(j => `<journal name="${esc(j.name)}">\n${cut(text(j), 5000)}\n</journal>`).join("\n").slice(0, 12000);
-  const recaps = A.adventureRecaps(folder).map(j => `## ${j.name}\n${cut(text(j), 5000)}`).join("\n\n").slice(0, 16000);
-  const outcome = A.outcomeJournal(folder) ? cut(text(A.outcomeJournal(folder)), 4000) : "";
-  const book = game.journal.find(j => (j.getFlag("mta20", "book")?.chapters ?? []).some(c => c.folder === folder.id));
-  const chapter = book ? (() => { const c = book.getFlag("mta20", "book").chapters.find(x => x.folder === folder.id); return cut(text({ pages: { contents: [book.pages.get(c.page)].filter(Boolean) } }), 9000); })() : "";
+  const one = f => {
+    const plan = A.journalsIn(f).filter(j => !j.getFlag("mta20", "adventureOutcome")).map(j => `<journal name="${esc(j.name)}">\n${cut(text(j), 5000)}\n</journal>`).join("\n").slice(0, share(12000));
+    const recaps = A.adventureRecaps(f).map(j => `## ${j.name}\n${cut(text(j), 5000)}`).join("\n\n").slice(0, share(16000));
+    const outcome = A.outcomeJournal(f) ? cut(text(A.outcomeJournal(f)), share(4000)) : "";
+    const book = game.journal.find(j => (j.getFlag("mta20", "book")?.chapters ?? []).some(c => c.folder === f.id));
+    const chapter = book ? (() => { const c = book.getFlag("mta20", "book").chapters.find(x => x.folder === f.id); return cut(text({ pages: { contents: [book.pages.get(c.page)].filter(Boolean) } }), share(9000)); })() : "";
+    return { folder: f, plan, recaps, outcome, chapter };
+  };
+  const parts = chain.map(one);
+  // One adventure: its sources as before. An arc: each adventure's sources inside its own tag, oldest first.
+  const join = k => n === 1 ? parts[0][k] : parts.map((x, i) => x[k] ? `<adventure n="${i + 1}" name="${esc(x.folder.name)}">\n${x[k]}\n</adventure>` : "").filter(Boolean).join("\n");
+  const plan = join("plan"), recaps = join("recaps"), outcome = join("outcome"), chapter = join("chapter");
   const all = `${plan} ${recaps} ${outcome} ${chapter}`.toLowerCase();
-  const pcs = game.actors.filter(a => a.hasPlayerOwner && namesOf(a.name).some(n => n.length >= 3 && all.includes(n.toLowerCase())));
-  const npcs = A.adventureActors(folder).filter(a => !a.hasPlayerOwner);
-  const cast = [...new Set([...pcs, ...npcs])].slice(0, 10);
-  const sf = game.folders.find(x => x.type === "Scene" && x.name === folder.name);
-  const scenes = (sf ? game.scenes.filter(s => s.folder?.id === sf.id || s.folder?.folder?.id === sf.id) : []).slice(0, 4);
+  const pcs = game.actors.filter(a => a.hasPlayerOwner && namesOf(a.name).some(nm => nm.length >= 3 && all.includes(nm.toLowerCase())));
+  // NPCs from the latest adventure first, then the ones before it.
+  const npcs = [...chain].reverse().flatMap(f => A.adventureActors(f).filter(a => !a.hasPlayerOwner));
+  const cast = [...new Set([...pcs, ...npcs])].slice(0, n > 1 ? 12 : 10);
+  const scenes = [...new Set([...chain].reverse().flatMap(f => { const sf = game.folders.find(x => x.type === "Scene" && x.name === f.name); return sf ? game.scenes.filter(sc => sc.folder?.id === sf.id || sc.folder?.folder?.id === sf.id) : []; }))].slice(0, n > 1 ? 6 : 4);
   const c = chronicle();
   const world = [...c.cast.filter(p => cast.some(a => a.name === p.name)).map(p => `- ${p.name} (${p.fate}): ${p.now}`), ...c.places.map(p => `- Place: ${p.name}: ${p.now}`)].join("\n");
-  return { plan, recaps, outcome, chapter, cast, scenes, world };
+  return { plan, recaps, outcome, chapter, cast, scenes, world, chain };
 }
 
 /**
  * Write an adventure's film kit: a trailer (60-90 s) or an episode (scene by scene).
  * @returns { dir, title, shots, journal }
  */
-export async function makeStoryFilm(folder, { form = "trailer", makeKits = true, voices = true, onStep = () => {} } = {}) {
+export async function makeStoryFilm(folder, { form = "trailer", back = 0, makeKits = true, voices = true, onStep = () => {} } = {}) {
   if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
-  const src = await storySources(folder);
+  const src = await storySources(folder, { back });
   if (!src.plan && !src.recaps && !src.outcome && !src.chapter) throw new Error(`"${folder.name}" has nothing to film yet (no journals, recaps, outcome or book chapter).`);
+  const n = src.chain.length, arc = n > 1 ? `${src.chain[0].name} → ${folder.name}` : folder.name;
   const look0 = baseLook(src.scenes[0] ?? canvas?.scene);
   const kits = await kitsFor(src.cast, { look: look0, makeKits, voices, onStep });
   const placeKits = await kitsFor(src.scenes, { look: look0, makeKits, voices: false, onStep });
   onStep(`Writing the ${form}'s shot list…`);
   const placeNames = src.scenes.map(s => s.name);
-  const res = await generateStructured({ system: [`${STORY_TASK(form)}\n${FLOW}\n${SHOT_RULES}`], schema: filmSchema(placeNames), name: "story_film", maxTokens: 12000,
+  const res = await generateStructured({ system: [`${STORY_TASK(form, n)}\n${FLOW}\n${SHOT_RULES}`], schema: filmSchema(placeNames), name: "story_film", maxTokens: 12000,
     context: [lookText(look0), `<cast>\n${src.cast.map(a => `- ${a.name}: ${kitOf(a)?.prompt ?? a.system?.identity?.concept ?? ""}`).join("\n")}\n</cast>`,
       placeNames.length ? `<places>\nUse these names.\n${src.scenes.map(sc => `- ${sc.name}: ${kitOf(sc)?.prompt ?? (cut(placeRecord(sc).replace(/\n/g, " "), 800) || "(no description)")}`).join("\n")}\n</places>` : "", src.world ? `<chronicle>\n${src.world}\n</chronicle>` : "",
       src.chapter ? `<book_chapter>\n${src.chapter}\n</book_chapter>` : "", src.recaps ? `<what_happened_at_the_table>\n${src.recaps}\n</what_happened_at_the_table>` : "",
       src.outcome ? `<outcome>\n${src.outcome}\n</outcome>` : "", src.plan ? `<the_plan>\n${src.plan}\n</the_plan>` : ""].filter(Boolean).join("\n\n"),
-    prompt: `Make the ${form} of "${folder.name}". Subjects must be named exactly: ${src.cast.map(a => a.name).join(", ") || "(no named cast)"}.` });
+    prompt: `Make the ${form} of ${n > 1 ? `the story arc of ${n} adventures, oldest first: ${src.chain.map(f => `"${f.name}"`).join(", then ")}` : `"${folder.name}"`}. Subjects must be named exactly: ${src.cast.map(a => a.name).join(", ") || "(no named cast)"}.` });
   const f = res.data;
-  const dir = `${filmRoot()}/${slug(folder.name)}/${form}-${slug(f.title || folder.name)}-${Date.now().toString(36)}`;
+  const dir = `${filmRoot()}/${slug(folder.name)}/${form}${n > 1 ? `-arc-${n}` : ""}-${slug(f.title || folder.name)}-${Date.now().toString(36)}`;
   return writeFilmKit({ dir, f, look: mergeLook(look0, f.look), actors: src.cast, kits, placeKits, sceneOf: s => (typeof s.place === "string" ? s.place : ""), voices,
-    header: `${form === "trailer" ? "Trailer" : "Episode"} · ${folder.name}`, onStep });
+    header: `${form === "trailer" ? "Trailer" : n > 1 ? "Episodes" : "Episode"} · ${arc}${n > 1 ? ` (${n} adventures)` : ""}`, onStep });
 }
 
 export async function storyFilmDialog(folder) {
   if (!game.user.isGM || !folder) return;
   if (!aiReady()) return ui.notifications.warn("Set up the AI Assistant first (Game Settings → Configure AI Assistant).");
-  const src = await storySources(folder);
+  const chain = await storyChain(folder), last = chain.length - 1;
+  // How far back: this adventure alone, or up the timeline tree to any adventure it followed (the first is the seed).
+  const backRows = chain.length > 1 ? `<fieldset><legend>How far back</legend>${[...chain].reverse().map((f, k) => `<label class="mta-check"><input type="radio" name="back" value="${k}" ${k === 0 ? "checked" : ""}> ${k === 0 ? `<b>Just this adventure</b>: ${esc(folder.name)}` : `<b>Back to ${esc(f.name)}</b>${k === last ? " (where the story began)" : ""}: ${k + 1} adventures`}</label>`).join("")}<p class="hint">The story so far, oldest first: ${chain.map(f => esc(f.name)).join(" → ")}.</p></fieldset>` : "";
+  const src = await storySources(folder, { back: last });
   const missing = [...src.cast, ...src.scenes].filter(d => !kitOf(d));
   const r = await DialogV2.prompt({
     window: { title: `A film kit: ${folder.name}`, icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
     content: `<p>The AI turns this adventure (its book chapter, session recaps, outcome and plan, with the Chronicle) into shots for your AI video maker, with the references, the lines and a narrator's voiceover, in <code>Data/${esc(filmRoot())}/${esc(slug(folder.name))}/</code>.</p>
-      <label class="mta-check"><input type="radio" name="form" value="trailer" checked> <b>Trailer</b>: 60 to 90 seconds, the hook and the stakes, no ending given away</label>
-      <label class="mta-check"><input type="radio" name="form" value="episode"> <b>Episode</b>: the adventure scene by scene, as it happened</label>
-      <p><b>Cast:</b> ${src.cast.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ") || "(none found)"}${src.scenes.length ? `<br><b>Places:</b> ${src.scenes.map(s => `${esc(s.name)}${kitOf(s) ? ' <i class="fa-solid fa-check"></i>' : ""}`).join(", ")}` : ""}</p>
-      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${missing.length} without one (roughly $0.30 each)</label>` : ""}
+      <label class="mta-check"><input type="radio" name="form" value="trailer" checked> <b>Trailer</b>: 60 to 90 seconds (90 to 120 going back), the hook and the stakes, no ending given away</label>
+      <label class="mta-check"><input type="radio" name="form" value="episode"> <b>Episode</b>: the adventure scene by scene, as it happened (going back: one episode per adventure)</label>
+      ${backRows}
+      <p><b>Cast${chain.length > 1 ? " (going all the way back)" : ""}:</b> ${src.cast.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ") || "(none found)"}${src.scenes.length ? `<br><b>Places:</b> ${src.scenes.map(s => `${esc(s.name)}${kitOf(s) ? ' <i class="fa-solid fa-check"></i>' : ""}`).join(", ")}` : ""}</p>
+      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${chain.length > 1 ? "those" : missing.length} without one (${chain.length > 1 ? `up to ${missing.length}, ` : ""}roughly $0.30 each)</label>` : ""}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> Speak the lines and the voiceover</label>`,
-    ok: { label: "Make the film kit", icon: "fa-solid fa-film", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
+    ok: { label: "Make the film kit", icon: "fa-solid fa-film", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", back: Number(btn.form.querySelector("input[name=back]:checked")?.value ?? 0), kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
     rejectClose: false
   });
   if (!r) return;
   const note = ui.notifications.info("Making the film kit…", { permanent: true });
   try {
-    const out = await makeStoryFilm(folder, { form: r.form, makeKits: r.kits, voices: r.voices, onStep: t => { try { note?.update?.({ message: `Film: ${t}` }); } catch { /* old notifications */ } } });
+    const out = await makeStoryFilm(folder, { form: r.form, back: r.back, makeKits: r.kits, voices: r.voices, onStep: t => { try { note?.update?.({ message: `Film: ${t}` }); } catch { /* old notifications */ } } });
     ui.notifications.info(`"${out.title}": ${out.shots.length} shots in Data/${out.dir}`);
     out.journal.sheet.render(true);
   } catch (err) { ui.notifications.error(`The film kit couldn't be made: ${err.message}`); }

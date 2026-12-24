@@ -1103,6 +1103,45 @@ try {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
+        await check("AI (mock): a story arc's film kit: going back up the timeline tree (this adventure, one before, or to the seed), its sources oldest first, the dialog offers each", async () => {
+          const F = await import("/systems/mta20/module/apps/film.mjs");
+          const A = await import("/systems/mta20/module/apps/adventures.mjs");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          const advs = [], journals = [];
+          try {
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", filmMaker: "kling" })) await game.settings.set("mta20", k, v);
+            for (const [i, nm] of ["Smoke Arc One", "Smoke Arc Two", "Smoke Arc Three"].entries()) {
+              const f = await A.adventureFolder(nm, { follows: advs[i - 1]?.id ?? null }); advs.push(f);
+              await JournalEntry.implementation.create({ name: `${nm} plan`, folder: f.id, pages: [{ name: "Plan", type: "text", text: { content: `<p>Plan of ${nm}: the drop at the laundromat.</p>` } }] });
+            }
+            const [one, two, three] = advs;
+            must((await F.storyChain(three)).map(f => f.name).join(",") === "Smoke Arc One,Smoke Arc Two,Smoke Arc Three", "the chain isn't oldest first");
+            const s0 = await F.storySources(three), s1 = await F.storySources(three, { back: 1 }), sAll = await F.storySources(three, { back: Infinity });
+            must(s0.chain.length === 1 && /Plan of Smoke Arc Three/.test(s0.plan) && !/Smoke Arc Two/.test(s0.plan) && !/<adventure /.test(s0.plan), `just this: ${s0.plan.slice(0, 200)}`);
+            must(s1.chain.length === 2 && s1.plan.indexOf('<adventure n="1" name="Smoke Arc Two">') >= 0 && s1.plan.indexOf("Plan of Smoke Arc Two") < s1.plan.indexOf("Plan of Smoke Arc Three") && !/Smoke Arc One/.test(s1.plan), `one back: ${s1.plan.slice(0, 300)}`);
+            must(sAll.chain.length === 3 && /Plan of Smoke Arc One/.test(sAll.plan) && (await F.storySources(two, { back: Infinity })).chain.length === 2, "to the seed");
+            // The kit: named for the arc, under the latest adventure's story folder.
+            const film = await F.makeStoryFilm(three, { form: "episode", back: 2, makeKits: false, voices: false }); journals.push(film.journal);
+            must(film.dir.startsWith(`worlds/${game.world.id}/mta20-films/${F.slug(three.name)}/episode-arc-3-`), `dir ${film.dir}`);
+            const md = await (await fetch(`${film.dir}/script.md`)).text();
+            must(/Episodes · Smoke Arc One → Smoke Arc Three \(3 adventures\)/.test(md), `script header: ${md.slice(0, 300)}`);
+            // The dialog lists how far back it can go.
+            const p = F.storyFilmDialog(three); let dlg = null;
+            for (let i = 0; i < 40 && !dlg; i++) { await sleep(100); dlg = [...foundry.applications.instances.values()].find(a => /A film kit: Smoke Arc Three/.test(a.title ?? "")); }
+            must(dlg, "no story film dialog");
+            const radios = [...dlg.element.querySelectorAll("input[name=back]")].map(r => r.closest("label").textContent.replace(/\s+/g, " ").trim());
+            must(radios.length === 3 && /Just this adventure/.test(radios[0]) && /Back to Smoke Arc Two: 2 adventures/.test(radios[1]) && /Back to Smoke Arc One \(where the story began\): 3 adventures/.test(radios[2]), `back choices: ${JSON.stringify(radios)}`);
+            await dlg.close(); await p;
+            return `${film.shots.length} shots; choices: ${radios.length}`;
+          } finally {
+            for (const j of journals) await j?.delete();
+            const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
+            for (const f of advs.reverse()) await f?.delete({ deleteSubfolders: true, deleteContents: true });
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+          }
+        });
         await check("AI (mock): video-maker profiles: Higgsfield built in; a custom maker (its window, 3 references, 2 views, no audio, a 600-character prompt, 5 s shots, one shot per clip) shapes the kit", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");

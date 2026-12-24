@@ -2,7 +2,7 @@
   "id": "mta20",
   "title": "Mage: The Ascension (M20)",
   "description": "A standalone Foundry system for Mage: The Ascension 20th Anniversary Edition, styled like the books: purple grimoire sheets, d10 dice pools, magick casting with Paradox, Quintessence and Willpower tracking, initiative and full combat with soak. Includes a rules-checked Character Builder, an AI Character Generator and an AI Effect Translator (Anthropic or Grok).",
-  "version": "1.8.100",
+  "version": "1.8.101",
   "compatibility": {
     "minimum": "13",
     "verified": "14"
@@ -14,7 +14,7 @@
   ],
   "url": "https://github.com/jkb619/foundryvtt-mage-20th-system",
   "manifest": "https://raw.githubusercontent.com/jkb619/foundryvtt-mage-20th-system/main/system.json",
-  "download": "https://github.com/jkb619/foundryvtt-mage-20th-system/archive/refs/tags/v1.8.100.zip",
+  "download": "https://github.com/jkb619/foundryvtt-mage-20th-system/archive/refs/tags/v1.8.101.zip",
   "bugs": "https://github.com/jkb619/foundryvtt-mage-20th-system/issues",
   "license": "LICENSE",
   "readme": "README.md",
