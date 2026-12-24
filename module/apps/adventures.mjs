@@ -167,20 +167,29 @@ const FATES = ["alive", "dead", "escaped", "captured", "changed", "unknown"];
 const RETURNS = { get bring() { return t("MTA20.Adventures.Return.bring"); }, get maybe() { return t("MTA20.Adventures.Return.maybe"); }, get leave() { return t("MTA20.Adventures.Return.leave"); } };
 const sel = (name, opts, cur) => `<select name="${name}">${(Array.isArray(opts) ? opts.map(o => [o, fateLabel(o)]) : Object.entries(opts)).map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 
-/** Close the adventure: notes, the AI's draft, your edits, saved. */
+/** Without the AI (none set up, or the Basic tier): an outcome to fill in by hand, from the notes and the adventure's NPCs. */
+function handOutcome(folder, notes = "") {
+  const cast = adventureActors(folder).filter(a => !a.hasPlayerOwner).map(a => ({ name: a.name, fate: "unknown", return: "maybe", now: "", attitude: "" }));
+  return { summary: String(notes ?? "").trim(), resolved: [], open_threads: [], ripples: [], cast, items: [], places: [] };
+}
+
+/** Close the adventure: notes, the AI's draft (or, without the AI, a blank one), your edits, saved. */
 export async function closeAdventure(folder) {
   if (!game.user.isGM) return;
+  const ai = aiReady();
   const notes = await foundry.applications.api.DialogV2.prompt({
     window: { title: t("MTA20.Adventures.Close.Title", { name: folder.name }), icon: "fa-solid fa-flag-checkered" }, classes: ["mta20", "mta-dialog"], position: { width: 520 },
-    content: `<p>${t("MTA20.Adventures.Close.Intro")}</p>
+    content: `<p>${t(ai ? "MTA20.Adventures.Close.Intro" : "MTA20.Adventures.Close.IntroNoAi")}</p>
       <label class="mta-stack"><span>${t("MTA20.Adventures.Close.WhatHappened")} <small>${t("MTA20.Adventures.Close.WhatHappenedHint")}</small></span><textarea name="notes" rows="5"></textarea></label>`,
-    ok: { label: "MTA20.Adventures.Close.Draft", icon: "fa-solid fa-wand-magic-sparkles", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
+    ok: { label: ai ? "MTA20.Adventures.Close.Draft" : "MTA20.Adventures.Close.Write", icon: ai ? "fa-solid fa-wand-magic-sparkles" : "fa-solid fa-pen", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
   });
   if (notes === null || notes === undefined) return;
-  ui.notifications.info(t("MTA20.Adventures.Notify.Reading", { name: folder.name }));
   let draft;
-  try { draft = await draftOutcome(folder, notes); }
-  catch (err) { return ui.notifications.error(t("MTA20.Adventures.Notify.DraftFailed", { error: err.message })); }
+  if (ai) {
+    ui.notifications.info(t("MTA20.Adventures.Notify.Reading", { name: folder.name }));
+    try { draft = await draftOutcome(folder, notes); }
+    catch (err) { return ui.notifications.error(t("MTA20.Adventures.Notify.DraftFailed", { error: err.message })); }
+  } else draft = { outcome: handOutcome(folder, notes), recaps: outcomeSources(folder, notes).recaps };
   const o = await reviewOutcome(folder, draft.outcome);
   if (!o) return;
   await saveOutcome(folder, o, draft.recaps);

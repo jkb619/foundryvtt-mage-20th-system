@@ -1572,6 +1572,65 @@ try {
         } finally { await putBackTier(kept); await sidebars(); }
       });
 
+      if (MOCK) await check("AI-assisted tier: the co-GM can't be started (code, /cogm, its window, the hub), speech to chat is gone (button and key, even with a speech-to-text key), the generators and narration still work with the mock AI", async () => {
+        const T = await import("/systems/mta20/module/tiers.mjs");
+        const C = await import("/systems/mta20/module/ai/caps.mjs");
+        const CG = await import("/systems/mta20/module/apps/cogm.mjs");
+        const ST = await import("/systems/mta20/module/ai/stt.mjs");
+        const G = await import("/systems/mta20/module/apps/generator.mjs");
+        const N = await import("/systems/mta20/module/apps/narrate.mjs");
+        const AI = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage"];
+        const kept = keepTier(), keptAi = Object.fromEntries(AI.map(k => [k, game.settings.get("mta20", k)]));
+        const s = k => game.settings.get("mta20", k);
+        const cogmOpen = () => [...foundry.applications.instances.values()].some(a => a instanceof CG.CogmWindow && a.rendered);
+        try {
+          // A text and a speech-to-text key (the xAI mock), so only the tier can be what hides the co-GM and speech to chat.
+          for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
+          await CG.CogmWindow.instance?.close();
+          await T.applyTier("assisted"); await sleep(400);
+          must(T.featureTier() === "assisted" && T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), `tier ${T.featureTier()}: AI ${T.tierAllows("ai")}, co-GM ${T.tierAllows("cogm")}, speech ${T.tierAllows("stt")}`);
+          must(C.aiCaps().text, "the text AI isn't ready in AI-assisted");
+          // The co-GM: refused when asked, from chat, and its window doesn't open; not in the hub.
+          let refused = false; try { await CG.askCogm("Smoke test"); } catch (e) { refused = /feature tier/.test(e.message); }
+          must(refused, "the co-GM answered in AI-assisted");
+          CG.openCogm(); await sleep(400);
+          must(!cogmOpen(), "the co-GM window opened in AI-assisted");
+          must(Hooks.call("chatMessage", ui.chat, "/cogm", {}) === false, "/cogm went through to chat"); await sleep(400);
+          must(!cogmOpen(), "/cogm opened the co-GM window in AI-assisted");
+          const h = await hubTools();
+          must(!h.hub.element.querySelector('[data-tool^="Co-GM"]'), "a Co-GM tool shows in the hub in AI-assisted");
+          must(h.has("Item creator") && h.has("AI Assistant"), "the Storyteller's AI tools are missing from the hub in AI-assisted");
+          await h.hub.close();
+          // Speech to chat: off, not ready even with a key, no microphone button, and holding the key does nothing.
+          must(!s("sttEnabled"), "speech to chat is on in AI-assisted");
+          must(!ST.sttReady(), "speech to text is ready in AI-assisted");
+          await ui.chat.render({ force: true }); await sleep(600);
+          must(!document.querySelector("#chat-controls .mta-ptt-btn, .mta-ptt-btn"), "the microphone button is by the chat box in AI-assisted");
+          const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "Backslash";
+          document.activeElement?.blur?.();
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: key, bubbles: true })); await sleep(800);
+          const listening = !!document.getElementById("mta-ptt-indicator");
+          window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: key, bubbles: true })); await sleep(300);
+          must(!listening, "holding the speech-to-chat key listens in AI-assisted");
+          // The generators and narration: still there, answered by the mock.
+          const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
+          must(/Vivian/.test(JSON.stringify(r ?? {})), "the Character Generator made nothing in AI-assisted");
+          dice([8]);
+          try { const p = go(R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true })); const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(400); }
+          finally { CONFIG.Dice.randomUniform = realDice; }
+          await N.narrate(lastMsg()); await sleep(800);
+          must(game.messages.contents.slice(-3).some(m => /Vex came in low/.test(m.content)), "no narration posted in AI-assisted");
+          return "co-GM refused 3 ways and not in the hub; no mic button or key; a character (Vivian Okafor) and a narration from the mock";
+        } finally {
+          CONFIG.Dice.randomUniform = realDice;
+          await CG.CogmWindow.instance?.close();
+          for (const [k, v] of Object.entries(keptAi)) if (game.settings.get("mta20", k) !== v) await game.settings.set("mta20", k, v);
+          await putBackTier(kept);
+          for (const d of [ui.scenes, ui.journal, ui.items, ui.chat]) await d.render({ force: true });
+          await sleep(400);
+        }
+      });
+
       await check("Setup wizard: opens on a world with no tier, steps through (Basic skips the keys), works detached, and doesn't come back after Not now; Setup… in the hub still opens it", async () => {
         const T = await import("/systems/mta20/module/tiers.mjs");
         const W = await import("/systems/mta20/module/apps/setup-wizard.mjs");

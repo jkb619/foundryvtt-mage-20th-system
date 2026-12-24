@@ -7,6 +7,18 @@
  *
  *   node dev/play-test.mjs                         start a private Foundry server, play, stop it
  *   node dev/play-test.mjs http://localhost:30000  play on a server that's already running (dev/release-check.mjs)
+ *   node dev/play-test.mjs --tier basic [url]      the same session at the Basic tier, with no AI at all (below)
+ *
+ * Tiers (--tier, or PLAYTEST_TIER):
+ *   full   (default) the world at the Full tier; the AI is the mock (dev/mock_ai.mjs), the co-GM and speech to chat on.
+ *   basic  the world at the Basic tier, and no AI set up in any browser (every AI provider and key blank, not even the
+ *          mock running). The same session, minus what is AI by nature: chat in character with the Storyteller's own /w,
+ *          /mod rolls, magick and Paradox, combat with damage rolled from the attack card, a chase written by hand on
+ *          the built-in legs, a handout made by hand, a cue from a file, forged playback ignored, a week passing with
+ *          recovery, and closing the adventure with the outcome filled in by hand. Speech to chat is checked to be
+ *          unavailable (no microphone button, the key does nothing). Every browser fails the step on any request to an
+ *          AI host or the mock's port (fetch, XMLHttpRequest, WebSocket, or anything the page loads), on any AI button
+ *          on screen, and on any console or page error.
  *
  * Everything it makes (two temporary player users with blank passwords, their characters, NPCs, a scene, tokens,
  * journals, a cue) is removed afterwards, and every setting it changes is put back. Only the world mta-resonance-test,
@@ -40,7 +52,21 @@ const DATA = process.env.FOUNDRY_DATA || join(process.env.LOCALAPPDATA ?? "", "F
 const WORLD = process.env.SMOKE_WORLD || "mta-resonance-test";
 const PORT = Number(process.env.SMOKE_PORT || 30000);
 const MOCK_PORT = Number(process.env.PLAYTEST_MOCK_PORT || 30112);
-const GIVEN = process.argv[2] || "";
+const ARGS = process.argv.slice(2);
+const tierAt = ARGS.findIndex(a => a === "--tier" || a.startsWith("--tier="));
+const TIER = String((tierAt < 0 ? "" : ARGS[tierAt].includes("=") ? ARGS[tierAt].split("=")[1] : ARGS[tierAt + 1]) || process.env.PLAYTEST_TIER || "full").toLowerCase();
+if (!["full", "basic"].includes(TIER)) { console.error(`[play-test] unknown tier "${TIER}": full or basic.`); process.exit(2); }
+const BASIC = TIER === "basic";
+const GIVEN = ARGS.filter((a, i) => !a.startsWith("--") && !(tierAt >= 0 && i === tierAt + 1 && !ARGS[tierAt].includes("="))).at(0) || "";
+/**
+ * Where an AI request would go: the AI companies' APIs (and the browser speech models' downloads), the play test's and
+ * the smoke test's mock, and the co-GM bridge. In Basic, any request there fails the step.
+ */
+const AI_HOSTS = ["api.anthropic.com", "api.openai.com", "api.grok.com", "api.x.ai", "generativelanguage.googleapis.com", "aiplatform.googleapis.com",
+  "api.elevenlabs.io", "openrouter.ai", "api.mistral.ai", "api.deepseek.com", "huggingface.co", "hf.co", "api.replicate.com", "api.stability.ai",
+  "api.lumalabs.ai", "klingai.com", "api.runwayml.com", "fal.run", "cdn.jsdelivr.net/npm/@huggingface", "cdn.jsdelivr.net/npm/onnxruntime"];
+const AI_RE_SRC = `^(?:https?|wss?)://(?:[^/]*\\.)?(?:${AI_HOSTS.map(h => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})|^(?:https?|wss?)://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):(?:${MOCK_PORT}|30111|30099)(?:/|$)`;
+const AI_RE = new RegExp(AI_RE_SRC, "i");
 const URL = GIVEN || `http://localhost:${PORT}`;
 const headless = process.env.SMOKE_HEADLESS === "1";
 const say = m => console.log(`[play-test] ${m}`);
@@ -114,6 +140,85 @@ async function step(name, fn) {
   console.log(`\n${name}`);
   try { await fn(); }
   catch (err) { cur.aborted = true; if (!(err instanceof StepFailed)) record("GM", false, `harness: ${String(err?.message ?? err).split("\n")[0]}`); }
+  if (BASIC) await basicClean();
+}
+
+/* ---------------- Basic: no AI request, no AI button, no error, on any client ---------------- */
+
+const logged = {};                                   // clients that have joined the game
+const netAi = { GM: [], P1: [], P2: [] };            // AI requests seen by the browser itself (anything the page loads)
+const seen = { GM: { err: 0, net: 0 }, P1: { err: 0, net: 0 }, P2: { err: 0, net: 0 } };
+const pageAi = { GM: 0, P1: 0, P2: 0 };             // AI requests the page hooks refused
+
+/**
+ * Installed before any page script (Basic only): fetch, XMLHttpRequest, WebSocket and sendBeacon refuse, and note, any
+ * request to an AI host or the mock's port. Nothing is sent.
+ */
+function aiGuard(src) {
+  const re = new RegExp(src, "i");
+  const calls = window.__ptAiCalls = [];
+  const abs = u => { try { return new URL(String(u?.url ?? u ?? ""), location.href).href; } catch { return String(u ?? ""); } };
+  const hit = (kind, u) => { const url = abs(u); if (!re.test(url)) return false; calls.push({ kind, url: url.slice(0, 160), at: Date.now(), stack: String(new Error().stack ?? "").split("\n").slice(2, 5).map(l => l.trim()).join(" < ") }); return true; };
+  const blocked = url => new TypeError(`play test (Basic): blocked an AI request to ${abs(url).slice(0, 120)}`);
+  const f = window.fetch;
+  window.fetch = function (input, init) { if (hit("fetch", input)) return Promise.reject(blocked(input)); return f.call(this, input, init); };
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) { if (hit("xhr", url)) throw blocked(url); return open.call(this, method, url, ...rest); };
+  const WS = window.WebSocket;
+  window.WebSocket = new Proxy(WS, { construct(target, args, nt) { if (hit("websocket", args[0])) throw blocked(args[0]); return Reflect.construct(target, args, nt); } });
+  if (navigator.sendBeacon) { const b = navigator.sendBeacon.bind(navigator); navigator.sendBeacon = (url, data) => hit("beacon", url) ? false : b(url, data); }
+}
+
+/** After each Basic step, on every client in the game: no AI request (page or network), no AI button on screen, no new error. */
+async function basicClean() {
+  for (const who of CLIENTS) {
+    if (!logged[who] || !pages[who] || pages[who].isClosed()) continue;
+    const errs = consoleErrors[who].slice(seen[who].err), net = netAi[who].slice(seen[who].net);
+    seen[who] = { err: consoleErrors[who].length, net: netAi[who].length };
+    pageAi[who] += await on(who, () => window.__ptAiCalls?.length ?? 0).catch(() => 0);
+    try {
+      await check(who, "Basic: no AI request, no AI button on screen, no console or page error", async ({ errs, net }) => {
+        const calls = window.__ptAiCalls;
+        PT.must(Array.isArray(calls), "the AI request guard isn't installed in this page");
+        const fresh = calls.splice(0);
+        PT.must(!fresh.length, `${fresh.length} AI request(s): ${fresh.slice(0, 3).map(c => `${c.kind} ${c.url} (${c.stack})`).join("; ")}`);
+        PT.must(!net.length, `${net.length} AI request(s) on the network: ${net.slice(0, 3).join(", ")}`);
+        const bits = PT.aiBits(document.body, true);
+        PT.must(!bits.length, `AI on screen: ${bits.slice(0, 4).join("; ")}`);
+        PT.must(!errs.length, `${errs.length} error(s): ${errs[0]?.slice(0, 200)}`);
+        return "";
+      }, { errs, net });
+    } catch (err) { if (!(err instanceof StepFailed)) record(who, false, `harness: ${String(err?.message ?? err).split("\n")[0]}`); }
+  }
+}
+
+/* ---------------- each browser's AI settings: blanked in Basic, the mock in Full; put back exactly at the end ---------------- */
+
+const aiKept = {};   // per client: the AI settings as they were (kept here, never printed)
+/** Keep every AI provider, key, address and model setting (text, pictures, video, voice, music and effects, speech to text) and the co-GM bridge. */
+async function keepAi(who) {
+  aiKept[who] = await act(who, "keep this browser's AI settings", () => {
+    const keys = [...game.settings.settings.values()].filter(s => s.namespace === "mta20" && (s.key === "cogmBridge" || /^ai[A-Za-z]*(Provider|Key|BaseUrl|Model)(_[A-Za-z0-9]+)?$/.test(s.key))).map(s => s.key);
+    if (keys.length < 15) throw new Error(`only ${keys.length} AI settings found`);
+    return Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+  });
+}
+/** Basic: every AI setting back to its blank default (no provider, no key, the co-GM bridge off). */
+async function blankAi(who) {
+  return act(who, "blank every AI provider and key in this browser", async keys => {
+    for (const k of keys) { const def = game.settings.settings.get(`mta20.${k}`)?.default; const blank = typeof def === "boolean" ? false : typeof def === "string" ? "" : def; if (game.settings.get("mta20", k) !== blank) await game.settings.set("mta20", k, blank); }
+    return keys.length;
+  }, Object.keys(aiKept[who] ?? {}));
+}
+/** Put this browser's AI settings back as they were. */
+async function restoreAi(who) {
+  if (!aiKept[who] || !pages[who] || pages[who].isClosed()) return "";
+  return withTimeout(pages[who].evaluate(async kept => {
+    for (const [k, v] of Object.entries(kept)) if (JSON.stringify(game.settings.get("mta20", k)) !== JSON.stringify(v)) await game.settings.set("mta20", k, v);
+    const off = Object.entries(kept).filter(([k, v]) => JSON.stringify(game.settings.get("mta20", k)) !== JSON.stringify(v)).map(([k]) => k);
+    if (off.length) throw new Error(`not put back: ${off.join(", ")}`);
+    return `${Object.keys(kept).length} AI settings put back`;
+  }, aiKept[who]), 60000, `${who} AI settings`);
 }
 
 /* ---------------- helpers installed in every page ---------------- */
@@ -161,7 +266,22 @@ function installHelpers() {
       }
       return out;
     },
-    chatHas: id => [...document.querySelectorAll(`[data-message-id="${id}"]`)].find(el => el.isConnected)
+    chatHas: id => [...document.querySelectorAll(`[data-message-id="${id}"]`)].find(el => el.isConnected),
+    /**
+     * AI buttons and links under `root` (on screen only, or all): the system's AI classes and buttons, a control with the
+     * AI wand icon, or a control whose words say AI. Returns a short description of each.
+     */
+    aiBits(root = document.body, onScreen = true) {
+      if (!root) return [];
+      const CTRL = "button, a, [data-action], [role=button]";
+      const out = new Set(root.querySelectorAll(".mta-ai, .mta-ai-icon, .mta-prose-bar, .mta-journalgen-btn, .mta-itemgen-btn, .mta-maptest-btn, .mta-rule-ask, .mta-ptt-btn, .mta-live-btn, [data-cogm-open], [data-action=seeking], [data-action=npcTalk], [data-tool^='Co-GM'], [data-tool='AI Assistant'], [data-tool='AI costs']"));
+      for (const i of root.querySelectorAll(".fa-wand-magic-sparkles:not(.mta-improv-icon)")) { const c = i.closest(CTRL); if (c && root.contains(c)) out.add(c); }
+      // By its words (a tooltip that only describes a tool, "made by hand or with AI", isn't an AI button, and nor is a
+      // folder or document the world's owner named "AI …" in a sidebar).
+      for (const c of root.querySelectorAll(CTRL)) if (!c.closest(".directory-item, .folder-header, .entry-name") && /\bAI\b|AI Assistant/.test(`${c.textContent} ${c.getAttribute("aria-label") ?? ""}`)) out.add(c);
+      const shown = el => el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+      return [...out].filter(el => !onScreen || shown(el)).map(el => `${el.tagName.toLowerCase()}${typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/).join(".")}` : ""} "${(el.textContent.trim() || el.dataset?.tooltip || "").replace(/\s+/g, " ").slice(0, 40)}"${el.closest(".application, .app")?.id ? ` in #${el.closest(".application, .app").id}` : ""}`);
+    }
   };
   game.socket.on("system.mta20", (msg, sender) => PT.log.sys.push({ action: msg?.action, sender, at: Date.now(), msg }));
   // Every incoming socket event, as text (socket.io's onevent sees them all, whatever the listener).
@@ -201,14 +321,20 @@ async function login(who, user) {
   await page.waitForTimeout(1500);
   await page.keyboard.press("Shift");   // the first gesture: Foundry holds sound until there is one
   await page.evaluate(installHelpers);
+  await page.evaluate(b => { window.PTbasic = b; }, BASIC);
+  logged[who] = true;
 }
 
 try {
   if (!GIVEN) await startServer();
   else if (!await portBusy(Number(new globalThis.URL(URL).port || 80))) throw new Error(`nothing is listening at ${URL}.`);
 
-  mock = spawn(process.execPath, [join(HERE, "mock_ai.mjs"), join(tmpdir(), "mta20-playtest-mock-log.jsonl")], { env: { ...process.env, MOCK_PORT: String(MOCK_PORT) }, stdio: "ignore" });
-  await sleep(800);
+  // Full: the mock AI answers. Basic: no AI at all, not even the mock.
+  say(`tier ${TIER}${BASIC ? ": no AI set up in any browser, no mock running" : ": the AI is the mock on port " + MOCK_PORT}`);
+  if (!BASIC) {
+    mock = spawn(process.execPath, [join(HERE, "mock_ai.mjs"), join(tmpdir(), "mta20-playtest-mock-log.jsonl")], { env: { ...process.env, MOCK_PORT: String(MOCK_PORT) }, stdio: "ignore" });
+    await sleep(800);
+  }
 
   browser = await pw.chromium.launch({ channel: process.env.SMOKE_CHANNEL ?? "msedge", headless,
     args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -216,7 +342,9 @@ try {
   const ctx = {};
   for (const [i, who] of CLIENTS.entries()) {
     ctx[who] = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+    if (BASIC) await ctx[who].addInitScript(aiGuard, AI_RE_SRC);
     pages[who] = await ctx[who].newPage();
+    if (BASIC) pages[who].on("request", r => { if (AI_RE.test(r.url())) netAi[who].push(`${r.method()} ${r.url().slice(0, 120)}`); });
     if (!headless) await pages[who].evaluate(() => 0).catch(() => {});
     void i;
   }
@@ -224,7 +352,9 @@ try {
   /* ---------- setup: the Storyteller logs in, makes the players, their characters and the NPCs ---------- */
   await step("0. Setup: the Storyteller logs in; temporary players, characters and NPCs", async () => {
     try { await login("GM", "Gamemaster"); } catch (err) { record("GM", false, `login: ${err.message.split("\n")[0]}`); throw new StepFailed(); }
-    Object.assign(S, await check("GM", "logged in; leftovers cleared; two blank-password players and their characters made", async ({ MOCK_PORT }) => {
+    await keepAi("GM");
+    if (BASIC) await blankAi("GM");
+    Object.assign(S, await check("GM", `logged in; the world at the ${BASIC ? "Basic tier, no AI in this browser" : "Full tier, the mock AI in this browser"}; leftovers cleared; two blank-password players and their characters made`, async ({ MOCK_PORT, BASIC }) => {
       const P = "Play Test ";
       // Leftovers from a run that crashed.
       for (const u of game.users.filter(u => u.name.startsWith(P))) await u.delete();
@@ -244,19 +374,28 @@ try {
       const cj = C.chronicleJournal();
       window.PTkeep = {
         activeScene: game.scenes.active?.id ?? null, time: game.time.worldTime,
-        settings: Object.fromEntries(["featureTier", "sttEnabled", "downtimeRecovery"].map(k => [k, game.settings.get("mta20", k)])),
+        // The tier first (put back first, so putting its settings back isn't taken for a hand-made change), then its settings.
+        settings: Object.fromEntries(["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "downtimeRecovery"].map(k => [k, game.settings.get("mta20", k)])),
         ids: Object.fromEntries(["journal", "folders", "items", "actors", "scenes", "combats", "messages", "users"].map(k => [k, game[k].map(d => d.id)])),
         chronicle: cj ? { id: cj.id, flag: foundry.utils.deepClone(cj.getFlag("mta20", "chronicle") ?? null), pages: cj.pages.map(p => ({ _id: p.id, "text.content": p.text?.content ?? "" })) } : null,
         gmStore: G.gmJournal()?.id ?? null,
         street: game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.id ?? null,
         draft: game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"))?.id ?? null
       };
-      // The play test uses the AI, the co-GM and speech to chat: Custom hides nothing and changes no setting (put back afterwards).
-      await game.settings.set("mta20", "featureTier", "custom");
-      // This Storyteller browser's AI points at the mock (client settings, in a fresh browser profile).
-      for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-        aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`,
-        aiImageModel: "grok-imagine-image", aiVoiceProvider: "" })) await game.settings.set("mta20", k, v);
+      // The tier, as a Storyteller would choose it (its settings with it); the world's own is put back afterwards.
+      const T = await import("/systems/mta20/module/tiers.mjs"), Caps = await import("/systems/mta20/module/ai/caps.mjs");
+      await T.applyTier(BASIC ? "basic" : "full");
+      if (BASIC) {
+        PT.must(T.featureTier() === "basic" && !T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), `tier ${T.featureTier()}`);
+        PT.must(!game.settings.get("mta20", "sttEnabled") && !game.settings.get("mta20", "aiAutoHandouts") && !game.settings.get("mta20", "aiVoiceAuto"), "Basic didn't turn speech to chat, automatic handouts and voices off");
+        PT.must(!Caps.aiCaps().any, `an AI kind is ready: ${JSON.stringify(Caps.aiCaps())}`);
+      } else {
+        PT.must(T.featureTier() === "full" && T.tierAllows("cogm") && T.tierAllows("stt"), `tier ${T.featureTier()}`);
+        // This Storyteller browser's AI points at the mock (client settings, in a fresh browser profile; put back afterwards).
+        for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
+          aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`,
+          aiImageModel: "grok-imagine-image", aiVoiceProvider: "" })) await game.settings.set("mta20", k, v);
+      }
 
       const made = await Actor.implementation.createDocuments([
         { name: "Play Test Ada", type: "mage", prototypeToken: { actorLink: true }, system: { arete: 3, attributes: { dexterity: { value: 3 } }, abilities: { athletics: { value: 2 } }, spheres: { forces: { value: 2 }, prime: { value: 1 } } } },
@@ -272,11 +411,44 @@ try {
       const p1 = users.find(u => u.name === "Play Test P1").id, p2 = users.find(u => u.name === "Play Test P2").id;
       await game.actors.get(ada).update({ [`ownership.${p1}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
       await game.actors.get(bram).update({ [`ownership.${p2}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
-      return { ada, bram, watcher, neph, knife: knife.id, p1, p2, note: `world time ${game.time.worldTime}, active scene ${game.scenes.active?.name ?? "none"}` };
-    }, { MOCK_PORT }));
+      return { ada, bram, watcher, neph, knife: knife.id, p1, p2, note: `tier ${T.featureTier()}, world time ${game.time.worldTime}, active scene ${game.scenes.active?.name ?? "none"}` };
+    }, { MOCK_PORT, BASIC }));
     for (const [who, user] of [["P1", "Play Test P1"], ["P2", "Play Test P2"]]) {
       try { await login(who, user); record(who, true, `logged in as ${user} (no password)`); }
       catch (err) { record(who, false, `login as ${user}: ${err.message.split("\n")[0]}`); throw new StepFailed(); }
+      await keepAi(who);
+      if (BASIC) {
+        await blankAi(who);
+        await check(who, "no AI kind is ready in this browser", async () => {
+          const Caps = await import("/systems/mta20/module/ai/caps.mjs");
+          PT.must(!Caps.aiCaps().any, `an AI kind is ready: ${JSON.stringify(Caps.aiCaps())}`);
+          return "";
+        });
+      }
+    }
+    if (BASIC) {
+      // The sidebars and the Storyteller tools at Basic: the hand-made tools are there, no AI one is.
+      for (const who of CLIENTS) await check(who, "Basic: no AI button in the sidebars (journal, scenes, items, actors, chat)", async () => {
+        for (const d of [ui.journal, ui.scenes, ui.items, ui.actors, ui.chat]) await d?.render({ force: true });
+        await PT.sleep(600);
+        const bits = [ui.journal, ui.scenes, ui.items, ui.actors, ui.chat].flatMap(d => PT.aiBits(d?.element, false));
+        PT.must(!bits.length, `AI in a sidebar: ${bits.slice(0, 4).join("; ")}`);
+        if (game.user.isGM) PT.must(ui.journal.element.querySelector(".mta-handout-btn"), "the hand-made Player handout button is missing from the Journal sidebar");
+        return "";
+      });
+      await check("GM", "Basic: the Storyteller tools show the hand-made tools and no AI one", async () => {
+        const Hub = await import("/systems/mta20/module/apps/st-hub.mjs");
+        await Hub.openHub(); await PT.sleep(600);
+        const hub = foundry.applications.instances.get("mta20-st-hub");
+        try {
+          const has = l => !!hub.element.querySelector(`[data-tool="${l}"]`);
+          PT.must(["Chase", "Chronicle", "Player handout", "Roll modifiers", "Cues"].every(has), `a hand-made tool is missing: ${["Chase", "Chronicle", "Player handout", "Roll modifiers", "Cues"].filter(l => !has(l)).join(", ")}`);
+          const bits = PT.aiBits(hub.element, false);
+          PT.must(!bits.length, `AI in the hub: ${bits.slice(0, 4).join("; ")}`);
+          PT.must(!["Co-GM", "AI Assistant", "Item creator", "Scene builder", "Effect translator"].some(has), "an AI tool shows in the hub");
+          return `${hub.element.querySelectorAll("[data-tool]").length} tools`;
+        } finally { await hub.close(); }
+      });
     }
   });
   const ready = !steps[0].aborted;
@@ -324,7 +496,8 @@ try {
   });
 
   /* ---------- 2. Chat ---------- */
-  if (ready) await step("2. Chat: in character on every client; the co-GM's whisper reaches one player", async () => {
+  if (ready) await step(BASIC ? "2. Chat: in character on every client; the Storyteller's own /w reaches one player; the co-GM is refused"
+    : "2. Chat: in character on every client; the co-GM's whisper reaches one player", async () => {
     const said = await act("P1", "say something in chat", async () => {
       const before = game.messages.size;
       await ui.chat.processMessage("/ic Play test: we go in quietly.");
@@ -339,12 +512,30 @@ try {
       return "";
     }, { id: said, ada: S.ada });
     const t0 = Date.now();
-    const wid = await act("GM", "the co-GM whispers to Bram's player", async () => {
-      const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
-      const before = game.messages.size;
-      const r = await B.TOOLS.whisper_player({ player: "Play Test Bram", text: "Play test: only you hear the second heartbeat." });
-      PT.must(r.whispered === "Play Test P2", `whispered to ${r.whispered}`);
-      return (await PT.until(() => game.messages.contents.slice(before).find(x => /second heartbeat/.test(x.content)), "the whisper")).id;
+    const wid = BASIC
+      ? await act("GM", "the Storyteller whispers to Bram's player with /w", async ({ p2 }) => {
+        const before = game.messages.size;
+        await ui.chat.processMessage("/w [Play Test P2] Play test: only you hear the second heartbeat.");
+        const m = await PT.until(() => game.messages.contents.slice(before).find(x => /second heartbeat/.test(x.content)), "the whisper");
+        PT.must(m.whisper.length === 1 && m.whisper[0] === p2, `whispered to ${m.whisper.map(id => game.users.get(id)?.name).join(", ")}`);
+        return m.id;
+      }, { p2: S.p2 })
+      : await act("GM", "the co-GM whispers to Bram's player", async () => {
+        const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+        const before = game.messages.size;
+        const r = await B.TOOLS.whisper_player({ player: "Play Test Bram", text: "Play test: only you hear the second heartbeat." });
+        PT.must(r.whispered === "Play Test P2", `whispered to ${r.whispered}`);
+        return (await PT.until(() => game.messages.contents.slice(before).find(x => /second heartbeat/.test(x.content)), "the whisper")).id;
+      });
+    if (BASIC) await check("GM", "the co-GM can't be asked, from code or /cogm, and its window doesn't open", async () => {
+      const CG = await import("/systems/mta20/module/apps/cogm.mjs");
+      let refused = false; try { await CG.askCogm("Play test"); } catch (e) { refused = /feature tier/.test(e.message); }
+      PT.must(refused, "the co-GM answered in Basic");
+      CG.openCogm();
+      PT.must(Hooks.call("chatMessage", ui.chat, "/cogm what now?", {}) === false, "/cogm went through to chat");
+      await PT.sleep(600);
+      PT.must(![...foundry.applications.instances.values()].some(a => a instanceof CG.CogmWindow && a.rendered), "the co-GM window opened");
+      return "";
     });
     await check("P2", "receives the whisper", async id => { await PT.until(() => game.messages.get(id) && PT.chatHas(id), "the whisper"); return ""; }, wid);
     // Foundry sends every chat message to every browser and hides whispers by `visible`; the check is what P1 is shown.
@@ -359,6 +550,24 @@ try {
 
   /* ---------- 3. Rolls and magick ---------- */
   if (ready) await step("3. Rolls and magick: the Storyteller's /mod in a player's roll; vulgar magick and Paradox", async () => {
+    // Basic: the character sheets (each tab) and an item sheet show no AI button, for the Storyteller and the player.
+    if (BASIC) for (const [who, docs] of [["GM", ["ada", "neph", "knife"]], ["P1", ["ada"]]]) await check(who, `Basic: no AI button on ${docs.length > 1 ? "the sheets (Ada, the Nephandus, the knife)" : "Ada's sheet"}, on any tab`, async ({ S, docs }) => {
+      const found = [];
+      for (const k of docs) {
+        const d = k === "knife" ? game.actors.get(S.neph).items.get(S.knife) : game.actors.get(S[k]);
+        await d.sheet.render({ force: true });
+        await PT.until(() => d.sheet.rendered && d.sheet.element?.isConnected, `${d.name}'s sheet`);
+        await PT.sleep(500);
+        const tabs = [...d.sheet.element.querySelectorAll("nav [data-tab]")].map(t => t.dataset.tab);
+        for (const tab of [null, ...new Set(tabs)]) {
+          if (tab) { d.sheet.changeTab?.(tab, d.sheet.element.querySelector(`nav [data-tab="${tab}"]`)?.dataset.group ?? "primary"); await PT.sleep(200); }
+          for (const b of PT.aiBits(d.sheet.element, false)) found.push(`${d.name}${tab ? ` (${tab})` : ""}: ${b}`);
+        }
+        await d.sheet.close();
+      }
+      PT.must(!found.length, `AI on a sheet: ${[...new Set(found)].slice(0, 4).join("; ")}`);
+      return "";
+    }, { S, docs });
     await check("GM", "/mod opens the window; a −1 die next-roll modifier on Ada", async S => {
       canvas.tokens.get(S.adaTok).control({ releaseOthers: true });
       Hooks.call("chatMessage", ui.chat, "/mod", {});
@@ -436,7 +645,7 @@ try {
       PT.must(glow(S.cNeph) === gm, gm ? "the Storyteller doesn't see the NPC's Paradox glow" : "a player sees the NPC mage's Paradox glow");
       return "";
     }, { S, gm: who === "GM" });
-    const dmg = await act("GM", "the NPC attacks Ada; the co-GM rolls the damage", async S => {
+    const dmg = await act("GM", BASIC ? "the NPC attacks Ada; the Storyteller rolls the damage from the attack card" : "the NPC attacks Ada; the co-GM rolls the damage", async ({ BASIC, ...S }) => {
       const R = await import("/systems/mta20/module/dice/rolls.mjs");
       const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
       const neph = game.actors.get(S.neph);
@@ -445,15 +654,22 @@ try {
       try {
         const p = R.rollAttack(neph, neph.items.get(S.knife), { direct: true });
         const d = await PT.dialog(/Play Test knife/); PT.submit(d); await p;
-        await PT.until(() => game.messages.contents.findLast(x => x.getFlag("mta20", "kind") === "attack" && x.speaker?.actor === S.neph), "the attack card");
+        const atk = await PT.until(() => game.messages.contents.findLast(x => x.getFlag("mta20", "kind") === "attack" && x.speaker?.actor === S.neph), "the attack card");
         PT.dice([8, 8, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]);   // two successes: Hurt (−1), which a week heals
         const before = game.messages.size;
-        await B.TOOLS.roll_damage({ attacker: "Play Test Nephandus" });
+        if (BASIC) {
+          // By hand: the attack card's Roll damage button, then its window.
+          const btn = await PT.until(() => PT.chatHas(atk.id)?.querySelector('[data-mta-action="damage"]'), "the attack card's Roll damage button");
+          btn.click();
+          const d = await PT.dialog(/damage/i); await PT.sleep(300); PT.submit(d);
+        } else await B.TOOLS.roll_damage({ attacker: "Play Test Nephandus" });
         const m = await PT.until(() => game.messages.contents.slice(before).find(x => x.getFlag("mta20", "damage")), "the damage card");
-        PT.must(/data-mta-action="apply"/.test(m.content), "no Soak & Apply button");
+        // The Soak & Apply buttons are added to the card just after it is posted (when it hit): wait for them.
+        if (BASIC) await PT.until(() => /data-mta-action="apply"/.test(game.messages.get(m.id)?.content ?? "") || (m.flags.mta20.successes ?? 0) < 1, "the damage card's buttons", 10000).catch(() => {});
+        PT.must(/data-mta-action="apply"/.test(game.messages.get(m.id).content), `no Soak & Apply button (${m.flags.mta20.successes} successes)`);
         return { id: m.id, n: m.flags.mta20.successes };
       } finally { PT.restoreDice(); canvas.tokens.get(S.adaTok)?.setTarget(false); }
-    }, S);
+    }, { ...S, BASIC });
     await check("P1", "presses Soak & Apply on the damage card; soaks; Ada is hurt", async ({ S, id, n }) => {
       const ada = game.actors.get(S.ada);
       const btn = await PT.until(() => PT.chatHas(id)?.querySelector('[data-mta-action="apply"][data-soak="1"]') ?? PT.chatHas(id)?.querySelector('[data-mta-action="apply"]'), "the Soak & Apply button");
@@ -480,8 +696,43 @@ try {
   });
 
   /* ---------- 5. Chase ---------- */
-  if (ready) await step("5. Chase: prepared in the Storyteller's notes, run at the table; players can't open the prep", async () => {
-    await act("GM", "prepare a chase for the scene", async S => {
+  if (ready) await step(BASIC ? "5. Chase: written by hand in the chase window on the built-in legs, run at the table; players can't open the prep"
+    : "5. Chase: prepared in the Storyteller's notes, run at the table; players can't open the prep", async () => {
+    if (BASIC) await check("GM", "writes the chase by hand in the chase window: title, brief, setting, endings, the built-in legs; no AI button", async S => {
+      const C = await import("/systems/mta20/module/apps/chase.mjs"); const G = await import("/systems/mta20/module/gm-store.mjs");
+      await G.gmSet(`chasePrep.${S.sceneId}`, null);
+      await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.unsetFlag("mta20", "chaseRoster");
+      await C.ChaseApp.instance?.close();
+      canvas.tokens.releaseAll();
+      C.openChase(); const ca = await PT.until(() => C.ChaseApp.instance?.element?.isConnected && C.ChaseApp.instance, "the chase window");
+      await PT.sleep(500);
+      const noAi = where => { const b = PT.aiBits(ca.element, false); PT.must(!b.length, `AI in the chase window (${where}): ${b.slice(0, 3).join("; ")}`); };
+      noAi("setup");
+      ca.element.querySelector("[data-action=prepEdit]").click();
+      const form = () => ca.element.querySelector("form[data-prep]");
+      await PT.until(form, "the prepared chase form");
+      noAi("writing");
+      const plan = ca.element.querySelector("[data-action=prepPlan]");
+      PT.must(/built-in/i.test(plan.textContent), `the legs button says "${plan.textContent.trim()}"`);
+      // Typed by hand; the form saves on each change.
+      const type = async (name, v) => { const el = form().querySelector(`[name="${name}"]`); PT.must(el, `no ${name} field`); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); await PT.sleep(250); };
+      await type("title", "Play Test chase"); await type("brief", "PT-SECRET-BRIEF: the getaway driver is the informant."); await type("setting", "Wet tram lines"); await type("legCount", 2);
+      await PT.until(() => C.chasePrep()?.brief?.startsWith("PT-SECRET-BRIEF") && C.chasePrep()?.legCount === 2, "the typed prep to save");
+      form().querySelector("[data-action=prepPlan]").click();
+      await PT.until(() => C.chasePrep()?.legs?.length === 2 && C.chasePrep().legs.every(l => l.name), "the built-in legs");
+      await PT.until(form, "the form again"); await PT.sleep(300);
+      await type("escaped", "Gone."); await type("caught", "Cornered.");
+      await PT.until(() => C.chasePrep()?.escaped === "Gone." && C.chasePrep()?.caught === "Cornered.", "the endings to save");
+      noAi("with its legs");
+      form().querySelector("[data-action=prepDone]").click();
+      await PT.until(() => ca.element.querySelector("form[data-setup]"), "the setup again");
+      const prep = C.chasePrep();
+      PT.must(prep.title === "Play Test chase" && prep.setting === "Wet tram lines", `prep ${prep.title} / ${prep.setting}`);
+      PT.must(!canvas.scene.getFlag("mta20", "chasePrep") && G.gmJournal().ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the prep isn't Storyteller-only");
+      window.PTlegs = prep.legs.map(l => l.name);
+      return `legs: ${prep.legs.map(l => l.name).join(", ")}`;
+    }, S);
+    else await act("GM", "prepare a chase for the scene", async S => {
       const G = await import("/systems/mta20/module/gm-store.mjs");
       await G.gmSet(`chasePrep.${S.sceneId}`, { title: "Play Test chase", brief: "PT-SECRET-BRIEF: the getaway driver is the informant.", setting: "Wet tram lines", escaped: "Gone.", caught: "Cornered.", legCount: 2,
         legs: [{ name: "PT-PREP-LEG tram lines", narration: "Sparks on the wire.", obstacle: "Over the tram lines", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, botch: "A fall", damage: 0 },
@@ -508,8 +759,10 @@ try {
       for (const r of rows) r.querySelector("select[name$='.side']").value = r.textContent.includes("Play Test Ada") ? "quarry" : "pursuer";
       ca.element.querySelector("[data-action=prepRun]").click();
       const st = await PT.until(() => C.chaseState(), "the chase to start");
-      PT.must(st.title === "Play Test chase" && st.legs[0].name === "PT-PREP-LEG tram lines", `chase ${st.title}: ${st.legs.map(l => l.name)}`);
+      PT.must(st.title === "Play Test chase" && st.legs[0].name === (window.PTlegs?.[0] ?? "PT-PREP-LEG tram lines"), `chase ${st.title}: ${st.legs.map(l => l.name)}`);
+      PT.must(!st.ai, "the chase was planned by the AI");
       await PT.sleep(300); await ca.render(); await PT.sleep(300);
+      if (window.PTbasic) { const ai = PT.aiBits(ca.element, false); PT.must(!ai.length, `AI in the running chase window: ${ai.slice(0, 3).join("; ")}`); }
       ca.element.querySelector("[data-action=ask]").click();
       canvas.tokens.releaseAll();
     }, S);
@@ -543,8 +796,29 @@ try {
   });
 
   /* ---------- 6. Handout ---------- */
-  if (ready) await step("6. Handout: made hidden, then shown to the players", async () => {
-    S.handout = (await check("GM", "makes a handout, hidden from the players", async () => {
+  if (ready) await step(BASIC ? "6. Handout: made by hand in the Player handout window, hidden, then shown to the players" : "6. Handout: made hidden, then shown to the players", async () => {
+    if (BASIC) S.handout = (await check("GM", "makes a handout by hand (the Journal sidebar's Player handout window: no AI in it), hidden from the players", async () => {
+      const H = await import("/systems/mta20/module/apps/handouts.mjs");
+      await ui.journal.render({ force: true }); await PT.sleep(400);
+      const btn = ui.journal.element.querySelector(".mta-handout-btn"); PT.must(btn, "no Player handout button in the Journal sidebar");
+      btn.click();
+      const app = await PT.until(() => [...foundry.applications.instances.values()].find(a => a instanceof H.HandoutMaker && a.element?.isConnected), "the Player handout window");
+      try {
+        await PT.sleep(500);
+        const ai = PT.aiBits(app.element, false);
+        PT.must(!ai.length, `AI in the Player handout window: ${ai.slice(0, 3).join("; ")}`);
+        PT.must(!app.element.querySelector("[data-action=paint], [data-field=description]"), "the window offers to make the handout with AI");
+        const type = (f, v) => { const el = app.element.querySelector(`[data-field="${f}"]`); PT.must(el, `no ${f} field`); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
+        type("title", "Play Test handout"); type("text", "Lost: one ledger, bound in green.\n\nReward.");
+        app.element.querySelector("[data-action=create]").click();
+        await PT.until(() => app.created?.uuid, "the handout to be made");
+        const d = await fromUuid(app.created.uuid);
+        PT.must(d.name === "Play Test handout" && /one ledger, bound in green/.test(d.pages.contents.map(p => p.text?.content ?? "").join(" ")), "the handout isn't what was typed");
+        PT.must(d.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "made visible");
+        return { id: d.id, note: "ownership NONE" };
+      } finally { await app.close(); }
+    })).id;
+    else S.handout = (await check("GM", "makes a handout, hidden from the players", async () => {
       const H = await import("/systems/mta20/module/apps/handouts.mjs");
       const d = await H.createHandout({ title: "Play Test handout", text: "Lost: one ledger, bound in green.\n\nReward." });
       PT.must(d.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "made visible");
@@ -609,7 +883,32 @@ try {
   });
 
   /* ---------- 8. Speech to chat ---------- */
-  if (ready) await step("8. Speech to chat: P1's clip goes to the Storyteller only; P2 gets neither audio nor words", async () => {
+  if (ready && BASIC) await step("8. Speech to chat: off at Basic; no microphone button by the chat box and the key does nothing, on every client", async () => {
+    await act("GM", "watch the Storyteller's speech-to-text query", () => {
+      const q = CONFIG.queries["mta20.stt"];
+      if (!q.__pt) { const w = async (data, opts = {}) => { (window.PTstt ??= []).push({ user: opts.user?.id, bytes: String(data?.data ?? "").length, at: Date.now() }); return q(data, opts); }; w.__pt = true; CONFIG.queries["mta20.stt"] = w; }
+      window.PTstt = [];
+    });
+    for (const who of CLIENTS) await check(who, "speech to chat is off: no microphone button, holding the key doesn't listen", async () => {
+      const ST = await import("/systems/mta20/module/ai/stt.mjs");
+      PT.must(!game.settings.get("mta20", "sttEnabled"), "speech to chat is on");
+      PT.must(!ST.sttReady(), "speech to text is ready");
+      await ui.chat.render({ force: true }); await PT.sleep(600);
+      PT.must(document.querySelector("#chat-controls"), "no chat controls to look in");
+      PT.must(!document.querySelector(".mta-ptt-btn"), "the microphone button is by the chat box");
+      const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "Backslash";
+      document.activeElement?.blur?.();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", code: key, bubbles: true }));
+      await PT.sleep(1000);
+      const listening = !!document.getElementById("mta-ptt-indicator");
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "\\", code: key, bubbles: true }));
+      await PT.sleep(300);
+      PT.must(!listening, `holding ${key} listens`);
+      return `${key} does nothing`;
+    });
+    await check("GM", "no clip reached the Storyteller", async () => { await PT.sleep(800); PT.must(!window.PTstt?.length, `${window.PTstt.length} clip(s)`); return ""; });
+  });
+  if (ready && !BASIC) await step("8. Speech to chat: P1's clip goes to the Storyteller only; P2 gets neither audio nor words", async () => {
     await act("GM", "turn speech to chat on; watch the Storyteller's query", async () => {
       await game.settings.set("mta20", "sttEnabled", true);
       const q = CONFIG.queries["mta20.stt"];
@@ -647,7 +946,7 @@ try {
   });
 
   /* ---------- 9. Time ---------- */
-  if (ready) await step("9. Time: a week passes; recovery and While time passed; rumours a draft until published", async () => {
+  if (ready) await step(BASIC ? "9. Time: a week passes; recovery and While time passed (no AI rumours offered)" : "9. Time: a week passes; recovery and While time passed; rumours a draft until published", async () => {
     S.before = await act("GM", "downtime recovery on; a scheme due this week; a week passes", async S => {
       const C = await import("/systems/mta20/module/apps/chronicle.mjs"); const K = await import("/systems/mta20/module/apps/clock.mjs");
       await game.settings.set("mta20", "downtimeRecovery", true);
@@ -659,7 +958,7 @@ try {
       K.advance(7 * 86400);
       return before;
     }, S);
-    await check("GM", "While time passed lists Ada's recovery and the scheme; applied (rumours asked for)", async S => {
+    await check("GM", BASIC ? "While time passed lists Ada's recovery and the scheme, offers no AI rumours; applied" : "While time passed lists Ada's recovery and the scheme; applied (rumours asked for)", async S => {
       const d = await PT.dialog(/While time passed/, 20000);
       const t = d.element.textContent;
       PT.must(/Play Test Ada/.test(t) && /Play Test scheme/.test(t), "the review doesn't list Ada's recovery and the scheme");
@@ -667,14 +966,25 @@ try {
       for (const row of d.element.querySelectorAll("table.mta-downtime tr")) { const cb = row.querySelector("input[name^=d]"); if (cb) cb.checked = /Play Test Ada/.test(row.textContent); }
       for (const cb of d.element.querySelectorAll("input[name^=s]")) cb.checked = /Play Test scheme/.test(cb.closest("tr").textContent);
       for (const sel of d.element.querySelectorAll("select[name^=c]")) sel.value = "keep";
-      const rum = d.element.querySelector("input[name=rumours]"); PT.must(rum, "no rumours box"); rum.checked = true;
-      d.element.querySelector("footer button").click();
-      // The rumours: keep them as a draft.
-      const rd = await PT.dialog(/check before the players see it/, 20000);
-      rd.element.querySelector('button[data-action="keep"]').click();
+      const rum = d.element.querySelector("input[name=rumours]");
+      if (window.PTbasic) {
+        PT.must(!rum, "the review offers AI rumours at Basic");
+        const ai = PT.aiBits(d.element, false); PT.must(!ai.length, `AI in While time passed: ${ai.slice(0, 3).join("; ")}`);
+        d.element.querySelector("footer button").click();
+      } else {
+        PT.must(rum, "no rumours box"); rum.checked = true;
+        d.element.querySelector("footer button").click();
+        // The rumours: keep them as a draft.
+        const rd = await PT.dialog(/check before the players see it/, 20000);
+        rd.element.querySelector('button[data-action="keep"]').click();
+      }
       const C = await import("/systems/mta20/module/apps/chronicle.mjs");
       await PT.until(() => C.chronicle().schemes.find(s => s.id === "ptScheme")?.stage === 1, "the scheme to advance");
       await PT.until(() => game.actors.get(S.ada).system.health.lethal < S.before, "Ada's recovery");
+      if (window.PTbasic) {
+        PT.must(!game.journal.some(x => x.getFlag("mta20", "wordOnTheStreetDraft") && !window.PTkeep.draft), "a rumour draft was written at Basic");
+        return `lethal ${S.before} → ${game.actors.get(S.ada).system.health.lethal}; scheme at stage 2; no rumours`;
+      }
       const draft = await PT.until(() => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft")), "the draft");
       PT.must(draft.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the draft is visible");
       for (const a of [...foundry.applications.instances.values()]) if (a.document?.id === draft.id) await a.close();
@@ -686,7 +996,7 @@ try {
       PT.must(!/paying cash for old Chantry deeds/.test(PT.dump()), "the drafted rumours are readable here");
       return "";
     }, S);
-    await act("GM", "publish the rumours", async () => {
+    if (!BASIC) await act("GM", "publish the rumours", async () => {
       const C = await import("/systems/mta20/module/apps/chronicle.mjs");
       const j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"));
       const page = j.pages.contents.reduce((a, b) => ((a.sort ?? 0) <= (b.sort ?? 0) ? a : b));
@@ -694,7 +1004,7 @@ try {
       const r = await C.publishRumours({ page, title: page.name, rumours: [...d.querySelectorAll("li")].map(li => li.textContent) });
       window.PTstreetPage = r.page.id;
     });
-    for (const who of ["P1", "P2"]) await check(who, "can read the published rumours", async () => {
+    if (!BASIC) for (const who of ["P1", "P2"]) await check(who, "can read the published rumours", async () => {
       const j = await PT.until(() => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet") && x.testUserPermission(game.user, "OBSERVER")), "Word on the street");
       await PT.until(() => /paying cash for old Chantry deeds/.test(j.pages.contents.map(p => p.text?.content ?? "").join(" ")), "the rumours");
       return j.name;
@@ -702,8 +1012,38 @@ try {
   });
 
   /* ---------- 10. Closing ---------- */
-  if (ready) await step("10. Closing: the adventure's outcome, the Chronicle and a film kit can't be opened by any player", async () => {
-    await check("GM", "closes the adventure (notes, outcome, the chronicle's review); makes a film kit", async S => {
+  if (ready) await step(BASIC ? "10. Closing: the adventure's outcome, written by hand without the AI, and the Chronicle can't be opened by any player"
+    : "10. Closing: the adventure's outcome, the Chronicle and a film kit can't be opened by any player", async () => {
+    if (BASIC) await check("GM", "closes the adventure with no AI: notes, then the outcome filled in by hand; the chronicle takes it in (no AI review)", async () => {
+      const A = await import("/systems/mta20/module/apps/adventures.mjs"); const C = await import("/systems/mta20/module/apps/chronicle.mjs");
+      const folder = await A.adventureFolder("Play Test Adventure");
+      await JournalEntry.implementation.create({ name: "Play Test plan", folder: folder.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Sister Odile guards the ledger.</p>" } }] });
+      window.PTfolder = folder.id;
+      const p = A.closeAdventure(folder);
+      const n = await PT.dialog(/Close the adventure: Play Test Adventure/);
+      const ai = PT.aiBits(n.element, false); PT.must(!ai.length, `AI in the closing window: ${ai.slice(0, 3).join("; ")}`);
+      PT.must(!/\bAI\b/.test(n.element.textContent), "the closing window talks about the AI");
+      n.element.querySelector("textarea[name=notes]").value = "Odile got away with the ledger.";
+      n.element.querySelector("footer button[data-action=ok]").click();
+      const o = await PT.dialog(/^Outcome: Play Test Adventure/, 30000);
+      const f = o.element;
+      PT.must(f.querySelector("textarea[name=summary]").value === "Odile got away with the ledger.", `the outcome doesn't start from the notes: "${f.querySelector("textarea[name=summary]").value}"`);
+      // Filled in by hand.
+      f.querySelector("textarea[name=summary]").value = "Sister Odile slipped away with the ledger, and the Chantry's deeds with it.";
+      f.querySelector("textarea[name=open]").value = "Where Odile took the ledger";
+      f.querySelector("textarea[name=places]").value = "The Chantry: shut, its wards cold";
+      f.querySelector("footer button[data-action=ok]").click();
+      await withTimeoutIn(p, 30000, "closing the adventure");
+      await PT.sleep(600);
+      PT.must(![...foundry.applications.instances.values()].some(a => /The chronicle after/.test(a.title ?? "") && a.element?.isConnected), "the AI's chronicle review opened at Basic");
+      PT.must(A.advFlag(folder)?.status === "played" && A.outcomeJournal(folder)?.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "not played, or the outcome isn't Storyteller-only");
+      PT.must(/slipped away with the ledger/.test(A.outcomeOf(folder)?.summary ?? ""), "the hand-written outcome wasn't saved");
+      PT.must(A.outcomeOf(folder)?.open_threads?.includes("Where Odile took the ledger"), "the open thread wasn't saved");
+      PT.must(C.chronicle().timeline.some(t => t.folderId === folder.id), "the chronicle didn't take it in");
+      return { folder: folder.id, note: "played; the outcome by hand; in the chronicle" };
+      async function withTimeoutIn(pr, ms, what) { return Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error(`${what} timed out`)), ms))]); }
+    }).then(r => { S.folder = r.folder; });
+    else await check("GM", "closes the adventure (notes, outcome, the chronicle's review); makes a film kit", async S => {
       const A = await import("/systems/mta20/module/apps/adventures.mjs"); const F = await import("/systems/mta20/module/apps/film.mjs");
       const C = await import("/systems/mta20/module/apps/chronicle.mjs"); const G = await import("/systems/mta20/module/gm-store.mjs");
       const folder = await A.adventureFolder("Play Test Adventure");
@@ -745,8 +1085,13 @@ try {
   record("GM", false, `harness: ${String(err?.message ?? err).split("\n")[0]}`);
 } finally {
   /* ---------- cleanup: players log out, then the Storyteller puts the world back ---------- */
-  cur = { name: "Cleanup: everything made is removed; settings, time and the active scene put back", clients: {} }; steps.push(cur);
+  cur = { name: "Cleanup: everything made is removed; settings (the tier, each browser's AI), time and the active scene put back", clients: {} }; steps.push(cur);
   console.log(`\n${cur.name}`);
+  // Each browser's AI settings as they were (also after a failure), then the players leave.
+  for (const who of CLIENTS) {
+    if (!aiKept[who]) continue;
+    try { record(who, true, await restoreAi(who)); } catch (err) { record(who, false, `AI settings: ${String(err?.message ?? err).split("\n")[0]}`); }
+  }
   for (const who of ["P1", "P2"]) { try { await pages[who]?.context().close(); } catch { /* gone */ } }
   if (pages.GM) {
     try {
@@ -791,7 +1136,11 @@ try {
         for (const f of game.folders.filter(f => !was("folders", f.id) && ["Handouts", "Cues", "Films", "Scene narration"].includes(f.name) && !f.contents.length && !f.children?.length)) await f.delete();
         const msgs = game.messages.filter(m => !was("messages", m.id)).map(m => m.id); if (msgs.length) await ChatMessage.implementation.deleteDocuments(msgs); done.push(`${msgs.length} messages`);
         const users = game.users.filter(u => !was("users", u.id) && u.name.startsWith(P)).map(u => u.id); if (users.length) await User.implementation.deleteDocuments(users); done.push(`${users.length} users`);
+        // The tier first, then its settings (so they aren't taken for a hand-made change), then a check none moved again.
         for (const [k, v] of Object.entries(K.settings)) if (game.settings.get("mta20", k) !== v) await game.settings.set("mta20", k, v);
+        await new Promise(r => setTimeout(r, 800));
+        for (const [k, v] of Object.entries(K.settings)) if (game.settings.get("mta20", k) !== v) throw new Error(`the setting ${k} wasn't put back`);
+        done.push(`tier "${K.settings.featureTier}" back`);
         if (game.time.worldTime !== K.time) { await game.time.set(K.time); await new Promise(r => setTimeout(r, 1500)); }
         // What's left over, if anything.
         const left = [...game.users.filter(u => u.name.startsWith(P)), ...game.actors.filter(a => a.name.startsWith(P)), ...game.scenes.filter(s => s.name.startsWith(P)), ...game.journal.filter(j => j.name.startsWith(P)), ...game.items.filter(i => i.name.startsWith(P))];
@@ -810,7 +1159,8 @@ try {
 
 /* ---------------- the summary ---------------- */
 
-console.log("\nPlay test summary (per step, per client):");
+const TIER_NOTE = BASIC ? "tier Basic, no AI" : "tier Full, mock AI";
+console.log(`\nPlay test summary (${TIER_NOTE}; per step, per client):`);
 console.log(`  ${"Step".padEnd(92)} ${CLIENTS.map(c => c.padEnd(5)).join(" ")}`);
 let failed = 0;
 for (const s of steps) {
@@ -826,6 +1176,11 @@ if (errs.length) {
   for (const [who, e] of errs) for (const m of [...new Set(e)].slice(0, 10)) console.log(`  ${who}: ${m.slice(0, 300)}`);
 }
 const nErr = errs.reduce((n, [, e]) => n + e.length, 0);
-console.log(`\n${steps.length - failed} of ${steps.length} steps passed${nErr ? `, ${nErr} console error(s)` : ""}`);
+if (BASIC) {
+  const bad = CLIENTS.filter(w => netAi[w].length || pageAi[w]);
+  console.log(bad.length ? `\nAI requests: ${bad.map(w => `${w} ${pageAi[w]} refused in the page, ${netAi[w].length} on the network${netAi[w][0] ? ` (${netAi[w][0]})` : ""}`).join("; ")}`
+    : "\nAI requests: none from any client (page hooks and network)");
+}
+console.log(`\n${steps.length - failed} of ${steps.length} steps passed (${TIER_NOTE})${nErr ? `, ${nErr} console error(s)` : ""}`);
 exitCode = failed || nErr ? 1 : 0;
 process.exit(exitCode);

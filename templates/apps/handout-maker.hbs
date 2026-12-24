@@ -13,7 +13,7 @@
     <p class="mta-hint">{{#if canWrite}}{{localize "MTA20.Handouts.Sheet.HintWrite"}}{{else}}{{localize "MTA20.Handouts.Sheet.HintPaintOnly"}}{{/if}} {{localize "MTA20.Handouts.Sheet.HintFiles"}}</p>
   </fieldset>
   {{else}}
-  <p class="mta-hint">{{{noPaint}}}</p>
+  {{#if noPaint}}<p class="mta-hint">{{{noPaint}}}</p>{{/if}}
   {{/if}}
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}

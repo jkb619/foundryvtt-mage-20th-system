@@ -318,9 +318,11 @@
       "Close": {
         "Title": "Clore l'aventure : {name}",
         "Intro": "L'IA lit les journaux de ce dossier, les résumés de séance depuis son début, la bible de l'histoire du Co-Conteur et vos notes, puis rédige un dénouement que vous vérifiez. L'aventure compte alors comme jouée, et de nouvelles aventures peuvent lui faire suite.",
+        "IntroNoAi": "Notez ce qui s'est passé, puis rédigez vous-même le dénouement. L'aventure compte alors comme jouée, et de nouvelles aventures peuvent lui faire suite.",
         "WhatHappened": "Que s'est-il passé ?",
         "WhatHappenedHint": "(facultatif, mais utile : qui s'est échappé, ce qui a été gagné ou perdu)",
-        "Draft": "Rédiger le dénouement"
+        "Draft": "Rédiger le dénouement",
+        "Write": "Écrire le dénouement"
       },
       "Notify": {
         "Reading": "Lecture de {name}…",

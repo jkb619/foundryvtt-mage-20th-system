@@ -1,7 +1,8 @@
 /**
  * Release check: runs the rules tests (dev/rules-test.mjs), syncs this repo into the local Foundry install, starts a private Foundry server on a throwaway
- * world, runs dev/smoke-test.mjs against it (with the compendium on, then off), then dev/play-test.mjs (a scripted game:
- * a Storyteller and two players in their own browsers), stops the server, and exits non-zero if anything failed. Run it
+ * world, runs dev/smoke-test.mjs against it (with the compendium on, then off), then dev/play-test.mjs twice (a scripted
+ * game: a Storyteller and two players in their own browsers; at the Full tier with the mock AI, then at the Basic tier
+ * with no AI at all), stops the server, and exits non-zero if anything failed. Run it
  * before tagging a release:
  *
  *   node dev/release-check.mjs            sync, test, report
@@ -15,7 +16,8 @@
  *   SMOKE_PORT     the port for the server   (default 30000)
  *   SMOKE_PASSES   1 to run the smoke test once (default: twice when the compendium is installed: with it on, then off,
  *                  switched in the world's settings between two server starts, because the system must work without it)
- *   PLAYTEST       0 to skip the play test (default: it runs after the smoke passes, with the compendium off)
+ *   PLAYTEST       0 to skip both play tests (default: they run after the smoke passes, with the compendium off: Full
+ *                  with the mock AI, then Basic with no AI; each on a fresh server start, both summaries printed at the end)
  * plus the smoke test's own SMOKE_HEADLESS, SMOKE_SLOW and SMOKE_PLAYWRIGHT.
  */
 import { spawn, execSync } from "node:child_process";
@@ -135,6 +137,7 @@ const passes = hasComp && process.env.SMOKE_PASSES !== "1" ? [true, false] : [nu
 const compWas = passes[0] === null ? null : await setWorldCompendium(true);
 if (compWas === null && passes[0] !== null) say("note: the world has no module settings yet; running once, as it is.");
 let code = 0, stage = "smoke test";
+const playSummaries = [];
 try {
   for (const comp of compWas === null ? [null] : passes) {
     if (comp !== null) await setWorldCompendium(comp);
@@ -149,18 +152,27 @@ try {
     if (c !== 0) { code = c; say(`the smoke test failed${comp === null ? "" : ` with the compendium ${comp ? "on" : "off"}`}.`); break; }
   }
   // 6. The play test (dev/play-test.mjs): a scripted game with a Storyteller and two players, each in their own
-  // browser, checking what each one sees. Without the compendium: the core book alone must be enough.
+  // browser, checking what each one sees. Without the compendium: the core book alone must be enough. Twice: at the
+  // Full tier with the mock AI, then at the Basic tier with no AI at all (each on a fresh server start).
   if (code === 0 && process.env.PLAYTEST !== "0") {
     if (compWas !== null) await setWorldCompendium(false);
-    say(`starting Foundry on port ${PORT} for the play test${compWas === null ? "" : ", the compendium off"}…`);
-    await startServer();
-    say("running the play test (a Storyteller and two players)…");
-    const c = await new Promise(ok => {
-      const t = spawn(process.execPath, [join(REPO, "dev", "play-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
-      t.on("exit", x => ok(x ?? 1));
-    });
-    await stopServer();
-    if (c !== 0) { code = c; stage = "play test"; say("the play test failed."); }
+    const failedTiers = [];
+    for (const [tier, what] of [["full", "Full, mock AI"], ["basic", "Basic, no AI"]]) {
+      say(`starting Foundry on port ${PORT} for the play test at ${what}${compWas === null ? "" : ", the compendium off"}…`);
+      await startServer();
+      say(`running the play test at ${what} (a Storyteller and two players)…`);
+      let out = "";
+      const c = await new Promise(ok => {
+        const t = spawn(process.execPath, [join(REPO, "dev", "play-test.mjs"), "--tier", tier, `http://localhost:${PORT}`], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
+        t.stdout.on("data", d => { out += d; process.stdout.write(d); }); t.stderr.on("data", d => { out += d; process.stderr.write(d); });
+        t.on("exit", x => ok(x ?? 1));
+      });
+      await stopServer();
+      const at = out.lastIndexOf("Play test summary");
+      playSummaries.push({ what, code: c, text: at >= 0 ? out.slice(at).trimEnd() : `(no summary: the play test exited ${c})` });
+      if (c !== 0) { code = c; failedTiers.push(what); say(`the play test at ${what} failed.`); }
+    }
+    if (failedTiers.length) stage = `play test (${failedTiers.join("; ")})`;
   }
 } catch (err) {
   say(err.message); code = 2;
@@ -169,7 +181,8 @@ try {
   if (compWas !== null) await setWorldCompendium(compWas);   // the world as it was
 }
 
-// 6. Done.
+// 7. Done: both play tests' summaries together.
+for (const s of playSummaries) console.log(`\n[release-check] play test at ${s.what}: ${s.code === 0 ? "passed" : `FAILED (exit ${s.code})`}\n${s.text}`);
 if (code !== 0) { say(`FAILED (${stage} exit ${code}). Don't release.`); if (/error/i.test(log)) console.log(log.split("\n").filter(l => /error/i.test(l)).slice(-10).join("\n")); process.exit(1); }
 say("all checks passed. OK to release.");
 process.exit(0);

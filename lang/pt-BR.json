@@ -318,9 +318,11 @@
       "Close": {
         "Title": "Encerrar a aventura: {name}",
         "Intro": "A IA lê os diários desta pasta, os resumos de sessão desde que ela começou, a bíblia da história do Co-Narrador e suas notas, e escreve um rascunho do desfecho para você revisar. Depois disso, ela conta como jogada, e novas aventuras podem dar continuidade a ela.",
+        "IntroNoAi": "Anote o que aconteceu e depois preencha você mesmo o desfecho. Depois disso, ela conta como jogada, e novas aventuras podem dar continuidade a ela.",
         "WhatHappened": "O que aconteceu?",
         "WhatHappenedHint": "(opcional, mas ajuda: quem fugiu, o que foi ganho ou perdido)",
-        "Draft": "Rascunhar o desfecho"
+        "Draft": "Rascunhar o desfecho",
+        "Write": "Escrever o desfecho"
       },
       "Notify": {
         "Reading": "Lendo {name}…",

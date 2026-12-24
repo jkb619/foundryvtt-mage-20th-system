@@ -17,6 +17,7 @@
 import { transcribe, sttReady, startRecording, micProblem } from "../ai/stt.mjs";
 import { voiceprint, recognise, learn, learning, linePrints } from "./voice-learn.mjs";
 import { adv } from "../advanced.mjs";
+import { tierAllows } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 const MIN_SECONDS = 0.4;
@@ -286,9 +287,14 @@ export async function handleClip(blob, seconds) {
 
 /* ---------------- the chat box button ---------------- */
 
+/** Speech to chat is on: the setting, and a feature tier that shows it. */
+const sttOn = () => !!S("sttEnabled") && tierAllows("stt");
+
 function addButton(root = document) {
+  // Turned off (the setting, or the tier): a button added earlier goes, since the chat box isn't always drawn again.
+  if (!sttOn()) { document.querySelectorAll(".mta-ptt-btn").forEach(b => b.remove()); return; }
   const controls = root?.querySelector?.("#chat-controls") ?? document.querySelector("#chat-controls");
-  if (!controls || controls.querySelector(".mta-ptt-btn") || !S("sttEnabled")) return;
+  if (!controls || controls.querySelector(".mta-ptt-btn")) return;
   const b = document.createElement("button");
   b.type = "button"; b.className = "ui-control icon fa-solid fa-microphone mta-ptt-btn";
   const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "";
@@ -318,7 +324,7 @@ export function registerVoiceInput() {
   game.keybindings.register("mta20", "pushToTalk", {
     name: "MTA20.VoiceInput.PushToTalk.Name", hint: "MTA20.VoiceInput.PushToTalk.Hint",
     editable: [{ key: "Backslash" }], repeat: false, precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
-    onDown: () => { if (!S("sttEnabled")) return false; pttStart(); return true; },
+    onDown: () => { if (!sttOn()) return false; pttStart(); return true; },
     onUp: () => { if (rec || starting) { pttStop(); return true; } return false; }
   });
   Hooks.on("preCreateChatMessage", onPreCreate);
@@ -328,4 +334,5 @@ export function registerVoiceInput() {
   Hooks.once("ready", () => {
     addButton();
   });
+  Hooks.on("mta20FeatureTier", () => addButton());
 }

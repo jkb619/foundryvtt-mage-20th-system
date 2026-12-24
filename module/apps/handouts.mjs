@@ -215,7 +215,8 @@ export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
       inputs: this.inputs, media: this.media.map((src, i) => ({ src, i, video: isVideo(src) })), aspects: { "16:9": t("MTA20.Handouts.Aspect.Wide"), "1:1": t("MTA20.Handouts.Aspect.Square"), "9:16": t("MTA20.Handouts.Aspect.Tall") },
       canPaint: imagesReady() && canUpload(), canWrite: aiReady(), canVideo: videoReady() && imagesReady() && canUpload(), canUpload: canUpload(), auto: autoHandouts(), isGM: game.user.isGM, browse: game.user.isGM ? browseWarning(t("MTA20.Handouts.BrowseWhat")) : "",
       busy: this.busy, step: this.progress.step, error: this.error, usage: this.usage, created: this.created,
-      noPaint: t("MTA20.Handouts.Sheet.NoPaint", { link: `<a data-action="settings">${t("MTA20.Handouts.Sheet.NoPaintLink")}</a>` })
+      // The Basic tier has no AI: no nudge towards AI Assistant.
+      noPaint: tierAllows("ai") ? t("MTA20.Handouts.Sheet.NoPaint", { link: `<a data-action="settings">${t("MTA20.Handouts.Sheet.NoPaintLink")}</a>` }) : ""
     };
   }
 

@@ -318,9 +318,11 @@
       "Close": {
         "Title": "Cerrar la aventura: {name}",
         "Intro": "La IA lee los diarios de esta carpeta, los resúmenes de sesión desde que empezó, la biblia de la historia del co-Narrador y tus notas, y redacta el desenlace para que lo revises. Después cuenta como jugada, y pueden seguirla nuevas aventuras.",
+        "IntroNoAi": "Anota lo que pasó y luego completa tú el desenlace. Después cuenta como jugada, y pueden seguirla nuevas aventuras.",
         "WhatHappened": "¿Qué pasó?",
         "WhatHappenedHint": "(opcional, pero ayuda: quién escapó, qué se ganó o se perdió)",
-        "Draft": "Redactar el desenlace"
+        "Draft": "Redactar el desenlace",
+        "Write": "Escribir el desenlace"
       },
       "Notify": {
         "Reading": "Leyendo {name}…",

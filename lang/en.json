@@ -318,9 +318,11 @@
       "Close": {
         "Title": "Close the adventure: {name}",
         "Intro": "The AI reads this folder's journals, the session recaps since it started, the co-GM's story bible and your notes, and drafts the outcome for you to check. Then it counts as played, and new adventures can follow it.",
+        "IntroNoAi": "Write down what happened, then fill in the outcome yourself. Then it counts as played, and new adventures can follow it.",
         "WhatHappened": "What happened?",
         "WhatHappenedHint": "(optional, but it helps: who escaped, what was won or lost)",
-        "Draft": "Draft the outcome"
+        "Draft": "Draft the outcome",
+        "Write": "Write the outcome"
       },
       "Notify": {
         "Reading": "Reading {name}…",
