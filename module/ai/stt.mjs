@@ -11,11 +11,13 @@
 import { aiConfig, AiError, creditError, PROVIDERS } from "./providers.mjs";
 import { voiceKey, VOICE_PROVIDERS } from "./voice.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 export const STT_PROVIDERS = {
-  grok: { label: "xAI (Grok speech to text)", model: "grok-voice-transcribe-2.0", perHour: 0.10 },
-  openai: { label: "OpenAI (transcription)", model: "gpt-transcribe", perHour: null },
-  gemini: { label: "Google Gemini (audio understanding)", model: "gemini-2.5-flash", perHour: null },
+  grok: { get label() { return t("MTA20.Stt.Provider.Grok"); }, model: "grok-voice-transcribe-2.0", perHour: 0.10 },
+  openai: { get label() { return t("MTA20.Stt.Provider.OpenAI"); }, model: "gpt-transcribe", perHour: null },
+  gemini: { get label() { return t("MTA20.Stt.Provider.Gemini"); }, model: "gemini-2.5-flash", perHour: null },
   elevenlabs: { label: "ElevenLabs Scribe", model: "scribe_v2", perHour: null }
 };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
@@ -29,8 +31,8 @@ export function registerSttSettings() {
 }
 
 /** Where each company's key came from, for the settings window. */
-export const sttKeyNote = p => ({ grok: "your xAI key (Text, Pictures, Video or Voice)", openai: "your OpenAI key (Text, Pictures or Voice)",
-  gemini: "your Gemini key (Text, Pictures, Video or Voice)", elevenlabs: "the ElevenLabs key in Voice" }[p] ?? "");
+const KEY_NOTES = { grok: "MTA20.Stt.KeyNote.Grok", openai: "MTA20.Stt.KeyNote.OpenAI", gemini: "MTA20.Stt.KeyNote.Gemini", elevenlabs: "MTA20.Stt.KeyNote.ElevenLabs" };
+export const sttKeyNote = p => KEY_NOTES[p] ? t(KEY_NOTES[p]) : "";
 
 export function sttConfig() {
   const provider = S("aiSttProvider"), def = STT_PROVIDERS[provider] ?? null;
@@ -41,7 +43,7 @@ export function sttConfig() {
   return { provider, def, apiKey: def ? voiceKey(provider) : "", url: String(url).replace(/\/+$/, ""), model: S("aiSttModel") || def?.model || "",
     language: String(S("aiSttLanguage") ?? "").trim().toLowerCase() };
 }
-export const sttReady = () => { const c = sttConfig(); return !!(c.def && c.apiKey); };
+export const sttReady = () => { if (!tierAllows("stt")) return false; const c = sttConfig(); return !!(c.def && c.apiKey); };
 
 const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); };
 const baseType = blob => String(blob.type || "audio/webm").split(";")[0];
@@ -50,12 +52,12 @@ const ext = blob => ({ "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m
 async function send(url, init, label, signal) {
   let res;
   try { res = await fetch(url, { method: "POST", signal, ...init }); }
-  catch { if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" }); throw new AiError(`Could not reach ${label} (network, or the browser blocked it).`, { kind: "network" }); }
+  catch { if (signal?.aborted) throw new AiError(t("MTA20.Stt.Error.Cancelled"), { kind: "cancelled" }); throw new AiError(t("MTA20.Stt.Error.Unreachable", { provider: label }), { kind: "network" }); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.detail?.message ?? data?.detail?.[0]?.msg ?? data?.detail ?? data?.error?.message ?? data?.error ?? res.statusText;
     { const c = creditError(label, res.status, data); if (c) throw c; }
-    throw new AiError(`${label} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
+    throw new AiError(t("MTA20.Stt.Error.Request", { provider: label, status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
   }
   return data;
 }
@@ -72,8 +74,8 @@ async function send(url, init, label, signal) {
 export async function transcribe(blob, { seconds = null, signal, hints = [], cfg = sttConfig() } = {}) {
   hints = [...new Set(hints.map(h => String(h ?? "").trim()).filter(h => h.length >= 2))].slice(0, 40);
   const feature = featureFromStack();
-  if (!cfg.def) throw new AiError("No speech-to-text provider is set up (AI Assistant → Speech to text).", { kind: "config" });
-  if (!cfg.apiKey) throw new AiError(`Speech to text needs ${sttKeyNote(cfg.provider)}.`, { kind: "config" });
+  if (!cfg.def) throw new AiError(t("MTA20.Stt.Error.NoProvider"), { kind: "config" });
+  if (!cfg.apiKey) throw new AiError(t("MTA20.Stt.Error.NeedsKey", { key: sttKeyNote(cfg.provider) }), { kind: "config" });
   const label = cfg.def.label;
   let text = "";
   if (cfg.provider === "gemini") {
@@ -113,8 +115,8 @@ export async function transcribe(blob, { seconds = null, signal, hints = [], cfg
 
 /** Can this page use the microphone? (Browsers allow it only on https or localhost.) */
 export function micProblem() {
-  if (!window.isSecureContext) return "The browser only allows the microphone on secure pages (https:// or localhost). Serve Foundry over https to talk.";
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return "This browser can't record from the microphone.";
+  if (!window.isSecureContext) return t("MTA20.Stt.Mic.Insecure");
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return t("MTA20.Stt.Mic.Unsupported");
   return "";
 }
 

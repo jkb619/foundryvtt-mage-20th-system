@@ -12,8 +12,10 @@
  * The internal style keys stay coincidental / vulgar / witnessed, so rotes, cards and macros keep working.
  */
 import { MTA } from "./config.mjs";
+import { t } from "./i18n.mjs";
 
-export const ERAS = { modern: "Modern (M20)", victorian: "Victorian Age (Gaslit Mystery)" };
+/** The era setting's choices (keys: Foundry localizes them in its settings window). */
+export const ERAS = { modern: "MTA20.Settings.era.Choices.modern", victorian: "MTA20.Settings.era.Choices.victorian" };
 
 /** The era: the viewed scene's own (Configure Scene → Set in, Era) if it has one, else the world's. */
 export const isVictorian = () => {
@@ -24,14 +26,20 @@ export const isVictorian = () => {
   } catch { return false; }
 };
 
-/** M20 Victorian Age pp. 137-139: what each Territory favours. */
+/**
+ * M20 Victorian Age pp. 137-139: what each Territory favours. label and hint are in Foundry's language (getters);
+ * labelEn and hintEn are the English, for AI instructions and context.
+ */
+const territory = (labelKey, hintKey, labelEn, hintEn) => ({
+  get label() { return t(labelKey); }, get hint() { return hintKey ? t(hintKey) : ""; }, labelEn, hintEn
+});
 export const TERRITORIES = {
-  "": { label: "Not set", hint: "" },
-  heartland: { label: "Heartland of Empire", hint: "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (p. 137)." },
-  underworld: { label: "The Occult Underworld", hint: "Séance parlours, catacombs, temples, hidden laboratories. Uncanny magick that suits the place is easier to work here (p. 138)." },
-  edges: { label: "The Edges of Dominion", hint: "Rural lands where the old ways hold. A native practitioner's subtle spells are elegant, obvious ones uncanny, extreme ones catastrophic; foreign Arts and Enlightened technology are uncanny at best, often catastrophic (p. 138)." },
-  wild: { label: "The Wild Lands", hint: "Deep jungle, open plains, high peaks. Enlightened technology and elaborate rituals are catastrophic unless very subtle; the Straits strike as storms, quakes and blizzards (p. 139)." },
-  flux: { label: "Flux State", hint: "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (p. 138)." }
+  "": territory("MTA20.Era.Territory.None.Label", null, "Not set", ""),
+  heartland: territory("MTA20.Era.Territory.Heartland.Label", "MTA20.Era.Territory.Heartland.Hint", "Heartland of Empire", "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (p. 137)."),
+  underworld: territory("MTA20.Era.Territory.Underworld.Label", "MTA20.Era.Territory.Underworld.Hint", "The Occult Underworld", "Séance parlours, catacombs, temples, hidden laboratories. Uncanny magick that suits the place is easier to work here (p. 138)."),
+  edges: territory("MTA20.Era.Territory.Edges.Label", "MTA20.Era.Territory.Edges.Hint", "The Edges of Dominion", "Rural lands where the old ways hold. A native practitioner's subtle spells are elegant, obvious ones uncanny, extreme ones catastrophic; foreign Arts and Enlightened technology are uncanny at best, often catastrophic (p. 138)."),
+  wild: territory("MTA20.Era.Territory.Wild.Label", "MTA20.Era.Territory.Wild.Hint", "The Wild Lands", "Deep jungle, open plains, high peaks. Enlightened technology and elaborate rituals are catastrophic unless very subtle; the Straits strike as storms, quakes and blizzards (p. 139)."),
+  flux: territory("MTA20.Era.Territory.Flux.Label", "MTA20.Era.Territory.Flux.Hint", "Flux State", "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (p. 138).")
 };
 
 /**
@@ -115,28 +123,35 @@ function relabel(root) {
 
 export function registerEra() {
   game.settings.register("mta20", "era", {
-    name: "Era",
-    hint: "Victorian Age (M20 Victorian Age): magick is Elegant, Uncanny or Catastrophic by the scene's Territory, Paradox is called the Straits, Quiet comes sooner, and Finance replaces Computer. Characters and Spheres are unchanged.",
+    name: "MTA20.Settings.era.Name",
+    hint: "MTA20.Settings.era.Hint",
     scope: "world", config: true, type: String, choices: ERAS, default: "modern", requiresReload: true
   });
   game.settings.register("mta20", "victorianResonance", {
-    name: "Victorian Age: Resonance instead of the Straits (optional)",
-    hint: "Optional rule (M20 Victorian Age p. 133): a successful Uncanny or Catastrophic casting gives the caster a dot of Resonance, which fades within a day, instead of Straits points. Botches still give the Straits.",
+    name: "MTA20.Settings.victorianResonance.Name",
+    hint: "MTA20.Settings.victorianResonance.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   if (!isVictorian()) return;
+  // The era's names: English now (and in MTA.en, for the AI), in Foundry's language once its translations are loaded
+  // (this runs after the tables are localized at i18nInit, see mta20.mjs).
+  const ERA_NAMES = { coincidental: "Elegant", vulgar: "Uncanny", witnessed: "Catastrophic" };
   const st = MTA.castingStyles;
-  st.coincidental.label = "Elegant"; st.coincidental.base = 3;
-  st.vulgar.label = "Uncanny"; st.vulgar.base = 4;
-  st.witnessed.label = "Catastrophic"; st.witnessed.base = 5;
+  st.coincidental.base = 3; st.vulgar.base = 4; st.witnessed.base = 5;
+  for (const [k, label] of Object.entries(ERA_NAMES)) { st[k].label = label; if (MTA.en?.castingStyles?.[k]) MTA.en.castingStyles[k].label = label; }
   MTA.abilityLabels.computer = "Finance";
+  if (MTA.en?.abilityLabels) MTA.en.abilityLabels.computer = "Finance";
+  Hooks.once("i18nInit", () => {
+    for (const k of Object.keys(ERA_NAMES)) st[k].label = t(`MTA20.Era.Style.${k}`);
+    MTA.abilityLabels.computer = t("MTA20.Era.Finance");
+  });
   document.body.classList.add("mta20-victorian");
   Hooks.on("renderApplicationV2", (app, el) => {
     if (el?.classList?.contains("mta20") || app.document?.documentName === "Actor") relabel(el);
     // The AI windows say which era they write for.
     if (el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder, .mta-translator, .mta-scape, .mta-scape-menu, .mta-seeking, .mta-sorc-ai")) {
       const title = el.querySelector(".window-header .window-title");
-      if (title && !title.querySelector(".mta-era-badge")) title.insertAdjacentHTML("beforeend", ` <span class="mta-era-badge">Victorian Age</span>`);
+      if (title && !title.querySelector(".mta-era-badge")) title.insertAdjacentHTML("beforeend", ` <span class="mta-era-badge">${t("MTA20.Era.Badge")}</span>`);
     }
   });
   // System cards (flagged, or built with the system's classes); players' own words are left alone.
@@ -149,9 +164,9 @@ export function registerEra() {
     const cur = app.document.getFlag("mta20", "territory") ?? "";
     const box = document.createElement("div");
     box.className = "form-group mta-territory";
-    box.innerHTML = `<label>Territory (Victorian)</label><div class="form-fields"><select>${Object.entries(TERRITORIES).map(([k, t]) =>
+    box.innerHTML = `<label>${t("MTA20.Era.TerritoryField.Label")}</label><div class="form-fields"><select>${Object.entries(TERRITORIES).map(([k, t]) =>
       `<option value="${k}" ${k === cur ? "selected" : ""}>${t.label}</option>`).join("")}</select></div>
-      <p class="hint">Decides what magick is elegant, uncanny or catastrophic here (M20 Victorian Age pp. 137-139). The Cast window shows it.</p>`;
+      <p class="hint">${t("MTA20.Era.TerritoryField.Hint")}</p>`;
     box.querySelector("select").addEventListener("change", ev => { ev.stopPropagation(); app.document.setFlag("mta20", "territory", ev.target.value); });
     const where = root.querySelector(".tab[data-tab=basics] .form-group") ?? root.querySelector(".form-group");
     if (where) where.before(box); else root.querySelector("form, .window-content")?.prepend(box);

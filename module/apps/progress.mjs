@@ -1,3 +1,5 @@
+import { t } from "../i18n.mjs";
+
 /** Live progress for long AI requests: current step, elapsed seconds and a Cancel signal. */
 export class AiProgress {
   constructor(app) { this.app = app; this.ctrl = null; this.timer = null; this.started = 0; this.step = ""; }
@@ -17,7 +19,7 @@ export class AiProgress {
     const el = this.app.element;
     if (!el) return;
     const s = el.querySelector("[data-ai-step]"); if (s) s.textContent = this.step;
-    const t = el.querySelector("[data-ai-elapsed]");
-    if (t) { const e = this.elapsed; t.textContent = e >= 60 ? `${Math.floor(e / 60)}m ${String(e % 60).padStart(2, "0")}s` : `${e}s`; }
+    const el2 = el.querySelector("[data-ai-elapsed]");
+    if (el2) { const e = this.elapsed; el2.textContent = e >= 60 ? t("MTA20.Progress.MinutesSeconds", { m: Math.floor(e / 60), s: String(e % 60).padStart(2, "0") }) : t("MTA20.Progress.Seconds", { s: e }); }
   }
 }

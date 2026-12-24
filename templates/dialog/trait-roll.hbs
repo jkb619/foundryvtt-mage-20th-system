@@ -1,48 +1,48 @@
 <form class="mta-roll-form">
   <div class="mta-form-row">
-    <label>First trait
+    <label>{{localize "MTA20.Roll.Form.FirstTrait"}}
       <select name="first">
         <option value="">—</option>
-        <optgroup label="Attributes">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
-        <optgroup label="Other">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="{{localize "MTA20.Roll.Form.GroupAttributes"}}">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="{{localize "MTA20.Roll.Form.GroupOther"}}">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../first)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
       </select>
     </label>
     <span class="mta-plus">+</span>
-    <label>Second trait
+    <label>{{localize "MTA20.Roll.Form.SecondTrait"}}
       <select name="second">
         <option value="">—</option>
-        <optgroup label="Abilities">{{#each choices.abil}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
-        <optgroup label="Attributes">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
-        <optgroup label="Other">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="{{localize "MTA20.Roll.Form.GroupAbilities"}}">{{#each choices.abil}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="{{localize "MTA20.Roll.Form.GroupAttributes"}}">{{#each choices.attrs}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
+        <optgroup label="{{localize "MTA20.Roll.Form.GroupOther"}}">{{#each choices.other}}<option value="{{key}}" {{#if (mtaEq key ../second)}}selected{{/if}}>{{label}} ({{value}})</option>{{/each}}</optgroup>
       </select>
     </label>
   </div>
   <div class="mta-form-row">
-    <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
-    <label>Bonus / penalty dice <input type="number" name="dice" value="{{dice}}"/></label>
-    <label data-tooltip="Successes the roll must reach (M20 p. 387); raise it for an ad hoc effect">Successes needed <input type="number" name="needed" value="{{needed}}" min="1" max="20"/></label>
-    {{#if cap}}<span class="mta-cap" data-tooltip="This action's share of the turn's split pool (M20 p. 388)">Share of split pool: <b>{{cap}}</b> dice</span>{{/if}}
+    <label>{{localize "MTA20.Common.Difficulty"}} <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
+    <label>{{localize "MTA20.Roll.Form.BonusDice"}} <input type="number" name="dice" value="{{dice}}"/></label>
+    <label data-tooltip="{{localize "MTA20.Roll.Form.NeededTip"}}">{{localize "MTA20.Roll.Form.Needed"}} <input type="number" name="needed" value="{{needed}}" min="1" max="20"/></label>
+    {{#if cap}}<span class="mta-cap" data-tooltip="{{localize "MTA20.Roll.Form.CapTip"}}">{{{localize "MTA20.Roll.Form.Cap" n=cap}}}</span>{{/if}}
   </div>
   <div class="mta-form-row checks">
-    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies</span></label>
-    <label class="mta-check"><input type="checkbox" name="willpower" {{#if forceWillpower}}checked{{/if}} {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{#if noWillpower}}already spent this turn{{else}}{{willpowerLeft}} left{{/if}})</span></label>
+    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>{{localize "MTA20.Roll.Form.Specialty"}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="willpower" {{#if forceWillpower}}checked{{/if}} {{#unless willpowerLeft}}disabled{{/unless}}/><span>{{#if noWillpower}}{{localize "MTA20.Roll.Form.WillpowerSpent"}}{{else}}{{localize "MTA20.Roll.Form.WillpowerLeft" n=willpowerLeft}}{{/if}}</span></label>
   </div>
   <div class="mta-conditions" data-conditions></div>
   <div class="mta-form-row checks">
-    {{#if pastLives}}<label class="mta-check mta-good" data-tooltip="Past Lives (M20 p. 319): the dice from the earlier roll, for this task"><input type="checkbox" name="usePastLives" checked/><span>Past Lives: +{{pastLives}} dice</span></label>{{/if}}
-    {{#if dream}}<label class="mta-check mta-good" data-tooltip="Dream (M20 p. 311): use the Dream rating in place of the Ability for this task"><input type="checkbox" name="useDream"/><span>Dream ({{dream}}) in place of the Ability</span></label>{{/if}}
-    {{#if canPushPain}}<label class="mta-check" data-tooltip="Spend 1 Willpower: ignore wound penalties for this turn (not when Incapacitated; M20 p. 330)"><input type="checkbox" name="pushPain"/><span>Push through the pain (1 Willpower)</span></label>{{/if}}
-    {{#if boostAttack}}<label class="mta-check mta-good" data-tooltip="Magick enhances this roll (M20 p. 533): −1 difficulty per success of the Effect, up to 3"><input type="checkbox" name="useBoost" checked/><span>Magick helps: −{{boostAttack.n}} from {{boostAttack.from}}</span></label>{{/if}}
-    {{#if canPower}}<label class="mta-check" data-tooltip="An Ability roll just before casting (M20 p. 532): each success lowers the casting's difficulty by 1, up to 3. No Willpower on this roll."><input type="checkbox" name="powerMagick"/><span>This roll focuses my next casting</span></label>{{/if}}
+    {{#if pastLives}}<label class="mta-check mta-good" data-tooltip="{{localize "MTA20.Roll.Form.PastLivesTip"}}"><input type="checkbox" name="usePastLives" checked/><span>{{localize "MTA20.Roll.Form.PastLives" n=pastLives}}</span></label>{{/if}}
+    {{#if dream}}<label class="mta-check mta-good" data-tooltip="{{localize "MTA20.Roll.Form.DreamTip"}}"><input type="checkbox" name="useDream"/><span>{{localize "MTA20.Roll.Form.Dream" n=dream}}</span></label>{{/if}}
+    {{#if canPushPain}}<label class="mta-check" data-tooltip="{{localize "MTA20.Roll.Form.PushPainTip"}}"><input type="checkbox" name="pushPain"/><span>{{localize "MTA20.Roll.Form.PushPain"}}</span></label>{{/if}}
+    {{#if boostAttack}}<label class="mta-check mta-good" data-tooltip="{{localize "MTA20.Roll.Form.BoostTip"}}"><input type="checkbox" name="useBoost" checked/><span>{{localize "MTA20.Roll.Form.Boost" n=boostAttack.n from=boostAttack.from}}</span></label>{{/if}}
+    {{#if canPower}}<label class="mta-check" data-tooltip="{{localize "MTA20.Roll.Form.PowerMagickTip"}}"><input type="checkbox" name="powerMagick"/><span>{{localize "MTA20.Roll.Form.PowerMagick"}}</span></label>{{/if}}
   </div>
   <div class="mta-form-row checks">
-    {{#unless ext}}<label class="mta-check" data-tooltip="Gather successes over several rolls (M20 p. 389): a failure makes no progress, a botch ruins it all"><input type="checkbox" name="extended"/><span>Extended</span></label>
-    <label>Successes to gather <input type="number" name="extTarget" value="5" min="2" max="50"/></label>{{/unless}}
-    {{#if ext}}<p class="mta-note">Extended task: {{ext.total}} / {{ext.target}} successes after {{ext.rolls}} roll{{#unless (mtaEq ext.rolls 1)}}s{{/unless}}.</p>{{/if}}
-    <label class="mta-check" data-take-it hidden data-tooltip="Difficulty 3-4 with 4 or more dice: an automatic success, no roll (M20 p. 386). Not in combat or when failure would matter."><input type="checkbox" name="takeIt"/><span>Take the automatic success (no roll)</span></label>
+    {{#unless ext}}<label class="mta-check" data-tooltip="{{localize "MTA20.Roll.Form.ExtendedTip"}}"><input type="checkbox" name="extended"/><span>{{localize "MTA20.Roll.Form.Extended"}}</span></label>
+    <label>{{localize "MTA20.Roll.Form.ExtTarget"}} <input type="number" name="extTarget" value="5" min="2" max="50"/></label>{{/unless}}
+    {{#if ext}}<p class="mta-note">{{#if (mtaEq ext.rolls 1)}}{{localize "MTA20.Roll.Form.ExtTaskOne" total=ext.total target=ext.target n=ext.rolls}}{{else}}{{localize "MTA20.Roll.Form.ExtTaskOther" total=ext.total target=ext.target n=ext.rolls}}{{/if}}</p>{{/if}}
+    <label class="mta-check" data-take-it hidden data-tooltip="{{localize "MTA20.Roll.Form.TakeItTip"}}"><input type="checkbox" name="takeIt"/><span>{{localize "MTA20.Roll.Form.TakeIt"}}</span></label>
   </div>
   <p class="mta-hint mta-spec-line" data-preview="spec"></p>
-  <div class="mta-preview">Dice pool: <b data-preview="pool">0</b> · difficulty <b data-preview="diff">6</b></div>
+  <div class="mta-preview">{{{localize "MTA20.Roll.Form.Preview" pool='<b data-preview="pool">0</b>' diff='<b data-preview="diff">6</b>'}}}</div>
   {{#if hint}}<p class="mta-hint">{{hint}}</p>{{/if}}
-  {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the action to the turn's tray, where the shared pool is split. Nothing is rolled yet.</p>{{/if}}
+  {{#if toTray}}<p class="mta-hint">{{localize "MTA20.Roll.Form.TrayHint"}}</p>{{/if}}
 </form>

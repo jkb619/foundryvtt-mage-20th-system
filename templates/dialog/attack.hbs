@@ -1,82 +1,82 @@
 <form class="mta-roll-form">
-  <p class="mta-dialog-lead"><b>{{weapon}}</b>: {{attr.label}} ({{attr.value}}) + {{abil.label}} ({{abil.value}}) · damage {{damageText}}</p>
-  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> Reference: <a data-reference="combat">combat modifiers</a> · <a data-reference="combat maneuvers">maneuvers</a> · <a data-reference="weapons">weapons and armor</a></p>
+  <p class="mta-dialog-lead"><b>{{weapon}}</b>: {{attr.label}} ({{attr.value}}) + {{abil.label}} ({{abil.value}}) · {{localize "MTA20.Combat.Form.DamageText" text=damageText}}</p>
+  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> {{localize "MTA20.Combat.Form.Reference"}} <a data-reference="combat">{{localize "MTA20.Combat.Form.RefCombat"}}</a> · <a data-reference="combat maneuvers">{{localize "MTA20.Combat.Form.RefManeuvers"}}</a> · <a data-reference="weapons">{{localize "MTA20.Combat.Form.RefWeapons"}}</a></p>
   {{#if zoneNote}}<p class="{{#if zoneWarn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{zoneNote}}</p>{{/if}}
   <div class="mta-form-row">
-    <label>Difficulty <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
-    <label>Bonus / penalty dice <input type="number" name="dice" value="0"/></label>
-    <label data-tooltip="Raise this when an effect makes the attack harder to land">Successes needed <input type="number" name="needed" value="1" min="1" max="20"/></label>
+    <label>{{localize "MTA20.Common.Difficulty"}} <input type="number" name="difficulty" value="{{difficulty}}" min="2" max="13"/></label>
+    <label>{{localize "MTA20.Roll.Form.BonusDice"}} <input type="number" name="dice" value="0"/></label>
+    <label data-tooltip="{{localize "MTA20.Combat.Form.NeededTip"}}">{{localize "MTA20.Roll.Form.Needed"}} <input type="number" name="needed" value="1" min="1" max="20"/></label>
   </div>
   <div class="mta-form-row">
-    <label>Called shot
-      <select name="called"><option value="0">None</option><option value="1">Medium target (+1 diff, +1 damage)</option><option value="2">Small target (+2 diff, +2 damage)</option><option value="3">Precise target (+3 diff, +3 damage)</option></select>
+    <label>{{localize "MTA20.Combat.Form.Called"}}
+      <select name="called"><option value="0">{{localize "MTA20.Common.None"}}</option><option value="1">{{localize "MTA20.Combat.Form.CalledMedium"}}</option><option value="2">{{localize "MTA20.Combat.Form.CalledSmall"}}</option><option value="3">{{localize "MTA20.Combat.Form.CalledPrecise"}}</option></select>
     </label>
     {{#if ranged}}
-    <label data-tooltip="Cover and Concealment chart (M20 p. 419): how hard the target is to hit">Target
+    <label data-tooltip="{{localize "MTA20.Combat.Form.TargetTip"}}">{{localize "MTA20.Combat.Form.Target"}}
       <select name="coverId">{{#each targetCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
     {{/if}}
   </div>
   {{#if ranged}}
   <div class="mta-form-row">
-    <label>Fire
-      <select name="mode"><option value="single">Single shot</option><option value="aim">Aimed</option><option value="burst">Three-round burst (+3 dice, +1 diff)</option><option value="auto">Full auto (+10 dice, +2 diff)</option><option value="spray">Strafing (+10 dice, +2 diff)</option></select>
+    <label>{{localize "MTA20.Combat.Form.Fire"}}
+      <select name="mode"><option value="single">{{localize "MTA20.Combat.Form.FireSingle"}}</option><option value="aim">{{localize "MTA20.Combat.Form.FireAim"}}</option><option value="burst">{{localize "MTA20.Combat.Form.FireBurst"}}</option><option value="auto">{{localize "MTA20.Combat.Form.FireAuto"}}</option><option value="spray">{{localize "MTA20.Combat.Form.FireSpray"}}</option></select>
     </label>
-    <label>Range
-      <select name="range"><option value="normal" {{#if (mtaEq rangeSel "normal")}}selected{{/if}}>Within range (diff 6)</option><option value="short" {{#if (mtaEq rangeSel "short")}}selected{{/if}}>Point blank, 2 yd (diff 4)</option><option value="long" {{#if (mtaEq rangeSel "long")}}selected{{/if}}>Up to double range (diff 8)</option></select>
+    <label>{{localize "MTA20.Combat.Form.Range"}}
+      <select name="range"><option value="normal" {{#if (mtaEq rangeSel "normal")}}selected{{/if}}>{{localize "MTA20.Combat.Form.RangeNormal"}}</option><option value="short" {{#if (mtaEq rangeSel "short")}}selected{{/if}}>{{localize "MTA20.Combat.Form.RangeShort"}}</option><option value="long" {{#if (mtaEq rangeSel "long")}}selected{{/if}}>{{localize "MTA20.Combat.Form.RangeLong"}}</option></select>
     </label>
   </div>
   {{/if}}
   <div class="mta-form-row checks">
-    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>Specialty applies</span></label>
-    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
+    <label class="mta-check"><input type="checkbox" name="specialty" {{#if specialty}}checked{{/if}}/><span>{{localize "MTA20.Roll.Form.Specialty"}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>{{localize "MTA20.Roll.Form.WillpowerLeft" n=willpowerLeft}}</span></label>
   </div>
   <div class="mta-conditions" data-conditions></div>
   <div class="mta-form-row checks">
-    {{#if ambush}}<label class="mta-check mta-good" data-tooltip="The free attack of a successful ambush (M20 p. 416)"><input type="checkbox" name="useAmbush" checked/><span>Ambush: +{{ambush}} dice</span></label>{{/if}}
-    {{#if canPushPain}}<label class="mta-check" data-tooltip="Spend 1 Willpower: ignore wound penalties for this turn (M20 p. 330)"><input type="checkbox" name="pushPain"/><span>Push through the pain (1 Willpower)</span></label>{{/if}}
-    {{#if ammo}}<label class="mta-check" data-tooltip="Reload and fire in the same turn (M20 p. 419): the clip is refilled"><input type="checkbox" name="reload" {{#if ammo.empty}}checked{{/if}}/><span>Reload first (−2 dice) · ammo {{ammo.left}}/{{ammo.clip}}</span></label>{{/if}}
+    {{#if ambush}}<label class="mta-check mta-good" data-tooltip="{{localize "MTA20.Combat.Form.AmbushTip"}}"><input type="checkbox" name="useAmbush" checked/><span>{{localize "MTA20.Combat.Form.Ambush" n=ambush}}</span></label>{{/if}}
+    {{#if canPushPain}}<label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.PushPainTip"}}"><input type="checkbox" name="pushPain"/><span>{{localize "MTA20.Roll.Form.PushPain"}}</span></label>{{/if}}
+    {{#if ammo}}<label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.ReloadTip"}}"><input type="checkbox" name="reload" {{#if ammo.empty}}checked{{/if}}/><span>{{localize "MTA20.Combat.Form.Reload" left=ammo.left clip=ammo.clip}}</span></label>{{/if}}
   </div>
   {{#if boostAttack}}
-  <label class="mta-check mta-good" data-tooltip="Magick enhances violence (M20 p. 414): one less difficulty per success of the Effect, up to 3."><input type="checkbox" name="useBoost" checked/><span>Magick enhances this attack: −{{boostAttack.n}} difficulty from {{boostAttack.from}}</span></label>
+  <label class="mta-check mta-good" data-tooltip="{{localize "MTA20.Combat.Form.BoostTip"}}"><input type="checkbox" name="useBoost" checked/><span>{{localize "MTA20.Combat.Form.Boost" n=boostAttack.n from=boostAttack.from}}</span></label>
   {{/if}}
   {{#if focusOf}}
-  <p class="mta-note"><i class="fa-solid fa-wand-sparkles"></i> This attack focuses <b>{{focusOf}}</b> (one action with the casting).</p>
+  <p class="mta-note"><i class="fa-solid fa-wand-sparkles"></i> {{{localize "MTA20.Combat.Form.Focus" name=focusOfHtml}}}</p>
   {{/if}}
   <details class="mta-advanced" data-adv="attack" {{#if advOpen}}data-force-open{{/if}}>
-    <summary><i class="fa-solid fa-sliders"></i> More options <small>(rarely needed: your position, vehicles, aiming, off hand{{#if do}}, Do{{/if}}…)</small></summary>
+    <summary><i class="fa-solid fa-sliders"></i> {{localize "MTA20.Roll.Form.MoreOptions"}} <small>{{#if do}}{{localize "MTA20.Combat.Form.MoreNoteDo"}}{{else}}{{localize "MTA20.Combat.Form.MoreNote"}}{{/if}}</small></summary>
     {{#if ranged}}
     <div class="mta-form-row">
-    <label data-tooltip="Cover and Concealment chart (M20 p. 419): firing from cover, or on the move, is harder too">You
+    <label data-tooltip="{{localize "MTA20.Combat.Form.YouTip"}}">{{localize "MTA20.Combat.Form.You"}}
       <select name="shooterId">{{#each shooterCover}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
-    <label data-tooltip="Shooting at someone in a vehicle (M20 p. 459): the vehicle protects them unless the shot rolls 4+ successes, or aim through a window">Vehicle
+    <label data-tooltip="{{localize "MTA20.Combat.Form.VehicleTip"}}">{{localize "MTA20.Combat.Form.Vehicle"}}
       <select name="inVehicle">{{#each inVehicle}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
     </label>
     </div>
     <div class="mta-form-row">
-    <label>Aim turns <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
-    <label class="mta-check"><input type="checkbox" name="scope"/><span>Scope (+2)</span></label>
+    <label>{{localize "MTA20.Combat.Form.AimTurns"}} <input type="number" name="aimTurns" value="1" min="1" max="10"/></label>
+    <label class="mta-check"><input type="checkbox" name="scope"/><span>{{localize "MTA20.Combat.Form.Scope"}}</span></label>
     </div>
     {{/if}}
     <div class="mta-form-row checks">
-    <label class="mta-check" data-tooltip="Fighting with the weapon in your other hand (M20 p. 420)"><input type="checkbox" name="offHand"/><span>Off-hand weapon (+1 difficulty)</span></label>
-      {{#unless focusOf}}<label class="mta-check" data-tooltip="Violence enhances magick (M20 p. 414): each success on this attack lowers your next casting's difficulty by 1, up to 3."><input type="checkbox" name="powerMagick"/><span>This act of violence powers my next casting</span></label>{{/unless}}
+    <label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.OffHandTip"}}"><input type="checkbox" name="offHand"/><span>{{localize "MTA20.Combat.Form.OffHand"}}</span></label>
+      {{#unless focusOf}}<label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.PowerMagickTip"}}"><input type="checkbox" name="powerMagick"/><span>{{localize "MTA20.Combat.Form.PowerMagick"}}</span></label>{{/unless}}
     </div>
   {{#if weaponLength}}
-  <label class="mta-check" data-tooltip="Optional rule Weapon Length (M20 p. 420): the fighter with the shorter weapon loses one die from the attack."><input type="checkbox" name="shorterWeapon"/><span>Opponent's weapon is longer (−1 die)</span></label>
+  <label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.ShorterTip"}}"><input type="checkbox" name="shorterWeapon"/><span>{{localize "MTA20.Combat.Form.Shorter"}}</span></label>
   {{/if}}
   {{#if do}}
   <fieldset class="mta-fieldset">
-    <legend>Do <small>(M20 pp. 426-427)</small></legend>
+    <legend>{{localize "MTA20.Combat.Do.Label"}} <small>{{localize "MTA20.Combat.Form.DoPages"}}</small></legend>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="Do maneuvers roll Dexterity + Do; once Do is above Martial Arts, Do is used for every maneuver."><input type="checkbox" name="useDo" {{#if do.useDo}}checked{{/if}}/><span>Roll Do ({{do.value}}) instead of {{abil.label}} ({{abil.value}})</span></label>
-      <label class="mta-check" data-tooltip="Precision: general combat maneuvers (punch, kick, grapple) are at −1 difficulty. Not for Martial Arts or Do maneuvers."><input type="checkbox" name="doPrecision" {{#if do.precision}}checked{{/if}}/><span>Precision (−1, general maneuver)</span></label>
-      <label>Damage <select name="doDamage"><option value="lethal">Lethal (Do)</option><option value="bashing">Bashing (pull the blow)</option></select></label>
+      <label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.UseDoTip"}}"><input type="checkbox" name="useDo" {{#if do.useDo}}checked{{/if}}/><span>{{localize "MTA20.Combat.Form.UseDo" do=do.value label=abil.label value=abil.value}}</span></label>
+      <label class="mta-check" data-tooltip="{{localize "MTA20.Combat.Form.PrecisionTip"}}"><input type="checkbox" name="doPrecision" {{#if do.precision}}checked{{/if}}/><span>{{localize "MTA20.Combat.Form.Precision"}}</span></label>
+      <label>{{localize "MTA20.Combat.Form.DoDamage"}} <select name="doDamage"><option value="lethal">{{localize "MTA20.Combat.Form.DoLethal"}}</option><option value="bashing">{{localize "MTA20.Combat.Form.DoBashing"}}</option></select></label>
     </div>
   </fieldset>
   {{/if}}
   </details>
-  <p class="mta-hint">Target tokens first to have damage applied to them automatically.</p>
-  {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the attack to the turn's tray. Target tokens when you roll it.</p>{{/if}}
+  <p class="mta-hint">{{localize "MTA20.Combat.Form.TargetFirst"}}</p>
+  {{#if toTray}}<p class="mta-hint">{{localize "MTA20.Combat.Form.TrayHint"}}</p>{{/if}}
 </form>

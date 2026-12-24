@@ -5,191 +5,191 @@
   <div class="mta-builder-grid">
     <section class="mta-builder-main">
       {{#if (mtaEq step "concept")}}
-      <h2 class="mta-step-title">Concept &amp; Identity</h2>
+      <h2 class="mta-step-title">{{{localize "MTA20.Builder.H.Concept"}}}</h2>
       <div class="mta-fields">
-        <label class="wide"><span>Character type</span><select data-kind-select>{{selectOptions kinds selected=kind}}</select></label>
-        <label><span>Name</span><input type="text" data-bind="name" value="{{spec.name}}"/></label>
-        <label><span>Concept</span><input type="text" data-bind="concept" value="{{spec.concept}}" placeholder="e.g. Burned-out ER nurse"/></label>
+        <label class="wide"><span>{{localize "MTA20.Builder.F.CharacterType"}}</span><select data-kind-select>{{selectOptions kinds selected=kind}}</select></label>
+        <label><span>{{localize "MTA20.Common.Name"}}</span><input type="text" data-bind="name" value="{{spec.name}}"/></label>
+        <label><span>{{localize "MTA20.Builder.F.Concept"}}</span><input type="text" data-bind="concept" value="{{spec.concept}}" placeholder="{{localize 'MTA20.Builder.F.ConceptPlaceholder'}}"/></label>
         {{#unless isSpirit}}
-        <label><span>Nature</span><input type="text" data-bind="nature" value="{{spec.nature}}"/></label>
-        <label><span>Demeanor</span><input type="text" data-bind="demeanor" value="{{spec.demeanor}}"/></label>
+        <label><span>{{localize "MTA20.Builder.Nature"}}</span><input type="text" data-bind="nature" value="{{spec.nature}}"/></label>
+        <label><span>{{localize "MTA20.Builder.Demeanor"}}</span><input type="text" data-bind="demeanor" value="{{spec.demeanor}}"/></label>
         {{/unless}}
         {{#if isMage}}
-        <label><span>Affiliation</span><select data-bind="affiliation"><option value="">— choose —</option>{{selectOptions affiliations selected=spec.affiliation}}</select></label>
-        <label><span>Sect / Convention methodology</span><input type="text" data-bind="sect" value="{{spec.sect}}"/></label>
-        <label><span>Essence</span><select data-bind="essence">{{selectOptions essences selected=spec.essence}}</select></label>
-        <label><span>Affinity Sphere</span><select data-bind="affinity"><option value="">— choose —</option>{{selectOptions affinityChoices selected=spec.affinity}}</select></label>
-        <label class="mta-check"><input type="checkbox" data-bind="technocratic" {{checked spec.technocratic}}/><span>Technocrat (Enlightenment, Technocratic Sphere names)</span></label>
+        <label><span>{{localize "MTA20.Builder.F.Affiliation"}}</span><select data-bind="affiliation"><option value="">{{localize "MTA20.Builder.F.Choose"}}</option>{{selectOptions affiliations selected=spec.affiliation}}</select></label>
+        <label><span>{{localize "MTA20.Builder.F.Sect"}}</span><input type="text" data-bind="sect" value="{{spec.sect}}"/></label>
+        <label><span>{{localize "MTA20.Builder.F.Essence"}}</span><select data-bind="essence">{{selectOptions essences selected=spec.essence}}</select></label>
+        <label><span>{{localize "MTA20.Builder.F.AffinitySphere"}}</span><select data-bind="affinity"><option value="">{{localize "MTA20.Builder.F.Choose"}}</option>{{selectOptions affinityChoices selected=spec.affinity}}</select></label>
+        <label class="mta-check"><input type="checkbox" data-bind="technocratic" {{checked spec.technocratic}}/><span>{{localize "MTA20.Builder.F.Technocrat"}}</span></label>
         {{else}}
-        <label><span>{{#if isSpirit}}Type{{else}}Group{{/if}}</span><input type="text" data-bind="affiliation" value="{{spec.affiliation}}"/></label>
-        <label><span>{{#if isSpirit}}Allegiance{{else}}Role{{/if}}</span><input type="text" data-bind="sect" value="{{spec.sect}}"/></label>
+        <label><span>{{#if isSpirit}}{{localize "MTA20.Builder.F.Type"}}{{else}}{{localize "MTA20.Builder.F.Group"}}{{/if}}</span><input type="text" data-bind="affiliation" value="{{spec.affiliation}}"/></label>
+        <label><span>{{#if isSpirit}}{{localize "MTA20.Builder.F.Allegiance"}}{{else}}{{localize "MTA20.Builder.F.Role"}}{{/if}}</span><input type="text" data-bind="sect" value="{{spec.sect}}"/></label>
         {{/if}}
       </div>
       <div class="mta-panel mta-drop" data-drop="identity">
-        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop a <b>Concept</b>, <b>Affiliation</b>, <b>Sect</b>, <b>Archetype</b> (asks Nature or Demeanor) or <b>Essence</b> here from the compendium to fill these in.{{#if hasCompendium}} <a data-action="openPack" data-pack="mta-compendium.m20-spheres">Affiliations &amp; Sects</a> · <a data-action="openPack" data-pack="mta-compendium.m20-traits">Concepts, Archetypes &amp; Essences</a>{{/if}}</p>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{{localize "MTA20.Builder.Drop.Identity"}}}{{#if hasCompendium}} <a data-action="openPack" data-pack="mta-compendium.m20-spheres">{{{localize "MTA20.Builder.Drop.AffiliationsSects"}}}</a> · <a data-action="openPack" data-pack="mta-compendium.m20-traits">{{{localize "MTA20.Builder.Drop.ConceptsArchetypes"}}}</a>{{/if}}</p>
       </div>
-      <p class="mta-hint">Template: <b>{{template.label}}</b>{{#if template.ref}} ({{template.ref}}){{/if}}.</p>
+      <p class="mta-hint">{{{templateLine}}}</p>
       {{/if}}
 
       {{#if (mtaEq step "attributes")}}
-      <h2 class="mta-step-title">Attributes <small>{{template.attr.[0]}}/{{template.attr.[1]}}/{{template.attr.[2]}} by priority; each starts at 1</small></h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.Attributes"}} <small>{{localize "MTA20.Builder.H.AttributesSub" a=template.attr.[0] b=template.attr.[1] c=template.attr.[2]}}</small></h2>
       <div class="mta-columns three">
         {{#each attrGroups}}
         <div class="mta-col">
           <h3 class="mta-col-title">{{label}} <span class="mta-pool {{#if (mtaGt spent pool)}}over{{/if}}">{{spent}} / {{pool}}</span></h3>
           {{#each traits}}
-          <div class="mta-trait"><span class="mta-trait-name">{{label}}</span>{{#if showSpec}}<input class="mta-spec" type="text" data-bind="specs.{{key}}" value="{{spec}}" placeholder="specialty"/>{{else}}<span></span>{{/if}}{{mtaBDots value 5 (concat "attributes." key) min=1}}</div>
+          <div class="mta-trait"><span class="mta-trait-name">{{label}}</span>{{#if showSpec}}<input class="mta-spec" type="text" data-bind="specs.{{key}}" value="{{spec}}" placeholder="{{localize 'MTA20.Builder.F.Specialty'}}"/>{{else}}<span></span>{{/if}}{{mtaBDots value 5 (concat "attributes." key) min=1}}</div>
           {{/each}}
         </div>
         {{/each}}
       </div>
-      <p class="mta-hint">The system assigns primary, secondary and tertiary to whichever categories fit best. Dots beyond the pools cost 5 freebies each.</p>
+      <p class="mta-hint">{{localize "MTA20.Builder.Hint.Attributes"}}</p>
       {{/if}}
 
       {{#if (mtaEq step "abilities")}}
-      <h2 class="mta-step-title">Abilities <small>{{template.abil.[0]}}/{{template.abil.[1]}}/{{template.abil.[2]}} by priority; none above {{template.abilCap}} before freebies</small></h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.Abilities"}} <small>{{localize "MTA20.Builder.H.AbilitiesSub" a=template.abil.[0] b=template.abil.[1] c=template.abil.[2] cap=template.abilCap}}</small></h2>
       <div class="mta-columns three">
         {{#each abilGroups}}
         <div class="mta-col">
           <h3 class="mta-col-title">{{label}} <span class="mta-pool {{#if (mtaGt spent pool)}}over{{/if}}">{{spent}} / {{pool}}</span></h3>
           {{#each traits}}
-          <div class="mta-trait"><span class="mta-trait-name">{{label}}</span>{{#if showSpec}}<input class="mta-spec" type="text" data-bind="specs.{{key}}" value="{{spec}}" placeholder="specialty"/>{{else}}<span></span>{{/if}}{{mtaBDots value 5 (concat "abilities." key)}}</div>
+          <div class="mta-trait"><span class="mta-trait-name">{{label}}</span>{{#if showSpec}}<input class="mta-spec" type="text" data-bind="specs.{{key}}" value="{{spec}}" placeholder="{{localize 'MTA20.Builder.F.Specialty'}}"/>{{else}}<span></span>{{/if}}{{mtaBDots value 5 (concat "abilities." key)}}</div>
           {{/each}}
           {{#each secondary}}
           <div class="mta-trait mta-secondary"><span class="mta-trait-name">{{name}}</span><span></span>{{mtaBDots value 5 (concat "secondary." i ".value")}}<a class="mta-row-ctl" data-action="remove" data-list="secondary" data-index="{{i}}"><i class="fa-solid fa-trash"></i></a></div>
           {{/each}}
-          <div class="mta-add-row"><input type="text" data-name placeholder="Secondary {{label}}…"/><a class="mta-btn small" data-action="addSecondary" data-group="{{g}}"><i class="fa-solid fa-plus"></i></a></div>
+          <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.SecondaryPlaceholder' group=label}}"/><a class="mta-btn small" data-action="addSecondary" data-group="{{g}}"><i class="fa-solid fa-plus"></i></a></div>
         </div>
         {{/each}}
       </div>
-      <p class="mta-hint">Dots above {{template.abilCap}}, or beyond the pools, cost 2 freebies each. Secondary Abilities (M20 pp. 289-300) share their group's pool.</p>
+      <p class="mta-hint">{{localize "MTA20.Builder.Hint.Abilities" cap=template.abilCap}}</p>
       {{/if}}
 
       {{#if (mtaEq step "advantages")}}
-      <h2 class="mta-step-title">Advantages <small>{{template.backgrounds}} Background points; Merits cost freebies; Flaws give up to {{template.flawMax}}</small></h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.Advantages"}} <small>{{localize "MTA20.Builder.H.AdvantagesSub" n=template.backgrounds max=template.flawMax}}</small></h2>
       <div class="mta-columns two">
         <div class="mta-panel mta-drop" data-drop="backgrounds">
-          <h3 class="mta-panel-title">Backgrounds{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-traits" data-tooltip="Open the Backgrounds, Merits and Flaws compendium"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+          <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Backgrounds"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-traits" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenTraits'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
           {{#each spec.backgrounds}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "backgrounds." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="backgrounds" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-          <div class="mta-add-row"><select data-name><option value="">Add a Background…</option>{{#each backgroundNames}}<option>{{this}}</option>{{/each}}</select><a class="mta-btn small" data-action="addCustom" data-list="backgrounds"><i class="fa-solid fa-plus"></i></a></div>
-          <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop Backgrounds here</p>
+          <div class="mta-add-row"><select data-name><option value="">{{localize "MTA20.Builder.F.AddBackground"}}</option>{{#each backgroundNames}}<option>{{this}}</option>{{/each}}</select><a class="mta-btn small" data-action="addCustom" data-list="backgrounds"><i class="fa-solid fa-plus"></i></a></div>
+          <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Backgrounds"}}</p>
         </div>
         <div>
           <div class="mta-panel mta-drop" data-drop="merits">
-            <h3 class="mta-panel-title">Merits</h3>
+            <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Merits"}}</h3>
             {{#each spec.merits}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="merits.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="merits" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-            <div class="mta-add-row"><input type="text" data-name placeholder="Custom Merit"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="merits"><i class="fa-solid fa-plus"></i></a></div>
-            <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop Merits here</p>
+            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomMerit'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="merits"><i class="fa-solid fa-plus"></i></a></div>
+            <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Merits"}}</p>
           </div>
           <div class="mta-panel mta-drop" data-drop="flaws">
-            <h3 class="mta-panel-title">Flaws</h3>
+            <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Flaws"}}</h3>
             {{#each spec.flaws}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="flaws.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="flaws" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-            <div class="mta-add-row"><input type="text" data-name placeholder="Custom Flaw"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="flaws"><i class="fa-solid fa-plus"></i></a></div>
-            <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop Flaws here</p>
+            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomFlaw'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="flaws"><i class="fa-solid fa-plus"></i></a></div>
+            <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Flaws"}}</p>
           </div>
         </div>
       </div>
-      <div class="mta-panel"><h3 class="mta-panel-title">Willpower <small class="mta-pool">base {{template.willpower}}, +1 freebie per dot</small></h3>{{mtaBDots spec.willpower 10 "willpower" min=1}}</div>
+      <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Willpower"}} <small class="mta-pool">{{localize "MTA20.Builder.P.WillpowerSub" n=template.willpower}}</small></h3>{{mtaBDots spec.willpower 10 "willpower" min=1}}</div>
       {{/if}}
 
       {{#if (mtaEq step "magick")}}
       {{#if isMage}}
-      <h2 class="mta-step-title">Spheres &amp; Arete <small>6 Sphere dots, the affinity Sphere first; Arete 1 (up to 3 with freebies)</small></h2>
-      <div class="mta-panel mta-arete"><h3 class="mta-panel-title">{{#if spec.technocratic}}Enlightenment{{else}}Arete{{/if}}</h3>{{mtaBDots spec.arete 3 "arete" min=1}}<p class="mta-hint">4 freebies per dot above 1. No Sphere may exceed it.</p></div>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.SpheresArete"}} <small>{{localize "MTA20.Builder.H.SpheresSub"}}</small></h2>
+      <div class="mta-panel mta-arete"><h3 class="mta-panel-title">{{#if spec.technocratic}}{{localize "MTA20.Builder.P.Enlightenment"}}{{else}}{{localize "MTA20.Builder.P.Arete"}}{{/if}}</h3>{{mtaBDots spec.arete 3 "arete" min=1}}<p class="mta-hint">{{localize "MTA20.Builder.Hint.Arete"}}</p></div>
       <div class="mta-spheres">
         {{#each spheres}}
         <div class="mta-sphere {{#if affinity}}affinity{{/if}} {{#if over}}over{{/if}}">{{mtaSphereGlyph key}}<span class="mta-trait-name">{{label}}{{#if affinity}} ★{{/if}}</span>{{mtaBDots value 5 (concat "spheres." key)}}</div>
         {{/each}}
       </div>
-      <div class="mta-panel"><h3 class="mta-panel-title">Quintessence</h3><input type="number" data-bind="quintessence" value="{{spec.quintessence}}" min="0" max="20"/> <span class="mta-hint">Starts equal to your Avatar ({{avatar}}); each 4 points beyond cost 1 freebie.</span></div>
+      <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Quintessence"}}</h3><input type="number" data-bind="quintessence" value="{{spec.quintessence}}" min="0" max="20"/> <span class="mta-hint">{{localize "MTA20.Builder.Hint.Quintessence" n=avatar}}</span></div>
       {{else}}
-      <h2 class="mta-step-title">Numina <small>{{template.paths}} dots of hedge-magic Paths or psychic phenomena (M20 Sorcerer); 7 freebies per extra dot; one free ritual per Path dot, added on the sheet</small></h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.H.Numina"}} <small>{{localize "MTA20.Builder.H.NuminaSub" n=template.paths}}</small></h2>
       <div class="mta-panel">
         {{#each spec.paths}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "paths." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="paths" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="Path or phenomenon, e.g. Divination, Psychometry"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
-        <p class="mta-hint">Hedge-magic Paths and psychic Numina (Storyteller option, after M20 Gods &amp; Monsters p. 54). Drag them from the Paths, Numina and Charms pack.</p>
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.PathPlaceholder'}}"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
+        <p class="mta-hint">{{{localize "MTA20.Builder.Hint.Numina"}}}</p>
       </div>
       {{/if}}
       {{/if}}
 
       {{#if (mtaEq step "focus")}}
-      <h2 class="mta-step-title">{{#if isMage}}Focus, Rotes &amp; Gear{{else}}Story &amp; Gear{{/if}}</h2>
+      <h2 class="mta-step-title">{{#if isMage}}{{{localize "MTA20.Builder.H.FocusRotesGear"}}}{{else}}{{{localize "MTA20.Builder.H.StoryGear"}}}{{/if}}</h2>
       {{#if isMage}}
       <div class="mta-panel mta-drop" data-drop="focus">
-        <h3 class="mta-panel-title">Focus{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-focus" data-tooltip="Open the Focus compendium"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
-        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop a <b>Paradigm</b>, <b>Practice</b> or <b>Instrument</b> here from the compendium, or write your own.</p>
-        <label class="mta-stack"><span>Paradigm</span><textarea data-bind="focus.paradigm" rows="2">{{spec.focus.paradigm}}</textarea></label>
-        <label class="mta-stack"><span>Practice</span><input type="text" data-bind="focus.practice" value="{{spec.focus.practice}}"/></label>
-        <label class="mta-stack"><span>Instruments</span><textarea data-bind="focus.instruments" rows="2">{{spec.focus.instruments}}</textarea></label>
+        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Focus"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-focus" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenFocus'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{{localize "MTA20.Builder.Drop.Focus"}}}</p>
+        <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Paradigm"}}</span><textarea data-bind="focus.paradigm" rows="2">{{spec.focus.paradigm}}</textarea></label>
+        <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Practice"}}</span><input type="text" data-bind="focus.practice" value="{{spec.focus.practice}}"/></label>
+        <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Instruments"}}</span><textarea data-bind="focus.instruments" rows="2">{{spec.focus.instruments}}</textarea></label>
       </div>
       <div class="mta-panel mta-drop" data-drop="rotes">
-        <h3 class="mta-panel-title">Rotes{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-rotes" data-tooltip="Open the Rotes compendium"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Rotes"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-rotes" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenRotes'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
         {{#each spec.rotes}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="rotes" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop rotes here. Rotes are free; the Storyteller decides how many a new mage knows.</p>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Rotes"}}</p>
       </div>
       {{/if}}
       <div class="mta-panel mta-drop" data-drop="gear">
-        <h3 class="mta-panel-title">Equipment &amp; Wonders{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-equipment" data-tooltip="Open Weapons and Armor"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        <h3 class="mta-panel-title">{{{localize "MTA20.Builder.P.Gear"}}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-equipment" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenEquipment'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
         {{#each spec.gear}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="gear" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="Other item"/><a class="mta-btn small" data-action="addCustom" data-list="gear"><i class="fa-solid fa-plus"></i></a></div>
-        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop weapons, armor, Wonders or gear here. Wonders should be paid for with the Wonder Background.</p>
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.OtherItem'}}"/><a class="mta-btn small" data-action="addCustom" data-list="gear"><i class="fa-solid fa-plus"></i></a></div>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Gear"}}</p>
       </div>
-      <div class="mta-panel"><h3 class="mta-panel-title">Biography</h3><textarea data-bind="biography" rows="6">{{spec.biography}}</textarea></div>
+      <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Biography"}}</h3><textarea data-bind="biography" rows="6">{{spec.biography}}</textarea></div>
       {{/if}}
 
       {{#if (mtaEq step "spirit")}}
-      <h2 class="mta-step-title">Spirit Traits <small>Willpower, Rage, Gnosis 1-10; Essence is normally their sum (M20 pp. 491-494)</small></h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.SpiritTraits"}} <small>{{localize "MTA20.Builder.H.SpiritSub"}}</small></h2>
       <div class="mta-columns three">
-        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">Willpower</h3>{{mtaBDots spec.spirit.willpower 10 "spirit.willpower" min=1}}</div>
-        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">Rage</h3>{{mtaBDots spec.spirit.rage 10 "spirit.rage" min=1}}</div>
-        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">Gnosis</h3>{{mtaBDots spec.spirit.gnosis 10 "spirit.gnosis" min=1}}</div>
+        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Willpower"}}</h3>{{mtaBDots spec.spirit.willpower 10 "spirit.willpower" min=1}}</div>
+        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Rage"}}</h3>{{mtaBDots spec.spirit.rage 10 "spirit.rage" min=1}}</div>
+        <div class="mta-panel mta-spirit-trait"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Gnosis"}}</h3>{{mtaBDots spec.spirit.gnosis 10 "spirit.gnosis" min=1}}</div>
       </div>
-      <div class="mta-panel"><h3 class="mta-panel-title">Essence</h3><input type="number" data-bind="spirit.essence" value="{{spec.spirit.essence}}" min="1" max="200"/></div>
+      <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Essence"}}</h3><input type="number" data-bind="spirit.essence" value="{{spec.spirit.essence}}" min="1" max="200"/></div>
       <div class="mta-panel mta-drop" data-drop="charms">
-        <h3 class="mta-panel-title">Charms</h3>
+        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Charms"}}</h3>
         {{#each spec.spirit.charms}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="spirit.charms" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="Charm, e.g. Materialize"/><a class="mta-btn small" data-action="addCustom" data-list="spirit.charms"><i class="fa-solid fa-plus"></i></a></div>
-        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> Drop Charm items here</p>
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CharmPlaceholder'}}"/><a class="mta-btn small" data-action="addCustom" data-list="spirit.charms"><i class="fa-solid fa-plus"></i></a></div>
+        <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Charms"}}</p>
       </div>
-      <div class="mta-panel"><h3 class="mta-panel-title">Description</h3><textarea data-bind="biography" rows="5">{{spec.biography}}</textarea></div>
+      <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Common.Description"}}</h3><textarea data-bind="biography" rows="5">{{spec.biography}}</textarea></div>
       {{/if}}
 
       {{#if (mtaEq step "review")}}
-      <h2 class="mta-step-title">Review</h2>
+      <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.Review"}}</h2>
       <div class="mta-panel">
-        <h3 class="mta-panel-title">{{#if spec.name}}{{spec.name}}{{else}}Unnamed{{/if}}{{#if spec.concept}} — {{spec.concept}}{{/if}}</h3>
+        <h3 class="mta-panel-title">{{#if spec.name}}{{spec.name}}{{else}}{{localize "MTA20.Builder.Unnamed"}}{{/if}}{{#if spec.concept}} — {{spec.concept}}{{/if}}</h3>
         {{#unless isSpirit}}
-        <p><b>Attributes:</b> {{summary.attrs}}</p>
-        <p><b>Abilities:</b> {{summary.abils}}</p>
-        <p><b>Backgrounds:</b> {{summary.bgs}}</p>
-        {{#if isMage}}<p><b>{{#if spec.technocratic}}Enlightenment{{else}}Arete{{/if}}</b> {{spec.arete}} · <b>Spheres:</b> {{summary.spheres}} · <b>Quintessence</b> {{spec.quintessence}}</p>{{/if}}
-        {{#if isSorcerer}}<p><b>Paths:</b> {{summary.paths}}</p>{{/if}}
-        <p><b>Willpower</b> {{spec.willpower}}{{#if summary.merits}} · <b>Merits:</b> {{summary.merits}}{{/if}}{{#if summary.flaws}} · <b>Flaws:</b> {{summary.flaws}}{{/if}}</p>
-        {{#if summary.rotes}}<p><b>Rotes:</b> {{summary.rotes}}</p>{{/if}}
-        {{#if summary.gear}}<p><b>Gear:</b> {{summary.gear}}</p>{{/if}}
+        <p><b>{{localize "MTA20.Builder.R.Attributes"}}</b> {{summary.attrs}}</p>
+        <p><b>{{localize "MTA20.Builder.R.Abilities"}}</b> {{summary.abils}}</p>
+        <p><b>{{localize "MTA20.Builder.R.Backgrounds"}}</b> {{summary.bgs}}</p>
+        {{#if isMage}}<p><b>{{#if spec.technocratic}}{{localize "MTA20.Builder.P.Enlightenment"}}{{else}}{{localize "MTA20.Builder.P.Arete"}}{{/if}}</b> {{spec.arete}} · <b>{{localize "MTA20.Builder.R.Spheres"}}</b> {{summary.spheres}} · <b>{{localize "MTA20.Builder.P.Quintessence"}}</b> {{spec.quintessence}}</p>{{/if}}
+        {{#if isSorcerer}}<p><b>{{localize "MTA20.Builder.R.Paths"}}</b> {{summary.paths}}</p>{{/if}}
+        <p><b>{{localize "MTA20.Builder.P.Willpower"}}</b> {{spec.willpower}}{{#if summary.merits}} · <b>{{localize "MTA20.Builder.R.Merits"}}</b> {{summary.merits}}{{/if}}{{#if summary.flaws}} · <b>{{localize "MTA20.Builder.R.Flaws"}}</b> {{summary.flaws}}{{/if}}</p>
+        {{#if summary.rotes}}<p><b>{{localize "MTA20.Builder.R.Rotes"}}</b> {{summary.rotes}}</p>{{/if}}
+        {{#if summary.gear}}<p><b>{{localize "MTA20.Builder.R.Gear"}}</b> {{summary.gear}}</p>{{/if}}
         {{else}}
-        <p><b>Willpower</b> {{spec.spirit.willpower}} · <b>Rage</b> {{spec.spirit.rage}} · <b>Gnosis</b> {{spec.spirit.gnosis}} · <b>Essence</b> {{spec.spirit.essence}}</p>
+        <p><b>{{localize "MTA20.Builder.P.Willpower"}}</b> {{spec.spirit.willpower}} · <b>{{localize "MTA20.Builder.P.Rage"}}</b> {{spec.spirit.rage}} · <b>{{localize "MTA20.Builder.P.Gnosis"}}</b> {{spec.spirit.gnosis}} · <b>{{localize "MTA20.Builder.P.Essence"}}</b> {{spec.spirit.essence}}</p>
         {{/unless}}
       </div>
-      <button type="button" class="mta-big-btn" data-action="finish"><i class="fa-solid fa-user-plus"></i> Create Character</button>
+      <button type="button" class="mta-big-btn" data-action="finish"><i class="fa-solid fa-user-plus"></i> {{localize "MTA20.Builder.CreateCharacter"}}</button>
       {{/if}}
 
       <div class="mta-step-nav">
-        {{#unless isFirst}}<a class="mta-btn" data-action="prev"><i class="fa-solid fa-arrow-left"></i> Back</a>{{/unless}}
-        {{#unless isLast}}<a class="mta-btn active" data-action="next">Next <i class="fa-solid fa-arrow-right"></i></a>{{/unless}}
+        {{#unless isFirst}}<a class="mta-btn" data-action="prev"><i class="fa-solid fa-arrow-left"></i> {{localize "MTA20.Common.Back"}}</a>{{/unless}}
+        {{#unless isLast}}<a class="mta-btn active" data-action="next">{{localize "MTA20.Common.Next"}} <i class="fa-solid fa-arrow-right"></i></a>{{/unless}}
       </div>
     </section>
 
     <aside class="mta-builder-side">
-      <h3 class="mta-panel-title">Rules Check</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Builder.RulesCheck"}}</h3>
       {{#if analysis.freebies}}
       <div class="mta-budget {{#if (mtaGt analysis.freebies.spent analysis.freebies.available)}}over{{/if}}">
-        <div class="big">{{analysis.freebies.remaining}}</div><small>freebies left of {{analysis.freebies.available}}{{#if analysis.freebies.flawBonus}} ({{analysis.freebies.base}} + {{analysis.freebies.flawBonus}} from Flaws){{/if}}</small>
+        <div class="big">{{analysis.freebies.remaining}}</div><small>{{#if analysis.freebies.flawBonus}}{{localize "MTA20.Builder.FreebiesLeftFlaws" n=analysis.freebies.available base=analysis.freebies.base bonus=analysis.freebies.flawBonus}}{{else}}{{localize "MTA20.Builder.FreebiesLeft" n=analysis.freebies.available}}{{/if}}</small>
       </div>
       <ul class="mta-budget-lines">{{#each analysis.freebies.lines}}<li><span>{{label}}</span><b>{{pts}}</b></li>{{/each}}</ul>
       {{/if}}
-      {{#if analysis.errors.length}}<h4 class="mta-bad">Must fix</h4><ul class="mta-issues bad">{{#each analysis.errors}}<li>{{this}}</li>{{/each}}</ul>{{else}}<p class="mta-good"><i class="fa-solid fa-circle-check"></i> Rules-legal</p>{{/if}}
-      {{#if analysis.warnings.length}}<h4>Notes</h4><ul class="mta-issues">{{#each analysis.warnings}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
+      {{#if analysis.errors.length}}<h4 class="mta-bad">{{localize "MTA20.Builder.MustFix"}}</h4><ul class="mta-issues bad">{{#each analysis.errors}}<li>{{this}}</li>{{/each}}</ul>{{else}}<p class="mta-good"><i class="fa-solid fa-circle-check"></i> {{localize "MTA20.Builder.RulesLegal"}}</p>{{/if}}
+      {{#if analysis.warnings.length}}<h4>{{localize "MTA20.Common.Notes"}}</h4><ul class="mta-issues">{{#each analysis.warnings}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
     </aside>
   </div>
 </div>

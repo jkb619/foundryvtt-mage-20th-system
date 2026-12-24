@@ -13,11 +13,14 @@
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { voiceReady } from "../ai/voice.mjs";
 import { cardText } from "./narrate.mjs";
+import { t } from "../i18n.mjs";
 
 const FOLDER = "Session Recaps";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
 const CATEGORIES = ["Automatic", "Learning Curve", "Roleplaying", "Focus", "Heroism", "Wisdom", "Drama", "Success", "Danger"];
+/** An experience category as shown (the stored and AI-side name stays English). */
+const catLabel = c => CATEGORIES.includes(c) ? t(`MTA20.Recap.Category.${c.replace(/ /g, "")}`) : c;
 
 export function registerSessionRecap() {
   Hooks.on("renderChatLog", (app, html) => addButtons(html?.nodeType === 1 ? html : html[0]));
@@ -34,8 +37,8 @@ function addButtons(root) {
       const b = document.createElement("button"); b.type = "button"; b.className = cls; b.dataset.tooltip = tip;
       b.innerHTML = `<i class="fa-solid ${icon}"></i> ${label}`; b.onclick = () => fn().catch(err => ui.notifications.error(err.message)); bar.append(b);
     };
-    mk("mta-recap-btn mta-ai", "fa-scroll", "Recap", "Write this session's recap (journal entry with suggested experience)", sessionRecap);
-    mk("mta-previously-btn", "fa-backward", "Previously…", "Play “Previously on…” from the last recap for the table", previouslyOn);
+    mk("mta-recap-btn mta-ai", "fa-scroll", t("MTA20.Recap.Button.Recap"), t("MTA20.Recap.Button.RecapTip"), sessionRecap);
+    mk("mta-previously-btn", "fa-backward", t("MTA20.Recap.Button.Previously"), t("MTA20.Recap.Button.PreviouslyTip"), previouslyOn);
   }, 0);
 }
 
@@ -109,31 +112,31 @@ async function chooseRange() {
   const fmt = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const { DialogV2 } = foundry.applications.api;
   return DialogV2.wait({
-    window: { title: "Session recap", icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p class="mta-hint">The AI reads the chat log for this session and writes a journal entry, with suggested experience for you to approve.</p>
-      <label class="mta-check"><input type="radio" name="range" value="last" ${last ? "checked" : "disabled"}/><span>Since the last recap${last ? ` (${fmt(since)})` : " (none yet)"}</span></label>
-      <label class="mta-check"><input type="radio" name="range" value="hours" ${last ? "" : "checked"}/><span>The last <input type="number" name="hours" value="6" min="1" max="72" style="width:56px"/> hours</span></label>
-      <label class="mta-check"><input type="radio" name="range" value="all"/><span>The whole chat log (since ${fmt(first)})</span></label>
-      <hr/><label class="mta-check"><input type="checkbox" name="arc"/><span>This session ended a story arc (consider Success and Danger points)</span></label>`,
-    buttons: [{ action: "go", label: "Write recap", icon: "fa-solid fa-scroll", default: true, callback: (ev, btn) => {
+    window: { title: "MTA20.Recap.Title", icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p class="mta-hint">${t("MTA20.Recap.Range.Hint")}</p>
+      <label class="mta-check"><input type="radio" name="range" value="last" ${last ? "checked" : "disabled"}/><span>${last ? t("MTA20.Recap.Range.SinceLast", { date: fmt(since) }) : t("MTA20.Recap.Range.SinceLastNone")}</span></label>
+      <label class="mta-check"><input type="radio" name="range" value="hours" ${last ? "" : "checked"}/><span>${t("MTA20.Recap.Range.Hours", { input: `<input type="number" name="hours" value="6" min="1" max="72" style="width:56px"/>` })}</span></label>
+      <label class="mta-check"><input type="radio" name="range" value="all"/><span>${t("MTA20.Recap.Range.All", { date: fmt(first) })}</span></label>
+      <hr/><label class="mta-check"><input type="checkbox" name="arc"/><span>${t("MTA20.Recap.Range.Arc")}</span></label>`,
+    buttons: [{ action: "go", label: "MTA20.Recap.Range.Write", icon: "fa-solid fa-scroll", default: true, callback: (ev, btn) => {
       const f = btn.form.elements, r = f.range.value, now = Date.now();
       const from = r === "last" ? since + 1 : r === "hours" ? now - Math.max(1, Number(f.hours.value) || 6) * 3600000 : 0;
       return { from, to: now, arc: f.arc.checked };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
+    } }, { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
 }
 
 export async function sessionRecap() {
-  if (!game.user.isGM) throw new Error("Only the Storyteller can write the session recap.");
-  if (!aiReady()) throw new AiError("The recap needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  if (!game.user.isGM) throw new Error(t("MTA20.Recap.Error.GmOnly"));
+  if (!aiReady()) throw new AiError(t("MTA20.Recap.Error.NeedAi"), { kind: "config" });
   const range = await chooseRange();
   if (!range) return;
   const lines = logLines(range.from, range.to);
-  if (lines.length < 3) throw new Error("There's almost nothing in the chat log for that time. Choose a longer range.");
+  if (lines.length < 3) throw new Error(t("MTA20.Recap.Error.TooLittle"));
   const notices = (game.settings.get("mta20", "realityNotices") ?? []).filter(n => n.t >= range.from && n.t <= range.to)
     .map(n => `${n.actor}: ${n.effect} (${n.spheres}), seen by ${n.witnesses}${n.scene ? ` at ${n.scene}` : ""}`);
   const players = pcs();
-  const note = ui.notifications.info("Writing the session recap…", { permanent: true });
+  const note = ui.notifications.info(t("MTA20.Recap.Writing"), { permanent: true });
   let res;
   try {
     res = await generateStructured({ system: [TASK], name: "session_recap", schema: SCHEMA, maxTokens: 6000,
@@ -146,9 +149,9 @@ export async function sessionRecap() {
   const entry = await writeJournal(d, range);
   const xp = awards(d.xp, players, range.arc);
   await ChatMessage.implementation.create({
-    speaker: { alias: "Session recap" }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
-    content: `<div class="mta-card mta-recap-card"><h3><i class="fa-solid fa-scroll"></i> ${esc(d.title || "Session recap")}</h3>
-      <p>@UUID[${entry.uuid}]{Open the recap}</p></div>`,
+    speaker: { alias: t("MTA20.Recap.Title") }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
+    content: `<div class="mta-card mta-recap-card"><h3><i class="fa-solid fa-scroll"></i> ${esc(d.title || t("MTA20.Recap.Title"))}</h3>
+      <p>@UUID[${entry.uuid}]{${t("MTA20.Recap.OpenLink")}}</p></div>`,
     flags: { mta20: { kind: "recap", journal: entry.uuid, xp, applied: false } }
   });
   return entry;
@@ -160,7 +163,7 @@ function awards(list = [], players, arc) {
   return (list ?? []).map(x => {
     const a = find(x.name);
     const points = (x.points ?? []).filter(p => CATEGORIES.includes(p.category) && (arc || !["Success", "Danger"].includes(p.category)));
-    if (!points.some(p => p.category === "Automatic")) points.unshift({ category: "Automatic", reason: "Faced this session's challenges." });
+    if (!points.some(p => p.category === "Automatic")) points.unshift({ category: "Automatic", reason: t("MTA20.Recap.AutomaticReason") });
     return a ? { actorId: a.id, name: a.name, points } : null;
   }).filter(Boolean);
 }
@@ -178,15 +181,15 @@ async function writeJournal(d, range) {
   const list = (title, items, fn = esc) => items?.length ? `<h2>${title}</h2><ul>${items.map(i => `<li>${fn(i)}</li>`).join("")}</ul>` : "";
   const html = `<p><em>${esc(date)}</em></p>
     ${String(d.summary ?? "").split(/\n{2,}/).map(p => `<p>${esc(p.trim())}</p>`).join("")}
-    ${list("Key events", d.events)}
-    ${list("Open threads", d.threads)}
-    ${d.npcs?.length ? `<h2>Characters met</h2><ul>${d.npcs.map(n => `<li>${linkName(n.name)}: ${esc(n.note)}</li>`).join("")}</ul>` : ""}
-    ${list("Consequences", d.consequences)}
-    ${d.xp?.length ? `<h2>Suggested experience</h2>${d.xp.map(x => `<p><b>${linkName(x.name)}</b>: ${(x.points ?? []).length} point(s)</p><ul>${(x.points ?? []).map(p => `<li><b>${esc(p.category)}:</b> ${esc(p.reason)}</li>`).join("")}</ul>`).join("")}
-      <p class="mta-hint">Award it from the recap card in chat (M20 p. 335).</p>` : ""}
-    <h2>Previously on…</h2><blockquote><p>${esc(d.previously)}</p></blockquote>`;
-  return JournalEntry.implementation.create({ name: `${date}: ${d.title || "Session recap"}`, folder: folder.id,
-    pages: [{ name: "Recap", type: "text", text: { content: html } }],
+    ${list(t("MTA20.Recap.Journal.Events"), d.events)}
+    ${list(t("MTA20.Recap.Journal.Threads"), d.threads)}
+    ${d.npcs?.length ? `<h2>${t("MTA20.Recap.Journal.Characters")}</h2><ul>${d.npcs.map(n => `<li>${linkName(n.name)}: ${esc(n.note)}</li>`).join("")}</ul>` : ""}
+    ${list(t("MTA20.Recap.Journal.Consequences"), d.consequences)}
+    ${d.xp?.length ? `<h2>${t("MTA20.Recap.SuggestedXp")}</h2>${d.xp.map(x => { const n = (x.points ?? []).length; return `<p><b>${linkName(x.name)}</b>: ${t(n === 1 ? "MTA20.Recap.Journal.PointsOne" : "MTA20.Recap.Journal.PointsOther", { n })}</p><ul>${(x.points ?? []).map(p => `<li><b>${esc(catLabel(p.category))}:</b> ${esc(p.reason)}</li>`).join("")}</ul>`; }).join("")}
+      <p class="mta-hint">${t("MTA20.Recap.Journal.AwardHint")}</p>` : ""}
+    <h2>${t("MTA20.Recap.Previously")}</h2><blockquote><p>${esc(d.previously)}</p></blockquote>`;
+  return JournalEntry.implementation.create({ name: t("MTA20.Recap.Journal.Name", { date, title: d.title || t("MTA20.Recap.Title") }), folder: folder.id,
+    pages: [{ name: t("MTA20.Recap.Journal.PageName"), type: "text", text: { content: html } }],
     flags: { mta20: { recap: { from: range.from, to: range.to, previously: d.previously ?? "", title: d.title ?? "" } } } });
 }
 
@@ -200,10 +203,10 @@ function decorateRecapCard(message, html) {
   const xp = message.getFlag("mta20", "xp") ?? [];
   const applied = message.getFlag("mta20", "applied");
   const box = document.createElement("div"); box.className = "mta-xp-awards";
-  box.innerHTML = xp.length ? `<p><b>Suggested experience</b>${applied ? " (awarded)" : ""}</p>${xp.map((x, i) => `<div class="mta-xp-pc"><b>${esc(x.name)}</b>${x.points.map((p, j) =>
-      `<label class="mta-check" data-tooltip="${esc(p.reason)}"><input type="checkbox" data-pc="${i}" data-pt="${j}" checked ${applied ? "disabled" : ""}/><span>${esc(p.category)}</span></label>`).join("")}</div>`).join("")}
-    ${applied ? "" : `<div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-award><i class="fa-solid fa-star"></i> Award ticked experience</button></div>`}`
-    : `<p class="mta-hint">No player characters found to award. Give players ownership of their characters.</p>`;
+  box.innerHTML = xp.length ? `<p>${applied ? t("MTA20.Recap.Card.XpAwarded") : `<b>${t("MTA20.Recap.SuggestedXp")}</b>`}</p>${xp.map((x, i) => `<div class="mta-xp-pc"><b>${esc(x.name)}</b>${x.points.map((p, j) =>
+      `<label class="mta-check" data-tooltip="${esc(p.reason)}"><input type="checkbox" data-pc="${i}" data-pt="${j}" checked ${applied ? "disabled" : ""}/><span>${esc(catLabel(p.category))}</span></label>`).join("")}</div>`).join("")}
+    ${applied ? "" : `<div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-award><i class="fa-solid fa-star"></i> ${t("MTA20.Recap.Card.Award")}</button></div>`}`
+    : `<p class="mta-hint">${t("MTA20.Recap.Card.NoPcs")}</p>`;
   box.querySelector("[data-award]")?.addEventListener("click", async ev => {
     ev.preventDefault(); ev.stopPropagation();
     const ticked = [...box.querySelectorAll("input[data-pc]")].filter(i => i.checked);
@@ -215,16 +218,16 @@ function decorateRecapCard(message, html) {
       const a = game.actors.get(x.actorId); if (!a) continue;
       const e = a.system.experience ?? {};
       await a.update({ "system.experience.total": (e.total ?? 0) + cats.length,
-        "system.experience.log": `${e.log ? `${e.log}\n` : ""}${date}: +${cats.length} (${cats.join(", ")})` });
-      done.push(`${a.name} +${cats.length}`);
+        "system.experience.log": `${e.log ? `${e.log}\n` : ""}${t("MTA20.Recap.Card.Log", { date, n: cats.length, categories: cats.map(catLabel).join(", ") })}` });
+      done.push(t("MTA20.Recap.Card.AwardedOne", { name: a.name, n: cats.length }));
     }
     await message.setFlag("mta20", "applied", true);
-    ui.notifications.info(`Experience awarded: ${done.join(", ") || "none"}.`);
+    ui.notifications.info(t("MTA20.Recap.Card.Awarded", { list: done.join(", ") || t("MTA20.Recap.Card.AwardedNone") }));
   });
   card.append(box);
   if (!aiReady()) return;
   const row = document.createElement("div"); row.className = "mta-card-buttons";
-  row.innerHTML = `<button type="button" class="mta-chat-btn mta-ai"><i class="fa-solid fa-book-journal-whills"></i> Write character diaries</button>`;
+  row.innerHTML = `<button type="button" class="mta-chat-btn mta-ai"><i class="fa-solid fa-book-journal-whills"></i> ${t("MTA20.Recap.Card.Diaries")}</button>`;
   row.querySelector("button").addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation();
     import("./diaries.mjs").then(m => m.writeDiaries()).catch(err => ui.notifications.error(err.message)); });
   card.append(row);
@@ -235,18 +238,18 @@ function decorateRecapCard(message, html) {
 /* -------------------------------------------- */
 
 export async function previouslyOn() {
-  if (!game.user.isGM) throw new Error("Only the Storyteller can start “Previously on…”.");
+  if (!game.user.isGM) throw new Error(t("MTA20.Recap.Error.PreviouslyGmOnly"));
   const j = lastRecap();
   const text = j?.getFlag("mta20", "recap")?.previously;
-  if (!text) throw new Error("There's no session recap yet. Write one at the end of a session with Recap.");
+  if (!text) throw new Error(t("MTA20.Recap.Error.NoRecap"));
   const msg = await ChatMessage.implementation.create({
-    speaker: { alias: "Previously on…" },
+    speaker: { alias: t("MTA20.Recap.Previously") },
     content: `<div class="mta-card mta-prose mta-previously"><p><em>${esc(text)}</em></p></div>`,
     flags: { mta20: { kind: "prose", proseFor: null, previously: j.uuid } }
   });
   if (voiceReady()) {
     const { readAloud } = await import("./narrate-voice.mjs");
-    await readAloud(msg).catch(err => ui.notifications.error(`Reading aloud failed: ${err.message}`));
+    await readAloud(msg).catch(err => ui.notifications.error(t("MTA20.Recap.Error.ReadAloud", { error: err.message })));
   }
   return msg;
 }

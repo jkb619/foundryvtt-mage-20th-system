@@ -9,13 +9,14 @@ import { CUE_KINDS, isAudioKind, cueSignature, cueStatus, cueNeeds, cueCantMake,
 import { fromGM, localSrc } from "../socket-guard.mjs";
 import { aiCan } from "../ai/caps.mjs";
 import { onEveryDocument } from "../detached.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
 const SOCKET = "system.mta20";
 const DIR = "mta20-cues";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
-const money = c => c == null ? "a few cents" : `$${c < 0.01 ? c.toFixed(3) : c.toFixed(2)}`;
+const money = c => c == null ? t("MTA20.Cue.FewCents") : `$${c < 0.01 ? c.toFixed(3) : c.toFixed(2)}`;
 const asItem = async c => typeof c === "string" ? fromUuid(c) : c;
 
 /* -------------------------------------------- */
@@ -72,7 +73,7 @@ export async function cueCost(sys) {
 export async function writeWords(cue) {
   cue = await asItem(cue);
   const prompt = cue.system.prompt.trim();
-  if (!prompt) return ui.notifications.warn("Describe what should be said first.");
+  if (!prompt) return ui.notifications.warn(t("MTA20.Cue.Warn.DescribeFirst"));
   const speaker = cue.system.speaker ? await fromUuid(cue.system.speaker) : null;
   const text = await makers.write(prompt, speaker);
   await cue.update({ "system.text": text });
@@ -86,45 +87,45 @@ export async function writeWords(cue) {
 export async function makeCue(cue, { confirm = true } = {}) {
   cue = await asItem(cue);
   if (!cue || cue.type !== "cue") return null;
-  if (!game.user.isGM) { ui.notifications.warn("Only the Storyteller makes cues."); return null; }
+  if (!game.user.isGM) { ui.notifications.warn(t("MTA20.Cue.Warn.GMOnlyMake")); return null; }
   const why = cueCantMake(cue.system);
-  if (why) { ui.notifications.warn(`${cue.name}: ${why}`); return null; }
+  if (why) { ui.notifications.warn(t("MTA20.Cue.Warn.Named", { name: cue.name, why })); return null; }
   const needs = cueNeeds(cue.system);
-  if (!makers.can(needs)) { ui.notifications.warn(`${cue.name}: making a ${CUE_KINDS[cue.system.kind].label.toLowerCase()} needs its AI set up (Configure AI Assistant).`); return null; }
+  if (!makers.can(needs)) { ui.notifications.warn(t("MTA20.Cue.Warn.NeedsAi", { name: cue.name, kind: t(`MTA20.Cue.Kind.${cue.system.kind}.Noun`) })); return null; }
   if (confirm) {
     const cost = await cueCost(cue.system);
-    const ok = await DialogV2.confirm({ window: { title: `Make ${cue.name}?`, icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-      content: `<p>Make this ${esc(CUE_KINDS[cue.system.kind].label.toLowerCase())} with AI now${cue.system.src ? ", replacing the one it has" : ""}?</p><p class="mta-hint">Estimated cost: <b>${money(cost)}</b>.</p>` });
+    const ok = await DialogV2.confirm({ window: { title: t("MTA20.Cue.Make.Title", { name: cue.name }), icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+      content: `<p>${t(cue.system.src ? "MTA20.Cue.Make.ConfirmReplace" : "MTA20.Cue.Make.Confirm", { kind: esc(t(`MTA20.Cue.Kind.${cue.system.kind}.Noun`)) })}</p><p class="mta-hint">${t("MTA20.Cue.Make.Cost", { cost: money(cost) })}</p>` });
     if (!ok) return null;
   }
   try {
     if (cue.system.kind === "voice" && !cue.system.text.trim()) await writeWords(cue);
-    ui.notifications.info(`Making ${cue.name}…`, { console: false });
+    ui.notifications.info(t("MTA20.Cue.Notify.Making", { name: cue.name }), { console: false });
     const { blob, ext } = await makers[cue.system.kind](cue.system);
     const src = await makers.store(blob, cueFileName(cue.name, ext));
     await cue.update({ "system.src": src, "system.origin": "ai", "system.madeFrom": cueSignature(cue.system) });
     return src;
   } catch (err) {
-    ui.notifications.error(`${cue.name}: ${err.message}`); console.error(err); return null;
+    ui.notifications.error(t("MTA20.Cue.Warn.Named", { name: cue.name, why: err.message })); console.error(err); return null;
   }
 }
 
 /** Make every AI cue that's missing or out of date (in a folder, or all), after one price question. */
 export async function makeAll(cues = null) {
   const list = (cues ?? game.items.filter(i => i.type === "cue")).filter(c => c.system.origin === "ai" && cueStatus(c.system) !== "ready" && !cueCantMake(c.system));
-  if (!list.length) return ui.notifications.info("Every AI cue is made and up to date.");
+  if (!list.length) return ui.notifications.info(t("MTA20.Cue.Notify.AllMade"));
   const cant = list.filter(c => !makers.can(cueNeeds(c.system)));
   const todo = list.filter(c => !cant.includes(c));
-  if (!todo.length) return ui.notifications.warn("The cues left to make need AI that isn't set up in this browser.");
+  if (!todo.length) return ui.notifications.warn(t("MTA20.Cue.Warn.LeftNeedAi"));
   const costs = await Promise.all(todo.map(c => cueCost(c.system)));
   const known = costs.filter(c => c != null).reduce((a, b) => a + b, 0), unknown = costs.filter(c => c == null).length;
-  const ok = await DialogV2.confirm({ window: { title: "Make the cues", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p>Make <b>${todo.length}</b> cue${todo.length > 1 ? "s" : ""} with AI now:</p><ul>${todo.map((c, i) => `<li>${esc(c.name)} <small>(${esc(CUE_KINDS[c.system.kind].label)}, ${money(costs[i])})</small></li>`).join("")}</ul>
-      <p class="mta-hint">Estimated cost: <b>${known ? `$${known.toFixed(2)}` : ""}${known && unknown ? " plus " : ""}${unknown ? `${unknown} at a few cents each` : ""}</b>.${cant.length ? ` ${cant.length} more need AI that isn't set up here.` : ""}</p>` });
+  const ok = await DialogV2.confirm({ window: { title: "MTA20.Cue.MakeAll.Title", icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p>${t(todo.length > 1 ? "MTA20.Cue.MakeAll.ConfirmOther" : "MTA20.Cue.MakeAll.ConfirmOne", { n: todo.length })}</p><ul>${todo.map((c, i) => `<li>${esc(c.name)} <small>(${esc(CUE_KINDS[c.system.kind].label)}, ${money(costs[i])})</small></li>`).join("")}</ul>
+      <p class="mta-hint">${t("MTA20.Cue.Make.Cost", { cost: known && unknown ? t("MTA20.Cue.MakeAll.CostBoth", { known: `$${known.toFixed(2)}`, n: unknown }) : known ? `$${known.toFixed(2)}` : unknown ? t("MTA20.Cue.MakeAll.CostUnknown", { n: unknown }) : "" })}${cant.length ? ` ${t("MTA20.Cue.MakeAll.CantMore", { n: cant.length })}` : ""}</p>` });
   if (!ok) return;
   let done = 0;
   for (const c of todo) { if (await makeCue(c, { confirm: false })) done++; }
-  ui.notifications.info(`${done} of ${todo.length} cues made.`);
+  ui.notifications.info(t("MTA20.Cue.Notify.Made", { done, n: todo.length }));
   return done;
 }
 
@@ -163,14 +164,14 @@ function stopHere(id) { const p = PLAYING.get(id); if (p) { try { p.stop(); } ca
  */
 export async function playCue(cue, { preview = false } = {}) {
   cue = await asItem(cue);
-  if (!cue) return ui.notifications.warn("That cue no longer exists.");
+  if (!cue) return ui.notifications.warn(t("MTA20.Cue.Warn.Gone"));
   const s = cue.system;
-  if (!s.src) return ui.notifications.warn(`${cue.name} has nothing to play yet: choose a file, or make it with AI.`);
+  if (!s.src) return ui.notifications.warn(t("MTA20.Cue.Warn.NothingToPlay", { name: cue.name }));
   const data = { id: cue.id, kind: s.kind, src: s.src, volume: s.volume, loop: s.loop, name: cue.name };
   const everyone = !preview && game.user.isGM && s.audience === "all";
   if (everyone) game.socket.emit(SOCKET, { action: "cue-play", cue: data });
   await playHere(data);
-  if (cueStatus(s) === "stale" && game.user.isGM) ui.notifications.warn(`${cue.name} is out of date: its description changed since it was made.`);
+  if (cueStatus(s) === "stale" && game.user.isGM) ui.notifications.warn(t("MTA20.Cue.Warn.Stale", { name: cue.name }));
   return everyone ? "everyone" : "here";
 }
 
@@ -211,10 +212,10 @@ export class CueSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       item, system: s, editable: this.isEditable, isGM: game.user.isGM, kind, kinds: Object.fromEntries(Object.entries(CUE_KINDS).map(([k, v]) => [k, v.label])),
       isVoice: s.kind === "voice", isAudio: isAudioKind(s.kind), isVideo: s.kind === "video", isImage: s.kind === "image", hasLength: ["sound", "music", "video"].includes(s.kind),
       fromFile: s.origin === "file", fromAi: s.origin === "ai", picker: kind.picker,
-      status, statusLabel: { ready: "Ready to play", stale: "Out of date: the description changed since it was made", missing: s.origin === "ai" ? "Not made yet" : "No file chosen yet" }[status],
-      canAi, aiText: makers.can("text"), aiMissing: !canAi && s.origin === "ai" ? `Making a ${kind.label.toLowerCase()} needs its AI set up: Configure AI Assistant.` : "",
+      status, statusLabel: { ready: t("MTA20.Cue.Status.Ready"), stale: t("MTA20.Cue.Status.Stale"), missing: s.origin === "ai" ? t("MTA20.Cue.Status.NotMade") : t("MTA20.Cue.Status.NoFile") }[status],
+      canAi, aiText: makers.can("text"), aiMissing: !canAi && s.origin === "ai" ? t("MTA20.Cue.Sheet.AiMissing", { kind: t(`MTA20.Cue.Kind.${CUE_KINDS[s.kind] ? s.kind : "voice"}.Noun`) }) : "",
       speakers, playingNow: PLAYING.has(item.id),
-      audiences: { all: "Everyone at the table", gm: "Storyteller only" },
+      audiences: { all: t("MTA20.Cue.Audience.all"), gm: t("MTA20.Cue.Audience.gm") },
       enriched: await TE.enrichHTML(s.description ?? "", { relativeTo: item, secrets: item.isOwner })
     });
     return ctx;
@@ -245,7 +246,7 @@ export class CueBoard extends ApplicationV2 {
   static instance = null;
   static DEFAULT_OPTIONS = {
     id: "mta20-cues", classes: ["mta20", "mta-cues"],
-    window: { title: "Cues", icon: "fa-solid fa-clapperboard", resizable: true },
+    window: { title: "MTA20.Cue.Board.Title", icon: "fa-solid fa-clapperboard", resizable: true },
     position: { width: 560, height: 560 },
     actions: { play: CueBoard.#onRow, preview: CueBoard.#onRow, stop: CueBoard.#onRow, open: CueBoard.#onRow, make: CueBoard.#onRow,
       newCue: CueBoard.#onNew, makeAll: CueBoard.#onMakeAll, stopAll: () => stopCue(), scope: CueBoard.#onScope }
@@ -260,7 +261,7 @@ export class CueBoard extends ApplicationV2 {
     const cues = game.items.filter(i => i.type === "cue" && (!this.#sceneOnly || i.system.scene === sceneId));
     const groups = new Map();
     for (const c of cues.sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name))) {
-      const g = c.folder?.name ?? "Not in a folder";
+      const g = c.folder?.name ?? t("MTA20.Cue.Board.NoFolder");
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(c);
     }
@@ -270,25 +271,25 @@ export class CueBoard extends ApplicationV2 {
       return `<li class="mta-cue-row mta-cue-${st}" data-id="${c.id}">
         <i class="fa-solid ${k.icon}" data-tooltip="${esc(k.label)}"></i>
         <a class="mta-cue-name" data-action="open">${esc(c.name)}</a>
-        ${st === "stale" ? `<span class="mta-warn-chip" data-tooltip="Its description changed since it was made">out of date</span>` : st === "missing" ? `<span class="mta-off-chip">${c.system.origin === "ai" ? "not made" : "no file"}</span>` : ""}
-        ${c.system.audience === "gm" ? `<i class="fa-solid fa-user-secret" data-tooltip="Storyteller only"></i>` : ""}
+        ${st === "stale" ? `<span class="mta-warn-chip" data-tooltip="${t("MTA20.Cue.Board.StaleTip")}">${t("MTA20.Cue.Board.Stale")}</span>` : st === "missing" ? `<span class="mta-off-chip">${c.system.origin === "ai" ? t("MTA20.Cue.Board.NotMade") : t("MTA20.Cue.Board.NoFile")}</span>` : ""}
+        ${c.system.audience === "gm" ? `<i class="fa-solid fa-user-secret" data-tooltip="${t("MTA20.Cue.Audience.gm")}"></i>` : ""}
         <span class="mta-cue-btns">
-          ${c.system.origin === "ai" && st !== "ready" ? `<button type="button" data-action="make" data-tooltip="Make it with AI"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ""}
-          <button type="button" data-action="preview" data-tooltip="Preview (just you)" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-headphones"></i></button>
-          <button type="button" data-action="play" data-tooltip="${c.system.audience === "all" ? "Play for everyone" : "Play (Storyteller only)"}" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-play"></i></button>
-          <button type="button" data-action="stop" data-tooltip="Stop"><i class="fa-solid fa-stop"></i></button>
+          ${c.system.origin === "ai" && st !== "ready" ? `<button type="button" data-action="make" data-tooltip="${t("MTA20.Cue.Board.MakeTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ""}
+          <button type="button" data-action="preview" data-tooltip="${t("MTA20.Cue.Board.PreviewTip")}" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-headphones"></i></button>
+          <button type="button" data-action="play" data-tooltip="${c.system.audience === "all" ? t("MTA20.Cue.Board.PlayAllTip") : t("MTA20.Cue.Board.PlayGMTip")}" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-play"></i></button>
+          <button type="button" data-action="stop" data-tooltip="${t("MTA20.Common.Stop")}"><i class="fa-solid fa-stop"></i></button>
         </span></li>`;
     };
     const div = document.createElement("div");
     div.innerHTML = `<div class="mta-cue-bar">
-        <button type="button" data-action="newCue"><i class="fa-solid fa-plus"></i> New cue</button>
-        ${left ? `<button type="button" data-action="makeAll" data-tooltip="Make every AI cue that isn't made or is out of date"><i class="fa-solid fa-wand-magic-sparkles"></i> Make ${left} with AI</button>` : ""}
-        <button type="button" data-action="stopAll"><i class="fa-solid fa-stop"></i> Stop all</button>
-        <label class="mta-check"><input type="checkbox" data-action="scope" ${this.#sceneOnly ? "checked" : ""}/> <span>This scene's only</span></label>
+        <button type="button" data-action="newCue"><i class="fa-solid fa-plus"></i> ${t("MTA20.Cue.NewCue")}</button>
+        ${left ? `<button type="button" data-action="makeAll" data-tooltip="${t("MTA20.Cue.Board.MakeAllTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Cue.Board.MakeAll", { n: left })}</button>` : ""}
+        <button type="button" data-action="stopAll"><i class="fa-solid fa-stop"></i> ${t("MTA20.Cue.Board.StopAll")}</button>
+        <label class="mta-check"><input type="checkbox" data-action="scope" ${this.#sceneOnly ? "checked" : ""}/> <span>${t("MTA20.Cue.Board.SceneOnly")}</span></label>
       </div>
       ${cues.length ? [...groups].map(([g, list]) => `<section><h3>${esc(g)}</h3><ul class="mta-cue-list">${list.map(row).join("")}</ul></section>`).join("")
-        : `<p class="mta-hint">No cues${this.#sceneOnly ? " for this scene" : ""} yet. A cue is a voice, sound, music track, video or picture you can play at any moment: from a file, or made by AI from a description before the game. Make one with <b>New cue</b>, from a scene's narration (Configure Scene), or by creating an Item of type Cue.</p>`}
-      <p class="mta-hint">Drag a cue to the hotbar for a one-click button. In a journal, <code>@Cue[uuid]{label}</code> makes a play link.</p>`;
+        : `<p class="mta-hint">${t(this.#sceneOnly ? "MTA20.Cue.Board.EmptyScene" : "MTA20.Cue.Board.Empty")}</p>`}
+      <p class="mta-hint">${t("MTA20.Cue.Board.DragHint")}</p>`;
     return div;
   }
   _replaceHTML(result, content) { content.replaceChildren(result); }
@@ -317,7 +318,7 @@ export class CueBoard extends ApplicationV2 {
     }
   }
   static async #onNew() {
-    const cue = await createCue({ name: "New cue", system: { kind: "voice", origin: aiCan("voice") ? "ai" : "file", scene: this.#sceneOnly ? canvas.scene?.id ?? "" : "" } });
+    const cue = await createCue({ name: t("MTA20.Cue.NewCue"), system: { kind: "voice", origin: aiCan("voice") ? "ai" : "file", scene: this.#sceneOnly ? canvas.scene?.id ?? "" : "" } });
     cue?.sheet.render({ force: true });
   }
   static #onMakeAll() { return makeAll(game.items.filter(i => i.type === "cue" && (!this.#sceneOnly || i.system.scene === canvas.scene?.id))); }
@@ -325,7 +326,7 @@ export class CueBoard extends ApplicationV2 {
 }
 
 export function openCues() {
-  if (!game.user.isGM) return ui.notifications.warn("The Cues board is for the Storyteller.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.Cue.Warn.BoardGMOnly"));
   return (CueBoard.instance ?? new CueBoard()).render({ force: true });
 }
 
@@ -346,10 +347,10 @@ const sceneCue = scene => game.items.find(i => i.type === "cue" && i.system.scen
 /** Make (or update) the voice cue that reads a scene's narration, in the "Scene narration" folder. */
 export async function narrationCue(scene, text = scene.getFlag("mta20", NARR) ?? "") {
   text = String(text).trim();
-  if (!text) { ui.notifications.warn("Write the scene's narration first."); return null; }
+  if (!text) { ui.notifications.warn(t("MTA20.Cue.Warn.NoNarration")); return null; }
   const had = sceneCue(scene);
   if (had) { await had.update({ "system.text": text }); return had; }
-  return createCue({ name: `${scene.navName || scene.name}: narration`,
+  return createCue({ name: t("MTA20.Cue.Narration.CueName", { scene: scene.navName || scene.name }),
     system: { kind: "voice", origin: "ai", text, prompt: `Read the arrival narration for ${scene.name}.`, scene: scene.id, audience: "all" },
     flags: { mta20: { sceneNarration: true } } }, { folderName: "Scene narration" });
 }
@@ -362,15 +363,15 @@ function narrationBox(app, root) {
   const cue = sceneCue(scene);
   const box = document.createElement("fieldset");
   box.className = "mta-scene-narration";
-  box.innerHTML = `<legend>Narration (Mage)</legend>
-    <p class="hint">What you read (or play, voiced) when the characters arrive. Write it, or have the AI write it from the scene's name, areas, notes and map.</p>
-    <textarea data-narr rows="5" placeholder="You step out of the rain into the laundromat's hum…">${esc(text)}</textarea>
+  box.innerHTML = `<legend>${t("MTA20.Cue.Narration.Legend")}</legend>
+    <p class="hint">${t("MTA20.Cue.Narration.Hint")}</p>
+    <textarea data-narr rows="5" placeholder="${t("MTA20.Cue.Narration.Placeholder")}">${esc(text)}</textarea>
     <div class="form-fields mta-narr-btns">
-      ${aiCan("text") ? `<input type="text" data-guide placeholder="Anything it should include (optional)"><button type="button" data-write><i class="fa-solid fa-feather"></i> Write with AI</button>` : ""}
-      <button type="button" data-cue><i class="fa-solid fa-microphone-lines"></i> ${cue ? "Update its voice cue" : "Make a voice cue"}</button>
-      ${cue ? `<button type="button" data-play ${cue.system.src ? "" : "disabled"}><i class="fa-solid fa-play"></i> Play</button>` : ""}
+      ${aiCan("text") ? `<input type="text" data-guide placeholder="${t("MTA20.Cue.Narration.GuidePlaceholder")}"><button type="button" data-write><i class="fa-solid fa-feather"></i> ${t("MTA20.Cue.Narration.Write")}</button>` : ""}
+      <button type="button" data-cue><i class="fa-solid fa-microphone-lines"></i> ${cue ? t("MTA20.Cue.Narration.UpdateCue") : t("MTA20.Cue.Narration.MakeCue")}</button>
+      ${cue ? `<button type="button" data-play ${cue.system.src ? "" : "disabled"}><i class="fa-solid fa-play"></i> ${t("MTA20.Common.Play")}</button>` : ""}
     </div>
-    ${cue ? `<p class="hint">Voice cue: <a data-open>${esc(cue.name)}</a> · ${esc({ ready: "ready", stale: "out of date (the words changed)", missing: "not voiced yet" }[cueStatus(cue.system)])}</p>` : ""}`;
+    ${cue ? `<p class="hint">${t("MTA20.Cue.Narration.VoiceCue", { link: `<a data-open>${esc(cue.name)}</a>`, status: esc({ ready: t("MTA20.Cue.Narration.Status.ready"), stale: t("MTA20.Cue.Narration.Status.stale"), missing: t("MTA20.Cue.Narration.Status.missing") }[cueStatus(cue.system)]) })}</p>` : ""}`;
   box.addEventListener("change", ev => ev.stopPropagation());
   const area = box.querySelector("[data-narr]");
   area.addEventListener("change", () => scene.setFlag("mta20", NARR, area.value.trim()));
@@ -399,7 +400,7 @@ function narrationBox(app, root) {
 /** Play a scene's narration cue (for macros and the scene directory). */
 export async function playNarration(scene = canvas.scene) {
   const c = scene && sceneCue(scene);
-  if (!c?.system.src) return ui.notifications.warn(`${scene?.name ?? "This scene"} has no voiced narration yet (Configure Scene → Narration).`);
+  if (!c?.system.src) return ui.notifications.warn(scene?.name != null ? t("MTA20.Cue.Warn.NotVoiced", { name: scene.name }) : t("MTA20.Cue.Warn.NotVoicedThis"));
   return playCue(c);
 }
 
@@ -419,8 +420,8 @@ export function registerCues() {
       a.className = "mta-cue-link"; a.dataset.uuid = match[1];
       const cue = fromUuidSync(match[1], { strict: false });
       const k = CUE_KINDS[cue?.system?.kind] ?? CUE_KINDS.voice;
-      a.innerHTML = `<i class="fa-solid fa-play"></i> <i class="fa-solid ${k.icon}"></i> ${esc(match[2] ?? cue?.name ?? "Cue")}`;
-      a.dataset.tooltip = game.user.isGM ? "Play this cue" : "Play this cue (for you)";
+      a.innerHTML = `<i class="fa-solid fa-play"></i> <i class="fa-solid ${k.icon}"></i> ${esc(match[2] ?? cue?.name ?? t("MTA20.Cue.LinkFallback"))}`;
+      a.dataset.tooltip = game.user.isGM ? t("MTA20.Cue.LinkTip") : t("MTA20.Cue.LinkTipPlayer");
       return a;
     }
   });
@@ -449,7 +450,7 @@ export function registerCues() {
 
   // The scene directory: play a scene's voiced narration from its right-click menu.
   Hooks.on("getSceneContextOptions", (app, options) => {
-    options.push({ name: "Play narration (Mage)", icon: '<i class="fa-solid fa-microphone-lines"></i>',
+    options.push({ name: "MTA20.Cue.Narration.ContextPlay", icon: '<i class="fa-solid fa-microphone-lines"></i>',
       condition: li => game.user.isGM && !!sceneCue(game.scenes.get(li.dataset.entryId ?? li.dataset.documentId))?.system.src,
       callback: li => playNarration(game.scenes.get(li.dataset.entryId ?? li.dataset.documentId)) });
   });

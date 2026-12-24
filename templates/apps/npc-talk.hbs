@@ -6,34 +6,34 @@
 
   {{#if voiceReady}}
   <details class="mta-npc-voice" {{#unless hasProfile}}open{{/unless}}>
-    <summary><i class="fa-solid fa-microphone-lines"></i> Voice: <span data-voice-label>{{voiceLabel}}</span> <small>(change)</small></summary>
-    {{#unless hasProfile}}<p class="mta-hint">No voice chosen yet: one is picked from the description the first time {{actor.name}} speaks. Choose voices ahead of time on the sheet or with Cast voices.</p>{{/unless}}
+    <summary><i class="fa-solid fa-microphone-lines"></i> {{localize "MTA20.NpcVoice.Talk.VoiceLabel"}} <span data-voice-label>{{voiceLabel}}</span> <small>{{localize "MTA20.NpcVoice.Talk.Change"}}</small></summary>
+    {{#unless hasProfile}}<p class="mta-hint">{{localize "MTA20.NpcVoice.Talk.NoVoiceYet" name=actor.name}}</p>{{/unless}}
     <div data-voice-editor></div>
   </details>
   {{else}}
-  <p class="mta-hint">No voice provider is set up, so lines are posted in chat without being spoken. Set one in Configure AI Assistant → Voice.</p>
+  <p class="mta-hint">{{localize "MTA20.NpcVoice.Talk.NoProvider"}}</p>
   {{/if}}
 
   <fieldset class="mta-fieldset">
-    <legend>What do they say?</legend>
+    <legend>{{localize "MTA20.NpcVoice.Talk.Legend"}}</legend>
     {{#if aiReady}}
-    <label>What just happened, or what was said to them<textarea name="heard" rows="2" placeholder="e.g. Maren asks who sold them the brass key">{{heard}}</textarea></label>
+    <label>{{localize "MTA20.NpcVoice.Talk.Heard"}}<textarea name="heard" rows="2" placeholder="{{localize 'MTA20.NpcVoice.Talk.HeardPlaceholder'}}">{{heard}}</textarea></label>
     <div class="mta-form-row">
-      <label class="grow">Your aim (optional) <input type="text" name="aim" value="{{aim}}" placeholder="e.g. stall them, let slip the basement"/></label>
-      <button type="button" class="mta-btn" data-action="suggest" {{#if busy}}disabled{{/if}}>{{#if suggesting}}<i class="fa-solid fa-spinner fa-spin"></i> Thinking…{{else}}<i class="fa-solid fa-comments"></i> {{#if lines.length}}Suggest others{{else}}Suggest lines{{/if}}{{/if}}</button>
+      <label class="grow">{{localize "MTA20.NpcVoice.Talk.Aim"}} <input type="text" name="aim" value="{{aim}}" placeholder="{{localize 'MTA20.NpcVoice.Talk.AimPlaceholder'}}"/></label>
+      <button type="button" class="mta-btn" data-action="suggest" {{#if busy}}disabled{{/if}}>{{#if suggesting}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.NpcVoice.Talk.ThinkingButton"}}{{else}}<i class="fa-solid fa-comments"></i> {{#if lines.length}}{{localize "MTA20.NpcVoice.Talk.SuggestOthers"}}{{else}}{{localize "MTA20.NpcVoice.Talk.Suggest"}}{{/if}}{{/if}}</button>
     </div>
     {{#if suggesting}}<p class="mta-npc-working"><i class="fa-solid fa-spinner fa-spin"></i> {{status}}</p>{{/if}}
     {{#if lines.length}}
     <ol class="mta-npc-lines">
-      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> Speak</button></li>{{/each}}
+      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button></li>{{/each}}
     </ol>
     {{/if}}
     {{/if}}
     <div class="mta-form-row">
-      <label class="grow">Or type a line <input type="text" name="typed" value="{{typed}}" placeholder="What {{actor.name}} says"/></label>
-      <button type="button" class="mta-btn" data-action="sayTyped" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> Speak</button>
+      <label class="grow">{{localize "MTA20.NpcVoice.Talk.Typed"}} <input type="text" name="typed" value="{{typed}}" placeholder="{{localize 'MTA20.NpcVoice.Talk.TypedPlaceholder' name=actor.name}}"/></label>
+      <button type="button" class="mta-btn" data-action="sayTyped" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button>
     </div>
-    <label class="mta-check"><input type="checkbox" name="table" {{#if table}}checked{{/if}}/><span>For the table (otherwise only you hear it, and the chat line is whispered)</span></label>
+    <label class="mta-check"><input type="checkbox" name="table" {{#if table}}checked{{/if}}/><span>{{localize "MTA20.NpcVoice.Talk.ForTable"}}</span></label>
   </fieldset>
   {{#if speaking}}<p class="mta-npc-working"><i class="fa-solid fa-spinner fa-spin"></i> {{status}}</p>{{/if}}
 </div>

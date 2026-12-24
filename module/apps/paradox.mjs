@@ -14,10 +14,11 @@
  *  - Glitch: a botched vulgar casting, or a backlash, makes every player's screen glitch for a moment (colour split,
  *    static, a burst of noise). Each player can turn it off (System Settings), and it stays still for anyone whose
  *    system asks for reduced motion.
- * Fed by the hooks "mta20Cast" and "mta20Backlash" from dice/rolls.mjs.
+ * Fed by the hooks "mta20Cast" and "mta20Backlash" from dice/cast.mjs.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { isVictorian } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const SOCKET = "system.mta20";
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
@@ -26,11 +27,11 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 export function registerParadox() {
   game.settings.register("mta20", "paradoxNudgeAt", {
-    name: "Paradox nudge at", hint: "When a mage's Paradox reaches this many points, the Storyteller gets a whispered reminder to call for a backlash. 0 turns it off.",
+    name: "MTA20.Settings.paradoxNudgeAt.Name", hint: "MTA20.Settings.paradoxNudgeAt.Hint",
     scope: "world", config: true, type: Number, default: 10, range: { min: 0, max: 20, step: 1 }
   });
   game.settings.register("mta20", "paradoxGlitch", {
-    name: "Paradox glitch effect", hint: "A botched vulgar casting or a Paradox backlash makes the screen glitch for a moment. Turn it off if flashing effects bother you (this computer only).",
+    name: "MTA20.Settings.paradoxGlitch.Name", hint: "MTA20.Settings.paradoxGlitch.Hint",
     scope: "client", config: true, type: Boolean, default: true
   });
   game.settings.register("mta20", "realityNotices", { scope: "world", config: false, type: Array, default: [] });
@@ -66,14 +67,16 @@ async function maybeNudge(actor, { botch = false, gained = 0 } = {}) {
   const crossed = at > 0 && pool >= at && pool - gained < at;
   if (!crossed && !botch) return;
   if (gained >= 5 && !botch) return;   // the casting card already offers Roll Backlash (five or more in one stroke)
-  const why = botch ? `${esc(actor.name)}'s vulgar magick botched` : `${esc(actor.name)}'s Paradox has reached ${pool}`;
+  const permanent = actor.system.wheel?.permanent;
+  const why = t(botch ? (permanent ? "MTA20.Paradox.Nudge.BotchedPermanent" : "MTA20.Paradox.Nudge.Botched") : (permanent ? "MTA20.Paradox.Nudge.ReachedPermanent" : "MTA20.Paradox.Nudge.Reached"),
+    { name: esc(actor.name), n: pool, permanent });
   await ChatMessage.implementation.create({
-    speaker: { alias: "Paradox" },
+    speaker: { alias: t("MTA20.Paradox.Speaker") },
     whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
-    content: `<div class="mta-card mta-paradox-nudge"><h3><i class="fa-solid fa-burst"></i> Reality pushes back</h3>
-      <p>${why} (Paradox ${pool}${actor.system.wheel?.permanent ? `, ${actor.system.wheel.permanent} permanent` : ""}).
-      ${pool >= (isVictorian() ? 7 : 10) ? (isVictorian() ? "At 7 or more, a Quiet becomes a risk (M20 Victorian Age p. 135)." : "At 10 or more, a Quiet becomes a risk (M20 p. 551).") : "The Storyteller may call for a backlash now or let it build (M20 p. 548)."}</p>
-      <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${actor.uuid}"><i class="fa-solid fa-burst"></i> Roll Backlash</button></div></div>`,
+    content: `<div class="mta-card mta-paradox-nudge"><h3><i class="fa-solid fa-burst"></i> ${t("MTA20.Paradox.Nudge.Title")}</h3>
+      <p>${why}
+      ${pool >= (isVictorian() ? 7 : 10) ? t(isVictorian() ? "MTA20.Paradox.Nudge.QuietVictorian" : "MTA20.Paradox.Nudge.Quiet") : t("MTA20.Paradox.Nudge.MayCall")}</p>
+      <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${actor.uuid}"><i class="fa-solid fa-burst"></i> ${t("MTA20.Paradox.Nudge.RollBacklash")}</button></div></div>`,
     flags: { mta20: { kind: "paradox-nudge" } }
   });
 }
@@ -119,8 +122,8 @@ function decorateBacklash(message, html) {
     });
     row.append(b);
   };
-  if (aiReady()) add("fa-wand-magic-sparkles", "Describe backlash", "The AI writes a backlash that echoes the magick that caused it, at this tier, with buttons to apply it to the mage", () => describeBacklash(message, res), true);
-  if (res >= 11) add("fa-ghost", "Paradox spirit", "Pick a Paradox spirit that fits the magick and place it, hidden, beside the mage", () => summonSpirit(message));
+  if (aiReady()) add("fa-wand-magic-sparkles", t("MTA20.Paradox.Describe"), t("MTA20.Paradox.DescribeTip"), () => describeBacklash(message, res), true);
+  if (res >= 11) add("fa-ghost", t("MTA20.Paradox.Spirit"), t("MTA20.Paradox.SpiritTip"), () => summonSpirit(message));
   card.append(row);
 }
 
@@ -177,14 +180,19 @@ function cleanEffects(list, successes) {
 }
 
 const EFFECT_ICON = { burn: "fa-fire", flaw: "fa-hand-sparkles", quiet: "fa-brain", realm: "fa-door-open", permanent_paradox: "fa-circle-radiation", spirit: "fa-ghost" };
-const effectLabel = e => ({
-  burn: `Roll Burn: ${e.amount} ${e.damage}`,
-  flaw: `Add Paradox Flaw${e.name ? `: ${e.name}` : ""}`,
-  quiet: `Add Quiet${e.name ? `: ${e.name}` : ""}`,
-  realm: `Add Paradox Realm${e.name ? `: ${e.name}` : ""}`,
-  permanent_paradox: `Add ${e.amount} permanent Paradox`,
-  spirit: "Bring a Paradox spirit"
-})[e.kind] ?? e.kind;
+const damageWord = d => { const k = `MTA20.Cast.DamageType.${d}`; const s = t(k); return s === k ? d : s; };
+const effectLabel = e => {
+  const named = (plain, withName) => t(e.name ? withName : plain, { name: e.name });
+  switch (e.kind) {
+    case "burn": return t("MTA20.Paradox.Effect.Burn", { n: e.amount, damage: damageWord(e.damage) });
+    case "flaw": return named("MTA20.Paradox.Effect.Flaw", "MTA20.Paradox.Effect.FlawNamed");
+    case "quiet": return named("MTA20.Paradox.Effect.Quiet", "MTA20.Paradox.Effect.QuietNamed");
+    case "realm": return named("MTA20.Paradox.Effect.Realm", "MTA20.Paradox.Effect.RealmNamed");
+    case "permanent_paradox": return t("MTA20.Paradox.Effect.Permanent", { n: e.amount });
+    case "spirit": return t("MTA20.Paradox.Effect.Spirit");
+    default: return e.kind;
+  }
+};
 
 /** Buttons on the whispered rules card: apply each effect to the mage (each once; a done one shows a check). */
 function decorateRules(message, html) {
@@ -214,19 +222,19 @@ function decorateRules(message, html) {
 /** Apply one effect to the mage. Returns true when it was done. */
 async function applyEffect(message, e) {
   const actor = await fromUuid(message.getFlag("mta20", "actor") ?? "");
-  if (!actor) throw new Error("The mage this backlash belongs to is gone.");
+  if (!actor) throw new Error(t("MTA20.Paradox.MageGone"));
   if (e.kind === "burn") {
     const { rollDamage } = await import("../dice/rolls.mjs");
-    await rollDamage({ actor, pool: e.amount, type: e.damage, label: "Paradox Burn", targets: [actor.uuid] });
+    await rollDamage({ actor, pool: e.amount, type: e.damage, label: t("MTA20.Paradox.BurnLabel"), targets: [actor.uuid] });
     return true;
   }
   if (e.kind === "flaw" || e.kind === "quiet" || e.kind === "realm") {
-    const what = { flaw: "Paradox Flaw", quiet: "Quiet", realm: "Paradox Realm" }[e.kind];
-    const title = message.getFlag("mta20", "title") || "Paradox backlash";
-    await actor.createEmbeddedDocuments("Item", [{ name: `${what}: ${e.name || title}`, type: "flaw", img: "systems/mta20/assets/icons/flaw.svg",
+    const what = t(`MTA20.Paradox.Kind.${e.kind}`);
+    const title = message.getFlag("mta20", "title") || t("MTA20.Paradox.DefaultTitle");
+    await actor.createEmbeddedDocuments("Item", [{ name: t("MTA20.Paradox.ItemName", { what, name: e.name || title }), type: "flaw", img: "systems/mta20/assets/icons/flaw.svg",
       system: { value: 0, category: "paradox", detail: e.detail.slice(0, 120), source: title,
-        description: `<p>${esc(e.detail)}</p><p class="mta-ref"><em>From the Paradox backlash “${esc(title)}”. Remove it when it ends.</em></p>` } }]);
-    ui.notifications.info(`Added the ${what} to ${actor.name}'s sheet (Flaws).`);
+        description: `<p>${esc(e.detail)}</p><p class="mta-ref"><em>${t("MTA20.Paradox.FromBacklash", { title: esc(title) })}</em></p>` } }]);
+    ui.notifications.info(t("MTA20.Paradox.Added", { what, name: actor.name }));
     return true;
   }
   if (e.kind === "permanent_paradox") {
@@ -234,12 +242,12 @@ async function applyEffect(message, e) {
     const paradox = Math.min(20, w.paradox + e.amount);
     await actor.update({ "system.wheel.paradox": paradox, "system.wheel.permanent": Math.min(paradox, w.permanent + e.amount),
       "system.wheel.quintessence": Math.min(w.quintessence, 20 - paradox) });
-    ui.notifications.info(`${actor.name} gains ${e.amount} permanent Paradox.`);
+    ui.notifications.info(t("MTA20.Paradox.GainsPermanent", { name: actor.name, n: e.amount }));
     return true;
   }
   if (e.kind === "spirit") {
     const backlash = game.messages.get(message.getFlag("mta20", "backlash"));
-    if (!backlash) throw new Error("The backlash roll is no longer in chat.");
+    if (!backlash) throw new Error(t("MTA20.Paradox.BacklashGone"));
     await summonSpirit(backlash);
     return true;
   }
@@ -254,19 +262,19 @@ export async function describeBacklash(message, successes) {
       `The magick that caused it (most recent last):\n${causingMagick(actor, message.timestamp).join("\n") || "unknown"}`].join("\n\n"),
     prompt: `Backlash roll: ${successes} successes. Tier: ${tierOf(successes)}.` });
   const d = res.data ?? {};
-  if (!d.story) throw new AiError("The AI wrote no backlash.", { kind: "request" });
+  if (!d.story) throw new AiError(t("MTA20.Paradox.NoBacklash"), { kind: "request" });
   const gmOnly = S("proseAudience") !== "table";
   // A narration card, so Read aloud and Generate video work on it; the rules line is whispered to the Storyteller.
   await ChatMessage.implementation.create({
-    speaker: { alias: d.title || "Paradox" },
+    speaker: { alias: d.title || t("MTA20.Paradox.Speaker") },
     whisper: gmOnly ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id) : [],
     content: `<div class="mta-card mta-prose mta-paradox-prose"><p><em>${esc(d.story)}</em></p></div>`,
     flags: { mta20: { kind: "prose", proseFor: message.id } }
   });
   await ChatMessage.implementation.create({
-    speaker: { alias: "Paradox" }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
-    content: `<div class="mta-card"><p><b>${esc(d.title || "Backlash")}:</b> ${esc(d.rules)}</p><p class="mta-note">${esc(tierOf(successes))}</p></div>`,
-    flags: { mta20: { kind: "paradox-rules", effects: cleanEffects(d.effects, successes), actor: actor?.uuid ?? null, backlash: message.id, title: d.title || "Paradox backlash", applied: [] } }
+    speaker: { alias: t("MTA20.Paradox.Speaker") }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id),
+    content: `<div class="mta-card"><p><b>${esc(d.title || t("MTA20.Paradox.Backlash"))}:</b> ${esc(d.rules)}</p><p class="mta-note">${esc(tierOf(successes))}</p></div>`,
+    flags: { mta20: { kind: "paradox-rules", effects: cleanEffects(d.effects, successes), actor: actor?.uuid ?? null, backlash: message.id, title: d.title || t("MTA20.Paradox.DefaultTitle"), applied: [] } }
   });
 }
 
@@ -293,7 +301,7 @@ const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["n
 export async function summonSpirit(message) {
   const actor = backlashActor(message);
   const list = await spiritCandidates();
-  if (!list.length) throw new AiError("No Paradox spirits found in your compendiums or world.", { kind: "config" });
+  if (!list.length) throw new AiError(t("MTA20.Paradox.NoSpirits"), { kind: "config" });
   let pick = list[0], why = "";
   if (aiReady() && list.length > 1) {
     const res = await generateStructured({ system: [PICK], name: "paradox_spirit", schema: PICK_SCHEMA, maxTokens: 400, light: true,
@@ -306,11 +314,11 @@ export async function summonSpirit(message) {
   }
   const { DialogV2 } = foundry.applications.api;
   const chosen = await DialogV2.wait({
-    window: { title: "Paradox spirit", icon: "fa-solid fa-ghost" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `${why ? `<p class="mta-hint">${esc(why)}</p>` : ""}<label>Spirit <select name="key">${list.map(s => `<option value="${esc(s.key)}" ${s.key === pick.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
-      <p class="mta-hint">Its token is placed hidden beside ${esc(actor?.name ?? "the mage")}; reveal it when it arrives.</p>`,
-    buttons: [{ action: "ok", label: "Bring it", icon: "fa-solid fa-ghost", default: true, callback: (ev, btn) => btn.form.elements.key.value },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
+    window: { title: "MTA20.Paradox.Spirit", icon: "fa-solid fa-ghost" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `${why ? `<p class="mta-hint">${esc(why)}</p>` : ""}<label>${t("MTA20.Paradox.SpiritLabel")} <select name="key">${list.map(s => `<option value="${esc(s.key)}" ${s.key === pick.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <p class="mta-hint">${t("MTA20.Paradox.SpiritHint", { name: esc(actor?.name ?? t("MTA20.Paradox.TheMage")) })}</p>`,
+    buttons: [{ action: "ok", label: "MTA20.Paradox.BringIt", icon: "fa-solid fa-ghost", default: true, callback: (ev, btn) => btn.form.elements.key.value },
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!chosen) return;
   const [src, id] = [chosen.slice(0, chosen.lastIndexOf(":")), chosen.slice(chosen.lastIndexOf(":") + 1)];
@@ -323,7 +331,7 @@ export async function summonSpirit(message) {
     const td = await spirit.getTokenDocument({ ...pos, hidden: true });
     await canvas.scene.createEmbeddedDocuments("Token", [td.toObject()]);
   }
-  ui.notifications.info(`${spirit.name} is placed, hidden, beside ${actor?.name ?? "the mage"}.`);
+  ui.notifications.info(t("MTA20.Paradox.Placed", { spirit: spirit.name, name: actor?.name ?? t("MTA20.Paradox.TheMage") }));
   game.mta20.npcTalk?.(spirit);
 }
 

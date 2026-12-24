@@ -1,16 +1,16 @@
 <form class="mta-roll-form">
-  <label class="mta-stack"><span>What is being rolled (optional)</span><input type="text" name="label" placeholder="e.g. Climbing the fire escape"/></label>
+  <label class="mta-stack"><span>{{localize "MTA20.Roll.Form.QuickWhat"}}</span><input type="text" name="label" placeholder="{{localize "MTA20.Roll.Form.QuickWhatPlaceholder"}}"/></label>
   <div class="mta-form-row">
-    <label>Dice pool <input type="number" name="pool" value="5" min="0" max="40" autofocus/></label>
-    <label>Difficulty <input type="number" name="difficulty" value="6" min="2" max="15"/></label>
-    <label>Successes needed <input type="number" name="needed" value="1" min="1" max="30"/></label>
+    <label>{{localize "MTA20.Roll.Form.DicePool"}} <input type="number" name="pool" value="5" min="0" max="40" autofocus/></label>
+    <label>{{localize "MTA20.Common.Difficulty"}} <input type="number" name="difficulty" value="6" min="2" max="15"/></label>
+    <label>{{localize "MTA20.Roll.Form.Needed"}} <input type="number" name="needed" value="1" min="1" max="30"/></label>
   </div>
   <div class="mta-form-row checks">
-    <label class="mta-check"><input type="checkbox" name="specialty"/><span>Specialty (10s count twice)</span></label>
-    <label class="mta-check"><input type="checkbox" name="willpower"/><span>Spend Willpower (+1 automatic success)</span></label>
-    <label class="mta-check"><input type="checkbox" name="ignoreOnes"/><span>Damage or soak roll (1s don't cancel)</span></label>
-    {{#if actorName}}<label class="mta-check"><input type="checkbox" name="useActor" checked/><span>Roll as {{actorName}}{{#if (mtaGt willpowerLeft -1)}} (Willpower is spent from them){{/if}}</span></label>{{/if}}
+    <label class="mta-check"><input type="checkbox" name="specialty"/><span>{{localize "MTA20.Roll.Form.QuickSpecialty"}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="willpower"/><span>{{localize "MTA20.Roll.Form.QuickWillpower"}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="ignoreOnes"/><span>{{localize "MTA20.Roll.Form.QuickIgnoreOnes"}}</span></label>
+    {{#if actorName}}<label class="mta-check"><input type="checkbox" name="useActor" checked/><span>{{#if (mtaGt willpowerLeft -1)}}{{localize "MTA20.Roll.Form.QuickAsActorWp" name=actorName}}{{else}}{{localize "MTA20.Roll.Form.QuickAsActor" name=actorName}}{{/if}}</span></label>{{/if}}
   </div>
   <p class="mta-preview" data-preview="summary"></p>
-  <p class="mta-hint">Difficulty is the number each die must reach. Successes needed is the threshold for the task (M20 p. 387). 1s cancel successes; no successes and any 1s is a botch.</p>
+  <p class="mta-hint">{{localize "MTA20.Roll.Form.QuickHint"}}</p>
 </form>

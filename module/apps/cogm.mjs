@@ -10,8 +10,13 @@
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
 import { voiceReady } from "../ai/voice.mjs";
-import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, draftTitle, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
 import { onEveryDocument } from "../detached.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { withHouseStyle } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
+import { diceWord } from "./cogm-tools/common.mjs";
+const TIER_OFF = () => t("MTA20.CoGM.TierOff");
 import { playedAdventures } from "./adventures.mjs";
 import { chronicle, chronicleText, chronicleEmpty } from "./chronicle.mjs";
 import { fmt as storyDate } from "./clock.mjs";
@@ -27,7 +32,7 @@ const SYSTEM = `You are the co-GM (co-Storyteller) for a Mage: The Ascension 20t
 How to work:
 - Look before you answer: use the tools (scene, map, characters, chat, combat, journals, rules) instead of guessing.
 - The system does all dice maths. You choose difficulties (M20: 3 easy, 6 standard, 8 hard, 9 very hard) and say why in a few words. Name the traits to roll.
-- Circumstances usually change the difficulty (+1 to +3, M20 p. 387). Use bonus or penalty dice (dice, with dice_reason) only for what the rules give as dice: good or poor tools, teamwork, aiming, a specific injury or advantage. Never count one circumstance as both. Wound penalties are applied by the system; don't add them.
+- Circumstances usually change the difficulty (+1 to +3, M20 p. 386). Use bonus or penalty dice (dice, with dice_reason) only for what the rules give as dice: good or poor tools, teamwork, aiming, a specific injury or advantage. Never count one circumstance as both. Wound penalties are applied by the system; don't add them.
 - For rules, use lookup_rule and cite the page it gives (Mage Reference page, or book and page).
 - To speak to the table use narrate, npc_say and request_roll. While "Drafts first" is on these create drafts the Storyteller approves; tell them briefly what you drafted. Never speak for player characters.
 - Narration: a few vivid sentences in the World of Darkness's tone, second person or present tense, no rules talk.
@@ -35,35 +40,37 @@ How to work:
 - Messages starting with [Table update] report what just happened at the table. If a draft would help (narrating a roll's result, an NPC's reaction, a roll to ask for next), make it and say so in one line; if nothing is worth doing, reply exactly ${NOTHING}`;
 
 /** What the window shows for each tool call. */
+const A = (key, data) => t(`MTA20.CoGM.Activity.${key}`, data);
+const npc = () => A("DefaultNpc");
 const ACTIVITY = {
-  table_status: () => ["fa-users", "Checked the table"],
-  describe_scene: () => ["fa-map", "Looked at the scene"],
-  view_map: () => ["fa-image", "Looked at the map"],
-  get_character: a => ["fa-user", `Read ${a.name ?? "a"}'s sheet`],
-  read_chat: () => ["fa-comments", "Read the chat"],
-  combat_status: () => ["fa-swords", "Checked the fight"],
-  search_journals: a => ["fa-book", `Searched journals: ${a.query ?? ""}`],
-  read_journal: a => ["fa-book-open", `Read ${a.name ?? "a journal"}`],
-  lookup_rule: a => ["fa-scale-balanced", `Looked up: ${a.question ?? ""}`],
-  narrate: () => ["fa-feather", "Narration"],
-  npc_say: a => ["fa-comment", `${a.name ?? "NPC"} speaks`],
-  request_roll: a => ["fa-dice-d10", `Roll for ${a.character ?? "a player"}`],
-  move_token: a => ["fa-person-walking", `Move ${a.name ?? ""}`],
-  show_token: a => ["fa-eye", `${a.visible === false ? "Hide" : "Reveal"} ${a.name ?? ""}`],
-  roll_for_npc: a => ["fa-dice", `${a.name ?? "NPC"} rolls`],
-  npc_attack: a => ["fa-crosshairs", `${a.attacker ?? "NPC"} attacks ${a.target ?? ""}`],
-  set_lighting: () => ["fa-lightbulb", "Lighting"],
-  set_ambience: () => ["fa-music", "Ambience"],
-  set_roll_modifiers: a => ["fa-scale-unbalanced", (a.modifiers ?? []).length ? `Roll modifiers: ${(a.modifiers ?? []).map(m => m.label).join(", ")}` : "Clear roll modifiers"],
-  start_combat: () => ["fa-swords", "Start combat"],
-  next_turn: () => ["fa-forward-step", "Next turn"],
-  end_combat: () => ["fa-flag-checkered", "End combat"],
-  read_story_notes: () => ["fa-book-bookmark", "Read the story bible"],
-  read_chronicle: () => ["fa-timeline", "Read the chronicle"],
-  update_story_notes: a => ["fa-pen", `Story bible: ${a.section ?? ""}`],
-  whisper_player: a => ["fa-user-secret", `Whisper to ${a.player ?? ""}`],
-  roll_damage: a => ["fa-droplet", `${a.attacker ?? "NPC"}'s damage`],
-  change_scene: a => ["fa-map", `Go to ${a.name ?? "a scene"}`]
+  table_status: () => ["fa-users", A("TableStatus")],
+  describe_scene: () => ["fa-map", A("DescribeScene")],
+  view_map: () => ["fa-image", A("ViewMap")],
+  get_character: a => ["fa-user", a.name != null ? A("GetCharacter", { name: a.name }) : A("GetCharacterNone")],
+  read_chat: () => ["fa-comments", A("ReadChat")],
+  combat_status: () => ["fa-swords", A("CombatStatus")],
+  search_journals: a => ["fa-book", A("SearchJournals", { query: a.query ?? "" })],
+  read_journal: a => ["fa-book-open", A("ReadJournal", { name: a.name ?? A("DefaultJournal") })],
+  lookup_rule: a => ["fa-scale-balanced", A("LookupRule", { question: a.question ?? "" })],
+  narrate: () => ["fa-feather", A("Narrate")],
+  npc_say: a => ["fa-comment", A("NpcSay", { name: a.name ?? npc() })],
+  request_roll: a => ["fa-dice-d10", A("RequestRoll", { name: a.character ?? A("DefaultPlayer") })],
+  move_token: a => ["fa-person-walking", A("MoveToken", { name: a.name ?? "" })],
+  show_token: a => ["fa-eye", A(a.visible === false ? "Hide" : "Reveal", { name: a.name ?? "" })],
+  roll_for_npc: a => ["fa-dice", A("RollForNpc", { name: a.name ?? npc() })],
+  npc_attack: a => ["fa-crosshairs", A("NpcAttack", { attacker: a.attacker ?? npc(), target: a.target ?? "" })],
+  set_lighting: () => ["fa-lightbulb", A("SetLighting")],
+  set_ambience: () => ["fa-music", A("SetAmbience")],
+  set_roll_modifiers: a => ["fa-scale-unbalanced", (a.modifiers ?? []).length ? A("RollModifiers", { list: (a.modifiers ?? []).map(m => m.label).join(", ") }) : A("ClearRollModifiers")],
+  start_combat: () => ["fa-swords", A("StartCombat")],
+  next_turn: () => ["fa-forward-step", A("NextTurn")],
+  end_combat: () => ["fa-flag-checkered", A("EndCombat")],
+  read_story_notes: () => ["fa-book-bookmark", A("ReadStoryNotes")],
+  read_chronicle: () => ["fa-timeline", A("ReadChronicle")],
+  update_story_notes: a => ["fa-pen", A("UpdateStoryNotes", { section: a.section ?? "" })],
+  whisper_player: a => ["fa-user-secret", A("WhisperPlayer", { name: a.player ?? "" })],
+  roll_damage: a => ["fa-droplet", A("RollDamage", { name: a.attacker ?? npc() })],
+  change_scene: a => ["fa-map", A("ChangeScene", { name: a.name ?? A("DefaultScene") })]
 };
 
 /* -------------------------------------------- */
@@ -154,9 +161,10 @@ function sceneLine() {
  * @returns {Promise<{text: string, drafts: object[]}>}
  */
 export async function askCogm(text, { kind = "ask" } = {}) {
-  if (!game.user.isGM) throw new Error("Only the Storyteller can use the co-GM.");
-  if (!aiReady()) throw new Error("Set up the AI Assistant first: Game Settings → System Settings → Configure AI Assistant.");
-  if (busy) throw new Error("The co-GM is still working on the last request.");
+  if (!game.user.isGM) throw new Error(t("MTA20.CoGM.Error.OnlyStorytellerUse"));
+  if (!tierAllows("cogm")) throw new Error(TIER_OFF());
+  if (!aiReady()) throw new Error(t("MTA20.CoGM.Error.SetUpAi"));
+  if (busy) throw new Error(t("MTA20.CoGM.Error.Busy"));
   const s = load();
   s.history.push({ role: "user", text, kind, time: Date.now() });
   const made = [];
@@ -164,7 +172,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
   refresh();
   try {
     for (let round = 0, max = maxRounds(); round < max; round++) {
-      const r = await chatWithTools({ system: [SYSTEM, sceneLine()], history: forModel(s.history), tools: toolDefsFor(cogmLevel()), signal: busy.signal, maxTokens: 4000 });
+      const r = await chatWithTools({ system: withHouseStyle([SYSTEM, sceneLine()], "cogm"), history: forModel(s.history), tools: toolDefsFor(cogmLevel()), signal: busy.signal, maxTokens: 4000 });
       s.cost += r.cost ?? 0;
       s.model = r.model;
       s.history.push({ role: "assistant", text: r.text ?? "", calls: r.calls ?? [], raw: r.raw, kind });
@@ -184,11 +192,11 @@ export async function askCogm(text, { kind = "ask" } = {}) {
         refresh();
       }
     }
-    const note = "The co-GM stopped after many tool calls without a final answer. Ask again, or more narrowly.";
+    const note = t("MTA20.CoGM.Note.TooManyRounds");
     s.history.push({ role: "note", text: note });
     return { text: note, drafts: made };
   } catch (err) {
-    s.history.push({ role: "note", text: err.kind === "cancelled" ? "Stopped." : `Error: ${err.message}`, error: err.kind !== "cancelled" });
+    s.history.push({ role: "note", text: err.kind === "cancelled" ? t("MTA20.CoGM.Note.Stopped") : t("MTA20.CoGM.Note.Error", { error: err.message }), error: err.kind !== "cancelled" });
     throw err;
   } finally {
     busy = null;
@@ -202,7 +210,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
 /*  Listening to the table                      */
 /* -------------------------------------------- */
 
-const listening = () => S("cogmListen", false) || cogmLevel() >= 3;
+const listening = () => tierAllows("cogm") && (S("cogmListen", false) || cogmLevel() >= 3);
 
 function onChat(m) {
   if (!listening() || game.user !== game.users.activeGM || !aiReady()) return;
@@ -253,14 +261,18 @@ function onAdventure(r) {
   if (game.user !== game.users.activeGM) return;
   const s = load();
   if (!r.ok) {
-    s.history.push({ role: "note", text: `Creating the adventure failed: ${r.error}`, error: true }); save(); refresh();
+    s.history.push({ role: "note", text: t("MTA20.CoGM.Note.AdventureFailed", { error: r.error }), error: true }); save(); refresh();
     if (cogmLevel() >= 3) { listenQueue.push(`Creating the adventure failed: ${r.error}. Tell the Storyteller.`); scheduleListen(); }
     return;
   }
-  ui.notifications.info(`Co-GM: the adventure "${r.journal}" is ready.`);
+  ui.notifications.info(t("MTA20.CoGM.Notify.AdventureReady", { name: r.journal }));
   const what = `The adventure "${r.journal}" is ready after ${r.minutes} minutes: maps ${r.maps.length ? r.maps.join(", ") : "none"}, ${r.npcs} NPCs, ${r.items} items${r.failed.length ? `; not built: ${r.failed.join("; ")}` : ""}.`;
   if (cogmLevel() >= 3) { listenQueue.push(`${what} Next: read it (read_journal "${r.journal}"), prepare the story bible from it (replace every section), change_scene to its first map, and start the session for the players.`); scheduleListen(); }
-  else { s.history.push({ role: "note", text: what }); save(); refresh(); }
+  else {
+    const shown = t(r.failed.length ? "MTA20.CoGM.Note.AdventureReadyFailed" : "MTA20.CoGM.Note.AdventureReady", { name: r.journal, minutes: r.minutes,
+      maps: r.maps.length ? r.maps.join(", ") : t("MTA20.CoGM.Note.NoMaps"), npcs: r.npcs, items: r.items, failed: r.failed.join("; ") });
+    s.history.push({ role: "note", text: shown }); save(); refresh();
+  }
 }
 
 export function registerCogm() {
@@ -273,7 +285,7 @@ export function registerCogm() {
   // Drafts (from this window's AI or from Claude Desktop) appear in the window.
   Hooks.on("mta20CogmDrafts", d => {
     if (d?.status === "pending" && d.source === "claude" && !CogmWindow.instance?.rendered) {
-      ui.notifications.info("Claude drafted something for the table: review it in the Co-GM window.");
+      ui.notifications.info(t("MTA20.CoGM.Notify.ClaudeDrafted"));
       openCogm();
     }
     refresh();
@@ -282,7 +294,8 @@ export function registerCogm() {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
     const m = text.match(/^\/co-?gm\b\s*(.*)$/i);
     if (!m) return true;
-    if (!game.user.isGM) { ui.notifications.warn("Only the Storyteller can ask the co-GM."); return false; }
+    if (!game.user.isGM) { ui.notifications.warn(t("MTA20.CoGM.Notify.OnlyStorytellerAsk")); return false; }
+    if (!tierAllows("cogm")) { ui.notifications.warn(TIER_OFF()); return false; }
     const q = m[1].trim();
     if (!q) { openCogm(); return false; }
     askFromChat(q);
@@ -298,20 +311,21 @@ export function registerCogm() {
 
 async function askFromChat(q) {
   const whisper = ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id);
-  const note = html => ChatMessage.implementation.create({ speaker: { alias: "Co-GM" }, whisper, content: `<div class="mta-card mta-cogm-note">${html}</div>`, flags: { mta20: { kind: "cogmNote", cogm: true } } });
-  ui.notifications.info("Asking the co-GM…");
+  const note = html => ChatMessage.implementation.create({ speaker: { alias: t("MTA20.CoGM.Speaker.CoGM") }, whisper, content: `<div class="mta-card mta-cogm-note">${html}</div>`, flags: { mta20: { kind: "cogmNote", cogm: true } } });
+  ui.notifications.info(t("MTA20.CoGM.Notify.Asking"));
   try {
     const { text, drafts } = await askCogm(q, { kind: "chat" });
-    const paras = md(text || "(No answer.)");
+    const paras = md(text || t("MTA20.CoGM.Chat.NoAnswer"));
     const pending = drafts.filter(id => draftList().find(d => d.id === id && d.status === "pending")).length;
-    await note(`<p class="mta-hint"><b>You asked:</b> ${esc(q)}</p>${paras}${pending ? `<p><a class="mta-chat-btn" data-cogm-open><i class="fa-solid fa-wand-sparkles"></i> ${pending} draft${pending > 1 ? "s" : ""} waiting: open the Co-GM window</a></p>` : ""}`);
+    await note(`<p class="mta-hint">${t("MTA20.CoGM.Chat.YouAsked", { question: esc(q) })}</p>${paras}${pending ? `<p><a class="mta-chat-btn" data-cogm-open><i class="fa-solid fa-wand-sparkles"></i> ${t(pending > 1 ? "MTA20.CoGM.Chat.DraftsWaitingOther" : "MTA20.CoGM.Chat.DraftsWaitingOne", { n: pending })}</a></p>` : ""}`);
   } catch (err) {
-    await note(`<p>The co-GM couldn't answer: ${esc(err.message)}</p>`);
+    await note(`<p>${t("MTA20.CoGM.Chat.CouldNotAnswer", { error: esc(err.message) })}</p>`);
   }
 }
 
 export function openCogm() {
-  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can use the co-GM.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.CoGM.Error.OnlyStorytellerUse"));
+  if (!tierAllows("cogm")) return ui.notifications.warn(TIER_OFF());
   (CogmWindow.instance ??= new CogmWindow()).render(true);
 }
 
@@ -323,10 +337,10 @@ function refresh() { if (CogmWindow.instance?.rendered) CogmWindow.instance.rend
 /*  The window                                  */
 /* -------------------------------------------- */
 
-const paras = t => String(t ?? "").trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+const paras = x => String(x ?? "").trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
 /** The AI's replies: paragraphs, "- " lists, **bold** and *italics* (everything else escaped). */
-const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<i>$2</i>").replace(/(^|\W)_(?!\s)(.+?)_(?!\w)/g, "$1<i>$2</i>");
-const md = t => String(t ?? "").trim().split(/\n{2,}/).map(block => {
+const inline = x => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<i>$2</i>").replace(/(^|\W)_(?!\s)(.+?)_(?!\w)/g, "$1<i>$2</i>");
+const md = x => String(x ?? "").trim().split(/\n{2,}/).map(block => {
   const lines = block.split("\n");
   if (lines.every(l => /^\s*[-*•]\s+/.test(l))) return `<ul>${lines.map(l => `<li>${inline(l.replace(/^\s*[-*•]\s+/, ""))}</li>`).join("")}</ul>`;
   return `<p>${lines.map(inline).join("<br>")}</p>`;
@@ -335,7 +349,7 @@ const md = t => String(t ?? "").trim().split(/\n{2,}/).map(block => {
 export class CogmWindow extends ApplicationV2 {
   static instance = null;
   static DEFAULT_OPTIONS = {
-    id: "mta20-cogm", classes: ["mta20", "mta-cogm"], window: { title: "Co-GM", icon: "fa-solid fa-hat-wizard", resizable: true },
+    id: "mta20-cogm", classes: ["mta20", "mta-cogm"], window: { title: "MTA20.CoGM.Window.Title", icon: "fa-solid fa-hat-wizard", resizable: true },
     position: { width: 440, height: 680 }
   };
   #draftText = "";   // the input box survives re-renders
@@ -355,8 +369,8 @@ export class CogmWindow extends ApplicationV2 {
         if (h.kind === "listen") items.push(`<div class="cg-update"><i class="fa-solid fa-ear-listen"></i> ${esc(h.text.replace(/^\[Table update\]\s*/, "").replace(/\n- /g, " · ").replace(/^- /, ""))}</div>`);
         else items.push(`<div class="cg-me">${h.kind === "chat" ? `<small>/cogm</small> ` : ""}${esc(h.text)}</div>`);
       } else if (h.role === "assistant") {
-        const t = String(h.text ?? "").trim();
-        if (t && !(h.kind === "listen" && t === NOTHING)) items.push(`<div class="cg-ai">${md(t)}</div>`);
+        const txt = String(h.text ?? "").trim();
+        if (txt && !(h.kind === "listen" && txt === NOTHING)) items.push(`<div class="cg-ai">${md(txt)}</div>`);
       } else if (h.role === "tool") {
         let res = {}; try { res = JSON.parse(h.result); } catch {}
         if (res.draftId) {
@@ -364,72 +378,72 @@ export class CogmWindow extends ApplicationV2 {
           if (d) { shown.add(d.id); items.push(this.#draftCard(d)); continue; }
         }
         const [icon, label] = (ACTIVITY[h.name] ?? (() => ["fa-gear", h.name]))(h.args ?? {});
-        items.push(`<span class="cg-chip${res.error ? " err" : ""}" data-tooltip="${esc(res.error ?? "")}"><i class="fa-solid ${icon}"></i> ${esc(label)}${res.error ? " (failed)" : ""}</span>`);
+        items.push(`<span class="cg-chip${res.error ? " err" : ""}" data-tooltip="${esc(res.error ?? "")}"><i class="fa-solid ${icon}"></i> ${esc(res.error ? t("MTA20.CoGM.Window.ChipFailed", { label }) : label)}</span>`);
       } else if (h.role === "note") items.push(`<div class="cg-note${h.error ? " err" : ""}">${esc(h.text)}</div>`);
     }
     // Drafts that came from Claude Desktop (not part of this conversation).
     const outside = drafts.filter(d => d.status === "pending" && !shown.has(d.id));
     const header = `<div class="cg-bar">
-        <span class="cg-model">${ready ? `${esc(s.model ?? cfg.model)} · ${money(s.cost || 0)} this session` : "AI Assistant not set up"}</span>
-        <a data-act="bible" data-tooltip="The story bible: the co-GM's notes on the chronicle (only you can see it)"><i class="fa-solid fa-book-bookmark"></i></a>
-        <a data-act="new" data-tooltip="New session (clears this conversation and its drafts; the story bible stays)"><i class="fa-solid fa-broom"></i></a>
-        <a data-act="setup" data-tooltip="Claude Desktop and the co-GM bridge"><i class="fa-solid fa-plug"></i></a>
+        <span class="cg-model">${ready ? t("MTA20.CoGM.Window.ModelCost", { model: esc(s.model ?? cfg.model), cost: money(s.cost || 0) }) : t("MTA20.CoGM.Window.NotSetUp")}</span>
+        <a data-act="bible" data-tooltip="${esc(t("MTA20.CoGM.Window.BibleTip"))}"><i class="fa-solid fa-book-bookmark"></i></a>
+        <a data-act="new" data-tooltip="${esc(t("MTA20.CoGM.Window.NewTip"))}"><i class="fa-solid fa-broom"></i></a>
+        <a data-act="setup" data-tooltip="${esc(t("MTA20.CoGM.Window.SetupTip"))}"><i class="fa-solid fa-plug"></i></a>
       </div>
-      <div class="cg-levels" role="radiogroup" aria-label="AI control level">${Object.entries(LEVELS).map(([n, l]) =>
+      <div class="cg-levels" role="radiogroup" aria-label="${esc(t("MTA20.CoGM.Window.LevelsAria"))}">${Object.entries(LEVELS).map(([n, l]) =>
         `<button type="button" class="${cogmLevel() === Number(n) ? "active" : ""}" data-level="${n}" data-tooltip="${esc(l.hint)}" aria-pressed="${cogmLevel() === Number(n)}"><i class="fa-solid ${l.icon}"></i> ${n}. ${esc(l.label)}</button>`).join("")}</div>
       <div class="cg-toggles">
-        <label class="mta-check" data-tooltip="Narration, NPC lines and roll requests wait for you to post them"><input type="checkbox" data-set="cogmDrafts" ${S("cogmDrafts", true) ? "checked" : ""}/> <span>Drafts first</span></label>
-        <label class="mta-check" data-tooltip="${cogmLevel() >= 3 ? "Always on at level 3 (Game master)" : "The co-GM follows players' chat and rolls (and NPC turns, at level 2) and offers drafts by itself; uses AI credit"}"><input type="checkbox" data-set="cogmListen" ${listening() ? "checked" : ""} ${cogmLevel() >= 3 ? "disabled" : ""}/> <span>Listen to the table</span></label>
+        <label class="mta-check" data-tooltip="${esc(t("MTA20.CoGM.Window.DraftsTip"))}"><input type="checkbox" data-set="cogmDrafts" ${S("cogmDrafts", true) ? "checked" : ""}/> <span>${t("MTA20.CoGM.Window.Drafts")}</span></label>
+        <label class="mta-check" data-tooltip="${esc(t(cogmLevel() >= 3 ? "MTA20.CoGM.Window.ListenTipLevel3" : "MTA20.CoGM.Window.ListenTip"))}"><input type="checkbox" data-set="cogmListen" ${listening() ? "checked" : ""} ${cogmLevel() >= 3 ? "disabled" : ""}/> <span>${t("MTA20.CoGM.Window.Listen")}</span></label>
       </div>`;
-    const empty = ready ? `<div class="cg-empty"><p>Ask anything about the game in front of you. The co-GM can look at the scene, the map, the characters, chat and the rules, and draft narration, NPC lines and roll requests for you to post.</p><p class="mta-hint">Tip: <code>/cogm your question</code> in chat asks without opening this window.</p></div>`
-      : `<div class="cg-empty"><p>Choose a text AI and enter its key first: <a data-act="ai">Configure AI Assistant</a>. Grok, Claude, ChatGPT and Gemini all work.</p></div>`;
+    const empty = ready ? `<div class="cg-empty"><p>${t("MTA20.CoGM.Window.EmptyReady")}</p><p class="mta-hint">${t("MTA20.CoGM.Window.EmptyTip")}</p></div>`
+      : `<div class="cg-empty"><p>${t("MTA20.CoGM.Window.EmptyNotReady", { link: `<a data-act="ai">${t("MTA20.CoGM.Window.ConfigureAi")}</a>` })}</p></div>`;
     el.innerHTML = `${header}
       <div class="cg-log">${items.length ? items.join("") : empty}
-        ${outside.length ? `<div class="cg-outside"><div class="cg-note">Waiting drafts</div>${outside.map(d => this.#draftCard(d)).join("")}</div>` : ""}
-        ${pendingCount() > 1 ? `<div class="cg-allbar"><button type="button" data-act="all"><i class="fa-solid fa-check-double"></i> Approve all ${pendingCount()} in order</button></div>` : ""}
-        ${busy ? `<div class="cg-busy"><i class="fa-solid fa-spinner fa-spin"></i> Thinking… <a data-act="stop">Stop</a></div>` : ""}
+        ${outside.length ? `<div class="cg-outside"><div class="cg-note">${t("MTA20.CoGM.Window.WaitingDrafts")}</div>${outside.map(d => this.#draftCard(d)).join("")}</div>` : ""}
+        ${pendingCount() > 1 ? `<div class="cg-allbar"><button type="button" data-act="all"><i class="fa-solid fa-check-double"></i> ${t("MTA20.CoGM.Window.ApproveAll", { n: pendingCount() })}</button></div>` : ""}
+        ${busy ? `<div class="cg-busy"><i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.CoGM.Window.Thinking")} <a data-act="stop">${t("MTA20.Common.Stop")}</a></div>` : ""}
       </div>
       <div class="cg-quick" ${ready ? "" : "hidden"}>
-        <button type="button" data-q="What's happening at the table right now? Brief me.">What's happening?</button>
-        <button type="button" data-q="Suggest a twist that fits this scene and the characters.">Suggest a twist</button>
-        <button type="button" data-q="Describe the scene for the players, as a narration draft.">Describe the scene</button>
-        <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">NPCs' next move</button>
-        ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">Run this NPC's turn</button>` : ""}
-        ${cogmLevel() >= 3 ? `<button type="button" data-q="Create a new adventure for this group with create_adventure. If I've given you an idea in this conversation, use it; otherwise invent one around the player characters. Tell me in two sentences what you're making.">Create an adventure</button>` : ""}
-        ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">Prepare the story bible</button>
-        <button type="button" data-q="Start the session. If this world has no adventure yet, create one first and wait until it's ready. Otherwise: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">Start the session</button>` : ""}
+        <button type="button" data-q="What's happening at the table right now? Brief me.">${t("MTA20.CoGM.Quick.WhatsHappening")}</button>
+        <button type="button" data-q="Suggest a twist that fits this scene and the characters.">${t("MTA20.CoGM.Quick.Twist")}</button>
+        <button type="button" data-q="Describe the scene for the players, as a narration draft.">${t("MTA20.CoGM.Quick.Describe")}</button>
+        <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">${t("MTA20.CoGM.Quick.NpcsNext")}</button>
+        ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">${t("MTA20.CoGM.Quick.RunNpcTurn")}</button>` : ""}
+        ${cogmLevel() >= 3 ? `<button type="button" data-q="Create a new adventure for this group with create_adventure. If I've given you an idea in this conversation, use it; otherwise invent one around the player characters. Tell me in two sentences what you're making.">${t("MTA20.CoGM.Quick.CreateAdventure")}</button>` : ""}
+        ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">${t("MTA20.CoGM.Quick.PrepareBible")}</button>
+        <button type="button" data-q="Start the session. If this world has no adventure yet, create one first and wait until it's ready. Otherwise: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">${t("MTA20.CoGM.Quick.StartSession")}</button>` : ""}
       </div>
-      <form class="cg-input"><textarea name="q" rows="2" placeholder="Ask the co-GM" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
-        <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="Send (Enter; Shift+Enter for a new line)"><i class="fa-solid fa-paper-plane"></i></button></form>`;
+      <form class="cg-input"><textarea name="q" rows="2" placeholder="${esc(t("MTA20.CoGM.Window.Placeholder"))}" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
+        <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="${esc(t("MTA20.CoGM.Window.SendTip"))}"><i class="fa-solid fa-paper-plane"></i></button></form>`;
     return el;
   }
 
   #draftCard(d) {
     const a = d.args ?? {};
-    const status = d.status !== "pending" ? `<span class="cg-done">${d.status === "posted" ? (["narrate", "npc_say", "request_roll"].includes(d.tool) ? "Posted" : "Done") : "Discarded"}</span>` : "";
+    const status = d.status !== "pending" ? `<span class="cg-done">${t(d.status === "posted" ? (["narrate", "npc_say", "request_roll"].includes(d.tool) ? "MTA20.CoGM.Draft.Posted" : "MTA20.Common.Done") : "MTA20.CoGM.Draft.Discarded")}</span>` : "";
     const from = d.source === "claude" ? ` <small>(Claude)</small>` : "";
     const editing = this.#editing.has(d.id) && d.status === "pending";
     let body;
     if (d.tool === "narrate") body = editing ? `<textarea data-edit="text" rows="4">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
-    else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">“${esc(a.text)}”</div>`;
+    else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${t("MTA20.CoGM.Draft.Quote", { text: esc(a.text) })}</div>`;
     else if (d.tool === "request_roll" || d.tool === "roll_for_npc") {
       const n = Number(a.dice) || 0;
-      const diceText = n ? `, ${n > 0 ? "+" : "−"}${Math.abs(n)} ${Math.abs(n) === 1 ? "die" : "dice"}${a.dice_reason ? ` (${esc(a.dice_reason)})` : ""}` : "";
+      const diceText = n ? (a.dice_reason ? t("MTA20.CoGM.Draft.ExtraDiceReason", { dice: diceWord(n), reason: esc(a.dice_reason) }) : t("MTA20.CoGM.Draft.ExtraDice", { dice: diceWord(n) })) : "";
       body = editing
-        ? `<div class="cg-edit-row"><label>Difficulty <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>
-            <label>Dice ± <input type="number" data-edit="dice" min="-10" max="10" value="${esc(n)}"/></label></div>
-           <input type="text" data-edit="dice_reason" placeholder="Why the dice (shown on the card)" value="${esc(a.dice_reason ?? "")}"/>
+        ? `<div class="cg-edit-row"><label>${t("MTA20.Common.Difficulty")} <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>
+            <label>${t("MTA20.CoGM.Draft.DiceLabel")} <input type="number" data-edit="dice" min="-10" max="10" value="${esc(n)}"/></label></div>
+           <input type="text" data-edit="dice_reason" placeholder="${esc(t("MTA20.CoGM.Draft.DiceReasonPlaceholder"))}" value="${esc(a.dice_reason ?? "")}"/>
            ${d.tool === "request_roll" ? `<textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>` : ""}`
-        : `<div>${esc((a.traits ?? []).join(" + "))}, difficulty ${esc(a.difficulty ?? 6)}${diceText}${a.successes_needed > 1 ? `, ${esc(a.successes_needed)} successes` : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+        : `<div>${t("MTA20.CoGM.Draft.Summary", { traits: esc((a.traits ?? []).join(" + ")), difficulty: esc(a.difficulty ?? 6) })}${diceText}${a.successes_needed > 1 ? t("MTA20.CoGM.Draft.ExtraSuccesses", { n: esc(a.successes_needed) }) : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
     }
     else if (d.tool === "whisper_player") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
     else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
-        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${d.tool === "request_roll" ? "Send to chat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "Post" : "Do it"}</button>
-        ${d.tool === "narrate" && voiceReady() ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> Post and read aloud</button>` : ""}
-        ${["narrate", "npc_say", "request_roll", "roll_for_npc", "whisper_player"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${editing ? "Done" : "Edit"}</button>` : ""}
-        <button type="button" data-discard="${d.id}">Discard</button></div>`;
-    return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> Draft: ${esc(d.title ?? d.tool)}${from} ${status}</div>${body}${buttons}</div>`;
+        <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${t(d.tool === "request_roll" ? "MTA20.CoGM.Draft.SendToChat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "MTA20.CoGM.Draft.Post" : "MTA20.CoGM.Draft.DoIt")}</button>
+        ${d.tool === "narrate" && voiceReady() ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> ${t("MTA20.CoGM.Draft.PostAloud")}</button>` : ""}
+        ${["narrate", "npc_say", "request_roll", "roll_for_npc", "whisper_player"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${t(editing ? "MTA20.Common.Done" : "MTA20.Common.Edit")}</button>` : ""}
+        <button type="button" data-discard="${d.id}">${t("MTA20.CoGM.Draft.Discard")}</button></div>`;
+    return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> ${t("MTA20.CoGM.Draft.Head", { title: esc(d.title ?? d.tool) })}${from} ${status}</div>${body}${buttons}</div>`;
   }
 
   _replaceHTML(result, content) {
@@ -447,26 +461,26 @@ export class CogmWindow extends ApplicationV2 {
       // A Game master runs the game itself: Drafts first goes off. Levels 1 and 2 assist, so it comes back on.
       // (Either way the Storyteller can change it afterwards.)
       await game.settings.set("mta20", "cogmDrafts", n < 3);
-      load().history.push({ role: "note", text: `Control level ${n}: ${LEVELS[n].label}. ${LEVELS[n].hint} Drafts first is ${n < 3 ? "on: you approve each step" : "off: it acts at once (tick it to approve each step)"}.` });
+      load().history.push({ role: "note", text: t(n < 3 ? "MTA20.CoGM.Note.LevelDraftsOn" : "MTA20.CoGM.Note.LevelDraftsOff", { n, label: LEVELS[n].label, hint: LEVELS[n].hint }) });
       save();
       this.render();
     }));
     result.querySelector("[data-act=all]")?.addEventListener("click", async () => {
       for (const d of draftList().filter(x => x.status === "pending").sort((x, y) => x.created - y.created)) {
         try { await postDraft(d.id); }
-        catch (err) { ui.notifications.error(`Stopped at "${d.title}": ${err.message}`); break; }
+        catch (err) { ui.notifications.error(t("MTA20.CoGM.Error.StoppedAt", { title: d.title, error: err.message })); break; }
       }
       this.render();
     });
     result.querySelectorAll("[data-set]").forEach(cb => cb.addEventListener("change", async () => { await game.settings.set("mta20", cb.dataset.set, cb.checked); this.render(); }));
     result.querySelector("[data-act=new]")?.addEventListener("click", async () => {
-      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "New co-GM session" }, content: "<p>Clear this conversation and discard its waiting drafts?</p>" });
+      const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "MTA20.CoGM.Window.NewSessionTitle" }, content: `<p>${t("MTA20.CoGM.Window.NewSessionConfirm")}</p>` });
       if (ok) newSession();
     });
     result.querySelector("[data-act=bible]")?.addEventListener("click", async () => {
       const j = bibleJournal();
       if (j) return j.sheet.render(true);
-      ui.notifications.info(cogmLevel() >= 3 ? "There's no story bible yet: use Prepare the story bible." : "There's no story bible yet. At level 3 (Game master) the co-GM can prepare one, or ask it to write story notes.");
+      ui.notifications.info(t(cogmLevel() >= 3 ? "MTA20.CoGM.Notify.NoBible" : "MTA20.CoGM.Notify.NoBibleLow"));
     });
     result.querySelector("[data-act=stop]")?.addEventListener("click", () => busy?.abort());
     result.querySelector("[data-act=setup]")?.addEventListener("click", async () => { const { CogmSetup } = await import("./cogm-bridge.mjs"); new CogmSetup().render(true); });
@@ -481,7 +495,7 @@ export class CogmWindow extends ApplicationV2 {
       const edits = this.#saveEdits(result, id);
       this.#editing.delete(id);
       try { await postDraft(id, { args: edits, readAloud: !!b.dataset.aloud }); }
-      catch (err) { ui.notifications.error(`Couldn't post the draft: ${err.message}`); }
+      catch (err) { ui.notifications.error(t("MTA20.CoGM.Error.CouldNotPost", { error: err.message })); }
       this.render();
     }));
     result.querySelectorAll("[data-discard]").forEach(b => b.addEventListener("click", () => { discardDraft(b.dataset.discard); this.render(); }));
@@ -496,7 +510,7 @@ export class CogmWindow extends ApplicationV2 {
     card.querySelectorAll("[data-edit]").forEach(i => { edits[i.dataset.edit] = i.type === "number" ? Number(i.value) : i.value; });
     Object.assign(d.args, edits);
     // The draft's title follows the edits (difficulty, dice).
-    if ("difficulty" in edits || "dice" in edits) d.title = d.title.replace(/( [+−]\d+ di(?:e|ce))?, difficulty \d+/, `${Number(d.args.dice) ? ` ${d.args.dice > 0 ? "+" : "−"}${Math.abs(d.args.dice)} ${Math.abs(d.args.dice) === 1 ? "die" : "dice"}` : ""}, difficulty ${d.args.difficulty}`);
+    if ("difficulty" in edits || "dice" in edits) d.title = draftTitle(d.tool, d.args) ?? d.title;
     return edits;
   }
 
@@ -505,7 +519,7 @@ export class CogmWindow extends ApplicationV2 {
     if (!q || busy) return;
     this.#draftText = "";
     try { await askCogm(q, { kind: "ask" }); }
-    catch (err) { if (err.kind !== "cancelled") ui.notifications.error(`Co-GM: ${err.message}`); }
+    catch (err) { if (err.kind !== "cancelled") ui.notifications.error(t("MTA20.CoGM.Error.Prefixed", { error: err.message })); }
   }
 
   async close(options) { await super.close(options); }

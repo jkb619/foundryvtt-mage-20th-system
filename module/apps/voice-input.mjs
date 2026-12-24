@@ -16,19 +16,26 @@
  */
 import { transcribe, sttReady, startRecording, micProblem } from "../ai/stt.mjs";
 import { voiceprint, recognise, learn, learning, linePrints } from "./voice-learn.mjs";
+import { adv } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
-const MAX_SECONDS = 30, MIN_SECONDS = 0.4;
+const MIN_SECONDS = 0.4;
+/** The longest recording, in seconds (AI Assistant → Speech to text → Advanced; 30 by default). */
+export const maxSeconds = () => adv("advSttMaxSeconds");
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 let rec = null, starting = null;
-/** Clips per player per minute, and how many at once, that the Storyteller's browser will transcribe. */
-export const STT_LIMIT = { perMinute: 8, atOnce: 1 };
+/**
+ * Clips per player per minute, and how many at once, that the Storyteller's browser will transcribe: 8 a minute, one at
+ * a time, unless the Storyteller changes them (AI Assistant → Speech to text → Advanced).
+ */
+export const sttLimit = () => ({ perMinute: adv("advSttPerMinute"), atOnce: adv("advSttAtOnce") });
 const sttLoad = new Map();   // userId -> { times: [ms], busy }
 
 /* ---------------- recording ---------------- */
 
-function indicator(on, text = "Listening… let go to send") {
+function indicator(on, text = t("MTA20.VoiceInput.Listening")) {
   let el = document.getElementById("mta-ptt-indicator");
   if (!on) { el?.remove(); document.querySelectorAll(".mta-ptt-btn").forEach(b => b.classList.remove("active")); return; }
   if (!el) { el = document.createElement("div"); el.id = "mta-ptt-indicator"; document.body.append(el); }
@@ -39,10 +46,10 @@ function indicator(on, text = "Listening… let go to send") {
 /** Start listening (key or button down). */
 export async function pttStart() {
   if (rec || starting) return;
-  if (!game.users.activeGM) return ui.notifications.warn("Speech to chat needs the Storyteller online: their browser turns speech into text.");
+  if (!game.users.activeGM) return ui.notifications.warn(t("MTA20.VoiceInput.Warn.NeedsGm"));
   const problem = micProblem(); if (problem) return ui.notifications.warn(problem);
-  starting = startRecording({ maxSeconds: MAX_SECONDS }).then(r => { rec = r; indicator(true); }, err => {
-    ui.notifications.warn(err.name === "NotAllowedError" ? "The browser was refused the microphone: allow it for this site." : `The microphone didn't start: ${err.message}`);
+  starting = startRecording({ maxSeconds: maxSeconds() }).then(r => { rec = r; indicator(true); }, err => {
+    ui.notifications.warn(err.name === "NotAllowedError" ? t("MTA20.VoiceInput.Warn.MicRefused") : t("MTA20.VoiceInput.Warn.MicFailed", { message: err.message }));
   }).finally(() => { starting = null; });
   await starting;
 }
@@ -53,12 +60,12 @@ export async function pttStop() {
   if (starting) await starting.catch(() => {});
   if (!rec) return;
   const r = rec; rec = null;
-  indicator(true, "Turning that into words…");
+  indicator(true, t("MTA20.VoiceInput.Transcribing"));
   try {
     const { blob, seconds } = await r.stop();
     if (seconds < MIN_SECONDS || !blob.size) return indicator(false);
     await handleClip(blob, seconds);
-  } catch (err) { ui.notifications.warn(`Speech to text: ${err.message}`); }
+  } catch (err) { ui.notifications.warn(t("MTA20.VoiceInput.Warn.SttFailed", { message: err.message })); }
   finally { indicator(false); }
 }
 
@@ -76,22 +83,22 @@ export function nameHints() {
 export async function clipToText(blob, seconds) {
   const gm = game.users.activeGM;
   if (gm?.isSelf || (game.user.isGM && sttReady())) {
-    if (!sttReady()) throw new Error("No speech-to-text provider is set up (AI Assistant → Speech to text).");
+    if (!sttReady()) throw new Error(t("MTA20.Stt.Error.NoProvider"));
     return transcribe(blob, { seconds, hints: nameHints() });
   }
-  if (!gm) throw new Error("the Storyteller isn't online.");
-  if (!game.user.hasPermission("QUERY_USER")) throw new Error("your role can't send recordings to the Storyteller (Foundry's \"Query other users\" permission).");
+  if (!gm) throw new Error(t("MTA20.VoiceInput.Error.GmOffline"));
+  if (!game.user.hasPermission("QUERY_USER")) throw new Error(t("MTA20.VoiceInput.Error.NoQueryPermission"));
   const data = await toBase64(blob);
   let r;
-  try { r = await gm.query("mta20.stt", { type: blob.type || "audio/webm", seconds, data }, { timeout: 30000 }); }
-  catch (err) { throw new Error(/timed? ?out/i.test(err.message) ? "the Storyteller's browser didn't answer." : err.message); }
+  try { r = await gm.query("mta20.stt", { type: blob.type || "audio/webm", seconds, data }, { timeout: Math.max(30000, maxSeconds() * 1000) }); }
+  catch (err) { throw new Error(/timed? ?out/i.test(err.message) ? t("MTA20.VoiceInput.Error.GmNoAnswer") : err.message); }
   if (r?.error) throw new Error(r.error);
   return r?.text ?? "";
 }
 
 /**
  * The Storyteller's browser: transcribe a player's clip and return the words (to that player only). `user` is the
- * sender as Foundry's server reports it: it must be an active user, within the limit (STT_LIMIT).
+ * sender as Foundry's server reports it: it must be an active user, within the limit (sttLimit).
  */
 export async function answerRequest(msg, { user = null } = {}) {
   let reply;
@@ -99,15 +106,15 @@ export async function answerRequest(msg, { user = null } = {}) {
   const load = from ? (sttLoad.get(from) ?? sttLoad.set(from, { times: [], busy: 0 }).get(from)) : null;
   let counted = false;
   try {
-    if (!user || !user.active) throw new Error("that recording didn't come from a connected player.");
-    if (!S("sttEnabled")) throw new Error("the Storyteller has speech to chat turned off.");
-    const now = Date.now(); load.times = load.times.filter(t => now - t < 60000);
-    if (load.busy >= STT_LIMIT.atOnce) throw new Error("one recording at a time, please: the last one is still being turned into text.");
-    if (load.times.length >= STT_LIMIT.perMinute) throw new Error(`that's ${STT_LIMIT.perMinute} recordings in a minute; wait a moment.`);
+    if (!user || !user.active) throw new Error(t("MTA20.VoiceInput.Error.NotConnected"));
+    if (!S("sttEnabled")) throw new Error(t("MTA20.VoiceInput.Error.Off"));
+    const now = Date.now(), limit = sttLimit(); load.times = load.times.filter(t => now - t < 60000);
+    if (load.busy >= limit.atOnce) throw new Error(limit.atOnce === 1 ? t("MTA20.VoiceInput.Error.AtOnceOne") : t("MTA20.VoiceInput.Error.AtOnceOther", { n: limit.atOnce }));
+    if (load.times.length >= limit.perMinute) throw new Error(t(limit.perMinute === 1 ? "MTA20.VoiceInput.Error.PerMinuteOne" : "MTA20.VoiceInput.Error.PerMinuteOther", { n: limit.perMinute }));
     load.times.push(now); load.busy++; counted = true;
-    if (!sttReady()) throw new Error("the Storyteller hasn't set up speech to text (AI Assistant → Speech to text).");
-    if (typeof msg.data !== "string" || msg.data.length > 4_000_000) throw new Error("that recording is too long.");
-    const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(MAX_SECONDS, Number(msg.seconds) || 0) || null, hints: nameHints() });
+    if (!sttReady()) throw new Error(t("MTA20.VoiceInput.Error.GmNoStt"));
+    if (typeof msg.data !== "string" || msg.data.length > 4_000_000) throw new Error(t("MTA20.VoiceInput.Error.TooLong"));
+    const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(maxSeconds(), Number(msg.seconds) || 0) || null, hints: nameHints() });
     reply = { text };
   } catch (err) { reply = { error: err.message }; }
   finally { if (counted) load.busy--; }
@@ -201,12 +208,13 @@ export function spokenLine(text, print = null) {
   if (!who && game.user.character) who = { actor: game.user.character };
   const speaker = who ? ChatMessage.implementation.getSpeaker({ token: who.token, actor: who.actor }) : ChatMessage.implementation.getSpeaker();
   const flags = { spoken: true, ...(who ? {} : { unnamed: true }), ...(voice ? { voice } : {}) };
-  const mic = voice?.sure ? `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i> <i class="fa-solid fa-wave-square" data-tooltip="Recognised by voice (${voice.score}%). Wrong? Right-click → Spoken by…"></i>`
-    : voice ? `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i> <span class="mta-voice-guess" data-tooltip="By voice, ${voice.score}% like ${esc(voice.name)}: not sure enough to say. Right-click → Spoken by…">${esc(voice.name)}?</span>`
-    : `<i class="fa-solid fa-microphone" data-tooltip="Spoken"></i>`;
+  const spoken = `<i class="fa-solid fa-microphone" data-tooltip="${t("MTA20.VoiceInput.Spoken")}"></i>`;
+  const mic = voice?.sure ? `${spoken} <i class="fa-solid fa-wave-square" data-tooltip="${t("MTA20.VoiceInput.Recognised", { score: voice.score })}"></i>`
+    : voice ? `${spoken} <span class="mta-voice-guess" data-tooltip="${t("MTA20.VoiceInput.Guess", { score: voice.score, name: esc(voice.name) })}">${t("MTA20.VoiceInput.GuessName", { name: esc(voice.name) })}</span>`
+    : spoken;
   return { speaker, text: named?.text ?? String(text ?? "").trim(), named: !!named, anonymous: !who, flags, flavor: mic, print };
 }
-const SAY_WHO = "Say who's speaking first at a shared computer, e.g. \"Pip: I attack the alligator\" or \"Pip attacks the alligator\".";
+const SAY_WHO = "MTA20.VoiceInput.SayWho";
 const startsWithI = t => /^(i|i'm|im|me|my)\b/i.test(t);
 
 /** Transcripts put in this browser's chat box, so the line sent from it is known as spoken. */
@@ -216,10 +224,10 @@ const byKey = new Map();
 
 export async function deliver(text, { print = null } = {}) {
   text = String(text ?? "").trim();
-  if (!text) return ui.notifications.info("Nothing was heard. Hold the key (or the microphone button) while you speak.");
+  if (!text) return ui.notifications.info(t("MTA20.VoiceInput.NothingHeard"));
   if (S("sttSendNow")) {
     const line = spokenLine(text, print);
-    if (line.anonymous && startsWithI(line.text)) ui.notifications.info(SAY_WHO);
+    if (line.anonymous && startsWithI(line.text)) ui.notifications.info(t(SAY_WHO));
     const m = await ChatMessage.implementation.create({ speaker: line.speaker, content: `<p>${esc(line.text)}</p>`, flavor: line.flavor, flags: { mta20: line.flags } });
     if (m && print) linePrints.set(m.id, print);
     return m;
@@ -227,7 +235,7 @@ export async function deliver(text, { print = null } = {}) {
   recent.push({ text: norm(text), at: Date.now(), print });
   if (recent.length > 10) recent.shift();
   const box = document.querySelector("#chat-message");
-  if (!box) return ui.notifications.info(`Heard: ${text}`);
+  if (!box) return ui.notifications.info(t("MTA20.VoiceInput.Heard", { text }));
   const before = String(box.value ?? "").replace(/<[^>]+>/g, "").trim();
   // The chat box is a live editor: type into it (as the keyboard would) at the end of what's there.
   const pm = box.querySelector(".ProseMirror[contenteditable=true]");
@@ -262,7 +270,7 @@ function onPreCreate(message, data, options, userId) {
   // speaker (chat's out-of-character mode, say) is still the selected token's, as "send at once" would make it.
   if (!line.anonymous && (line.named || line.flags.voice?.sure)) Object.assign(update, { speaker: line.speaker, content: `<p>${esc(line.text)}</p>` });
   else if (!line.anonymous && !message.speaker?.actor) update.speaker = line.speaker;
-  if (line.anonymous && startsWithI(line.text)) ui.notifications.info(SAY_WHO);
+  if (line.anonymous && startsWithI(line.text)) ui.notifications.info(t(SAY_WHO));
   message.updateSource(update);
 }
 function onCreate(message) {
@@ -284,8 +292,8 @@ function addButton(root = document) {
   const b = document.createElement("button");
   b.type = "button"; b.className = "ui-control icon fa-solid fa-microphone mta-ptt-btn";
   const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "";
-  b.dataset.tooltip = `Hold to speak into chat${key ? ` (or hold ${key.replace(/^Key/, "").replace("Backquote", "`").replace("Backslash", "\\")})` : ""}: what you say goes into chat as your character (voice chat isn't affected)`;
-  b.setAttribute("aria-label", "Hold to speak into chat");
+  b.dataset.tooltip = key ? t("MTA20.VoiceInput.Button.TooltipKey", { key: key.replace(/^Key/, "").replace("Backquote", "`").replace("Backslash", "\\") }) : t("MTA20.VoiceInput.Button.Tooltip");
+  b.setAttribute("aria-label", t("MTA20.VoiceInput.Button.Label"));
   b.addEventListener("pointerdown", ev => { ev.preventDefault(); b.setPointerCapture?.(ev.pointerId); pttStart(); });
   const up = () => { if (rec || starting) pttStop(); };
   b.addEventListener("pointerup", up);
@@ -296,19 +304,19 @@ function addButton(root = document) {
 export function registerVoiceInput() {
   // A player's clip, sent to the Storyteller's browser alone (see clipToText); only the active Storyteller answers.
   CONFIG.queries["mta20.stt"] = async (data, { user } = {}) => {
-    if (!game.users.activeGM?.isSelf) return { error: "this isn't the Storyteller's browser." };
+    if (!game.users.activeGM?.isSelf) return { error: t("MTA20.VoiceInput.Error.NotGmBrowser") };
     return answerRequest(data ?? {}, { user });
   };
   game.settings.register("mta20", "sttEnabled", {
-    name: "Speech to chat", hint: "Players (and you) can hold a key (\\ by default) or the microphone button by the chat box and speak instead of typing. Your browser turns the speech into text, with the speech-to-text provider in AI Assistant (on your key: each player can send up to 8 recordings a minute). A player's recording goes only to your browser and isn't kept. It never mutes anyone: voice chat carries on. Off until you turn it on.",
+    name: "MTA20.Settings.sttEnabled.Name", hint: "MTA20.Settings.sttEnabled.Hint",
     scope: "world", config: true, type: Boolean, default: false, onChange: () => ui.chat?.render?.()
   });
   game.settings.register("mta20", "sttSendNow", {
-    name: "Speech to chat: send at once", hint: "Off: what you said goes into your chat box to check, then Enter sends it. On: it goes straight to chat as your character.",
+    name: "MTA20.Settings.sttSendNow.Name", hint: "MTA20.Settings.sttSendNow.Hint",
     scope: "client", config: true, type: Boolean, default: false
   });
   game.keybindings.register("mta20", "pushToTalk", {
-    name: "Speech to chat (hold)", hint: "Hold while you speak; let go to turn it into a chat line as your character. It doesn't mute or unmute you: voice chat carries on. (Foundry's own voice-chat push-to-talk is a separate key.)",
+    name: "MTA20.VoiceInput.PushToTalk.Name", hint: "MTA20.VoiceInput.PushToTalk.Hint",
     editable: [{ key: "Backslash" }], repeat: false, precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
     onDown: () => { if (!S("sttEnabled")) return false; pttStart(); return true; },
     onUp: () => { if (rec || starting) { pttStop(); return true; } return false; }

@@ -10,7 +10,7 @@
  * fizzles: a few faint motes rise from the caster and fade. A caster with no token on the scene shows at the target.
  * No strobing (smooth fades, at most two changes a second), still frames for anyone whose system asks for reduced
  * motion, and a per-player off switch ("Sphere effects" in System Settings).
- * Fed by the "mta20Cast" hook (dice/rolls.mjs); shared over the system socket. game.mta20.sphereFx(...) plays one.
+ * Fed by the "mta20Cast" hook (dice/cast.mjs); shared over the system socket. game.mta20.sphereFx(...) plays one.
  */
 const SOCKET = "system.mta20";
 export const COLORS = {
@@ -22,7 +22,7 @@ const S = k => { try { return game.settings.get("mta20", k); } catch { return tr
 
 export function registerSphereFx() {
   game.settings.register("mta20", "sphereEffects", {
-    name: "Sphere effects", hint: "Animated effects on the map when magick lands, in each Sphere's colour. Turn them off if they distract you (this computer only).",
+    name: "MTA20.Settings.sphereEffects.Name", hint: "MTA20.Settings.sphereEffects.Hint",
     scope: "client", config: true, type: Boolean, default: true
   });
   Hooks.on("mta20Cast", onCast);

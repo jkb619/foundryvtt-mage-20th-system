@@ -12,6 +12,7 @@
 import { voiceReady, speak } from "../ai/voice.mjs";
 import { fromGM, localSrc } from "../socket-guard.mjs";
 import { storeImage } from "../ai/images.mjs";
+import { t } from "../i18n.mjs";
 
 const DIR = "mta20-audio";
 const SOCKET = "system.mta20";
@@ -30,7 +31,7 @@ export function registerNarrateVoice() {
     if (!("content" in changes) || message.getFlag("mta20", "kind") !== "prose" || message.getFlag("mta20", "audio")) return;
     if (!game.user.isGM || message.author?.id !== game.user.id || !game.settings.get("mta20", "aiVoiceAuto") || !voiceReady()) return;
     if (/mta-prose pending/.test(message.content)) return;
-    readAloud(message).catch(err => ui.notifications.error(`Reading aloud failed: ${err.message}`));
+    readAloud(message).catch(err => ui.notifications.error(t("MTA20.NarrateVoice.Failed", { message: err.message })));
   });
 }
 
@@ -44,25 +45,25 @@ function decorate(message, html) {
   const button = (icon, label, tip, onClick) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "mta-narrate mta-voice-btn"; b.disabled = working; b.dataset.tooltip = tip;
-    b.innerHTML = working ? `<i class="fa-solid fa-spinner fa-spin"></i> Reading…` : `<i class="fa-solid ${icon}"></i> ${label}`;
+    b.innerHTML = working ? `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.NarrateVoice.Reading")}` : `<i class="fa-solid ${icon}"></i> ${label}`;
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); onClick(); });
     return b;
   };
-  const fail = err => { busy.delete(message.id); ui.chat?.updateMessage?.(message); ui.notifications.error(`Reading aloud failed: ${err.message}`); };
+  const fail = err => { busy.delete(message.id); ui.chat?.updateMessage?.(message); ui.notifications.error(t("MTA20.NarrateVoice.Failed", { message: err.message })); };
   const on = now.get(message.id);
   if (on) {
-    const scope = game.user.isGM && on.everyone ? " for everyone" : "";
-    const ctl = [button(on.paused ? "fa-play" : "fa-pause", on.paused ? "Resume" : "Pause", `${on.paused ? "Resume" : "Pause"} the reading${scope}`, () => control(on.paused ? "resume" : "pause", message.id)),
-      button("fa-stop", "Stop", `Stop the reading${scope}`, () => control("stop", message.id))];
+    const all = game.user.isGM && on.everyone;
+    const ctl = [button(on.paused ? "fa-play" : "fa-pause", t(on.paused ? "MTA20.NarrateVoice.Resume" : "MTA20.NarrateVoice.Pause"), t(on.paused ? (all ? "MTA20.NarrateVoice.ResumeTooltipEveryone" : "MTA20.NarrateVoice.ResumeTooltip") : (all ? "MTA20.NarrateVoice.PauseTooltipEveryone" : "MTA20.NarrateVoice.PauseTooltip")), () => control(on.paused ? "resume" : "pause", message.id)),
+      button("fa-stop", t("MTA20.Common.Stop"), t(all ? "MTA20.NarrateVoice.StopTooltipEveryone" : "MTA20.NarrateVoice.StopTooltip"), () => control("stop", message.id))];
     let row = card.querySelector(".mta-prose-video-buttons");
     if (!row) { row = document.createElement("div"); row.className = "mta-prose-video-buttons"; card.append(row); }
     row.prepend(...ctl);
     return;
   }
   const buttons = game.user.isGM
-    ? [button("fa-headphones", audio ? "Play for me" : "Read for me", "Play this passage on your computer only", () => readAloud(message, { everyone: false }).catch(fail)),
-       ...(working ? [] : [button("fa-volume-high", "Play for table", `Play this passage for everyone connected${shared(message) ? "" : " (the card itself stays whispered)"}`, () => readAloud(message, { everyone: true }).catch(fail))])]
-    : [button("fa-volume-high", "Play", "Play this passage (on your computer)", () => play(audio, false, message.id))];
+    ? [button("fa-headphones", t(audio ? "MTA20.NarrateVoice.PlayForMe" : "MTA20.NarrateVoice.ReadForMe"), t("MTA20.NarrateVoice.ForMeTooltip"), () => readAloud(message, { everyone: false }).catch(fail)),
+       ...(working ? [] : [button("fa-volume-high", t("MTA20.NarrateVoice.PlayForTable"), t(shared(message) ? "MTA20.NarrateVoice.ForTableTooltip" : "MTA20.NarrateVoice.ForTableTooltipWhispered"), () => readAloud(message, { everyone: true }).catch(fail))])]
+    : [button("fa-volume-high", t("MTA20.Common.Play"), t("MTA20.NarrateVoice.PlayTooltip"), () => play(audio, false, message.id))];
   let row = card.querySelector(".mta-prose-video-buttons");
   if (!row) { row = document.createElement("div"); row.className = "mta-prose-video-buttons"; card.append(row); }
   row.prepend(...buttons);

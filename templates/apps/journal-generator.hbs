@@ -1,35 +1,35 @@
 <div class="mta-gen-wrap mta-jgen">
   <div class="mta-form-row">
-    <label class="grow">Kind of entry <select data-field="kind">{{selectOptions kinds selected=form.kind}}</select></label>
+    <label class="grow">{{localize "MTA20.JournalGen.Sheet.KindOfEntry"}} <select data-field="kind">{{selectOptions kinds selected=form.kind}}</select></label>
   </div>
   {{#if story}}
   <fieldset class="mta-fieldset mta-seed" data-seed>
-    <legend>Adventure seed</legend>
-    <label class="mta-check"><input type="radio" name="seed" data-field="seed" value="new" {{#unless following}}checked{{/unless}}/> <b>New adventure seed</b>: starts from scratch</label>
-    {{#unless following}}{{#if hasChronicle}}<label class="mta-check mta-indent" data-tooltip="Its factions, places and people stay as the chronicle has them (the dead stay dead); its threads aren't continued."><input type="checkbox" data-field="useWorld" {{checked useWorld}}/> Set it in this chronicle's world</label>{{/if}}{{/unless}}
-    <label class="mta-check" {{#unless played.length}}data-tooltip="Only played adventures can be followed: right-click an adventure's folder in the Journal sidebar → Close the adventure."{{/unless}}><input type="radio" name="seed" data-field="seed" value="follow" {{#if following}}checked{{/if}} {{#unless played.length}}disabled{{/unless}}/> <b>Follow adventure seed</b>: what comes next after a played adventure{{#unless played.length}} <small>(none played yet)</small>{{/unless}}</label>
+    <legend>{{localize "MTA20.JournalGen.Sheet.AdventureSeed"}}</legend>
+    <label class="mta-check"><input type="radio" name="seed" data-field="seed" value="new" {{#unless following}}checked{{/unless}}/> {{{localize "MTA20.JournalGen.Sheet.NewSeed"}}}</label>
+    {{#unless following}}{{#if hasChronicle}}<label class="mta-check mta-indent" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.UseWorldTooltip'}}"><input type="checkbox" data-field="useWorld" {{checked useWorld}}/> {{localize "MTA20.JournalGen.Sheet.UseWorld"}}</label>{{/if}}{{/unless}}
+    <label class="mta-check" {{#unless played.length}}data-tooltip="{{localize 'MTA20.JournalGen.Sheet.FollowTooltip'}}"{{/unless}}><input type="radio" name="seed" data-field="seed" value="follow" {{#if following}}checked{{/if}} {{#unless played.length}}disabled{{/unless}}/> {{{localize "MTA20.JournalGen.Sheet.FollowSeed"}}}{{#unless played.length}} <small>{{localize "MTA20.JournalGen.Sheet.NonePlayed"}}</small>{{/unless}}</label>
     {{#if following}}
-    <label class="grow">Follow <select data-field="follow">{{#each played}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
+    <label class="grow">{{localize "MTA20.JournalGen.Sheet.Follow"}} <select data-field="follow">{{#each played}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</select></label>
     {{#if followSummary}}<p class="mta-hint">{{followSummary}}…</p>{{/if}}
-    {{#if cast.length}}<table class="mta-seed-cast"><tr><th>NPC</th><th>Then</th><th>This time</th></tr>
-      {{#each cast}}<tr><td>{{name}}{{#unless hasActor}} <i class="fa-regular fa-circle-question" data-tooltip="No actor of this name: they can be written in, and Build makes one."></i>{{/unless}}</td><td data-tooltip="{{now}}">{{fate}}</td>
+    {{#if cast.length}}<table class="mta-seed-cast"><tr><th>{{localize "MTA20.JournalGen.Sheet.CastNpc"}}</th><th>{{localize "MTA20.JournalGen.Sheet.CastThen"}}</th><th>{{localize "MTA20.JournalGen.Sheet.CastThisTime"}}</th></tr>
+      {{#each cast}}<tr><td>{{name}}{{#unless hasActor}} <i class="fa-regular fa-circle-question" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.NoActorTooltip'}}"></i>{{/unless}}</td><td data-tooltip="{{now}}">{{fate}}</td>
         <td><select data-pick="{{name}}">{{#each options}}<option value="{{v}}" {{#if selected}}selected{{/if}}>{{l}}</option>{{/each}}</select></td></tr>{{/each}}</table>{{/if}}
-    <p class="mta-hint">The players are taken to know its people, items and places already. Returning NPCs keep their actors (no copies).</p>
+    <p class="mta-hint">{{localize "MTA20.JournalGen.Sheet.FollowHint"}}</p>
     {{/if}}
   </fieldset>
   {{/if}}
-  <label class="mta-stack"><span>Describe it (a sentence or a short paragraph){{#if following}} <small>(optional when following: it grows from the open threads)</small>{{/if}}</span>
+  <label class="mta-stack"><span>{{localize "MTA20.JournalGen.Sheet.Describe"}}{{#if following}} <small>{{localize "MTA20.JournalGen.Sheet.DescribeOptional"}}</small>{{/if}}</span>
     <textarea data-field="description" rows="5" placeholder="{{example}}">{{form.description}}</textarea>
   </label>
   <div class="mta-form-row">
-    {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Writing…{{else}}Generate with AI{{/if}}</button>{{/if}}
-    {{#if canPaint}}<label class="mta-check" data-tooltip="The picture model paints a picture for the entry's first page."><input type="checkbox" data-field="picture" {{checked form.picture}}/> Add a picture</label>{{/if}}
-    {{#if isGM}}{{#if aiReady}}<label class="mta-check" data-tooltip="When the entry is written, open the builder and make every NPC and item in it and a map for every place, staged and linked. You see the cost and confirm first."><input type="checkbox" data-field="buildAll" {{checked form.buildAll}}/> Then build everything (NPCs, items, maps)</label>{{/if}}{{/if}}
-    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+    {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.JournalGen.Sheet.Writing"}}{{else}}{{localize "MTA20.JournalGen.Sheet.GenerateAi"}}{{/if}}</button>{{/if}}
+    {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.PictureTooltip'}}"><input type="checkbox" data-field="picture" {{checked form.picture}}/> {{localize "MTA20.JournalGen.Sheet.AddPicture"}}</label>{{/if}}
+    {{#if isGM}}{{#if aiReady}}<label class="mta-check" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.BuildAllTooltip'}}"><input type="checkbox" data-field="buildAll" {{checked form.buildAll}}/> {{localize "MTA20.JournalGen.Sheet.BuildAll"}}</label>{{/if}}{{/if}}
+    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.JournalGen.Sheet.SetupAi"}}</a>{{/unless}}
   </div>
-  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
-  {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Journal entry created: <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}
-    {{#if isGM}}<button type="button" class="mta-btn small" data-action="build"><i class="fa-solid fa-hammer"></i> Build everything, or pick what to build</button>{{/if}}</p>{{/if}}
-  <p class="mta-hint">{{#if story}}A story is an adventure: it gets its own folder. Close it when it's played (right-click the folder) so later ones can follow it.{{else}}Entries go in the <i>AI Journals</i> folder.{{/if}} Your PDF library, if set up, gives the AI facts and tone; the text is always new.</p>
+  {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{localize "MTA20.JournalGen.Sheet.Created"}} <a data-action="open">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}
+    {{#if isGM}}<button type="button" class="mta-btn small" data-action="build"><i class="fa-solid fa-hammer"></i> {{localize "MTA20.JournalGen.Sheet.Build"}}</button>{{/if}}</p>{{/if}}
+  <p class="mta-hint">{{#if story}}{{localize "MTA20.JournalGen.Sheet.HintStory"}}{{else}}{{{localize "MTA20.JournalGen.Sheet.HintOther"}}}{{/if}} {{localize "MTA20.JournalGen.Sheet.HintLibrary"}}</p>
 </div>

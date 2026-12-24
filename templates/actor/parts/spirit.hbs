@@ -1,33 +1,33 @@
 <section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="spirit">
   <div class="mta-columns three">
     <div class="mta-panel mta-spirit-trait">
-      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="attack" data-tooltip="Attack or act (Willpower)">Willpower</h3>
+      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="attack" data-tooltip="{{localize 'MTA20.Sheet.Spirit.AttackTip'}}">{{localize "MTA20.Sheet.Label.Willpower"}}</h3>
       {{mtaDots system.willpower.max 10 "system.willpower.max"}}
       {{mtaBoxes system.willpower.value system.willpower.max "system.willpower.value" of=10}}
     </div>
     <div class="mta-panel mta-spirit-trait">
-      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="rage" data-tooltip="Roll Rage damage">Rage</h3>
+      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="rage" data-tooltip="{{localize 'MTA20.Sheet.Spirit.RageTip'}}">{{localize "MTA20.Sheet.Spirit.Rage"}}</h3>
       {{mtaDots system.rage.max 10 "system.rage.max"}}
       {{mtaBoxes system.rage.value system.rage.max "system.rage.value" of=10}}
     </div>
     <div class="mta-panel mta-spirit-trait">
-      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="gnosis" data-tooltip="Roll Gnosis">Gnosis</h3>
+      <h3 class="mta-panel-title rollable" data-action="spirit" data-op="gnosis" data-tooltip="{{localize 'MTA20.Sheet.Spirit.GnosisTip'}}">{{localize "MTA20.Sheet.Spirit.Gnosis"}}</h3>
       {{mtaDots system.gnosis.max 10 "system.gnosis.max"}}
       {{mtaBoxes system.gnosis.value system.gnosis.max "system.gnosis.value" of=10}}
     </div>
   </div>
   <div class="mta-panel mta-essence">
-    <h3 class="mta-panel-title">Essence</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Spirit.Essence"}}</h3>
     <div class="mta-essence-bar"><div class="fill" style="width: {{essencePct}}%"></div><span>{{system.essence.value}} / {{system.essence.max}}</span></div>
     <div class="mta-essence-ctl">
       <a data-action="spirit" data-op="essence-"><i class="fa-solid fa-minus"></i></a>
-      <input type="number" name="system.essence.value" value="{{system.essence.value}}"/> of
+      <input type="number" name="system.essence.value" value="{{system.essence.value}}"/> {{localize "MTA20.Sheet.Spirit.Of"}}
       <input type="number" name="system.essence.max" value="{{system.essence.max}}"/>
       <a data-action="spirit" data-op="essence+"><i class="fa-solid fa-plus"></i></a>
-      <label class="mta-inline">Extra soak <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}"/></label>
-      <label class="mta-inline">Initiative bonus <input type="number" name="system.initiativeBonus" value="{{system.initiativeBonus}}"/></label>
+      <label class="mta-inline">{{localize "MTA20.Sheet.Spirit.ExtraSoak"}} <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}"/></label>
+      <label class="mta-inline">{{localize "MTA20.Sheet.Spirit.InitiativeBonus"}} <input type="number" name="system.initiativeBonus" value="{{system.initiativeBonus}}"/></label>
     </div>
-    <p class="mta-hint">Spirits act and soak with Willpower and deal damage with Rage; damage that gets through removes Essence (M20 pp. 418, 491-494).</p>
+    <p class="mta-hint">{{localize "MTA20.Sheet.Spirit.Hint"}}</p>
   </div>
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Charms" type="power" kind="charm" list=items.powers use="Roll" cols="power"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Charms" type="power" kind="charm" list=items.powers use="MTA20.Common.Roll" cols="power"}}
 </section>

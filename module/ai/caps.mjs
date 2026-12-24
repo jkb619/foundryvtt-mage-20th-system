@@ -7,8 +7,13 @@ import { imagesReady } from "./images.mjs";
 import { videoReady } from "./video.mjs";
 import { anyVoiceReady } from "./voice.mjs";
 import { musicReady, sfxReady } from "./audio-gen.mjs";
+import { t } from "../i18n.mjs";
 
-export const AI_KINDS = { text: "Text", images: "Pictures", video: "Video", voice: "Voice", music: "Music", sfx: "Sound effects" };
+/** The kinds' labels, in Foundry's language (getters: read when shown). */
+export const AI_KINDS = {
+  get text() { return t("MTA20.Caps.Text"); }, get images() { return t("MTA20.Caps.Images"); }, get video() { return t("MTA20.Caps.Video"); },
+  get voice() { return t("MTA20.Caps.Voice"); }, get music() { return t("MTA20.Caps.Music"); }, get sfx() { return t("MTA20.Caps.Sfx"); }
+};
 
 /** {text, images, video, voice, music, sfx, any}: true when that kind has a provider and a key. */
 export function aiCaps() {

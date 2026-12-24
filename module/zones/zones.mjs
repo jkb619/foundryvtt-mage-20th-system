@@ -7,13 +7,15 @@
  * Engagement is stored on both tokens (flags.mta20.engaged: [token ids]); players ask the Storyteller's client to record
  * it when they can't edit the other token.
  */
+import { t } from "../i18n.mjs";
+
 const SOCKET = "system.mta20";
 
 export const BANDS = {
-  close: { label: "Close", hint: "engaged: melee and touch; firearms point blank (difficulty 4)", order: 0 },
-  near: { label: "Near", hint: "same zone: a few strides; thrown weapons, firearms at normal range", order: 1 },
-  far: { label: "Far", hint: "next zone: long range (difficulty 8), shouting distance", order: 2 },
-  distant: { label: "Distant", hint: "two or more zones away: out of reach without Correspondence", order: 3 }
+  close: { get label() { return t("MTA20.Zones.Band.Close"); }, get hint() { return t("MTA20.Zones.Band.CloseHint"); }, order: 0 },
+  near: { get label() { return t("MTA20.Zones.Band.Near"); }, get hint() { return t("MTA20.Zones.Band.NearHint"); }, order: 1 },
+  far: { get label() { return t("MTA20.Zones.Band.Far"); }, get hint() { return t("MTA20.Zones.Band.FarHint"); }, order: 2 },
+  distant: { get label() { return t("MTA20.Zones.Band.Distant"); }, get hint() { return t("MTA20.Zones.Band.DistantHint"); }, order: 3 }
 };
 
 /** The zone Regions of a scene. */
@@ -106,8 +108,9 @@ export function witnessText(zones) {
     if (!z || seen.has(z.id)) continue;
     seen.add(z.id);
     const who = sleepersIn(z).map(t => t.name);
-    if (who.length) parts.push(`${who.slice(0, 4).join(", ")}${who.length > 4 ? ` and ${who.length - 4} more` : ""} (${z.name})`);
-    else if (zoneCrowded(z)) parts.push(`${z.name} is crowded`);
+    if (who.length) parts.push(who.length > 4 ? t("MTA20.Zones.WitnessesMore", { names: who.slice(0, 4).join(", "), n: who.length - 4, zone: z.name })
+      : t("MTA20.Zones.Witnesses", { names: who.join(", "), zone: z.name }));
+    else if (zoneCrowded(z)) parts.push(t("MTA20.Zones.Crowded", { zone: z.name }));
   }
   return parts.join("; ");
 }
@@ -131,7 +134,7 @@ async function writeEngagement(scene, aId, bId, on) {
 export async function setEngaged(a, b, on) {
   if (!a || !b || a.id === b.id) return;
   if (a.isOwner && b.isOwner) return writeEngagement(a.parent, a.id, b.id, on);
-  if (!game.users.activeGM) return ui.notifications.warn("A Storyteller must be connected to record engagement with that character.");
+  if (!game.users.activeGM) return ui.notifications.warn(t("MTA20.Zones.Warn.NeedGm"));
   game.socket.emit(SOCKET, { action: "zone-engage", sceneId: a.parent.id, a: a.id, b: b.id, on });
 }
 

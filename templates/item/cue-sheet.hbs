@@ -2,60 +2,60 @@
   <header class="mta-item-header">
     <img class="mta-item-portrait" src="{{item.img}}" alt="" data-action="editImage" data-edit="img"/>
     <div class="mta-item-title">
-      <div class="mta-kicker"><i class="fa-solid {{kind.icon}}"></i> Cue · {{kind.label}}</div>
+      <div class="mta-kicker"><i class="fa-solid {{kind.icon}}"></i> {{localize "MTA20.Cue.Sheet.Kicker" kind=kind.label}}</div>
       <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
     </div>
     <div class="mta-item-actions">
       {{#if system.src}}
-      {{#if isGM}}<button type="button" class="mta-btn" data-action="play" data-tooltip="{{#if (eq system.audience 'all')}}Play it for everyone{{else}}Play it for the Storyteller only{{/if}}"><i class="fa-solid fa-play"></i> Play</button>{{/if}}
-      <button type="button" class="mta-btn" data-action="preview" data-tooltip="Just for you"><i class="fa-solid fa-headphones"></i> Preview</button>
-      <button type="button" class="mta-btn" data-action="stop"><i class="fa-solid fa-stop"></i> Stop</button>
+      {{#if isGM}}<button type="button" class="mta-btn" data-action="play" data-tooltip="{{#if (eq system.audience 'all')}}{{localize "MTA20.Cue.Sheet.PlayAllTip"}}{{else}}{{localize "MTA20.Cue.Sheet.PlayGMTip"}}{{/if}}"><i class="fa-solid fa-play"></i> {{localize "MTA20.Common.Play"}}</button>{{/if}}
+      <button type="button" class="mta-btn" data-action="preview" data-tooltip="{{localize "MTA20.Cue.Sheet.PreviewTip"}}"><i class="fa-solid fa-headphones"></i> {{localize "MTA20.Cue.Sheet.Preview"}}</button>
+      <button type="button" class="mta-btn" data-action="stop"><i class="fa-solid fa-stop"></i> {{localize "MTA20.Common.Stop"}}</button>
       {{/if}}
     </div>
   </header>
   <div class="mta-item-body">
     <p class="mta-cue-status mta-cue-{{status}}"><i class="fa-solid {{#if (eq status 'ready')}}fa-circle-check{{else if (eq status 'stale')}}fa-triangle-exclamation{{else}}fa-circle-minus{{/if}}"></i> {{statusLabel}}</p>
     <div class="mta-fields">
-      <label><span>Kind</span><select name="system.kind" {{#unless editable}}disabled{{/unless}}>{{selectOptions kinds selected=system.kind}}</select></label>
-      <label><span>From</span><select name="system.origin" {{#unless editable}}disabled{{/unless}}>{{selectOptions (object file="A file" ai="AI, from a description") selected=system.origin}}</select></label>
-      <label><span>Who sees or hears it</span><select name="system.audience">{{selectOptions audiences selected=system.audience}}</select></label>
+      <label><span>{{localize "MTA20.Cue.Sheet.Kind"}}</span><select name="system.kind" {{#unless editable}}disabled{{/unless}}>{{selectOptions kinds selected=system.kind}}</select></label>
+      <label><span>{{localize "MTA20.Cue.Sheet.From"}}</span><select name="system.origin" {{#unless editable}}disabled{{/unless}}>{{selectOptions (object file="MTA20.Cue.Sheet.FromFile" ai="MTA20.Cue.Sheet.FromAi") selected=system.origin localize=true}}</select></label>
+      <label><span>{{localize "MTA20.Cue.Sheet.Audience"}}</span><select name="system.audience">{{selectOptions audiences selected=system.audience}}</select></label>
       {{#if isAudio}}
-      <label><span>Volume</span><input type="range" name="system.volume" min="0" max="1" step="0.05" value="{{system.volume}}"/></label>
-      <label class="mta-check"><input type="checkbox" name="system.loop" {{checked system.loop}}/><span>Loop until stopped</span></label>
+      <label><span>{{localize "MTA20.Cue.Sheet.Volume"}}</span><input type="range" name="system.volume" min="0" max="1" step="0.05" value="{{system.volume}}"/></label>
+      <label class="mta-check"><input type="checkbox" name="system.loop" {{checked system.loop}}/><span>{{localize "MTA20.Cue.Sheet.Loop"}}</span></label>
       {{/if}}
     </div>
 
     {{#if fromFile}}
     <div class="mta-panel">
-      <h3 class="mta-panel-title">The file</h3>
-      <label class="wide"><span>File</span><file-picker name="system.src" type="{{picker}}" value="{{system.src}}"></file-picker></label>
+      <h3 class="mta-panel-title">{{localize "MTA20.Cue.Sheet.TheFile"}}</h3>
+      <label class="wide"><span>{{localize "MTA20.Cue.Sheet.File"}}</span><file-picker name="system.src" type="{{picker}}" value="{{system.src}}"></file-picker></label>
     </div>
     {{/if}}
 
     {{#if fromAi}}
     <div class="mta-panel">
-      <h3 class="mta-panel-title">Made by AI</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Cue.Sheet.MadeByAi"}}</h3>
       {{#if aiMissing}}<p class="mta-warn">{{aiMissing}}</p>{{/if}}
       {{#if isVoice}}
-      <label class="wide"><span>Speaker</span><select name="system.speaker"><option value="">The narrator</option>{{#each speakers}}<option value="{{id}}" {{#if (eq id ../system.speaker)}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
-      <p class="mta-hint">A character speaks in their own voice (from their sheet's voice, or one the AI picks for them).</p>
+      <label class="wide"><span>{{localize "MTA20.Cue.Sheet.Speaker"}}</span><select name="system.speaker"><option value="">{{localize "MTA20.Cue.Sheet.Narrator"}}</option>{{#each speakers}}<option value="{{id}}" {{#if (eq id ../system.speaker)}}selected{{/if}}>{{label}}</option>{{/each}}</select></label>
+      <p class="mta-hint">{{localize "MTA20.Cue.Sheet.SpeakerHint"}}</p>
       {{/if}}
-      <label class="wide"><span>{{#if isVoice}}What should be said{{else}}Description{{/if}}</span>
-        <textarea name="system.prompt" rows="3" placeholder="{{#if isVoice}}e.g. The cabal arrives at the laundromat at midnight; something is wrong with the dryers{{else if isImage}}e.g. A rain-streaked shopfront at night, neon sign half dead{{else if isVideo}}e.g. Slow push through a 24-hour laundromat, dryers turning, lights flickering{{else}}e.g. A heavy steel door slams somewhere below, echoing{{/if}}">{{system.prompt}}</textarea></label>
+      <label class="wide"><span>{{#if isVoice}}{{localize "MTA20.Cue.Sheet.WhatSaid"}}{{else}}{{localize "MTA20.Common.Description"}}{{/if}}</span>
+        <textarea name="system.prompt" rows="3" placeholder="{{#if isVoice}}{{localize "MTA20.Cue.Sheet.Placeholder.voice"}}{{else if isImage}}{{localize "MTA20.Cue.Sheet.Placeholder.image"}}{{else if isVideo}}{{localize "MTA20.Cue.Sheet.Placeholder.video"}}{{else}}{{localize "MTA20.Cue.Sheet.Placeholder.sound"}}{{/if}}">{{system.prompt}}</textarea></label>
       {{#if isVoice}}
-      <label class="wide"><span>The words spoken</span><textarea name="system.text" rows="6" placeholder="Write the exact words, or press Write the words and the AI writes them from the description.">{{system.text}}</textarea></label>
+      <label class="wide"><span>{{localize "MTA20.Cue.Sheet.Words"}}</span><textarea name="system.text" rows="6" placeholder="{{localize "MTA20.Cue.Sheet.WordsPlaceholder"}}">{{system.text}}</textarea></label>
       {{/if}}
-      {{#if hasLength}}<label><span>Length (seconds)</span><input type="number" name="system.seconds" min="1" max="300" value="{{system.seconds}}"/></label>{{/if}}
+      {{#if hasLength}}<label><span>{{localize "MTA20.Cue.Sheet.Length"}}</span><input type="number" name="system.seconds" min="1" max="300" value="{{system.seconds}}"/></label>{{/if}}
       {{#if isGM}}<div class="mta-cue-make">
-        {{#if isVoice}}{{#if aiText}}<button type="button" class="mta-btn" data-action="words"><i class="fa-solid fa-feather"></i> Write the words</button>{{/if}}{{/if}}
-        {{#if canAi}}<button type="button" class="mta-btn" data-action="make"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if system.src}}Make it again{{else}}Make it{{/if}}</button>{{/if}}
+        {{#if isVoice}}{{#if aiText}}<button type="button" class="mta-btn" data-action="words"><i class="fa-solid fa-feather"></i> {{localize "MTA20.Cue.Sheet.WriteWords"}}</button>{{/if}}{{/if}}
+        {{#if canAi}}<button type="button" class="mta-btn" data-action="make"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if system.src}}{{localize "MTA20.Cue.Sheet.MakeAgain"}}{{else}}{{localize "MTA20.Cue.Sheet.MakeIt"}}{{/if}}</button>{{/if}}
       </div>{{/if}}
     </div>
     {{/if}}
 
     {{#if system.src}}
     <div class="mta-panel mta-cue-preview">
-      <h3 class="mta-panel-title">Preview</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Cue.Sheet.Preview"}}</h3>
       {{#if isAudio}}<audio controls preload="none" src="{{system.src}}"></audio>{{/if}}
       {{#if isVideo}}<video controls preload="metadata" src="{{system.src}}"></video>{{/if}}
       {{#if isImage}}<img src="{{system.src}}" alt=""/>{{/if}}
@@ -64,7 +64,7 @@
     {{/if}}
 
     <div class="mta-panel mta-prose">
-      <h3 class="mta-panel-title">Notes {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="Have the AI write these notes"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Common.Notes"}} {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="{{localize "MTA20.Cue.Sheet.DescribeTip"}}"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
   </div>

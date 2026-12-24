@@ -1,22 +1,22 @@
 <section class="mta-turn {{#if turn.desperate}}desperate{{/if}}" {{#unless turn.active}}hidden{{/unless}}>
   {{#if turn.active}}
   <header class="mta-turn-head">
-    <h4><i class="fa-solid fa-layer-group"></i> This turn</h4>
+    <h4><i class="fa-solid fa-layer-group"></i> {{localize "MTA20.Sheet.Turn.Title"}}</h4>
     {{#if turn.desperate}}
-    <span class="mta-turn-pool">Desperate defence: dodging only, nothing else this turn. Next dodge: <b>{{turn.nextDodge}}</b> dice{{#if turn.dodges}} ({{turn.dodges}} made){{/if}}</span>
+    <span class="mta-turn-pool">{{#if turn.dodges}}{{{localize "MTA20.Sheet.Turn.DesperateStatusMade" n=turn.nextDodge made=turn.dodges}}}{{else}}{{{localize "MTA20.Sheet.Turn.DesperateStatus" n=turn.nextDodge}}}{{/if}}</span>
     {{else if turn.actions.length}}
-    <span class="mta-turn-pool"><b>{{turn.used}} / {{turn.pool}}</b> shared dice (lowest pool {{turn.lowest}}{{#if turn.poolMod}} <b class="mta-turn-mod">{{turn.poolModText}}</b>{{/if}}, M20 p. 388)
-      <a class="mta-turn-adj" data-action="turn" data-op="pool-" data-tooltip="Shrink the shared pool by one die"><i class="fa-solid fa-minus"></i></a><a class="mta-turn-adj" data-action="turn" data-op="pool+" data-tooltip="Grow the shared pool by one die, for Time magick or a Storyteller ruling. For a whole extra action at full pool, tick Extra action (Time) on it instead"><i class="fa-solid fa-plus"></i></a></span>
+    <span class="mta-turn-pool">{{#if turn.poolMod}}{{{localize "MTA20.Sheet.Turn.PoolMod" used=turn.used pool=turn.pool lowest=turn.lowest mod=(concat '<b class="mta-turn-mod">' turn.poolModText '</b>')}}}{{else}}{{{localize "MTA20.Sheet.Turn.Pool" used=turn.used pool=turn.pool lowest=turn.lowest}}}{{/if}}
+      <a class="mta-turn-adj" data-action="turn" data-op="pool-" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolShrinkTip'}}"><i class="fa-solid fa-minus"></i></a><a class="mta-turn-adj" data-action="turn" data-op="pool+" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolGrowTip'}}"><i class="fa-solid fa-plus"></i></a></span>
     {{else}}
-    <span class="mta-turn-pool">Use the roll buttons as usual: each one adds an action here instead of rolling.</span>
+    <span class="mta-turn-pool">{{localize "MTA20.Sheet.Turn.Empty"}}</span>
     {{/if}}
   </header>
 
   {{#if turn.desperate}}
   <div class="mta-turn-foot">
-    <a class="mta-btn" data-action="turn" data-op="dodge"><i class="fa-solid fa-person-running"></i> Dodge ({{turn.nextDodge}} dice)</a>
-    <a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="Stop the desperate defence"><i class="fa-solid fa-xmark"></i> Cancel desperate defence</a>
-    <a class="mta-btn" data-action="turn" data-op="clear"><i class="fa-solid fa-flag-checkered"></i> End turn</a>
+    <a class="mta-btn" data-action="turn" data-op="dodge"><i class="fa-solid fa-person-running"></i> {{localize "MTA20.Sheet.Turn.Dodge" n=turn.nextDodge}}</a>
+    <a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="{{localize 'MTA20.Sheet.Turn.StopDesperateTip'}}"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Sheet.Turn.CancelDesperate"}}</a>
+    <a class="mta-btn" data-action="turn" data-op="clear"><i class="fa-solid fa-flag-checkered"></i> {{localize "MTA20.Sheet.Turn.EndTurn"}}</a>
   </div>
   {{else}}
   {{#if turn.actions.length}}
@@ -25,41 +25,41 @@
     <li class="mta-turn-row {{#if rolled}}rolled{{/if}} {{#if defence}}defence{{/if}}" data-turn-id="{{id}}">
       <span class="mta-turn-name"><b>{{label}}</b>{{#if detail}} <small>{{detail}}</small>{{/if}}</span>
       {{#if extra}}
-      <span class="mta-turn-dice"><b>{{dice}}</b> dice (full pool)</span>
+      <span class="mta-turn-dice">{{{localize "MTA20.Sheet.Turn.FullPool" n=dice}}}</span>
       {{else}}
       <span class="mta-turn-dice">
-        <a data-action="turn" data-op="minus" class="{{#unless canMinus}}disabled{{/unless}}" data-tooltip="One die fewer"><i class="fa-solid fa-minus"></i></a>
+        <a data-action="turn" data-op="minus" class="{{#unless canMinus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieFewer'}}"><i class="fa-solid fa-minus"></i></a>
         <b>{{dice}}</b>
-        <a data-action="turn" data-op="plus" class="{{#unless canPlus}}disabled{{/unless}}" data-tooltip="One die more"><i class="fa-solid fa-plus"></i></a>
+        <a data-action="turn" data-op="plus" class="{{#unless canPlus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieMore'}}"><i class="fa-solid fa-plus"></i></a>
       </span>
       {{/if}}
       {{#if rolled}}
       <span class="mta-turn-result">{{result}}</span>
       {{else}}
-      <label class="mta-check mta-turn-extra" data-tooltip="An extra action from Time magick: not part of the split, rolls its full pool"><input type="checkbox" data-turn-extra="{{id}}" {{#if extra}}checked{{/if}}/><span>Time</span></label>
-      <a class="mta-btn mta-turn-roll" data-action="turn" data-op="roll" data-tooltip="{{#if defence}}Roll when an attack comes in{{else}}Roll this action now{{/if}}"><i class="fa-solid fa-dice-d10"></i> {{#if defence}}Defend{{else}}Roll{{/if}}</a>
-      <a data-action="turn" data-op="remove" data-tooltip="Remove"><i class="fa-solid fa-xmark"></i></a>
+      <label class="mta-check mta-turn-extra" data-tooltip="{{localize 'MTA20.Sheet.Turn.ExtraTip'}}"><input type="checkbox" data-turn-extra="{{id}}" {{#if extra}}checked{{/if}}/><span>{{localize "MTA20.Sheet.Turn.Time"}}</span></label>
+      <a class="mta-btn mta-turn-roll" data-action="turn" data-op="roll" data-tooltip="{{#if defence}}{{localize 'MTA20.Sheet.Turn.DefendTip'}}{{else}}{{localize 'MTA20.Sheet.Turn.RollTip'}}{{/if}}"><i class="fa-solid fa-dice-d10"></i> {{#if defence}}{{localize "MTA20.Sheet.Turn.Defend"}}{{else}}{{localize "MTA20.Common.Roll"}}{{/if}}</a>
+      <a data-action="turn" data-op="remove" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-xmark"></i></a>
       {{/if}}
     </li>
     {{/each}}
   </ol>
   {{/if}}
   <div class="mta-turn-foot">
-    <span class="mta-turn-add">Defend:
-      {{#each turn.defences}}<a class="mta-btn" data-action="turn" data-op="defence" data-type="{{key}}" data-tooltip="Reserve dice for {{label}}; roll it when an attack comes in"><i class="{{icon}}"></i> {{label}}</a>{{/each}}
+    <span class="mta-turn-add">{{localize "MTA20.Sheet.Turn.DefendLabel"}}
+      {{#each turn.defences}}<a class="mta-btn" data-action="turn" data-op="defence" data-type="{{key}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.ReserveTip' label=label}}"><i class="{{icon}}"></i> {{label}}</a>{{/each}}
     </span>
     {{#if turn.actions.length}}
-    <label class="mta-turn-wp">Willpower on
+    <label class="mta-turn-wp">{{localize "MTA20.Sheet.Turn.WillpowerOn"}}
       <select data-turn-wp {{#if turn.wpUsed}}disabled{{/if}}>
-        <option value="">{{#if turn.wpUsed}}spent this turn{{else}}none{{/if}}</option>
+        <option value="">{{#if turn.wpUsed}}{{localize "MTA20.Sheet.Turn.WpSpent"}}{{else}}{{localize "MTA20.Sheet.Turn.WpNone"}}{{/if}}</option>
         {{#each turn.actions}}{{#unless rolled}}<option value="{{id}}" {{#if willpower}}selected{{/if}}>{{n}}. {{label}}</option>{{/unless}}{{/each}}
       </select>
     </label>
     {{/if}}
     <span class="mta-turn-buttons">
-      {{#if turn.canDesperate}}<a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="All-out escape: dodge only, full pool on the first dodge and one die fewer on each later one (M20 p. 411)"><i class="fa-solid fa-person-running"></i> Desperate defence</a>{{/if}}
-      {{#if turn.pending}}<a class="mta-btn active" data-action="turn" data-op="rollAll"><i class="fa-solid fa-dice"></i> Roll all</a>{{/if}}
-      <a class="mta-btn" data-action="turn" data-op="clear" data-tooltip="Forget this turn's actions"><i class="fa-solid fa-flag-checkered"></i> End turn</a>
+      {{#if turn.canDesperate}}<a class="mta-btn" data-action="turn" data-op="desperate" data-tooltip="{{localize 'MTA20.Sheet.Turn.DesperateTip'}}"><i class="fa-solid fa-person-running"></i> {{localize "MTA20.Sheet.Turn.DesperateDefence"}}</a>{{/if}}
+      {{#if turn.pending}}<a class="mta-btn active" data-action="turn" data-op="rollAll"><i class="fa-solid fa-dice"></i> {{localize "MTA20.Sheet.Turn.RollAll"}}</a>{{/if}}
+      <a class="mta-btn" data-action="turn" data-op="clear" data-tooltip="{{localize 'MTA20.Sheet.Turn.EndTurnTip'}}"><i class="fa-solid fa-flag-checkered"></i> {{localize "MTA20.Sheet.Turn.EndTurn"}}</a>
     </span>
   </div>
   {{/if}}

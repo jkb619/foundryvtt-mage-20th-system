@@ -16,23 +16,26 @@ import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 export const VIDEO_PROVIDERS = {
-  grok: { label: "xAI (Grok Imagine)", url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine" },
-  gemini: { label: "Google (Gemini Omni)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash", short: "Gemini Omni" }
+  grok: { get label() { return t("MTA20.Video.Provider.Grok"); }, url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine" },
+  gemini: { get label() { return t("MTA20.Video.Provider.Gemini"); }, url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash", short: "Gemini Omni" }
 };
 /** Published prices in dollars per second of output (Dec 2026), for the estimate; xAI also reports the exact cost. */
 const OMNI_RATES = { "360p": 0.023, "720p": 0.07, "1080p": 0.104 };
 const GROK_RATES = { "grok-imagine-video-1.5-lite": 0.02, "grok-imagine-video-1.5": 0.08, "grok-imagine-video": 0.05 };
 export const VIDEO_RESOLUTION_OPTIONS = {
-  grok: { "480p": "480p", "720p": "720p", "1080p": "1080p (720p when using reference pictures)" },
-  gemini: { "360p": "360p (cheapest, ~$0.02/s)", "720p": "720p (~$0.07/s)", "1080p": "1080p (~$0.10/s)" }
+  grok: { "480p": "480p", "720p": "720p", get "1080p"() { return t("MTA20.Video.Resolution.Grok1080"); } },
+  gemini: { get "360p"() { return t("MTA20.Video.Resolution.Gemini360"); }, get "720p"() { return t("MTA20.Video.Resolution.Gemini720"); }, get "1080p"() { return t("MTA20.Video.Resolution.Gemini1080"); } }
 };
 export const VIDEO_MODEL_HINTS = {
-  grok: "grok-imagine-video-1.5 (~$0.08/s, best, uses the portraits), grok-imagine-video-1.5-lite (~$0.02/s, words only, no portraits), grok-imagine-video (~$0.05/s).",
+  get grok() { return t("MTA20.Video.ModelHint.Grok"); },
   gemini: "gemini-omni-1.2-flash."
 };
-export const VIDEO_LENGTHS = { 4: "4 seconds", 6: "6 seconds", 8: "8 seconds", 10: "10 seconds", 12: "12 seconds", 15: "15 seconds" };
+const secs = n => t("MTA20.Video.LengthSeconds", { n });
+export const VIDEO_LENGTHS = { get 4() { return secs(4); }, get 6() { return secs(6); }, get 8() { return secs(8); }, get 10() { return secs(10); }, get 12() { return secs(12); }, get 15() { return secs(15); } };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
 
 export function registerVideoSettings() {
@@ -70,7 +73,7 @@ export function otherVideoProvider() {
 }
 
 /** True when videos can be made: a video provider chosen and a key for it. */
-export function videoReady() { const c = videoConfig(); return !!(c.def && c.apiKey); }
+export function videoReady() { if (!tierAllows("ai")) return false; const c = videoConfig(); return !!(c.def && c.apiKey); }
 
 /** Estimated price of one video, in dollars. */
 export function videoCost(cfg = videoConfig(), { seconds = null, resolution = null } = {}) {
@@ -94,13 +97,13 @@ export async function generateVideoOrRetry(args) {
     const cost = videoCost(alt, { seconds, resolution });
     const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
     const again = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Try another video service?", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-      content: `<p>${esc(err.message)}</p><p>You also have a key for <b>${esc(alt.def.short)}</b>. Try it instead? It has its own rules, so it may refuse too.</p>
-        <p class="mta-hint">Estimated cost <b>$${cost.toFixed(2)}</b> (${esc(resolution)}).</p>`,
-      yes: { label: `Try ${alt.def.short}`, icon: "fa-solid fa-rotate-right" }, no: { label: "Cancel", icon: "fa-solid fa-xmark" }
+      window: { title: "MTA20.Video.Retry.Title", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+      content: `<p>${esc(err.message)}</p><p>${t("MTA20.Video.Retry.Body", { name: esc(alt.def.short) })}</p>
+        <p class="mta-hint">${t("MTA20.Video.Retry.Cost", { cost: cost.toFixed(2), resolution: esc(resolution) })}</p>`,
+      yes: { label: t("MTA20.Video.Retry.TryButton", { name: alt.def.short }), icon: "fa-solid fa-rotate-right" }, no: { label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }
     });
     if (!again) throw err;
-    args.onStatus?.(`Trying ${alt.def.short}…`);
+    args.onStatus?.(t("MTA20.Video.Retry.Trying", { name: alt.def.short }));
     return generateVideo({ ...args, provider: alt.provider });
   }
 }
@@ -112,23 +115,22 @@ async function call(cfg, path, { method = "GET", body = null, signal = null, raw
   try {
     res = await fetch(full, { method, signal, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   } catch (err) {
-    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError("Could not reach Google (network, or the browser blocked it).", { kind: "network" });
+    if (signal?.aborted) throw new AiError(t("MTA20.Video.Error.Cancelled"), { kind: "cancelled" });
+    throw new AiError(t("MTA20.Video.Error.Network", { name: "Google" }), { kind: "network" });
   }
   if (raw && res.ok) return res;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? res.statusText;
     { const c = creditError("Google", res.status, data); if (c) throw c; }
-    if (res.status === 401 || res.status === 403) throw new AiError(`Google rejected the video key (${res.status}).`, { kind: "auth" });
+    if (res.status === 401 || res.status === 403) throw new AiError(t("MTA20.Video.Error.Auth", { name: "Google", status: res.status }), { kind: "auth" });
     if (res.status === 429) {
       // Google uses 429 both for "too fast" and for "no quota" (a key whose project has no billing: Omni has no free tier).
       const quota = /quota|billing|limit: ?0|RESOURCE_EXHAUSTED/i.test(JSON.stringify(data));
-      throw new AiError(quota
-        ? `Google says this key has no video quota (429). Gemini Omni has no free tier: turn on billing for the key's project in Google AI Studio. Google's message: ${typeof m === "string" ? m : JSON.stringify(m)}`
-        : `Rate limited by Google (429). Wait a moment and try again. Google's message: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "rate", detail: data });
+      const message = typeof m === "string" ? m : JSON.stringify(m);
+      throw new AiError(quota ? t("MTA20.Video.Error.GoogleNoQuota", { message }) : t("MTA20.Video.Error.GoogleRate", { message }), { kind: "rate", detail: data });
     }
-    const e = new AiError(`Google video error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
+    const e = new AiError(t("MTA20.Video.Error.Http", { name: "Google", status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: "request", detail: data });
     e.status = res.status;
     throw e;
   }
@@ -141,16 +143,16 @@ async function xcall(cfg, path, { method = "GET", body = null, signal = null } =
   try {
     res = await fetch(`${cfg.url}${path}`, { method, signal, headers: { Authorization: `Bearer ${cfg.apiKey}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   } catch (err) {
-    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError("Could not reach xAI (network, or the browser blocked it).", { kind: "network" });
+    if (signal?.aborted) throw new AiError(t("MTA20.Video.Error.Cancelled"), { kind: "cancelled" });
+    throw new AiError(t("MTA20.Video.Error.Network", { name: "xAI" }), { kind: "network" });
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? data?.code ?? res.statusText;
     { const c = creditError("xAI", res.status, data); if (c) throw c; }
-    if (res.status === 401 || res.status === 403) throw new AiError(`xAI rejected the video key (${res.status}).`, { kind: "auth" });
-    if (res.status === 429) throw new AiError(`Rate limited by xAI (429): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "rate", detail: data });
-    const e = new AiError(`xAI video error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "request", detail: data });
+    if (res.status === 401 || res.status === 403) throw new AiError(t("MTA20.Video.Error.Auth", { name: "xAI", status: res.status }), { kind: "auth" });
+    if (res.status === 429) throw new AiError(t("MTA20.Video.Error.XaiRate", { message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: "rate", detail: data });
+    const e = new AiError(t("MTA20.Video.Error.Http", { name: "xAI", status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: "request", detail: data });
     e.status = res.status;
     throw e;
   }
@@ -175,26 +177,26 @@ async function grokVideo(cfg, { prompt, images, onStatus, signal, startImage = n
   catch (err) {
     // Some models (the lite one) take no reference pictures: make it from the words alone.
     if (!refs.length || err.status !== 400 || !/reference_images/i.test(err.message)) throw err;
-    onStatus("This model takes no reference pictures; using the words only…");
-    ui.notifications?.warn(`${cfg.model} can't use reference pictures, so the characters are described in words only. Choose grok-imagine-video-1.5 for likenesses.`);
+    onStatus(t("MTA20.Video.Status.NoReferences"));
+    ui.notifications?.warn(t("MTA20.Video.Warn.NoReferences", { model: cfg.model }));
     const { reference_images, ...plain } = body;
     job = await xcall(cfg, "/videos/generations", { method: "POST", body: { ...plain, prompt, resolution: cfg.resolution }, signal });
   }
   const id = job?.request_id ?? job?.id;
-  if (!id) throw new AiError("xAI did not start the video.", { kind: "request", detail: job });
+  if (!id) throw new AiError(t("MTA20.Video.Error.XaiNotStarted"), { kind: "request", detail: job });
   let r;
   for (;;) {
     await sleep(4000);
     r = await xcall(cfg, `/videos/${encodeURIComponent(id)}`, { signal });
     if (r?.status === "done" || r?.video?.url) break;
     if (r?.status === "failed" || r?.status === "expired") {
-      throw new AiError(`xAI could not make the video${r?.error?.message ? `: ${r.error.message}` : ""}.`, { kind: "request", detail: r });
+      throw new AiError(r?.error?.message ? t("MTA20.Video.Error.XaiFailedWhy", { reason: r.error.message }) : t("MTA20.Video.Error.XaiFailed"), { kind: "request", detail: r });
     }
-    if (Date.now() - started > 15 * 60000) throw new AiError("The video took longer than 15 minutes; giving up.", { kind: "request" });
-    onStatus(`Making the video… ${Math.round((Date.now() - started) / 1000)}s${r?.progress ? ` (${r.progress}%)` : ""}`);
+    if (Date.now() - started > 15 * 60000) throw new AiError(t("MTA20.Video.Error.Timeout"), { kind: "request" });
+    onStatus(r?.progress ? t("MTA20.Video.Status.MakingPct", { s: Math.round((Date.now() - started) / 1000), pct: r.progress }) : t("MTA20.Video.Status.Making", { s: Math.round((Date.now() - started) / 1000) }));
   }
-  if (!r.video?.url) throw new AiError("xAI returned no video (its moderation may have blocked the prompt or a picture).", { kind: "request", detail: r });
-  onStatus("Downloading the video…");
+  if (!r.video?.url) throw new AiError(t("MTA20.Video.Error.XaiNoVideo"), { kind: "request", detail: r });
+  onStatus(t("MTA20.Video.Status.Downloading"));
   const ticks = Number(r?.usage?.cost_in_usd_ticks);
   const cost = Number.isFinite(ticks) && ticks > 0 ? ticks / 1e10 : videoCost(cfg);
   const fileId = r.video.file_output?.file_id;
@@ -238,7 +240,7 @@ async function videoBlob(cfg, part, signal) {
     for (let i = 0; i < 60; i++) {
       const f = await call(cfg, `/files/${id}`, { signal }).catch(() => null);
       if (!f || f.state === "ACTIVE") break;
-      if (f.state === "FAILED") throw new AiError("Google could not finish the video file.", { kind: "request" });
+      if (f.state === "FAILED") throw new AiError(t("MTA20.Video.Error.GoogleFile"), { kind: "request" });
       await sleep(3000);
     }
   }
@@ -265,7 +267,7 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   const res = /^(360|480)p$/.test(resolution ?? "") ? sizes[0] : resolution;
   const okRes = res && sizes.includes(res);
   const cfg = { ...base, ...(seconds ? { seconds } : {}), ...(okRes ? { resolution: res } : {}) };
-  if (!cfg.def || !cfg.apiKey) throw new AiError("Videos need a provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
+  if (!cfg.def || !cfg.apiKey) throw new AiError(t("MTA20.Video.Error.NotConfigured"), { kind: "config" });
   if (cfg.provider === "grok") {
     const out = await grokVideo(cfg, { prompt, images, onStatus, signal, startImage });
     addUsage({ provider: cfg.provider, feature, cost: out.cost, videos: 1 });
@@ -276,12 +278,12 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   const body = { model: cfg.model, input, response_format: { type: "video", aspect_ratio: aspect === "9:16" ? "9:16" : "16:9", resolution: cfg.resolution, duration: `${cfg.seconds}s` },
     ...(startImage ? { generation_config: { video_config: { task: "image_to_video" } } } : {}) };
   const started = Date.now();
-  const tick = () => onStatus(`Making the video… ${Math.round((Date.now() - started) / 1000)}s`);
+  const tick = () => onStatus(t("MTA20.Video.Status.Making", { s: Math.round((Date.now() - started) / 1000) }));
   let result;
   try {
     let it = await call(cfg, "/interactions", { method: "POST", body: { ...body, background: true, store: true }, signal });
     while (it?.status === "in_progress" && it.id) {
-      if (Date.now() - started > 15 * 60000) throw new AiError("The video took longer than 15 minutes; giving up.", { kind: "request" });
+      if (Date.now() - started > 15 * 60000) throw new AiError(t("MTA20.Video.Error.Timeout"), { kind: "request" });
       tick(); await sleep(5000);
       it = await call(cfg, `/interactions/${encodeURIComponent(it.id)}`, { signal });
     }
@@ -296,14 +298,12 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   if (result?.status === "failed" || result?.status === "cancelled") {
     const why = (result.errors ?? []).map(e => e.message ?? e.code ?? e).join("; ").replace(/[.\s]+$/, "");
     // Google's "third-party content" guardrail refuses starting pictures it takes for someone else's work.
-    const hint = /third[- ]party/i.test(why)
-      ? " Google thinks the picture shows someone else's work (a recognisable actor or character, or published art such as a sourcebook illustration). Use a portrait you made or generated yourself."
-      : "";
-    throw new AiError(`Google could not make the video${why ? `: ${why}` : ""}.${hint}`, { kind: "request", detail: result });
+    const hint = /third[- ]party/i.test(why) ? ` ${t("MTA20.Video.Error.GoogleThirdParty")}` : "";
+    throw new AiError(`${why ? t("MTA20.Video.Error.GoogleFailedWhy", { reason: why }) : t("MTA20.Video.Error.GoogleFailed")}${hint}`, { kind: "request", detail: result });
   }
   const part = findVideo(result);
-  if (!part) throw new AiError("Google returned no video (the prompt or a picture may have been blocked by its safety filters).", { kind: "request", detail: result });
-  onStatus("Downloading the video…");
+  if (!part) throw new AiError(t("MTA20.Video.Error.GoogleNoVideo"), { kind: "request", detail: result });
+  onStatus(t("MTA20.Video.Status.Downloading"));
   const blob = await videoBlob(cfg, part, signal);
   const cost = videoCost(cfg);
   addUsage({ provider: cfg.provider, feature, cost, videos: 1 });
@@ -314,7 +314,7 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
 export async function referenceImage(src, max = 768) {
   const img = await new Promise((resolve, reject) => {
     const i = new Image(); i.crossOrigin = "anonymous";
-    i.onload = () => resolve(i); i.onerror = () => reject(new Error(`Could not load ${src}`));
+    i.onload = () => resolve(i); i.onerror = () => reject(new Error(t("MTA20.Video.Error.LoadImage", { src })));
     i.src = src;
   });
   const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));

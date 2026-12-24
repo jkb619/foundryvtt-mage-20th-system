@@ -1,140 +1,147 @@
 <form class="mta-roll-form mta-magick-form">
   <div class="mta-form-row">
-    <label class="grow">Rote
-      <select name="roteId"><option value="">— Improvised Effect —</option>{{#if improvised.length}}<optgroup label="Rotes">{{/if}}{{#each rotes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}{{#if improvised.length}}</optgroup><optgroup label="Improvised before (no AI needed)">{{#each improvised}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</optgroup>{{/if}}</select>
+    <label class="grow">{{localize "MTA20.Cast.Form.Rote"}}
+      <select name="roteId"><option value="">{{localize "MTA20.Cast.Form.ImprovisedOption"}}</option>{{#if improvised.length}}<optgroup label="{{localize 'MTA20.Cast.Form.Rotes'}}">{{/if}}{{#each rotes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}{{#if improvised.length}}</optgroup><optgroup label="{{localize 'MTA20.Cast.Form.ImprovisedBefore'}}">{{#each improvised}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}</optgroup>{{/if}}</select>
     </label>
     <div class="grow mta-improvised" data-improvised {{#if rote}}hidden{{/if}}>
-      <label>Improvised Effect: what are you trying to do? <input type="text" name="effect" value="{{effect}}" placeholder="e.g. Shove the door open with a gust of wind"/></label>
+      <label>{{localize "MTA20.Cast.Form.EffectLabel"}} <input type="text" name="effect" value="{{effect}}" placeholder="{{localize 'MTA20.Cast.Form.EffectPlaceholder'}}"/></label>
       <input type="hidden" name="effectTitle" value=""/>
-      {{#if canTranslate}}<button type="button" class="mta-btn small mta-ai" data-translate data-tooltip="Ask the Effect Translator which Spheres, levels and style this takes; pick an option and it fills in this panel"><i class="fa-solid fa-language"></i> Translate</button>{{/if}}
+      {{#if canTranslate}}<button type="button" class="mta-btn small mta-ai" data-translate data-tooltip="{{localize 'MTA20.Cast.Form.TranslateTip'}}"><i class="fa-solid fa-language"></i> {{localize "MTA20.Cast.Form.Translate"}}</button>{{/if}}
     </div>
   </div>
   <div class="mta-tr-picked" data-tr-picked hidden></div>
   <div class="mta-rote-preview" data-rote-preview {{#unless rote}}hidden{{/unless}}>{{{rote.preview}}}</div>
   {{#each zoneNotes}}<p class="{{#if warn}}mta-warn{{else}}mta-hint{{/if}} mta-zone-note"><i class="fa-solid fa-route"></i> {{text}}</p>{{/each}}
-  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> Reference: <a data-reference="spheres">what each Sphere rank does</a> · <a data-reference="successes">what successes buy</a></p>
+  <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> {{localize "MTA20.Cast.Form.ReferenceLabel"}} <a data-reference="spheres">{{localize "MTA20.Cast.Form.RefSpheres"}}</a> · <a data-reference="successes">{{localize "MTA20.Cast.Form.RefSuccesses"}}</a></p>
   <fieldset class="mta-fieldset">
-    <legend>Spheres used</legend>
+    <legend>{{localize "MTA20.Cast.Form.SpheresUsed"}}</legend>
     <div class="mta-sphere-inputs">
       {{#each spheres}}
       <label class="{{#if rating}}known{{/if}}" data-tooltip-html="{{tip}}" data-tooltip-direction="UP">{{mtaSphereGlyph key}}<span>{{label}} <em>({{rating}})</em></span><input type="number" name="sphere.{{key}}" value="{{value}}" min="0" max="5"/></label>
       {{/each}}
     </div>
-    <p class="mta-warn" data-preview="overcap" hidden>One or more Spheres exceed this mage's rating.</p>
+    <p class="mta-warn" data-preview="overcap" hidden>{{localize "MTA20.Cast.Form.Overcap"}}</p>
+    {{#if wpLimited}}<p class="mta-warn">{{localize "MTA20.Cast.Form.WpLimited" wp=wpLimit arete=areteName rating=areteFull}} <span data-preview="wpcut" hidden></span></p>{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>How does it look?</legend>
+    <legend>{{localize "MTA20.Cast.Form.HowLook"}}</legend>
     <div class="mta-form-row checks">
       {{#each styles}}<label class="mta-check"><input type="radio" name="style" value="{{@key}}" {{#if (mtaEq @key ../style)}}checked{{/if}}/><span>{{label}} (+{{base}})</span></label>{{/each}}
     </div>
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Modifiers <small>(capped at ±3, M20 p. 503)</small></legend>
+    <legend>{{localize "MTA20.Cast.Form.Modifiers"}} <small>{{localize "MTA20.Cast.Form.ModifiersCap"}}</small></legend>
     <div class="mta-mod-grid">
-      {{#each modifiers}}<label class="mta-check"><input type="checkbox" name="mod.{{id}}"/><span>{{label}} ({{mtaSigned value}})</span></label>{{/each}}
+      {{#each modifiers}}<label class="mta-check"><input type="checkbox" name="mod.{{id}}" {{#if on}}checked{{/if}}/><span>{{label}} ({{mtaSigned value}})</span></label>{{/each}}
     </div>
     {{#if resonance.length}}
-    <p class="mta-hint mta-res-reminder"><b>Your Resonance:</b> {{#each resonance}}{{name}} <small>({{kind}}{{#if dots}} {{dots}}{{/if}})</small>{{#unless @last}}, {{/unless}}{{/each}}. If one fits or fights this Effect, tick a Resonance box above.</p>
+    <p class="mta-hint mta-res-reminder"><b>{{localize "MTA20.Cast.Form.YourResonance"}}</b> {{#each resonance}}{{name}} <small>({{kind}}{{#if dots}} {{dots}}{{/if}})</small>{{#unless @last}}, {{/unless}}{{/each}}. {{localize "MTA20.Cast.Form.ResonanceTick"}}</p>
     {{/if}}
-    <label>Other modifier <input type="number" name="modifier" value="{{modifierRetry}}" min="-6" max="6"/>{{#if modifierRetry}} <small>(+{{modifierRetry}} for trying again)</small>{{/if}}</label>
+    <div class="mta-form-row" data-back {{#unless backOn}}hidden{{/unless}} data-tooltip="{{localize 'MTA20.Cast.Form.BackTip'}}">
+      <label>{{localize "MTA20.Cast.Form.GoingBack"}} <select name="back.kind"><option value="span" {{#unless backTurns}}selected{{/unless}}>{{localize "MTA20.Cast.Form.TravellingBack"}}</option><option value="turns" {{#if backTurns}}selected{{/if}}>{{localize "MTA20.Cast.Form.RewindingTurns"}}</option></select></label>
+      <label data-back-kind="span" {{#if backTurns}}hidden{{/if}}>{{localize "MTA20.Cast.Form.HowFar"}} <select name="back.interval">{{#each backSpans}}<option value="{{i}}" {{#if sel}}selected{{/if}}>{{localize "MTA20.Cast.Form.ParadoxTimes" label=label times=times}}</option>{{/each}}</select></label>
+      <label data-back-kind="turns" {{#unless backTurns}}hidden{{/unless}}>{{localize "MTA20.Cast.Form.Turns"}} <input type="number" name="back.turns" value="{{backTurnsN}}" min="1" max="50"/></label>
+      <small data-preview="backWhy"></small>
+    </div>
+    <label>{{localize "MTA20.Cast.Form.OtherModifier"}} <input type="number" name="modifier" value="{{modifierRetry}}" min="-6" max="6"/>{{#if modifierRetry}} <small>{{localize "MTA20.Cast.Form.TryingAgain" n=modifierRetry}}</small>{{/if}}</label>
   </fieldset>
   <div class="mta-conditions mta-st-only" data-conditions></div>
   <div class="mta-form-row">
-    <label>Quintessence to spend <input type="number" name="quintessence" value="0" min="0" max="{{quintessence}}"/> <small>(have {{quintessence}}, up to {{avatar}} per turn)</small></label>
-    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>Spend Willpower ({{willpowerLeft}} left)</span></label>
-    <label class="mta-check"><input type="checkbox" name="specialty"/><span>Sphere specialty applies</span></label>
+    <label>{{localize "MTA20.Cast.Form.QuintessenceToSpend"}} <input type="number" name="quintessence" value="0" min="0" max="{{quintessence}}"/> <small>{{localize "MTA20.Cast.Form.QuintessenceHave" have=quintessence avatar=avatar}}</small></label>
+    <label class="mta-check"><input type="checkbox" name="willpower" {{#unless willpowerLeft}}disabled{{/unless}}/><span>{{localize "MTA20.Cast.Form.SpendWillpower" n=willpowerLeft}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="specialty"/><span>{{localize "MTA20.Cast.Form.Specialty"}}</span></label>
   </div>
   <fieldset class="mta-fieldset mta-needs">
-    <legend>Successes needed <small>(M20 charts, p. 504)</small> <a data-reference="successes" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <legend>{{localize "MTA20.Cast.Form.SuccessesNeeded"}} <small>{{localize "MTA20.Cast.Form.Charts"}}</small> <a data-reference="successes" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
     <div class="mta-form-row">
-      <label class="grow">What kind of feat?
+      <label class="grow">{{localize "MTA20.Cast.Form.FeatKind"}}
         <select name="need.feat">{{#each needs.feats}}<option value="{{n}}" {{#if (mtaEq n ../needs.feat)}}selected{{/if}} data-tooltip="{{hint}}">{{label}}: {{n}} — {{hint}}</option>{{/each}}</select>
       </label>
     </div>
     <div class="mta-form-row" data-need="correspondence" hidden>
-      <label class="grow">Correspondence: how far, or through what link?
-        <select name="need.corr"><option value="0">— Not a reach across distance —</option>
-          <optgroup label="Reach or sense: range, or the link used">{{#each needs.ranges}}<option value="{{n}}">{{n}}: {{range}}, or through {{link}}</option>{{/each}}</optgroup>
-          <optgroup label="Teleport to">{{#each needs.teleport}}<option value="t{{n}}">{{n}}: {{label}}</option>{{/each}}</optgroup>
+      <label class="grow">{{localize "MTA20.Cast.Form.CorrHow"}}
+        <select name="need.corr"><option value="0">{{localize "MTA20.Cast.Form.NotReach"}}</option>
+          <optgroup label="{{localize 'MTA20.Cast.Form.ReachGroup'}}">{{#each needs.ranges}}<option value="{{n}}">{{localize "MTA20.Cast.Form.ReachOption" n=n range=range link=link}}</option>{{/each}}</optgroup>
+          <optgroup label="{{localize 'MTA20.Cast.Form.TeleportGroup'}}">{{#each needs.teleport}}<option value="t{{n}}">{{n}}: {{label}}</option>{{/each}}</optgroup>
         </select>
       </label>
     </div>
     <div class="mta-form-row" data-need="time" hidden>
-      <label class="grow">Time: how far through time?
-        <select name="need.time"><option value="0">— Not reaching through time —</option>{{#each needs.time}}<option value="{{n}}">{{n}}: {{label}}</option>{{/each}}</select>
+      <label class="grow">{{localize "MTA20.Cast.Form.TimeHow"}}
+        <select name="need.time"><option value="0">{{localize "MTA20.Cast.Form.NotTime"}}</option>{{#each needs.time}}<option value="{{n}}">{{n}}: {{label}}</option>{{/each}}</select>
       </label>
     </div>
-    <p class="mta-note">Needed: <b data-preview="needN">1</b> <small data-preview="needWhy"></small></p>
-    <p class="mta-hint">Fewer successes than this: the Effect is partial, or takes longer (an extended casting), at the Storyteller's call. Three or more over: an extraordinary success.</p>
+    <p class="mta-note">{{localize "MTA20.Cast.Form.Needed"}} <b data-preview="needN">1</b> <small data-preview="needWhy"></small></p>
+    <p class="mta-hint">{{localize "MTA20.Cast.Form.NeededHint"}}</p>
   </fieldset>
   {{#if divide}}
   <fieldset class="mta-fieldset mta-divide">
-    <legend>Dividing successes <small>(optional rule, M20 p. 538)</small></legend>
-    <p class="mta-hint">The base is the "Successes needed" above. Plan extras here (the roll then needs all of it), or leave them at 0 and spend spare successes on the roll card. Area Effects (a blast, a broadcast) reach everyone in them without buying targets.</p>
+    <legend>{{localize "MTA20.Cast.Form.Dividing"}} <small>{{localize "MTA20.Cast.Form.DividingRule"}}</small></legend>
+    <p class="mta-hint">{{localize "MTA20.Cast.Form.DividingHint"}}</p>
     <div class="mta-form-row">
-      <label>Extra targets <input type="number" name="div.targets" value="0" min="0" max="20"/></label>
-      <label>Damage <input type="number" name="div.damage" value="0" min="0" max="40" step="2"/> <small>health levels</small></label>
+      <label>{{localize "MTA20.Cast.Form.ExtraTargets"}} <input type="number" name="div.targets" value="0" min="0" max="20"/></label>
+      <label>{{localize "MTA20.Cast.Form.Damage"}} <input type="number" name="div.damage" value="0" min="0" max="40" step="2"/> <small>{{localize "MTA20.Cast.Form.HealthLevels"}}</small></label>
     </div>
     <div class="mta-form-row">
-      <label>Damage type <select name="div.type"><option value="lethal">Lethal</option><option value="bashing">Bashing</option><option value="aggravated">Aggravated</option></select></label>
-      <label>Duration <select name="div.duration">{{#each divDurations}}<option value="{{@index}}">{{this}}</option>{{/each}}</select></label>
+      <label>{{localize "MTA20.Cast.Form.DamageType"}} <select name="div.type"><option value="lethal">{{localize "MTA20.Cast.DamageTypeLabel.lethal"}}</option><option value="bashing">{{localize "MTA20.Cast.DamageTypeLabel.bashing"}}</option><option value="aggravated">{{localize "MTA20.Cast.DamageTypeLabel.aggravated"}}</option></select></label>
+      <label>{{localize "MTA20.Cast.Form.Duration"}} <select name="div.duration">{{#each divDurations}}<option value="{{@index}}">{{this}}</option>{{/each}}</select></label>
     </div>
-    <p class="mta-note">Successes needed: <b data-preview="divNeeded">1</b> <small data-preview="divNote"></small></p>
+    <p class="mta-note">{{localize "MTA20.Cast.Form.DivNeeded"}} <b data-preview="divNeeded">1</b> <small data-preview="divNote"></small></p>
   </fieldset>
   {{/if}}
   {{#if extended}}
-  <p class="mta-note">Extended ritual in progress: {{extended.total}} / {{extended.target}} successes after {{extended.rolls}} rolls.</p>
+  <p class="mta-note">{{localize "MTA20.Cast.Form.ExtendedInProgress" total=extended.total target=extended.target rolls=extended.rolls}}</p>
   {{/if}}
   <details class="mta-advanced" data-adv="magick" {{#if advOpen}}data-force-open{{/if}}>
-    <summary><i class="fa-solid fa-sliders"></i> More options <small>(target and place, magick and violence, rituals)</small></summary>
+    <summary><i class="fa-solid fa-sliders"></i> {{localize "MTA20.Cast.Form.MoreOptions"}} <small>{{localize "MTA20.Cast.Form.MoreOptionsSub"}}</small></summary>
   <fieldset class="mta-fieldset mta-target">
-    <legend>Target and place <small>(M20 pp. 503-544)</small></legend>
+    <legend>{{localize "MTA20.Cast.Form.TargetPlace"}} <small>{{localize "MTA20.Cast.Form.TargetPlacePages"}}</small></legend>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="Bolts, blades, thrown objects: the target may dodge (Dexterity + Athletics) as well as counter (M20 p. 544)"><input type="checkbox" name="physical"/><span>A physical attack (can be dodged)</span></label>
-      <label class="mta-check" data-tooltip="An Effect that reads or bends a mind: the difficulty is the target's Willpower (at least 4), not the usual base (M20 p. 519). The target may resist with Willpower."><input type="checkbox" name="mindWp" {{#unless targetWp}}disabled{{/unless}}/><span>Against a mind: target's Willpower{{#if targetWp}} ({{targetWp}}){{else}} (target a token){{/if}}</span></label>
-      <label class="mta-check" data-tooltip="+3 for a drastic command, or against a mage or Night-Folk"><input type="checkbox" name="drastic"/><span>Drastic, or an Awakened mind (+3)</span></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.PhysicalTip'}}"><input type="checkbox" name="physical"/><span>{{localize "MTA20.Cast.Form.Physical"}}</span></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.MindTip'}}"><input type="checkbox" name="mindWp" {{#unless targetWp}}disabled{{/unless}}/><span>{{#if targetWp}}{{localize "MTA20.Cast.Form.MindWp" n=targetWp}}{{else}}{{localize "MTA20.Cast.Form.MindNoTarget"}}{{/if}}</span></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.DrasticTip'}}"><input type="checkbox" name="drastic"/><span>{{localize "MTA20.Cast.Form.Drastic"}}</span></label>
     </div>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="Spirit Effects that reach across the Gauntlet use its rating as the difficulty (M20 p. 504): Node 3, wilderness 5, countryside 6, city 7, downtown 8, Technocracy lab 9"><input type="checkbox" name="gauntlet"/><span>Across the Gauntlet</span></label>
-      <label>Rating <input type="number" name="gauntletRating" value="{{gauntlet}}" min="3" max="10"/></label>
-      {{#if sanctum}}<label class="mta-check" data-tooltip="Inside the Sanctum, Effects that fit the mage's paradigm are coincidental; rituals there are easier (M20 p. 323)"><input type="checkbox" name="sanctum"/><span>In my Sanctum ({{sanctum}}: rituals −{{sanctumBonus}})</span></label>{{/if}}
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.GauntletTip'}}"><input type="checkbox" name="gauntlet"/><span>{{localize "MTA20.Cast.Form.Gauntlet"}}</span></label>
+      <label>{{localize "MTA20.Cast.Form.Rating"}} <input type="number" name="gauntletRating" value="{{gauntlet}}" min="3" max="10"/></label>
+      {{#if sanctum}}<label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.SanctumTip'}}"><input type="checkbox" name="sanctum"/><span>{{localize "MTA20.Cast.Form.Sanctum" n=sanctum bonus=sanctumBonus}}</span></label>{{/if}}
     </div>
   </fieldset>
   <fieldset class="mta-fieldset mta-violence">
-    <legend>Magick and violence <small>(M20 pp. 413-415)</small> <a data-reference="casting in brief" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <legend>{{localize "MTA20.Cast.Form.Violence"}} <small>{{localize "MTA20.Cast.Form.ViolencePages"}}</small> <a data-reference="casting in brief" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="Improvising magick mid-fight: +1 difficulty (counts toward the ±3 cap). Not for prepared rituals, nor for mages who focus through martial arts or a weapon."><input type="checkbox" name="fastCast" {{#if fastCast}}checked{{/if}}/><span>Fast-casting in a fight (+1)</span></label>
-      <label class="mta-check" data-tooltip="Your practice focuses magick through martial arts or a weapon: no fast-casting penalty."><input type="checkbox" name="violencePractice" {{#if doFocus}}checked{{/if}}/><span>Focused through martial arts or a weapon{{#if doFocus}} (Do){{/if}}</span></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.FastTip'}}"><input type="checkbox" name="fastCast" {{#if fastCast}}checked{{/if}}/><span>{{localize "MTA20.Cast.Form.Fast"}}</span></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.PracticeTip'}}"><input type="checkbox" name="violencePractice" {{#if doFocus}}checked{{/if}}/><span>{{#if doFocus}}{{localize "MTA20.Cast.Form.PracticeDo"}}{{else}}{{localize "MTA20.Cast.Form.Practice"}}{{/if}}</span></label>
     </div>
     {{#if boostMagick}}
-    <label class="mta-check mta-good" data-tooltip="Violence enhances magick: each success of the focusing act lowers this casting's difficulty by 1, up to 3, outside the ±3 cap; never below 3."><input type="checkbox" name="useBoost" checked/><span>Violence enhances magick: −{{boostMagick.n}} from {{boostMagick.from}}</span></label>
+    <label class="mta-check mta-good" data-tooltip="{{localize 'MTA20.Cast.Form.BoostTip'}}"><input type="checkbox" name="useBoost" checked/><span>{{localize "MTA20.Cast.Form.Boost" n=boostMagick.n from=boostMagick.from}}</span></label>
     {{/if}}
     {{#if weapons.length}}
     <div class="mta-form-row">
-      <label class="grow" data-tooltip="Violence as a focus: the attack IS the casting. One action, two rolls: Arete for the magick, then the attack to hit. A failed casting means a gun won't fire (a blow can still land); a botch spoils the attack.">Cast through an attack
-        <select name="focusWeapon"><option value="">— No —</option>{{#each weapons}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
+      <label class="grow" data-tooltip="{{localize 'MTA20.Cast.Form.FocusTip'}}">{{localize "MTA20.Cast.Form.Focus"}}
+        <select name="focusWeapon"><option value="">{{localize "MTA20.Cast.Form.FocusNo"}}</option>{{#each weapons}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
       </label>
     </div>
     {{/if}}
-    <label class="mta-check" data-tooltip="Magick enhances violence: after a successful casting, your next attack gets −1 difficulty per success, up to −3. Coincidental if it could pass for luck or skill."><input type="checkbox" name="enhanceAttack"/><span>This Effect enhances my next roll (an attack or an Ability)</span></label>
+    <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.EnhanceTip'}}"><input type="checkbox" name="enhanceAttack"/><span>{{localize "MTA20.Cast.Form.Enhance"}}</span></label>
   </fieldset>
   {{#unless extended}}
   <div class="mta-form-row">
-    <label class="mta-check"><input type="checkbox" name="extended"/><span>Extended ritual</span></label>
-    <label data-tooltip="Lesser assistants: +1 die each, at most 5; they can't cancel a botch (M20 p. 542)">Assistants <input type="number" name="assist" value="0" min="0" max="10"/></label>
-    <label data-tooltip="A Cult Background: +1 die per dot, at most 5 (M20 p. 542)">Cult dice <input type="number" name="cult" value="0" min="0" max="5"/></label>
-    <label data-tooltip="Equal collaborators roll their own Arete; add their successes here (M20 p. 542)">Collaborators' successes <input type="number" name="collab" value="0" min="0" max="50"/></label>
-    <label>Successes needed <input type="number" name="target" value="3" min="1" max="50"/></label>
+    <label class="mta-check"><input type="checkbox" name="extended"/><span>{{localize "MTA20.Cast.Form.Extended"}}</span></label>
+    <label data-tooltip="{{localize 'MTA20.Cast.Form.AssistTip'}}">{{localize "MTA20.Cast.Form.Assistants"}} <input type="number" name="assist" value="0" min="0" max="10"/></label>
+    <label data-tooltip="{{localize 'MTA20.Cast.Form.CultTip'}}">{{localize "MTA20.Cast.Form.CultDice"}} <input type="number" name="cult" value="0" min="0" max="5"/></label>
+    <label data-tooltip="{{localize 'MTA20.Cast.Form.CollabTip'}}">{{localize "MTA20.Cast.Form.Collab"}} <input type="number" name="collab" value="0" min="0" max="50"/></label>
+    <label>{{localize "MTA20.Cast.Form.SuccessesNeeded"}} <input type="number" name="target" value="3" min="1" max="50"/></label>
   </div>
   {{/unless}}
   </details>
   <div class="mta-magick-summary">
-    <div><span>Pool</span><b>{{arete}}</b><small>{{areteLabel}}</small></div>
-    <div><span>Base</span><b data-preview="base">–</b><small>highest Sphere + style</small></div>
-    <div><span>Mods</span><b data-preview="mods">0</b></div>
-    <div><span>Quint.</span><b data-preview="q">0</b></div>
-    <div class="final"><span>Difficulty</span><b data-preview="diff">–</b></div>
-    <div class="paradox"><span>Paradox</span><b><span data-preview="paradoxOk">0</span> / <span data-preview="paradoxBotch">0</span></b><small>success / botch</small></div>
+    <div><span>{{localize "MTA20.Cast.Form.Pool"}}</span><b>{{arete}}</b><small>{{areteLabel}}</small></div>
+    <div><span>{{localize "MTA20.Cast.Form.Base"}}</span><b data-preview="base">–</b><small>{{localize "MTA20.Cast.Form.BaseSub"}}</small></div>
+    <div><span>{{localize "MTA20.Cast.Form.Mods"}}</span><b data-preview="mods">0</b></div>
+    <div><span>{{localize "MTA20.Cast.Form.Quint"}}</span><b data-preview="q">0</b></div>
+    <div class="final"><span>{{localize "MTA20.Common.Difficulty"}}</span><b data-preview="diff">–</b></div>
+    <div class="paradox"><span>{{localize "MTA20.Cast.Form.Paradox"}}</span><b><span data-preview="paradoxOk">0</span> / <span data-preview="paradoxBotch">0</span></b><small>{{localize "MTA20.Cast.Form.SuccessBotch"}}</small></div>
   </div>
-  {{#if toTray}}<p class="mta-hint">Multiple actions is on: this adds the casting to the turn's tray, where the shared pool is split. Quintessence is spent when it is rolled.</p>{{/if}}
+  {{#if toTray}}<p class="mta-hint">{{localize "MTA20.Cast.Form.TrayHint"}}</p>{{/if}}
 </form>

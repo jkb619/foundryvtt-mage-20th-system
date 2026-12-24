@@ -1,37 +1,37 @@
 <div class="mta-guide">
-  <p class="mta-lead">This system plays <b>Mage: The Ascension 20th Anniversary Edition</b> in Foundry: book-style sheets, d10 dice pools, magick casting with automatic Paradox, Quintessence and Willpower, initiative, soak and the Reality Ledger. Below are the three creation tools, how the optional AI works and what it costs, and where your PDFs go.</p>
+  <p class="mta-lead">{{{localize "MTA20.Welcome.Lead"}}}</p>
 
-  <h2>The three tools</h2>
-  <p>Find them in the <b>Mage Tools</b> compendium (system pack). Drag them to the hotbar.</p>
+  <h2>{{localize "MTA20.Welcome.ToolsHeading"}}</h2>
+  <p>{{{localize "MTA20.Welcome.ToolsWhere"}}}</p>
   <ul>
-    <li><b>Character Builder.</b> A step-by-step wizard that follows the M20 creation rules (7/5/3 Attributes, 13/9/5 Abilities, 7 Backgrounds, 6 Spheres, Arete up to 3, 15 freebies). A budget panel shows what each choice costs, and you can drag Backgrounds, Merits, Flaws, rotes, Wonders and gear from any compendium onto its drop zones. <b>No AI needed.</b></li>
-    <li><b>Character Generator.</b> Pick Mage, Technocrat, Sleeper, Sorcerer or Spirit and write a short paragraph describing the character. The AI drafts the character; the system then checks every rule and trims any overspend before showing you the result. <b>Roll Randomly</b> builds a legal character with no AI at all. You can open any result in the Builder to adjust it.</li>
-    <li><b>Effect Translator.</b> Describe what a mage wants to do. The AI names the Spheres and ranks, whether it's coincidental or vulgar (and how to make it coincidental), successes needed and Paradox risk; the system works out the exact difficulty. You can cast it straight away or save it as a rote.</li>
+    <li>{{{localize "MTA20.Welcome.ToolBuilder"}}}</li>
+    <li>{{{localize "MTA20.Welcome.ToolGenerator"}}}</li>
+    <li>{{{localize "MTA20.Welcome.ToolTranslator"}}}</li>
   </ul>
 
-  <h2>Turning on the AI (optional)</h2>
+  <h2>{{localize "MTA20.Welcome.AiHeading"}}</h2>
   <ol>
-    <li>Get an API key from <b>Anthropic</b> (console.anthropic.com), <b>OpenAI</b> (platform.openai.com), <b>Google</b> (aistudio.google.com) or <b>xAI</b> (console.x.ai). Text and pictures can use different companies, each with its own key. You pay the provider directly for what you use.</li>
-    <li>Open <b>Game Settings → Configure Settings → System Settings → Configure AI Assistant</b>.</li>
-    <li>Choose the provider, paste your key and press <b>Test connection</b>.</li>
+    <li>{{{localize "MTA20.Welcome.AiStep1"}}}</li>
+    <li>{{{localize "MTA20.Welcome.AiStep2"}}}</li>
+    <li>{{{localize "MTA20.Welcome.AiStep3"}}}</li>
   </ol>
-  <p><b>Where the key is kept.</b> Only in this browser on this computer (Foundry "client" setting). It is never saved in the world, so players can't see it. Each person who wants the AI tools enters their own key on their own computer. Your browser sends requests straight to the provider.</p>
-  <p><b>What it costs.</b> Each request sends a compact rules reference, which is cached so repeat calls within a few minutes pay about a twentieth for it, plus your description and a few relevant passages. With <i>Claude Opus 5.5</i> at low effort, a translation is usually around two to five cents and a full character around five to fifteen cents; <i>Claude Haiku 5.5</i> costs a small fraction of that. Every result shows its token count and approximate cost.</p>
-  <p><b>Rules compliance.</b> The AI only proposes; the system's own rules engine validates every generated character (dot pools, the cap of 3 on Abilities, Spheres never above Arete, affinity Sphere, freebie and Flaw limits) and repairs anything out of bounds, listing each fix. Effect difficulties and Paradox are always calculated by the system, not the AI.</p>
+  <p>{{{localize "MTA20.Welcome.AiKey"}}}</p>
+  <p>{{{localize "MTA20.Welcome.AiCost"}}}</p>
+  <p>{{{localize "MTA20.Welcome.AiRules"}}}</p>
 
-  <h2>Your PDFs (optional, makes the AI more accurate)</h2>
-  <p>Browsers can only read files inside Foundry's own <b>Data</b> folder, so the library lives there. The system creates it for you at <code>{{libraryPath}}</code>.</p>
+  <h2>{{localize "MTA20.Welcome.PdfHeading"}}</h2>
+  <p>{{{localize "MTA20.Welcome.PdfWhere" code=libraryCode}}}</p>
   <ol>
-    <li>Open <b>PDF library</b> (Game Settings → System Settings) and drag your Mage PDFs (M20, Book of Secrets, How Do You DO That? and so on) onto <b>Drop PDFs here</b>. They upload into the library and are indexed automatically; the index takes a few minutes for a large book and is saved as <code>mta20-library-index.json</code> beside the PDFs.</li>
-    <li>Or copy them in with Windows File Explorer: the folder is in your Foundry <b>Data</b> folder (Foundry's setup screen shows it under Configuration → User Data Path; on Windows usually <code>%LOCALAPPDATA%\FoundryVTT\Data</code>), then press <b>Rebuild PDF index</b>.</li>
+    <li>{{{localize "MTA20.Welcome.PdfStep1"}}}</li>
+    <li>{{{localize "MTA20.Welcome.PdfStep2"}}}</li>
   </ol>
-  <p><b>Updates keep it; uninstalling doesn't.</b> The folder is the system's persistent storage, which Foundry keeps when it updates the system. Uninstalling the system in Foundry still deletes it, so keep copies of your PDFs elsewhere. You can point the library at another folder inside Data in the PDF library window.</p>
-  <p>Afterwards, each AI request includes only the few most relevant passages (four by default, set in the settings), never whole books. The index also powers <code>/rule</code> lookups and decides which supplements' optional rules appear. Those passages are sent to the AI provider you chose, so use only books you own, for your own game. Without PDFs, the AI still has the built-in Sphere ladders, the creation rules and the compendium's rotes.</p>
+  <p>{{{localize "MTA20.Welcome.PdfUpdates"}}}</p>
+  <p>{{{localize "MTA20.Welcome.PdfAfter"}}}</p>
 
-  <h2>Other places to look</h2>
+  <h2>{{localize "MTA20.Welcome.OtherHeading"}}</h2>
   <ul>
-    <li><b>Reality Ledger</b>: Actors sidebar button for the Storyteller (everyone's Willpower, Quintessence, Paradox, health).</li>
-    <li><b>System Settings</b>: <b>Mage interface theme</b> (the grimoire look for all of Foundry; each player can turn it off), Paradox rule (M20 or Revised), automatic Paradox, initiative every turn, whispered damage reports.</li>
-    <li>This guide reopens from <b>System Settings → Show the welcome guide</b>.</li>
+    <li>{{{localize "MTA20.Welcome.OtherLedger"}}}</li>
+    <li>{{{localize "MTA20.Welcome.OtherSettings"}}}</li>
+    <li>{{{localize "MTA20.Welcome.OtherReopen"}}}</li>
   </ul>
 </div>

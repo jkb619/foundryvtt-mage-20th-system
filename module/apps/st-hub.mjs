@@ -4,83 +4,149 @@
  * controls, the chat command /st, or game.mta20.hub().
  */
 import { aiCaps, AI_KINDS } from "../ai/caps.mjs";
+import { tierAllows, featureTier, tierLabel, TIERS } from "../tiers.mjs";
+import { browsingPlayers } from "../gm-store.mjs";
+import { t, tEn } from "../i18n.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const M = () => game.mta20;
 const menu = key => () => { const m = game.settings.menus.get(`mta20.${key}`); if (m) new m.type().render(true); };
 
-/** The tools: needs = the AI kind(s) they need ("music|sfx" = either). */
+/**
+ * A tool's label and hint, localized when shown; `en` is its English label, the button's data-tool (what scripts and
+ * the smoke test look for).
+ */
+const tool = (id, o) => Object.assign({ id, get label() { return t(`MTA20.StHub.Tool.${id}.Label`); }, get hint() { return t(`MTA20.StHub.Tool.${id}.Hint`); },
+  get en() { return tEn(`MTA20.StHub.Tool.${id}.Label`); } }, o);
+const section = (key, o) => Object.assign({ get title() { return t(key); } }, o);
+
+/** The tools: needs = the AI kind(s) they need ("music|sfx" = either); tier = the feature the feature tier may hide. */
 const SECTIONS = [
-  { title: "Set up", icon: "fa-gears", tools: [
-    { label: "Welcome guide", icon: "fa-circle-info", hint: "The tools, the AI features, costs, and your PDFs", run: () => M().welcome() },
-    { label: "PDF library", icon: "fa-book", hint: "Your Mage PDFs: for the AI, /rule lookups and the optional rules", run: menu("pdfLibraryMenu") },
-    { label: "AI Assistant", icon: "fa-wand-magic-sparkles", hint: "Providers and keys: text, pictures, video, voice, music, sound effects", run: () => M().aiSettings() },
-    { label: "Optional rules", icon: "fa-scroll", hint: "Every optional rule in your books, off by default", run: menu("optionalRulesMenu") },
-    { label: "Co-GM and Claude Desktop", icon: "fa-plug", hint: "The co-GM bridge for Claude Desktop", run: menu("cogmSetup") },
-    { label: "Sphere sounds", icon: "fa-volume-high", hint: "The sound each Sphere makes when magick lands: built in, your own files, or AI-made", run: menu("sphereSoundMenu") },
-    { label: "System settings", icon: "fa-sliders", hint: "The era, Paradox, automation and the rest", run: () => game.settings.sheet.render(true) },
-    { label: "AI costs", icon: "fa-coins", hint: "What each provider and feature has cost", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx" }
-  ] },
-  { title: "Run the scene", icon: "fa-masks-theater", tools: [
-    { label: "Co-GM", icon: "fa-hat-wizard", hint: "An AI second Storyteller: rules, drafts, NPC turns, or the whole game", run: () => M().cogm(), needs: "text" },
-    { label: "Roll modifiers", icon: "fa-scale-unbalanced", hint: "A bonus or penalty on the players' rolls: the blizzard, high gravity", run: () => import("../dice/st-mods.mjs").then(m => m.openStorytellerMods()) },
-    { label: "Chase", icon: "fa-person-running", hint: "A chase in legs around a lead track, on foot or in vehicles", run: () => M().chase() },
-    { label: "Group damage", icon: "fa-burst", hint: "Damage several tokens at once, each soaking", run: () => import("../dice/combat-extras.mjs").then(m => m.openGroupDamage()) },
-    { label: "Hazards", icon: "fa-fire", hint: "Falls, fire, electricity, ramming", run: () => import("../dice/combat-extras.mjs").then(m => m.openHazard()) },
-    { label: "Reality Ledger", icon: "fa-scale-balanced", hint: "Consensus, Paradox and what the world has noticed", run: () => M().ledger() },
-    { label: "Rule lookup", icon: "fa-magnifying-glass", hint: "Type /rule and a question in chat, e.g. /rule soak aggravated", run: () => ui.notifications.info("Type /rule and your question in chat, e.g. /rule soak aggravated.") },
-    { label: "Cues", icon: "fa-clapperboard", hint: "Voices, sounds, music, videos and pictures, ready to play at any moment (/cues)", run: () => M().cues.open() },
-    { label: "Soundscape", icon: "fa-music", hint: "Music and sound for the scene", run: () => M().soundscape.open() },
-    { label: "Session recap", icon: "fa-clock-rotate-left", hint: "The AI writes up the session from the chat log", run: () => M().sessionRecap(), needs: "text" },
-    { label: "Previously on…", icon: "fa-film", hint: "A recap of last time, read to the table", run: () => M().previouslyOn() }
-  ] },
-  { title: "Create", icon: "fa-wand-sparkles", tools: [
-    { label: "Character builder", icon: "fa-user-pen", hint: "Build a character by hand, step by step", run: () => M().builder() },
-    { label: "Character generator", icon: "fa-user-astronaut", hint: "A character from a description, or rolled at random without AI", run: () => M().generator() },
-    { label: "Item creator", icon: "fa-gem", hint: "Weapons, Wonders, vehicles, rotes… from a description", run: () => M().itemCreator(), needs: "text" },
-    { label: "Adventure and journals", icon: "fa-book-open", hint: "Adventures, NPCs and handouts", run: () => M().journal(), needs: "text" },
-    { label: "Chronicle", icon: "fa-timeline", hint: "What the adventures have done to the world: factions, schemes, consequences, the recurring cast (/chronicle)", run: () => import("./chronicle.mjs").then(m => m.openChronicle()) },
-    { label: "Player handout", icon: "fa-envelope-open-text", hint: "A picture or video clip with text, made by hand or with AI, shown to the players when you choose", run: () => M().handout() },
-    { label: "Scene builder", icon: "fa-map", hint: "A map with walls, lights and zones", run: () => M().sceneBuilder(), needs: "text|images" },
-    { label: "Effect translator", icon: "fa-language", hint: "What Spheres an idea takes", run: () => M().translator(), needs: "text" },
-    { label: "Tarot", icon: "fa-star", hint: "A reading for the story", run: () => M().tarot() }
-  ] }
+  section("MTA20.StHub.Section.SetUp", { icon: "fa-gears", tools: [
+    tool("Setup", { icon: "fa-route", run: () => import("./setup-wizard.mjs").then(m => m.openSetupWizard()) }),
+    tool("Welcome", { icon: "fa-circle-info", run: () => M().welcome() }),
+    tool("PdfLibrary", { icon: "fa-book", run: menu("pdfLibraryMenu") }),
+    tool("AiAssistant", { icon: "fa-wand-magic-sparkles", run: () => M().aiSettings(), tier: "ai" }),
+    tool("OptionalRules", { icon: "fa-scroll", run: menu("optionalRulesMenu") }),
+    tool("Advanced", { icon: "fa-screwdriver-wrench", run: menu("advancedMenu") }),
+    tool("CogmSetup", { icon: "fa-plug", run: menu("cogmSetup"), tier: "cogm" }),
+    tool("SphereSounds", { icon: "fa-volume-high", run: menu("sphereSoundMenu") }),
+    tool("SystemSettings", { icon: "fa-sliders", run: () => game.settings.sheet.render(true) }),
+    tool("AiCosts", { icon: "fa-coins", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
+  ] }),
+  section("MTA20.StHub.Section.RunScene", { icon: "fa-masks-theater", tools: [
+    tool("Cogm", { icon: "fa-hat-wizard", run: () => M().cogm(), needs: "text", tier: "cogm" }),
+    tool("RollMods", { icon: "fa-scale-unbalanced", run: () => import("../dice/st-mods.mjs").then(m => m.openStorytellerMods()) }),
+    tool("Chase", { icon: "fa-person-running", run: () => M().chase() }),
+    tool("GroupDamage", { icon: "fa-burst", run: () => import("../dice/combat-extras.mjs").then(m => m.openGroupDamage()) }),
+    tool("Hazards", { icon: "fa-fire", run: () => import("../dice/combat-extras.mjs").then(m => m.openHazard()) }),
+    tool("Ledger", { icon: "fa-scale-balanced", run: () => M().ledger() }),
+    tool("RuleLookup", { icon: "fa-magnifying-glass", run: () => ui.notifications.info(t("MTA20.StHub.RuleLookupInfo")) }),
+    tool("Cues", { icon: "fa-clapperboard", run: () => M().cues.open() }),
+    tool("Soundscape", { icon: "fa-music", run: () => M().soundscape.open() }),
+    tool("Recap", { icon: "fa-clock-rotate-left", run: () => M().sessionRecap(), needs: "text" }),
+    tool("PreviouslyOn", { icon: "fa-film", run: () => M().previouslyOn() })
+  ] }),
+  section("MTA20.Common.Create", { icon: "fa-wand-sparkles", tools: [
+    tool("Builder", { icon: "fa-user-pen", run: () => M().builder() }),
+    tool("Generator", { icon: "fa-user-astronaut", run: () => M().generator() }),
+    tool("ItemCreator", { icon: "fa-gem", run: () => M().itemCreator(), needs: "text" }),
+    tool("Journal", { icon: "fa-book-open", run: () => M().journal(), needs: "text" }),
+    tool("Chronicle", { icon: "fa-timeline", run: () => import("./chronicle.mjs").then(m => m.openChronicle()) }),
+    tool("Handout", { icon: "fa-envelope-open-text", run: () => M().handout() }),
+    tool("SceneBuilder", { icon: "fa-map", run: () => M().sceneBuilder(), needs: "text|images" }),
+    tool("Translator", { icon: "fa-language", run: () => M().translator(), needs: "text" }),
+    tool("Tarot", { icon: "fa-star", run: () => M().tarot() })
+  ] })
 ];
+
+/**
+ * What players can see, for the hub's panel: the live checks that need the Storyteller's attention, each
+ * { id, text }. "browse": players who may browse files; "stt": speech to chat on; "voiceLearn": voice learning on
+ * in this browser.
+ */
+export function privacyChecks() {
+  const S = k => { try { return game.settings.get("mta20", k); } catch { return false; } };
+  const out = [];
+  const who = browsingPlayers();
+  if (who.length) out.push({ id: "browse", text: t("MTA20.StHub.Privacy.Browse", { names: who.map(esc).join(", ") }) });
+  if (S("sttEnabled")) out.push({ id: "stt", text: t("MTA20.StHub.Privacy.Stt") });
+  if (S("voiceLearn")) out.push({ id: "voiceLearn", text: t("MTA20.StHub.Privacy.VoiceLearn") });
+  return out;
+}
+
+/** The "What players can see" panel: the privacy model in short, then the live checks. */
+function privacyPanel(open) {
+  const checks = privacyChecks();
+  const who = browsingPlayers();
+  return `<details class="mta-hub-privacy" data-privacy ${open ? "open" : ""}>
+    <summary><i class="fa-solid fa-eye"></i> ${t("MTA20.StHub.Privacy.Summary")}${checks.length ? ` <span class="mta-warn-chip" data-privacy-badge><i class="fa-solid fa-triangle-exclamation"></i> ${t("MTA20.StHub.Privacy.ToCheck", { n: checks.length })}</span>` : ` <span class="mta-off-chip">${t("MTA20.StHub.Privacy.NothingChip")}</span>`}</summary>
+    <dl>
+      <dt>${t("MTA20.StHub.Privacy.HiddenTerm")}</dt>
+      <dd>${t("MTA20.StHub.Privacy.HiddenText")}</dd>
+      <dt>${t("MTA20.StHub.Privacy.SentTerm")}</dt>
+      <dd>${t("MTA20.StHub.Privacy.SentText")}</dd>
+      <dt>${t("MTA20.StHub.Privacy.YouTerm")}</dt>
+      <dd>${t("MTA20.StHub.Privacy.YouText")}</dd>
+      <dt>${t("MTA20.StHub.Privacy.FilesTerm")}</dt>
+      <dd>${t("MTA20.StHub.Privacy.FilesText")} ${who.length ? t("MTA20.StHub.Privacy.FilesNow", { names: who.map(esc).join(", ") }) : t("MTA20.StHub.Privacy.FilesNowNone")}</dd>
+    </dl>
+    <h4>${t("MTA20.StHub.Privacy.CheckNow")}</h4>
+    ${checks.length ? `<ul class="mta-hub-checks">${checks.map(c => `<li class="mta-warn" data-check="${c.id}"><i class="fa-solid fa-triangle-exclamation"></i> ${c.text}</li>`).join("")}</ul>` : `<p class="mta-hint" data-check="none">${t("MTA20.StHub.Privacy.NothingToCheck")}</p>`}
+  </details>`;
+}
 
 export class StorytellerHub extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "mta20-st-hub", classes: ["mta20", "mta-st-hub"],
-    window: { title: "Storyteller tools", icon: "fa-solid fa-chess-king", resizable: true },
+    window: { title: "MTA20.StHub.Title", icon: "fa-solid fa-chess-king", resizable: true },
     position: { width: 640, height: "auto" },
     actions: { tool: StorytellerHub.#onTool }
   };
 
   async _renderHTML() {
     const caps = aiCaps();
-    const can = t => !t.needs || String(t.needs).split("|").some(k => caps[k]);
-    const hidden = SECTIONS.flatMap(s => s.tools).filter(t => !can(t));
+    const shown = x => !x.tier || tierAllows(x.tier);
+    const can = x => !x.needs || String(x.needs).split("|").some(k => caps[k]);
+    const all = SECTIONS.flatMap(s => s.tools);
+    const byTier = all.filter(x => !shown(x));
+    const hidden = all.filter(x => shown(x) && !can(x));
+    const tier = featureTier();
     const div = document.createElement("div");
     div.innerHTML = `${SECTIONS.map((s, si) => `<section class="mta-hub-sec"><h3><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</h3><div class="mta-hub-grid">
-      ${s.tools.map((t, ti) => can(t) ? `<button type="button" class="mta-hub-tool" data-action="tool" data-s="${si}" data-t="${ti}" data-tooltip="${esc(t.hint)}"><i class="fa-solid ${t.icon}"></i><span>${esc(t.label)}</span></button>` : "").join("")}
+      ${s.tools.map((x, ti) => shown(x) && can(x) ? `<button type="button" class="mta-hub-tool" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(x.hint)}"><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span></button>` : "").join("")}
       </div></section>`).join("")}
-      <p class="mta-hint">AI set up in this browser: ${Object.entries(AI_KINDS).map(([k, l]) => `<span class="${caps[k] ? "mta-good" : "mta-off"}">${caps[k] ? "✓" : "–"} ${l}</span>`).join(" · ")}.
-      ${hidden.length ? ` ${hidden.length} AI tool${hidden.length > 1 ? "s are" : " is"} hidden until ${hidden.length > 1 ? "their" : "its"} kind of AI is set up (${esc(hidden.map(t => t.label).join(", "))}).` : ""}</p>`;
+      <p class="mta-hint" data-tier="${tier}">${t(`MTA20.StHub.Tier.${TIERS[tier] ? "Line" : "LineCustom"}${byTier.length ? (byTier.length > 1 ? "HidesOther" : "HidesOne") : ""}`, {
+        tier: esc(tierLabel(tier)), link: `<a data-action="tool" data-s="0" data-t="0">${esc(SECTIONS[0].tools[0].label)}</a>`, n: byTier.length, list: esc(byTier.map(x => x.label).join(", ")) })}</p>
+      ${tierAllows("ai") ? `<p class="mta-hint">${t("MTA20.StHub.Ai.Line", { list: Object.entries(AI_KINDS).map(([k, l]) => `<span class="${caps[k] ? "mta-good" : "mta-off"}">${caps[k] ? "✓" : "–"} ${l}</span>`).join(" · ") })}
+      ${hidden.length ? ` ${t(hidden.length > 1 ? "MTA20.StHub.Ai.HiddenOther" : "MTA20.StHub.Ai.HiddenOne", { n: hidden.length, list: esc(hidden.map(x => x.label).join(", ")) })}` : ""}</p>` : ""}
+      ${privacyPanel(this._privacyOpen)}`;
     return div;
   }
   _replaceHTML(result, content) { content.replaceChildren(result); }
-  static #onTool(event, el) { const t = SECTIONS[el.dataset.s]?.tools[el.dataset.t]; return t?.run(); }
+  _onRender() {
+    const d = this.element.querySelector("[data-privacy]");
+    d?.addEventListener("toggle", () => { this._privacyOpen = d.open; });
+  }
+  static #onTool(event, el) { const x = SECTIONS[el.dataset.s]?.tools[el.dataset.t]; return x?.run(); }
 }
 
 export function openHub() {
-  if (!game.user.isGM) return ui.notifications.warn("The Storyteller tools are for the Storyteller.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.StHub.OnlyStoryteller"));
   return new StorytellerHub().render({ force: true });
 }
 
 export function registerHub() {
+  const rerender = () => { for (const app of foundry.applications.instances.values()) if (app instanceof StorytellerHub && app.rendered) app.render(); };
+  const watched = st => ["mta20.sttEnabled", "mta20.featureTier", "core.permissions"].includes(st?.key);
+  Hooks.on("updateSetting", st => { if (watched(st)) rerender(); });
+  Hooks.on("createSetting", st => { if (watched(st)) rerender(); });
+  Hooks.on("clientSettingChanged", key => { if (key === "mta20.voiceLearn") rerender(); });
+  for (const h of ["createUser", "updateUser", "deleteUser"]) Hooks.on(h, rerender);
   game.settings.registerMenu("mta20", "stHubMenu", {
-    name: "Storyteller tools", label: "Open the Storyteller tools", icon: "fa-solid fa-chess-king",
-    hint: "Every setting and tool of the system in one place: set-up, running the scene, and creating.", type: StorytellerHub, restricted: true
+    name: "MTA20.Settings.stHubMenu.Name", label: "MTA20.Settings.stHubMenu.Label", icon: "fa-solid fa-chess-king",
+    hint: "MTA20.Settings.stHubMenu.Hint", type: StorytellerHub, restricted: true
   });
   Hooks.on("chatMessage", (log, message) => {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();
@@ -91,7 +157,7 @@ export function registerHub() {
     if (!game.user.isGM) return;
     const tokens = controls.tokens ?? (Array.isArray(controls) ? controls.find(c => c.name === "token" || c.name === "tokens") : null);
     if (!tokens?.tools) return;
-    const tool = { name: "mtaHub", order: 90, title: "Storyteller tools (Mage)", icon: "fa-solid fa-chess-king", button: true, onChange: () => openHub() };
+    const tool = { name: "mtaHub", order: 90, title: t("MTA20.StHub.ControlTitle"), icon: "fa-solid fa-chess-king", button: true, onChange: () => openHub() };
     if (Array.isArray(tokens.tools)) tokens.tools.push(tool); else tokens.tools.mtaHub = tool;
   });
 }

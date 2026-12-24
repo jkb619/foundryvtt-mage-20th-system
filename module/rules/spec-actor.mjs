@@ -1,6 +1,7 @@
 /** Turn a creation spec into an Actor, matching named items to compendium entries where possible. */
 import { MTA } from "../config.mjs";
 import { isVictorian, anachronism } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const isVictorianPack = pack => pack.metadata.packageName === "mta-compendium" && pack.metadata.name.startsWith("vic-");
 /** Item types whose lists are period-specific. */
@@ -101,7 +102,7 @@ export async function specToActorData(spec) {
   if (spec.kind === "spirit") {
     const s = spec.spirit;
     return {
-      name: spec.name || "New Spirit", type: "spirit",
+      name: spec.name || t("MTA20.SpecActor.NewSpirit"), type: "spirit",
       system: {
         identity: { concept: spec.concept, affiliation: spec.affiliation, sect: spec.sect },
         willpower: { value: s.willpower, max: s.willpower }, rage: { value: s.rage, max: s.rage }, gnosis: { value: s.gnosis, max: s.gnosis },
@@ -151,7 +152,7 @@ export async function specToActorData(spec) {
     for (const p of spec.phenomena ?? []) { const d = await itemData({ ...p, type: "phenomenon" }, { type: "phenomenon" }); d.system.value = p.value; items.push(withDetail(d, p)); }
     for (const r of spec.rituals ?? []) {
       const d = await itemData({ ...r, type: "ritual" }, { type: "ritual", system: { path: r.path, level: r.level, boost: "unique", successes: 1, effect: r.effect ?? "" } });
-      if (!d._stats) d.system.description = `<p>${foundry.utils.escapeHTML(r.effect ?? "")}</p><p class="mta-ref"><em>Created by the Character Generator; not from a compendium.</em></p>`;
+      if (!d._stats) d.system.description = `<p>${foundry.utils.escapeHTML(r.effect ?? "")}</p><p class="mta-ref"><em>${t("MTA20.SpecActor.RitualNote")}</em></p>`;
       items.push(d);
     }
   } else for (const p of spec.paths ?? []) {
@@ -164,7 +165,7 @@ export async function specToActorData(spec) {
       // A rote that isn't in any compendium (for example invented by the Character Generator): fill it out and say where it came from.
       const esc = foundry.utils.escapeHTML;
       d.system.description = (r.description ? `<p>${esc(r.description)}</p>` : "") +
-        `<p class="mta-ref"><em>${r.invented ? `Created by the Character Generator for ${esc(spec.name || "this character")}` : "Custom rote"}; not from a compendium. Check it with your Storyteller.</em></p>`;
+        `<p class="mta-ref"><em>${r.invented ? t("MTA20.SpecActor.RoteNoteInvented", { name: spec.name ? esc(spec.name) : t("MTA20.SpecActor.ThisCharacter") }) : t("MTA20.SpecActor.RoteNoteCustom")}</em></p>`;
       d.system.successes = r.successes ?? "";
       d.system.instruments = r.instruments || spec.focus?.instruments || "";
       d.system.practice = spec.focus?.practice ?? "";
@@ -179,7 +180,7 @@ export async function specToActorData(spec) {
     if (g.detail) d.system.detail = g.detail;
     items.push(d);
   }
-  return { name: spec.name || "New Character", type: isMage ? "mage" : isSorc ? "sorcerer" : "mortal", system, items };
+  return { name: spec.name || t("MTA20.SpecActor.NewCharacter"), type: isMage ? "mage" : isSorc ? "sorcerer" : "mortal", system, items };
 }
 
 /** A generated creature: the "creature" actor type, natural attacks as weapons, powers as rollable Power items. */
@@ -196,7 +197,7 @@ async function creatureActorData(spec) {
   for (const p of c.powers) items.push({ name: p.name, type: "power", system: {
     kind: "power", value: p.dice, difficulty: p.difficulty, cost: p.cost, pool: `${p.dice} dice`, description: p.description ? `<p>${esc(p.description)}</p>` : "" } });
   return {
-    name: spec.name || "New Creature", type: "creature",
+    name: spec.name || t("MTA20.SpecActor.NewCreature"), type: "creature",
     system: {
       identity: { concept: spec.concept, affiliation: spec.affiliation },
       attributes: Object.fromEntries(Object.entries(spec.attributes).map(([k, v]) => [k, { value: v, spec: "" }])),

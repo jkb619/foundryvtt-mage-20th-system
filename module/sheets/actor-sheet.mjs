@@ -1,6 +1,7 @@
 import { aiReady } from "../ai/providers.mjs";
 import { anyVoiceReady } from "../ai/voice.mjs";
 import { MTA } from "../config.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ActorSheetV2 } = foundry.applications.sheets;
@@ -25,7 +26,7 @@ export async function applyIdentityItem(actor, item) {
     case "society": {
       // A sorcerous society (M20 Sorcerer): it becomes the character's group; a sorcerer with no Affinity Path takes the
       // first of the society's favoured Paths it already has.
-      if (actor.type === "spirit") return ui.notifications.warn("Spirits don't belong to a society.");
+      if (actor.type === "spirit") return ui.notifications.warn(t("MTA20.Sheet.Identity.NoSociety"));
       upd["system.identity.affiliation"] = item.name;
       if (actor.type === "sorcerer" && !actor.system.casting?.affinity) {
         const fav = (item.system.paths ?? []).map(n => n.toLowerCase());
@@ -33,7 +34,7 @@ export async function applyIdentityItem(actor, item) {
         if (have) upd["system.casting.affinity"] = have.name;
       }
       const fav = [...(item.system.paths ?? []), ...(item.system.phenomena ?? [])];
-      if (fav.length) ui.notifications.info(`${item.name} favours ${fav.join(", ")}.`);
+      if (fav.length) ui.notifications.info(t("MTA20.Sheet.Identity.SocietyFavours", { name: item.name, list: fav.join(", ") }));
       break;
     }
     case "sect":
@@ -42,12 +43,12 @@ export async function applyIdentityItem(actor, item) {
       break;
     case "paradigm":
     case "practice": {
-      if (!isMage) return ui.notifications.warn("Only mages have a focus (paradigm, practice and instruments).");
+      if (!isMage) return ui.notifications.warn(t("MTA20.Sheet.Identity.MagesOnlyFocus"));
       const cur = String(actor.system.focus?.[item.type] ?? "").trim();
       if (cur && cur !== item.name) {
         const ok = await foundry.applications.api.DialogV2.confirm({
-          window: { title: `Replace ${item.type}?` }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-          content: `<p>${foundry.utils.escapeHTML(actor.name)}'s ${item.type} is currently <b>${foundry.utils.escapeHTML(cur.slice(0, 200))}</b>. Replace it with <b>${foundry.utils.escapeHTML(item.name)}</b>?</p>`
+          window: { title: t(`MTA20.Sheet.Identity.ReplaceTitle.${item.type}`) }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+          content: `<p>${t(`MTA20.Sheet.Identity.ReplaceContent.${item.type}`, { actor: foundry.utils.escapeHTML(actor.name), current: foundry.utils.escapeHTML(cur.slice(0, 200)), name: foundry.utils.escapeHTML(item.name) })}</p>`
         });
         if (!ok) return null;
       }
@@ -55,9 +56,9 @@ export async function applyIdentityItem(actor, item) {
       break;
     }
     case "instrument": {
-      if (!isMage) return ui.notifications.warn("Only mages have a focus (paradigm, practice and instruments).");
+      if (!isMage) return ui.notifications.warn(t("MTA20.Sheet.Identity.MagesOnlyFocus"));
       const list = String(actor.system.focus?.instruments ?? "").split(/\s*[,;\n]\s*/).filter(Boolean);
-      if (list.some(x => x.toLowerCase() === item.name.toLowerCase())) return ui.notifications.info(`${item.name} is already one of ${actor.name}'s instruments.`);
+      if (list.some(x => x.toLowerCase() === item.name.toLowerCase())) return ui.notifications.info(t("MTA20.Sheet.Identity.AlreadyInstrument", { name: item.name, actor: actor.name }));
       upd["system.focus.instruments"] = [...list, item.name].join(", ");
       break;
     }
@@ -65,20 +66,20 @@ export async function applyIdentityItem(actor, item) {
       upd["system.identity.concept"] = item.name;
       break;
     case "essence":
-      if (!isMage) return ui.notifications.warn("Only mages have an Avatar Essence.");
+      if (!isMage) return ui.notifications.warn(t("MTA20.Sheet.Identity.MagesOnlyEssence"));
       upd["system.identity.essence"] = item.name;
       break;
     case "archetype": {
-      if (actor.type === "spirit") return ui.notifications.warn("Spirits don't have a Nature or Demeanor.");
+      if (actor.type === "spirit") return ui.notifications.warn(t("MTA20.Sheet.Identity.NoNatureSpirit"));
       const which = await foundry.applications.api.DialogV2.wait({
-        window: { title: `${item.name}: Nature or Demeanor?` },
+        window: { title: t("MTA20.Sheet.Identity.ArchetypeTitle", { name: item.name }) },
         classes: ["mta20", "mta-dialog"],
-        content: `<p>Use <b>${foundry.utils.escapeHTML(item.name)}</b> as ${foundry.utils.escapeHTML(actor.name)}'s:</p>${item.system.willpower ? `<p class="mta-hint">${foundry.utils.escapeHTML(item.system.willpower)}</p>` : ""}`,
+        content: `<p>${t("MTA20.Sheet.Identity.ArchetypeUseAs", { name: foundry.utils.escapeHTML(item.name), actor: foundry.utils.escapeHTML(actor.name) })}</p>${item.system.willpower ? `<p class="mta-hint">${foundry.utils.escapeHTML(item.system.willpower)}</p>` : ""}`,
         rejectClose: false,
         buttons: [
-          { action: "nature", label: "Nature", icon: "fa-solid fa-heart", default: true },
-          { action: "demeanor", label: "Demeanor", icon: "fa-solid fa-masks-theater" },
-          { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }
+          { action: "nature", label: "MTA20.Sheet.Header.Nature", icon: "fa-solid fa-heart", default: true },
+          { action: "demeanor", label: "MTA20.Sheet.Header.Demeanor", icon: "fa-solid fa-masks-theater" },
+          { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }
         ]
       });
       if (which !== "nature" && which !== "demeanor") return null;
@@ -87,8 +88,7 @@ export async function applyIdentityItem(actor, item) {
     }
   }
   await actor.update(upd);
-  const field = { affiliation: "affiliation", society: "society", sect: "sect", essence: "Essence", archetype: "Nature / Demeanor", concept: "concept", paradigm: "paradigm", practice: "practice", instrument: "instruments" }[item.type];
-  ui.notifications.info(`${actor.name}: ${field} set to ${item.name}.`);
+  ui.notifications.info(t(`MTA20.Sheet.Identity.Set.${item.type}`, { actor: actor.name, name: item.name }));
   return null;
 }
 
@@ -104,9 +104,9 @@ function sheetSkips(t) {
 function numinaTip(item, rating, extra = []) {
   const e = foundry.utils.escapeHTML;
   const levels = item.system.levels ?? [];
-  return `<div class="mta-sphere-tip"><b>${e(item.name)}</b> <small>(${rating ? `you have ${rating}` : "not known"})</small>${
+  return `<div class="mta-sphere-tip"><b>${e(item.name)}</b> <small>(${rating ? t("MTA20.Sheet.Numina.TipHave", { n: rating }) : t("MTA20.Sheet.Numina.TipNotKnown")})</small>${
     levels.length ? `<ol>${levels.map((t, i) => `<li class="${i < rating ? "known" : ""}"><b>${"\u25CF".repeat(i + 1)}</b> ${e(t)}</li>`).join("")}</ol>` : ""}${
-    extra.filter(Boolean).map(x => `<p>${x}</p>`).join("")}<small>Each dot includes the ones below it.</small></div>`;
+    extra.filter(Boolean).map(x => `<p>${x}</p>`).join("")}<small>${t("MTA20.Sheet.Numina.TipDots")}</small></div>`;
 }
 
 /** The Numina tab: Paths with their rituals, psychic phenomena, hung spells (M20 Sorcerer). */
@@ -126,14 +126,14 @@ function sorcererContext(actor) {
     const e = foundry.utils.escapeHTML;
     return { item: p, abilityLabel: ab.label, abilityValue: ab.value, capped: p.system.value > ab.value, affinity: s.casting.affinity === p.name,
       tip: numinaTip(p, Math.min(p.system.value, ab.value), [
-        `<b>Roll:</b> ${e(MTA.attributeLabels[s.casting.attribute] ?? s.casting.attribute)} + ${e(ab.label)} at the spell's level + 4; 1 Willpower${p.system.wpPerLevel ? " per level" : ""}.`,
-        p.system.spells ? "" : "Works through rituals only.",
-        p.system.failure ? `<b>Price of Failure:</b> ${e(p.system.failure)}` : ""]),
+        t(p.system.wpPerLevel ? "MTA20.Sheet.Numina.PathRollPerLevel" : "MTA20.Sheet.Numina.PathRoll", { attribute: e(MTA.attributeLabels[s.casting.attribute] ?? s.casting.attribute), ability: e(ab.label) }),
+        p.system.spells ? "" : t("MTA20.Sheet.Numina.RitualsOnly"),
+        p.system.failure ? t("MTA20.Sheet.Numina.PriceOfFailure", { text: e(p.system.failure) }) : ""]),
       known: (p.system.known ?? []).map(k => ({ id: k.id, name: k.name, intent: k.intent,
         level: Math.max(0, ...Object.values(k.dots ?? {}).map(Number)),
         aspects: Object.entries(k.dots ?? {}).map(([a, v]) => `${S.aspects[a]?.label ?? (p.system.special?.[Number(a.replace("special", ""))]?.name ?? a)} ${v}`).join(", ") })),
       rituals: rituals.filter(r => r.system.path.toLowerCase() === p.name.toLowerCase()).map(r => {
-        const tip = `<div class="mta-sphere-tip"><b>${e(r.name)}</b> <small>(level ${r.system.level})</small><p>${e(r.system.effect || "")}</p><p><small>${e(r.system.time || `${r.system.level * 10} minutes`)} · ${e(S.ritualBoosts[r.system.boost] ?? "")}${r.system.successes > 1 ? ` · ${r.system.successes} successes` : ""}</small></p></div>`;
+        const tip = `<div class="mta-sphere-tip"><b>${e(r.name)}</b> <small>(${t("MTA20.Sheet.Numina.Level", { n: r.system.level })})</small><p>${e(r.system.effect || "")}</p><p><small>${e(r.system.time || t("MTA20.Sheet.Numina.RitualMinutes", { n: r.system.level * 10 }))} · ${e(S.ritualBoosts[r.system.boost] ?? "")}${r.system.successes > 1 ? ` · ${t("MTA20.Sheet.Numina.Successes", { n: r.system.successes })}` : ""}</small></p></div>`;
         return { id: r.id, name: r.name, img: r.img, system: r.system, tip };
       }) };
   });
@@ -145,8 +145,8 @@ function sorcererContext(actor) {
     pathNames: Object.fromEntries(paths.map(p => [p.item.name, p.item.name])),
     paths, loose: rituals.filter(r => !named.has(r.system.path.toLowerCase())),
     phenomena: items("phenomenon").map(p => ({ item: p, over: p.system.value > psyCap,
-      tip: numinaTip(p, Math.min(p.system.value, psyCap), [`<b>Use:</b> 1 Willpower; roll Willpower (${s.willpower?.max ?? 0}) at the level + 3.`,
-        p.system.botch ? `<b>Botch:</b> ${foundry.utils.escapeHTML(p.system.botch)}` : ""]) })), psyCap,
+      tip: numinaTip(p, Math.min(p.system.value, psyCap), [t("MTA20.Sheet.Numina.PhenomenonUse", { n: s.willpower?.max ?? 0 }),
+        p.system.botch ? t("MTA20.Sheet.Numina.Botch", { text: foundry.utils.escapeHTML(p.system.botch) }) : ""]) })), psyCap,
     hung: s.hung ?? [], hungPenalty: Math.floor((s.hung?.length ?? 0) / 2)
   };
 }
@@ -212,13 +212,13 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static TABS = {
     primary: {
       tabs: [
-        { id: "traits", label: "Traits", icon: "fa-solid fa-user" },
-        { id: "spirit", label: "Spirit", icon: "fa-solid fa-ghost" },
-        { id: "magick", label: "Magick", icon: "fa-solid fa-wand-sparkles" },
-        { id: "numina", label: "Numina", icon: "fa-solid fa-hand-sparkles" },
-        { id: "combat", label: "Combat", icon: "fa-solid fa-khanda" },
-        { id: "advantages", label: "Advantages", icon: "fa-solid fa-gem" },
-        { id: "bio", label: "Chronicle", icon: "fa-solid fa-book-open" }
+        { id: "traits", label: "MTA20.Sheet.Tab.Traits", icon: "fa-solid fa-user" },
+        { id: "spirit", label: "MTA20.Sheet.Tab.Spirit", icon: "fa-solid fa-ghost" },
+        { id: "magick", label: "MTA20.Sheet.Tab.Magick", icon: "fa-solid fa-wand-sparkles" },
+        { id: "numina", label: "MTA20.Sheet.Tab.Numina", icon: "fa-solid fa-hand-sparkles" },
+        { id: "combat", label: "MTA20.Sheet.Tab.Combat", icon: "fa-solid fa-khanda" },
+        { id: "advantages", label: "MTA20.Sheet.Tab.Advantages", icon: "fa-solid fa-gem" },
+        { id: "bio", label: "MTA20.Sheet.Tab.Bio", icon: "fa-solid fa-book-open" }
       ],
       initial: "traits"
     }
@@ -237,8 +237,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const t = this.actor.type;
     cfg.tabs = cfg.tabs.filter(x => !sheetSkips(t).includes(x.id));
     if (t === "spirit") cfg.initial = "spirit";
-    if (t === "mortal") cfg.tabs.find(x => x.id === "advantages").label = "Advantages & Powers";
-    if (t === "creature") cfg.tabs.find(x => x.id === "advantages").label = "Powers & Weaknesses";
+    if (t === "mortal") cfg.tabs.find(x => x.id === "advantages").label = "MTA20.Sheet.Tab.AdvantagesMortal";
+    if (t === "creature") cfg.tabs.find(x => x.id === "advantages").label = "MTA20.Sheet.Tab.AdvantagesCreature";
     if (!cfg.tabs.some(x => x.id === this.tabGroups[group])) this.tabGroups[group] = cfg.initial;
     return cfg;
   }
@@ -254,7 +254,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
     if (actor.type !== "spirit") {
       ctx.attributeGroups = Object.entries(MTA.attributes).map(([group, keys]) => ({
-        group, label: group[0].toUpperCase() + group.slice(1),
+        group, label: t(`MTA20.Sheet.AttributeGroup.${group}`),
         traits: keys.map(k => ({ key: k, label: MTA.attributeLabels[k], ...s.attributes[k], path: `system.attributes.${k}` }))
       }));
       ctx.abilityGroups = Object.entries(MTA.abilities).map(([group, keys]) => ({
@@ -263,11 +263,11 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         secondary: actor.items.filter(i => i.type === "ability" && i.system.group === group).sort((a, b) => a.name.localeCompare(b.name))
       }));
       ctx.health = s.health;
-      ctx.penaltyText = s.health.penalty <= -99 ? "Out of action" : s.health.penalty ? `${s.health.penalty} dice` : "No penalty";
+      ctx.penaltyText = s.health.penalty <= -99 ? t("MTA20.Sheet.Penalty.Out") : s.health.penalty ? t("MTA20.Sheet.Penalty.Dice", { n: s.health.penalty }) : t("MTA20.Sheet.Penalty.None");
     }
     if (actor.type === "mage") {
       ctx.spheres = MTA.spheres.map(k => ({ key: k, label: actor.sphereLabel(k), ...s.spheres[k], path: `system.spheres.${k}` }));
-      ctx.areteLabel = s.technocratic ? "Enlightenment" : "Arete";
+      ctx.areteLabel = t(s.technocratic ? "MTA20.Sheet.Magick.Enlightenment" : "MTA20.Sheet.Magick.Arete");
       ctx.wheel = s.wheel;
       ctx.resonanceKinds = MTA.resonanceKinds;
       ctx.areteCapped = s.effectiveArete < s.arete;
@@ -278,8 +278,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         sphereText: MTA.spheres.filter(k => e.spheres?.[k] > 0).map(k => `${actor.sphereLabel(k)} ${e.spheres[k]}`).join(", "),
         styleLabel: MTA.castingStyles[e.style]?.label ?? e.style,
         vulgar: e.style !== "coincidental",
-        tip: [e.effect && e.effect !== e.title ? e.effect : "", e.summary, e.successes ? `Successes: ${e.successes}` : "",
-          `Cast ${e.uses ?? 1} time${(e.uses ?? 1) === 1 ? "" : "s"}`].filter(Boolean).join(" · ")
+        tip: [e.effect && e.effect !== e.title ? e.effect : "", e.summary, e.successes ? t("MTA20.Sheet.Magick.ImprovSuccesses", { n: e.successes }) : "",
+          t((e.uses ?? 1) === 1 ? "MTA20.Sheet.Magick.ImprovCastOne" : "MTA20.Sheet.Magick.ImprovCastOther", { n: e.uses ?? 1 })].filter(Boolean).join(" · ")
       }));
     }
     const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
@@ -310,11 +310,11 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const K = await import("../apps/clock.mjs");
       const age = K.ageOf(actor);
       ctx.ageInfo = { born: s.identity.born, ageless: s.identity.ageless, age, today: K.fmtDay(),
-        text: age == null ? "Set a birth date, or type an age." : s.identity.ageless ? `${age}, and doesn't age` : `${age} on ${K.fmtDay()}` };
+        text: age == null ? t("MTA20.Sheet.Bio.AgeUnset") : s.identity.ageless ? t("MTA20.Sheet.Bio.AgeAgeless", { age }) : t("MTA20.Sheet.Bio.AgeOn", { age, date: K.fmtDay() }) };
     }
     ctx.xpSpend = game.mta20?.paysXp?.(actor) ?? false;
     ctx.xpAffinity = actor.getFlag("mta20", "affinity") ?? "";
-    ctx.xpSphereChoices = Object.fromEntries([["", "(none)"], ...MTA.spheres.map(k => [k, actor.sphereLabel(k)])]);
+    ctx.xpSphereChoices = Object.fromEntries([["", t("MTA20.Sheet.Bio.XpNoAffinity")], ...MTA.spheres.map(k => [k, actor.sphereLabel(k)])]);
     ctx.xpLog = (s.experience?.log ?? "").split("\n").filter(Boolean).slice(-6).reverse();
     return ctx;
   }
@@ -335,8 +335,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       btn.type = "button";
       btn.className = "header-control icon fa-solid fa-file-pdf";
       btn.dataset.action = "exportPdf";
-      btn.dataset.tooltip = "Export to PDF (print-ready sheet; choose Save as PDF)";
-      btn.setAttribute("aria-label", "Export to PDF");
+      btn.dataset.tooltip = t("MTA20.Sheet.Frame.ExportPdfTip");
+      btn.setAttribute("aria-label", t("MTA20.Sheet.Frame.ExportPdf"));
       const before = header.querySelector("[data-action=toggleControls], [data-action=close]");
       header.insertBefore(btn, before);
     }
@@ -344,15 +344,15 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (header && game.user.isGM && this.actor.type === "mage" && aiReady() && !header.querySelector("[data-action=seeking]")) {
       const s = document.createElement("button");
       s.type = "button"; s.className = "header-control icon fa-solid fa-eye mta-ai mta-ai-icon"; s.dataset.action = "seeking";
-      s.dataset.tooltip = "Begin a Seeking: a dream-journey led by this mage's Avatar (AI)"; s.setAttribute("aria-label", "Begin a Seeking");
+      s.dataset.tooltip = t("MTA20.Sheet.Frame.SeekingTip"); s.setAttribute("aria-label", t("MTA20.Sheet.Frame.Seeking"));
       header.insertBefore(s, header.querySelector("[data-action=exportPdf]"));
     }
     // Storyteller: talk as this character, in their voice.
     if (header && game.user.isGM && (aiReady() || anyVoiceReady()) && !header.querySelector("[data-action=npcTalk]")) {
-      const t = document.createElement("button");
-      t.type = "button"; t.className = "header-control icon fa-solid fa-comment-dots mta-ai mta-ai-icon"; t.dataset.action = "npcTalk";
-      t.dataset.tooltip = "Talk as this character (AI-suggested lines, spoken in their voice)"; t.setAttribute("aria-label", "Talk as this character");
-      header.insertBefore(t, header.querySelector("[data-action=exportPdf]"));
+      const tb = document.createElement("button");
+      tb.type = "button"; tb.className = "header-control icon fa-solid fa-comment-dots mta-ai mta-ai-icon"; tb.dataset.action = "npcTalk";
+      tb.dataset.tooltip = t("MTA20.Sheet.Frame.TalkTip"); tb.setAttribute("aria-label", t("MTA20.Sheet.Frame.Talk"));
+      header.insertBefore(tb, header.querySelector("[data-action=exportPdf]"));
     }
     return frame;
   }
@@ -431,7 +431,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       return applyIdentityItem(this.actor, item);
     }
     if (item.type === "sphere") {
-      ui.notifications.info(`${item.name} is a reference entry. Set the Sphere's dots on the Magick tab.`);
+      ui.notifications.info(t("MTA20.Sheet.Drop.SphereReference", { name: item.name }));
       return null;
     }
     return super._onDropItem(event, item);
@@ -504,7 +504,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const combat = game.combat;
     if (!combat) {
       const roll = await new Roll("1d10 + @initiative.rating", this.actor.getRollData()).evaluate();
-      return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }), flavor: "Initiative" });
+      return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ actor: this.actor }), flavor: t("MTA20.Sheet.Combat.InitiativeFlavor") });
     }
     return this.actor.rollInitiative({ createCombatants: true });
   }
@@ -520,11 +520,11 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const opts = Object.entries(list).filter(([n]) => !have.has(n.toLowerCase()))
         .map(([n, d]) => `<option value="${esc(n)}">${esc(n)}: ${esc(d)}</option>`).join("");
       const pick = await foundry.applications.api.DialogV2.prompt({
-        window: { title: `${this.actor.name}: Secondary ${group === "talent" ? "Talent" : group === "skill" ? "Skill" : "Knowledge"}`, icon: "fa-solid fa-plus" },
+        window: { title: t(`MTA20.Sheet.Secondary.Title.${group === "talent" ? "talent" : group === "skill" ? "skill" : "knowledge"}`, { actor: this.actor.name }), icon: "fa-solid fa-plus" },
         classes: ["mta20", "mta-dialog"],
-        content: `<form class="mta-roll-form"><label>Ability <select name="name"><option value="">— A new one of my own —</option>${opts ? `<optgroup label="Book of Secrets">${opts}</optgroup>` : ""}</select></label>
-          <p class="mta-hint">The Book of Secrets' Secondary Abilities (pp. 18-34). Pilot also drives aircraft on a vehicle's sheet.</p></form>`,
-        ok: { label: "Add", icon: "fa-solid fa-plus", callback: (e, b) => b.form.elements.name.value }, rejectClose: false
+        content: `<form class="mta-roll-form"><label>${t("MTA20.Sheet.Secondary.Ability")} <select name="name"><option value="">${t("MTA20.Sheet.Secondary.NewOwn")}</option>${opts ? `<optgroup label="${esc(t("MTA20.Sheet.Secondary.BookOfSecrets"))}">${opts}</optgroup>` : ""}</select></label>
+          <p class="mta-hint">${t("MTA20.Sheet.Secondary.Hint")}</p></form>`,
+        ok: { label: "MTA20.Common.Add", icon: "fa-solid fa-plus", callback: (e, b) => b.form.elements.name.value }, rejectClose: false
       });
       if (pick === null || pick === undefined) return;
       if (pick) {
@@ -534,9 +534,9 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       }
     }
     const sub = target.dataset.group ? { group: target.dataset.group } : target.dataset.kind ? { kind: target.dataset.kind } : {};
-    const names = { ability: "New Ability", background: "New Background", merit: "New Merit", flaw: "New Flaw", rote: "New Rote",
-      weapon: "New Weapon", armor: "New Armor", wonder: "New Wonder", power: "New Power", gear: "New Item", vehicle: "New Vehicle" };
-    const [item] = await this.actor.createEmbeddedDocuments("Item", [{ name: names[type] ?? "New Item", type, system: sub }]);
+    const named = ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "power", "vehicle"];
+    const name = t(`MTA20.Sheet.NewItem.${named.includes(type) ? type : "item"}`);
+    const [item] = await this.actor.createEmbeddedDocuments("Item", [{ name, type, system: sub }]);
     item?.sheet.render(true);
   }
 
@@ -545,7 +545,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
   static async #onItemDelete(event, target) {
     const item = MtaActorSheet.#item.call(this, target);
     if (!item) return;
-    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Remove Item" }, content: `<p>Remove <b>${item.name}</b> from ${this.actor.name}?</p>` });
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "MTA20.Sheet.RemoveItem.Title" }, content: `<p>${t("MTA20.Sheet.RemoveItem.Content", { name: item.name, actor: this.actor.name })}</p>` });
     if (ok) return item.delete();
   }
   static #onItemUse(event, target) { return MtaActorSheet.#item.call(this, target)?.use({ queue: event.shiftKey }); }
@@ -641,8 +641,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     const op = target.dataset.op;
     const R = game.mta20.rolls;
     if (op === "rage") return R.rollRage(this.actor);
-    if (op === "attack") return R.rollTrait(this.actor, { first: "willpower", title: "Attack (Willpower)" });
-    if (op === "gnosis") return R.rollTrait(this.actor, { first: "gnosis", title: "Gnosis" });
+    if (op === "attack") return R.rollTrait(this.actor, { first: "willpower", title: t("MTA20.Sheet.Spirit.AttackTitle") });
+    if (op === "gnosis") return R.rollTrait(this.actor, { first: "gnosis", title: t("MTA20.Sheet.Spirit.Gnosis") });
     if (op === "essence-") return this.actor.update({ "system.essence.value": Math.max(0, this.actor.system.essence.value - 1) });
     if (op === "essence+") return this.actor.update({ "system.essence.value": Math.min(this.actor.system.essence.max, this.actor.system.essence.value + 1) });
   }

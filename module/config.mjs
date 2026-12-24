@@ -1,4 +1,6 @@
 /** Static rules data for Mage: The Ascension 20th Anniversary Edition. */
+import { t } from "./i18n.mjs";
+
 export const MTA = {};
 
 MTA.attributes = {
@@ -100,7 +102,7 @@ MTA.sphereLabels = {
   correspondence: "Correspondence", entropy: "Entropy", forces: "Forces", life: "Life", matter: "Matter",
   mind: "Mind", prime: "Prime", spirit: "Spirit", time: "Time"
 };
-/** Technocratic names for the three Spheres the Union understands differently (M20 p. 517). */
+/** Technocratic names for the three Spheres the Union understands differently (M20 p. 512). */
 MTA.sphereTechLabels = { correspondence: "Data", prime: "Primal Utility", spirit: "Dimensional Science" };
 
 /** Health chart (M20 p. 406). */
@@ -140,7 +142,7 @@ MTA.magickModifiers = [
   { id: "backTime", label: "Turning time backwards", value: 3 }
 ];
 
-/* Charts of M20 p. 504: what an Effect needs, and what a roll's successes reach. */
+/* Charts of M20 pp. 502-504: what an Effect needs, and what a roll's successes reach. */
 /** Magickal Feats: suggested base successes (the examples are short reminders, not the book's). */
 MTA.magickFeats = [
   { n: 1, label: "Simple feat", hint: "a small trick on yourself: sharpen a sense, light a candle" },
@@ -165,11 +167,16 @@ MTA.teleportDestinations = [
   { n: 1, label: "within sight" }, { n: 2, label: "a very familiar place (home, Sanctum)" }, { n: 3, label: "a familiar place, or one just seen" },
   { n: 4, label: "a place visited briefly" }, { n: 5, label: "a place only heard of or seen described" }, { n: 6, label: "totally blind" }
 ];
-/** Time: how far an Effect looks or reaches through time (not how long it lasts). */
+/** Time Sphere Timelines (M20 p. 505): how far an Effect looks or reaches through time (not how long it lasts); years: the row's reach. */
 MTA.timeSpans = [
-  { n: 1, label: "within a year" }, { n: 2, label: "five years" }, { n: 3, label: "20 years" }, { n: 4, label: "50 years" },
-  { n: 5, label: "100 years" }, { n: 6, label: "500 years" }, { n: 10, label: "1,000 years or more" }
+  { n: 1, label: "within a year", years: 1 }, { n: 2, label: "five years", years: 5 }, { n: 3, label: "20 years", years: 20 }, { n: 4, label: "50 years", years: 50 },
+  { n: 5, label: "100 years", years: 100 }, { n: 6, label: "500 years", years: 500 }, { n: 10, label: "1,000 years or more", years: Infinity }
 ];
+/** The Timelines row (1-7) a span of time reaches: within a year is 1, 50 years 4, 1,000 years or more 7. */
+MTA.timelineInterval = seconds => {
+  const years = Math.abs(Number(seconds) || 0) / (365.25 * 86400);
+  return MTA.timeSpans.findIndex(t => years <= t.years) + 1 || MTA.timeSpans.length;
+};
 /** The Gauntlet: its difficulty by place, and the successes a crossing needs. */
 MTA.gauntletAreas = [
   { diff: 3, n: 1, label: "Node" }, { diff: 5, n: 2, label: "deep wilderness" }, { diff: 6, n: 3, label: "rural countryside" },
@@ -180,10 +187,10 @@ MTA.gauntletNeed = rating => rating <= 3 ? 1 : rating <= 5 ? 2 : rating <= 6 ? 3
 /** Base Damage or Duration: what a roll's successes give (one or the other, not both). */
 MTA.damageOrDuration = n => n <= 0 ? null : {
   damage: n === 1 ? 0 : n === 2 ? 2 : n * 2,
-  duration: ["one turn", "one scene", "one day", "one story", "six months"][n - 1] ?? "the Storyteller's call (longer still)"
+  duration: n <= 5 ? t(`MTA20.Config.Duration.Step${n}`) : t("MTA20.Config.Duration.Beyond")
 };
 
-/* Combat chart modifiers (M20 pp. 419-421, 446). */
+/* Combat chart modifiers (M20 pp. 419, 446). */
 /** Cover: the target's (harder to hit) and the shooter's own (harder to shoot from). */
 MTA.targetCover = [
   { id: "none", diff: 0, label: "In the open" }, { id: "flat", diff: 1, label: "Lying flat (+1)" }, { id: "moving", diff: 1, label: "Moving (+1)" },
@@ -227,7 +234,7 @@ MTA.secondaryAbilities = {
   }
 };
 
-/* Vehicles (M20 pp. 457-462). */
+/* Vehicles (M20 pp. 458-462). */
 /**
  * Vehicle classes: mass = extra dice in a collision; shield = extra protection for the people inside; exposed = the
  * vehicle's Durability doesn't protect its rider; skill = the Ability that drives it; minSkill = dots needed under the
@@ -301,13 +308,13 @@ MTA.resonanceKinds = {
 
 /** Paradox Backlash Roll chart (M20 p. 549): returns a short summary for the number of successes. */
 MTA.backlashSummary = (successes, botch) => {
-  if (botch) return "All Paradox points discharge harmlessly.";
-  if (successes <= 0) return "No effect, but no Paradox discharges.";
-  if (successes <= 5) return "Discharge 1 per success; one bashing die per success and a trivial Paradox Flaw.";
-  if (successes <= 10) return "Discharge 1 per success; a bashing Burn (one die per success) or a minor Paradox Flaw.";
-  if (successes <= 15) return "Discharge; a lethal Burn, or a significant Flaw, a Paradox spirit or a mild Quiet.";
-  if (successes <= 20) return "Discharge; a lethal Burn and 1 permanent Paradox, or two of: severe Flaw, spirit, moderate Quiet, Paradox Realm.";
-  return "Discharge; an aggravated Burn and one of: 2 permanent Paradox, a drastic Flaw, a spirit, severe Quiet, a Paradox Realm.";
+  if (botch) return t("MTA20.Config.Backlash.Botch");
+  if (successes <= 0) return t("MTA20.Config.Backlash.None");
+  if (successes <= 5) return t("MTA20.Config.Backlash.UpTo5");
+  if (successes <= 10) return t("MTA20.Config.Backlash.UpTo10");
+  if (successes <= 15) return t("MTA20.Config.Backlash.UpTo15");
+  if (successes <= 20) return t("MTA20.Config.Backlash.UpTo20");
+  return t("MTA20.Config.Backlash.Over20");
 };
 
 /* -------------------------------------------- */
@@ -381,5 +388,80 @@ MTA.label = (group, key) => {
   if (group === "attribute") return MTA.attributeLabels[key] ?? key;
   if (group === "ability") return MTA.abilityLabels[key] ?? key;
   if (group === "sphere") return MTA.sphereLabels[key] ?? key;
+  if (group === "meritCategory") return MTA.meritCategories[key] ?? key;
   return key;
 };
+
+/* -------------------------------------------- */
+/*  Localization                                 */
+/* -------------------------------------------- */
+
+/** The tables whose labels are localized (below), as English deep copies. */
+const EN_TABLES = ["attributeLabels", "abilityLabels", "abilityGroupLabels", "sphereLabels", "sphereTechLabels", "sphereRanks", "healthLevels",
+  "damageTypes", "castingStyles", "magickModifiers", "magickFeats", "correspondenceRanges", "teleportDestinations", "timeSpans", "gauntletAreas",
+  "targetCover", "shooterCover", "secondaryAbilities", "vehicleClasses", "vehicleChart", "wonderKinds", "creatureScales", "powerKinds", "armorSoaks",
+  "weaponKinds", "meritCategories", "resonanceKinds", "sorcerer"];
+/**
+ * MTA.en: the English labels, whatever Foundry's language (the same shape as the tables: MTA.en.attributeLabels,
+ * MTA.en.sphereLabels…). For text that goes into AI instructions or context, and for matching AI output or stored
+ * text against a label: the AI side stays English.
+ */
+MTA.en = structuredClone(Object.fromEntries(EN_TABLES.map(k => [k, MTA[k]])));
+MTA.en.label = (group, key) => {
+  if (group === "attribute") return MTA.en.attributeLabels[key] ?? key;
+  if (group === "ability") return MTA.en.abilityLabels[key] ?? key;
+  if (group === "sphere") return MTA.en.sphereLabels[key] ?? key;
+  return key;
+};
+
+/** A key's last part from a name ("Blind Fighting" → "BlindFighting"). */
+const slug = s => String(s).replace(/[^A-Za-z0-9]+/g, "");
+
+/**
+ * Replace the tables' shown text in place with the text in Foundry's language (called once, at the i18nInit hook;
+ * CONFIG.MTA is the same object). Keys, ids and numbers stay as they are, so every consumer keeps working; MTA.en keeps
+ * the English. `lookup(key, english)` gives the text for a key (the default: game.i18n; a missing key keeps the English).
+ */
+export function localizeConfig(lookup = (key, en) => { const s = t(key); return s === key ? en : s; }) {
+  const obj = (table, prefix, name = k => k) => { for (const k of Object.keys(table)) if (typeof table[k] === "string") table[k] = lookup(`${prefix}.${name(k)}`, table[k]); };
+  const rows = (list, prefix, idOf, fields) => list.forEach((r, i) => {
+    for (const [field, suffix] of fields) if (typeof r[field] === "string") r[field] = lookup(`${prefix}.${idOf(r, i)}${suffix}`, r[field]);
+  });
+  obj(MTA.attributeLabels, "MTA20.Attribute");
+  obj(MTA.abilityLabels, "MTA20.Ability");
+  obj(MTA.abilityGroupLabels, "MTA20.AbilityGroup");
+  obj(MTA.sphereLabels, "MTA20.Sphere");
+  obj(MTA.sphereTechLabels, "MTA20.SphereTech");
+  for (const [k, ranks] of Object.entries(MTA.sphereRanks)) ranks.forEach((r, i) => { ranks[i] = lookup(`MTA20.SphereRank.${k}.Rank${i + 1}`, r); });
+  rows(MTA.healthLevels, "MTA20.Health", r => r.key, [["label", ""]]);
+  obj(MTA.damageTypes, "MTA20.Damage");
+  for (const [k, v] of Object.entries(MTA.castingStyles)) v.label = lookup(`MTA20.Config.CastingStyle.${k}`, v.label);
+  rows(MTA.magickModifiers, "MTA20.Config.MagickModifier", r => r.id, [["label", ""]]);
+  rows(MTA.magickFeats, "MTA20.Config.MagickFeat.Feat", r => r.n, [["label", ".Label"], ["hint", ".Hint"]]);
+  rows(MTA.correspondenceRanges, "MTA20.Config.Correspondence", r => r.n, [["range", ".Range"], ["link", ".Link"]]);
+  rows(MTA.teleportDestinations, "MTA20.Config.Teleport.Destination", r => r.n, [["label", ""]]);
+  rows(MTA.timeSpans, "MTA20.Config.TimeSpan.Span", r => r.n, [["label", ""]]);
+  rows(MTA.gauntletAreas, "MTA20.Config.GauntletArea.Difficulty", r => r.diff, [["label", ""]]);
+  rows(MTA.targetCover, "MTA20.Config.TargetCover", r => r.id, [["label", ""]]);
+  rows(MTA.shooterCover, "MTA20.Config.ShooterCover", r => r.id, [["label", ""]]);
+  // Secondary Abilities: the names stay English (they become item names and are matched); their reminders are localized.
+  for (const [g, list] of Object.entries(MTA.secondaryAbilities)) obj(list, `MTA20.Config.SecondaryAbility.${g}`, slug);
+  for (const [k, v] of Object.entries(MTA.vehicleClasses)) v.label = lookup(`MTA20.Config.VehicleClass.${k}`, v.label);
+  obj(MTA.wonderKinds, "MTA20.Config.WonderKind");
+  obj(MTA.creatureScales, "MTA20.Config.CreatureScale");
+  obj(MTA.powerKinds, "MTA20.Config.PowerKind");
+  obj(MTA.armorSoaks, "MTA20.Config.ArmorSoak");
+  obj(MTA.weaponKinds, "MTA20.Config.WeaponKind");
+  obj(MTA.meritCategories, "MTA20.Config.MeritCategory");
+  obj(MTA.resonanceKinds, "MTA20.Config.ResonanceKind");
+  const S = MTA.sorcerer;
+  for (const [k, a] of Object.entries(S.aspects)) {
+    a.label = lookup(`MTA20.Config.Sorcerer.Aspect.${k}.Label`, a.label);
+    a.scale.forEach((x, i) => { a.scale[i] = lookup(`MTA20.Config.Sorcerer.Aspect.${k}.Scale${i + 1}`, x); });
+    if (a.note) a.note = lookup(`MTA20.Config.Sorcerer.Aspect.${k}.Note`, a.note);
+  }
+  rows(S.witnesses, "MTA20.Config.Sorcerer.Witnesses.Row", (r, i) => i, [["label", ""]]);
+  obj(S.styles, "MTA20.Config.Sorcerer.Style");
+  obj(S.ritualBoosts, "MTA20.Config.Sorcerer.RitualBoost");
+  return MTA;
+}

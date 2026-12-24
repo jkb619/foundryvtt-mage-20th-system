@@ -1,31 +1,31 @@
 <div class="mta-panel mta-item-list">
-  <h3 class="mta-panel-title">{{title}}<a class="mta-add-head" data-action="itemCreate" data-type="{{type}}" {{#if kind}}data-kind="{{kind}}"{{/if}} data-tooltip="Add"><i class="fa-solid fa-plus"></i></a></h3>
+  <h3 class="mta-panel-title">{{localize title}}<a class="mta-add-head" data-action="itemCreate" data-type="{{type}}" {{#if kind}}data-kind="{{kind}}"{{/if}} data-tooltip="{{localize 'MTA20.Common.Add'}}"><i class="fa-solid fa-plus"></i></a></h3>
   {{#if list.length}}
   <ol class="mta-items">
     {{#each list}}
     <li class="mta-item" data-item-id="{{id}}" draggable="true">
       <img src="{{img}}" alt="" class="mta-item-img"/>
-      <span class="mta-item-main"><a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{../use}}{{else}}Use{{/if}}">{{name}}</a>{{#if system.detail}}<span class="mta-item-detail">{{system.detail}}</span>{{/if}}</span>
+      <span class="mta-item-main"><a class="mta-item-name" data-action="itemUse" data-tooltip="{{#if ../use}}{{localize ../use}}{{else}}{{localize 'MTA20.Sheet.List.Use'}}{{/if}}">{{name}}</a>{{#if system.detail}}<span class="mta-item-detail">{{system.detail}}</span>{{/if}}</span>
       <span class="mta-item-meta">
         {{#if (mtaEq ../cols "rote")}}<span data-tooltip="{{#each roteParadox.lines}}{{this}} {{/each}}">{{system.sphereText}} · <span class="mta-rote-style {{system.style}}">{{roteParadox.short}}</span></span>{{/if}}
-        {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · Q {{system.quintessence.value}}/{{system.quintessence.max}}{{/if}}{{/if}}
-        {{#if (mtaEq ../cols "weapon")}}Diff {{system.difficulty}} · {{system.damageText}}{{#if system.range}} · Rng {{system.range}}{{/if}}{{#if system.clip}} · {{system.ammo}}/{{system.clip}}{{/if}}{{/if}}
-        {{#if (mtaEq ../cols "armor")}}Rating {{system.rating}}{{#if (mtaEq system.soaks "bashing")}} · bashing only{{/if}}{{#if (mtaEq system.soaks "aggravated")}} · vs aggravated{{/if}}{{#if system.penalty}} · Dex −{{system.penalty}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "wonder")}}{{system.kind}} {{system.rating}}{{#if system.sphereText}} · {{system.sphereText}}{{/if}}{{#if system.quintessence.max}} · {{localize "MTA20.Sheet.List.WonderQ" value=system.quintessence.value max=system.quintessence.max}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "weapon")}}{{localize "MTA20.Sheet.List.Diff" n=system.difficulty}} · {{system.damageText}}{{#if system.range}} · {{localize "MTA20.Sheet.List.Range" n=system.range}}{{/if}}{{#if system.clip}} · {{system.ammo}}/{{system.clip}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "armor")}}{{localize "MTA20.Sheet.List.Rating" n=system.rating}}{{#if (mtaEq system.soaks "bashing")}} · {{localize "MTA20.Sheet.List.BashingOnly"}}{{/if}}{{#if (mtaEq system.soaks "aggravated")}} · {{localize "MTA20.Sheet.List.VsAggravated"}}{{/if}}{{#if system.penalty}} · {{localize "MTA20.Sheet.List.DexPenalty" n=system.penalty}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "dots")}}{{mtaDots system.value system.max (concat "items." id ".system.value")}}{{/if}}
-        {{#if (mtaEq ../cols "merit")}}{{system.value}} pt{{#if system.category}} · {{system.category}}{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "merit")}}{{localize "MTA20.Sheet.List.Points" n=system.value}}{{#if system.category}} · {{mtaLabel "meritCategory" system.category}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "power")}}{{system.kind}}{{#if system.value}} {{system.value}}{{/if}}{{#if system.cost}} · {{system.cost}}{{/if}}{{/if}}
         {{#if (mtaEq ../cols "gear")}}×{{system.quantity}}{{/if}}
-        {{#if (mtaEq ../cols "vehicle")}}{{system.classLabel}} · Maneuver {{system.maneuver}} · Durability {{system.durability}} · Structure {{system.structure.value}}/{{system.structure.max}}{{#if system.wrecked}} · <b>wrecked</b>{{/if}}{{/if}}
+        {{#if (mtaEq ../cols "vehicle")}}{{system.classLabel}} · {{localize "MTA20.Sheet.List.VehicleStats" maneuver=system.maneuver durability=system.durability value=system.structure.value max=system.structure.max}}{{#if system.wrecked}} · <b>{{localize "MTA20.Sheet.List.Wrecked"}}</b>{{/if}}{{/if}}
       </span>
       <span class="mta-item-ctls">
-        {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="Equipped" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
-        {{#if (mtaEq ../cols "armor")}}<a data-action="itemToggle" data-tooltip="Worn" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-shirt"></i></a>{{/if}}
-        <a data-action="itemChat" data-tooltip="Show in chat"><i class="fa-solid fa-comment"></i></a>
-        <a data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
-        <a data-action="itemDelete" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>
+        {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Equipped'}}" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
+        {{#if (mtaEq ../cols "armor")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Worn'}}" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-shirt"></i></a>{{/if}}
+        <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
+        <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
       </span>
     </li>
     {{/each}}
   </ol>
-  {{else}}<p class="mta-empty">None yet. Drag entries here from a compendium, or press +.</p>{{/if}}
+  {{else}}<p class="mta-empty">{{localize "MTA20.Sheet.List.Empty"}}</p>{{/if}}
 </div>

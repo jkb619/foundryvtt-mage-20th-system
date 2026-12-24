@@ -1,11 +1,11 @@
 <div class="mta-welcome-wrap">
   <div class="mta-welcome-body">
-    <div class="mta-welcome-banner"><img src="systems/mta20/assets/glyphs/prime.svg" alt=""/><div><div class="mta-kicker">Mage: The Ascension</div><h1>Welcome, Storyteller</h1></div></div>
+    <div class="mta-welcome-banner"><img src="systems/mta20/assets/glyphs/prime.svg" alt=""/><div><div class="mta-kicker">{{localize "MTA20.Welcome.Kicker"}}</div><h1>{{localize "MTA20.Welcome.Heading"}}</h1></div></div>
     {{> "systems/mta20/templates/apps/welcome-content.hbs"}}
   </div>
   <footer class="mta-welcome-footer">
-    <button type="button" class="mta-btn" data-action="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> Set up the AI</button>
-    {{#if isGM}}<button type="button" class="mta-btn" data-action="journal"><i class="fa-solid fa-book"></i> Save this guide as a journal</button>{{/if}}
-    <button type="button" class="mta-btn active" data-action="close"><i class="fa-solid fa-check"></i> Got it</button>
+    <button type="button" class="mta-btn" data-action="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.Welcome.SetUpAi"}}</button>
+    {{#if isGM}}<button type="button" class="mta-btn" data-action="journal"><i class="fa-solid fa-book"></i> {{localize "MTA20.Welcome.SaveJournal"}}</button>{{/if}}
+    <button type="button" class="mta-btn active" data-action="close"><i class="fa-solid fa-check"></i> {{localize "MTA20.Welcome.GotIt"}}</button>
   </footer>
 </div>

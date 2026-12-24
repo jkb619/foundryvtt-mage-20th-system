@@ -17,31 +17,46 @@ import { gmGet, gmSet } from "../gm-store.mjs";
 import { aiReady, generateStructured } from "../ai/providers.mjs";
 import { rollTrait } from "../dice/rolls.mjs";
 import { messageOptions } from "../dice/pool.mjs";
+import { adv } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const FLAG = "chase";
 const ESCAPE_AT = 6, START_LEAD = 3;
+/** What a new chase starts with (Advanced settings → Chases): 4 legs, difficulty 6 on foot and in a vehicle by default. */
+const legDefault = () => adv("advChaseLegs");
+const footDefault = () => adv("advChaseFootDiff"), vehicleDefault = () => adv("advChaseVehicleDiff");
 
-/** Foot rolls a leg can ask for. */
+/** Foot rolls a leg can ask for (English, for the AI and as the keys' check). */
 const FOOT = {
   "attribute.dexterity|ability.athletics": "Dexterity + Athletics", "attribute.stamina|ability.athletics": "Stamina + Athletics",
   "attribute.strength|ability.athletics": "Strength + Athletics", "attribute.wits|ability.streetwise": "Wits + Streetwise",
   "attribute.perception|ability.alertness": "Perception + Alertness", "attribute.dexterity|ability.stealth": "Dexterity + Stealth",
   "attribute.wits|ability.survival": "Wits + Survival", "attribute.manipulation|ability.subterfuge": "Manipulation + Subterfuge"
 };
+/** A foot roll's label in the interface: "Dexterity + Athletics", from the trait tables. */
+const footLabel = key => {
+  if (!FOOT[key]) return "";
+  const [a, b] = key.split("|").map(x => x.split(".")[1]);
+  return t("MTA20.Chase.FootRoll", { attribute: MTA.label("attribute", a), ability: MTA.label("ability", b) });
+};
+const footOptions = () => Object.fromEntries(Object.keys(FOOT).map(k => [k, footLabel(k)]));
 
-/** Legs for a chase without the AI (original, generic). */
+/** Legs for a chase without the AI (original, generic); their words are in MTA20.Chase.Stock.<id>. */
 const STOCK = [
-  { name: "Into traffic", narration: "Horns blare as the chase cuts across a lane of slow traffic, gaps opening and closing like teeth.", obstacle: "Weave through the traffic", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, botch: "Clipped a car and spun out", damage: 4 },
-  { name: "The tight corner", narration: "The road kinks hard around a building; there's no room to take it at speed.", obstacle: "Take the corner without losing it", foot: "attribute.dexterity|ability.athletics", footDiff: 5, vehicleDiff: 7, botch: "Slid into the wall", damage: 5 },
-  { name: "A crowd", narration: "A crowd spills out of a doorway: a gig letting out, a market closing, a queue that won't move.", obstacle: "Get through without hurting anyone", foot: "attribute.wits|ability.streetwise", footDiff: 6, vehicleDiff: 8, botch: "Ploughed into a stall", damage: 3 },
-  { name: "Construction", narration: "Barriers, a trench, a forklift backing up with its warning beep: the street is torn open.", obstacle: "Find a way across the works", foot: "attribute.dexterity|ability.athletics", footDiff: 7, vehicleDiff: 7, botch: "Dropped a wheel into the trench", damage: 5 },
-  { name: "The alley", narration: "A narrow alley, bins and fire escapes, barely wide enough for what's coming through it.", obstacle: "Thread the alley", foot: "attribute.dexterity|ability.athletics", footDiff: 5, vehicleDiff: 8, botch: "Scraped along the wall and stalled", damage: 4 },
-  { name: "Losing them", narration: "A chance to break the line of sight: a turning, a car park, a door left open.", obstacle: "Slip out of sight", foot: "attribute.dexterity|ability.stealth", footDiff: 7, vehicleDiff: 7, botch: "Turned into a dead end", damage: 0 },
-  { name: "The straight", narration: "Open road or a long empty street: nothing in the way but speed and nerve.", obstacle: "Flat out", foot: "attribute.stamina|ability.athletics", footDiff: 6, vehicleDiff: 5, botch: "Pushed it too far: a blowout", damage: 6 },
-  { name: "The crossing", narration: "Lights change, a train's bell rings, the barrier starts to come down.", obstacle: "Beat the barrier", foot: "attribute.dexterity|ability.athletics", footDiff: 7, vehicleDiff: 7, botch: "Clipped by the barrier", damage: 5 }
+  { id: "Traffic", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, damage: 4 },
+  { id: "Corner", foot: "attribute.dexterity|ability.athletics", footDiff: 5, vehicleDiff: 7, damage: 5 },
+  { id: "Crowd", foot: "attribute.wits|ability.streetwise", footDiff: 6, vehicleDiff: 8, damage: 3 },
+  { id: "Construction", foot: "attribute.dexterity|ability.athletics", footDiff: 7, vehicleDiff: 7, damage: 5 },
+  { id: "Alley", foot: "attribute.dexterity|ability.athletics", footDiff: 5, vehicleDiff: 8, damage: 4 },
+  { id: "Losing", foot: "attribute.dexterity|ability.stealth", footDiff: 7, vehicleDiff: 7, damage: 0 },
+  { id: "Straight", foot: "attribute.stamina|ability.athletics", footDiff: 6, vehicleDiff: 5, damage: 6 },
+  { id: "Crossing", foot: "attribute.dexterity|ability.athletics", footDiff: 7, vehicleDiff: 7, damage: 5 }
 ];
+/** A stock leg with its words in the current language. */
+const stockLeg = ({ id, ...l }) => ({ name: t(`MTA20.Chase.Stock.${id}.Name`), narration: t(`MTA20.Chase.Stock.${id}.Narration`), obstacle: t(`MTA20.Chase.Stock.${id}.Obstacle`),
+  foot: l.foot, footDiff: l.footDiff, vehicleDiff: l.vehicleDiff, botch: t(`MTA20.Chase.Stock.${id}.Botch`), damage: l.damage });
 
 const TASK = `# Task: plan a chase scene
 Plan a tense, varied chase for a Mage: The Ascension (M20) game, from the people and vehicles involved, the place and its conditions. The chase runs in legs; each leg is one obstacle or development that fits the place and what the participants are riding (a motorbike can take stairs a bus can't; a jetpack or a horse changes everything). Escalate: early legs set the pace, the middle ones get harder and stranger, the last is the decisive moment. Use the scene's weather and Storyteller modifiers. Mix in bystanders, the city or landscape itself, and at most one hint of the supernatural; keep it coincidental (nothing obviously impossible) unless a participant is plainly using magick.
@@ -88,7 +103,7 @@ async function toggleToken(doc) {
     st.participants = there ? st.participants.filter(p => p.token !== doc.uuid) : [...st.participants, asParticipant(doc)];
     if (there) { const rolls = { ...st.rolls }; delete rolls[rollKey(doc.actor.uuid)]; st.rolls = rolls; }
     await setState(st);
-    ui.notifications.info(there ? `${doc.name} drops out of the chase.` : `${doc.name} joins the chase (${asParticipant(doc).side === "quarry" ? "running" : "chasing"}).`);
+    ui.notifications.info(t(there ? "MTA20.Chase.Notify.DropsOut" : asParticipant(doc).side === "quarry" ? "MTA20.Chase.Notify.JoinsRunning" : "MTA20.Chase.Notify.JoinsChasing", { name: doc.name }));
     return;
   }
   const roster = getRoster();
@@ -104,7 +119,7 @@ function describe(p) {
   const v = p.vehicle ? actor?.items.get(p.vehicle) : null;
   if (!v) return `${p.name} (${p.side}) on foot: Dexterity ${actor?.system.attributes?.dexterity?.value ?? "?"}, Athletics ${actor?.system.abilities?.athletics?.value ?? "?"}`;
   const s = v.system;
-  return `${p.name} (${p.side}) in a ${v.name} (${MTA.vehicleClasses[s.cls]?.label ?? s.cls}; safe ${s.safe} / max ${s.max} mph, Maneuverability ${s.maneuver}, Durability ${s.durability}, Structure ${s.structure.value}/${s.structure.max})`;
+  return `${p.name} (${p.side}) in a ${v.name} (${(MTA.en?.vehicleClasses ?? MTA.vehicleClasses)[s.cls]?.label ?? s.cls}; safe ${s.safe} / max ${s.max} mph, Maneuverability ${s.maneuver}, Durability ${s.durability}, Structure ${s.structure.value}/${s.structure.max})`;
 }
 
 /** The chase plan: from the AI, or from the stock legs. */
@@ -119,13 +134,13 @@ async function planChase({ participants, brief, legs }) {
       brief ? `The Storyteller's notes: ${brief}` : ""].filter(Boolean).join("\n\n");
     const res = await generateStructured({ system: [TASK], context, prompt: `Plan ${legs} legs.`, schema: SCHEMA, name: "chase", maxTokens: 3000, feature: "Chase" });
     const d = res.data;
-    return { title: d.title || "The chase", setting: d.setting || "", escaped: d.escaped || "", caught: d.caught || "", ai: true,
+    return { title: d.title || t("MTA20.Chase.DefaultTitle"), setting: d.setting || "", escaped: d.escaped || "", caught: d.caught || "", ai: true,
       legs: (d.legs ?? []).slice(0, legs).map(l => ({ name: l.name, narration: l.narration, obstacle: l.obstacle, foot: FOOT[l.foot] ? l.foot : "attribute.dexterity|ability.athletics",
-        footDiff: clamp(l.foot_difficulty || 6, 3, 10), vehicleDiff: clamp(l.vehicle_difficulty || 6, 3, 10), botch: l.botch || "A crash", damage: clamp(l.damage, 0, 10) })) };
+        footDiff: clamp(l.foot_difficulty || footDefault(), 3, 10), vehicleDiff: clamp(l.vehicle_difficulty || vehicleDefault(), 3, 10), botch: l.botch || t("MTA20.Chase.DefaultBotch"), damage: clamp(l.damage, 0, 10) })) };
   }
   const pool = [...STOCK].sort(() => Math.random() - 0.5);
-  return { title: "The chase", setting: canvas.scene?.name ?? "", escaped: "They're gone: lost in the city's noise.", caught: "Cornered, with nowhere left to run.", ai: false,
-    legs: [...pool.slice(0, legs - 1), STOCK[6]].slice(0, legs) };
+  return { title: t("MTA20.Chase.DefaultTitle"), setting: canvas.scene?.name ?? "", escaped: t("MTA20.Chase.StockEscaped"), caught: t("MTA20.Chase.DefaultCaught"), ai: false,
+    legs: [...pool.slice(0, legs - 1), STOCK[6]].slice(0, legs).map(stockLeg) };
 }
 
 /* ---------------- a chase prepared ahead of time (the Storyteller's notes, by scene) ---------------- */
@@ -143,18 +158,19 @@ async function setPrep(prep) {
   if (!canvas.scene) return;
   await gmSet(`chasePrep.${canvas.scene.id}`, prep || null);
 }
-const blankLeg = () => ({ name: "", narration: "", obstacle: "", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, botch: "", damage: 0 });
-const blankPrep = () => ({ title: "", brief: "", setting: "", escaped: "", caught: "", legCount: 4, legs: [] });
+/** A new leg, and a new prepared chase, with the Storyteller's defaults. */
+export const blankLeg = () => ({ name: "", narration: "", obstacle: "", foot: "attribute.dexterity|ability.athletics", footDiff: footDefault(), vehicleDiff: vehicleDefault(), botch: "", damage: 0 });
+export const blankPrep = () => ({ title: "", brief: "", setting: "", escaped: "", caught: "", legCount: legDefault(), legs: [] });
 /** Run the scene's prepared chase with these people. Without written legs, they're planned now from its notes. */
 export async function runPrepared(participants, prep = getPrep()) {
-  if (!prep) throw new Error("This scene has no prepared chase.");
-  if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) throw new Error("A chase needs someone running and someone chasing.");
+  if (!prep) throw new Error(t("MTA20.Chase.Warn.NoPrepared"));
+  if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) throw new Error(t("MTA20.Chase.Warn.NeedSides"));
   const legs = (prep.legs ?? []).filter(l => l.name || l.obstacle || l.narration);
   const plan = legs.length
-    ? { title: prep.title || "The chase", setting: prep.setting || "", escaped: prep.escaped || "They're gone.", caught: prep.caught || "Cornered, with nowhere left to run.", ai: false,
-      legs: legs.map(l => ({ ...blankLeg(), ...l, name: l.name || l.obstacle || "A leg", obstacle: l.obstacle || l.name, botch: l.botch || "A crash" })) }
+    ? { title: prep.title || t("MTA20.Chase.DefaultTitle"), setting: prep.setting || "", escaped: prep.escaped || t("MTA20.Chase.DefaultEscaped"), caught: prep.caught || t("MTA20.Chase.DefaultCaught"), ai: false,
+      legs: legs.map(l => ({ ...blankLeg(), ...l, name: l.name || l.obstacle || t("MTA20.Chase.DefaultLegName"), obstacle: l.obstacle || l.name, botch: l.botch || t("MTA20.Chase.DefaultBotch") })) }
     : null;
-  return startChase({ participants, brief: prep.brief ?? "", legs: clamp(prep.legCount || 4, 2, 8), plan });
+  return startChase({ participants, brief: prep.brief ?? "", legs: clamp(prep.legCount || legDefault(), 2, 8), plan });
 }
 
 /** Start a chase with the chosen participants (and a plan, if it was made ahead). */
@@ -164,13 +180,13 @@ async function startChase({ participants, brief, legs, plan: made = null }) {
   const state = { id: foundry.utils.randomID(), ...plan, leg: 0, lead: START_LEAD, escapeAt: ESCAPE_AT, participants, rolls: {}, log: [], done: null };
   await setState(state);
   await postCard(`<h3><i class="fa-solid fa-person-running"></i> ${esc(plan.title)}</h3>${plan.setting ? `<p><em>${esc(plan.setting)}</em></p>` : ""}
-    <p><b><i class="fa-solid fa-person-running"></i> Being chased:</b> ${participants.filter(p => p.side === "quarry").map(p => esc(p.name)).join(", ")}<br>
-    <b><i class="fa-solid fa-crosshairs"></i> Chasing:</b> ${participants.filter(p => p.side === "pursuer").map(p => esc(p.name)).join(", ")}</p>`);
+    <p><b><i class="fa-solid fa-person-running"></i> ${t("MTA20.Chase.Card.BeingChased")}</b> ${participants.filter(p => p.side === "quarry").map(p => esc(p.name)).join(", ")}<br>
+    <b><i class="fa-solid fa-crosshairs"></i> ${t("MTA20.Chase.Card.Chasing")}</b> ${participants.filter(p => p.side === "pursuer").map(p => esc(p.name)).join(", ")}</p>`);
   return state;
 }
 
 function postCard(html) {
-  return ChatMessage.implementation.create({ speaker: { alias: "Chase" }, content: `<div class="mta-card mta-chase-card">${html}</div>` }, messageOptions());
+  return ChatMessage.implementation.create({ speaker: { alias: t("MTA20.Chase.Speaker") }, content: `<div class="mta-card mta-chase-card">${html}</div>` }, messageOptions());
 }
 
 /** The roll for a participant on this leg: driving their vehicle, or the leg's foot roll. */
@@ -178,9 +194,9 @@ function legRoll(state, p) {
   const leg = state.legs[state.leg];
   const actor = fromUuidSync(p.actor);
   const v = p.vehicle ? actor?.items.get(p.vehicle) : null;
-  if (v) return { vehicle: v, label: `${v.name}: Dexterity + Drive (max ${v.system.maneuver} dice)`, difficulty: leg.vehicleDiff };
+  if (v) return { vehicle: v, label: t("MTA20.Chase.VehicleRoll", { vehicle: v.name, max: v.system.maneuver }), difficulty: leg.vehicleDiff };
   const [first, second] = leg.foot.split("|");
-  return { first, second, label: FOOT[leg.foot] ?? "Dexterity + Athletics", difficulty: leg.footDiff };
+  return { first, second, label: footLabel(leg.foot) || footLabel("attribute.dexterity|ability.athletics"), difficulty: leg.footDiff };
 }
 
 /** Roll for someone now (the Storyteller, for NPCs). */
@@ -191,9 +207,9 @@ async function rollFor(state, p) {
   const tag = `${state.id}:${state.leg}`;
   if (r.vehicle) {
     const V = await import("../dice/vehicles.mjs");
-    return V.driveVehicle(actor, r.vehicle, { difficulty: r.difficulty, chase: tag, hint: `Chase: ${leg.obstacle}.`, direct: true });
+    return V.driveVehicle(actor, r.vehicle, { difficulty: r.difficulty, chase: tag, hint: t("MTA20.Chase.RollHint", { obstacle: leg.obstacle }), direct: true });
   }
-  return rollTrait(actor, { first: r.first, second: r.second, difficulty: r.difficulty, chase: tag, title: `Chase: ${leg.obstacle}`, hint: `Chase: ${leg.obstacle}.`, direct: true });
+  return rollTrait(actor, { first: r.first, second: r.second, difficulty: r.difficulty, chase: tag, title: t("MTA20.Chase.RollTitle", { obstacle: leg.obstacle }), hint: t("MTA20.Chase.RollHint", { obstacle: leg.obstacle }), direct: true });
 }
 
 /** Ask the players (whoever owns each participant) to roll this leg from a card in chat. */
@@ -204,9 +220,9 @@ async function askPlayers(state) {
     const actor = fromUuidSync(p.actor);
     if (!actor || !actor.hasPlayerOwner || state.rolls[rollKey(p.actor)]) continue;
     const r = legRoll(state, p);
-    await ChatMessage.implementation.create({ speaker: { alias: "Chase" },
-      content: `<div class="mta-card mta-roll-request"><p><b>${esc(p.name)}</b>, roll <b>${esc(r.label)}</b> at difficulty <b>${r.difficulty}</b>: ${esc(leg.obstacle)}.</p>
-        <button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-chase="${tag}" ${r.vehicle ? `data-vehicle="${r.vehicle.id}"` : `data-first="${r.first}" data-second="${r.second}"`} data-difficulty="${r.difficulty}" data-title="Chase: ${esc(leg.obstacle)}" data-hint="Chase: ${esc(leg.obstacle)}."><i class="fa-solid fa-dice-d10"></i> Roll</button></div>`,
+    await ChatMessage.implementation.create({ speaker: { alias: t("MTA20.Chase.Speaker") },
+      content: `<div class="mta-card mta-roll-request"><p>${t("MTA20.Chase.Card.RollRequest", { name: esc(p.name), roll: esc(r.label), difficulty: r.difficulty, obstacle: esc(leg.obstacle) })}</p>
+        <button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-chase="${tag}" ${r.vehicle ? `data-vehicle="${r.vehicle.id}"` : `data-first="${r.first}" data-second="${r.second}"`} data-difficulty="${r.difficulty}" data-title="${esc(t("MTA20.Chase.RollTitle", { obstacle: leg.obstacle }))}" data-hint="${esc(t("MTA20.Chase.RollHint", { obstacle: leg.obstacle }))}"><i class="fa-solid fa-dice-d10"></i> ${t("MTA20.Common.Roll")}</button></div>`,
       flags: { mta20: { kind: "rollRequest" } } });
   }
 }
@@ -239,17 +255,17 @@ async function resolveLeg(state) {
   const best = side => Math.max(0, ...state.participants.filter(p => p.side === side).map(p => state.rolls[rollKey(p.actor)]?.successes ?? 0));
   const q = best("quarry"), pu = best("pursuer");
   const { shift, lead, done } = legOutcome({ lead: state.lead, quarry: q, pursuers: pu, escapeAt: state.escapeAt, last: state.leg + 1 >= state.legs.length });
-  const lines = [`<li><b>Quarry</b> ${q} · <b>pursuers</b> ${pu}: the lead ${shift > 0 ? `grows by ${shift}` : shift < 0 ? `shrinks by ${-shift}` : "holds"} (now ${lead} of ${state.escapeAt}).</li>`];
+  const lines = [`<li>${t(shift > 0 ? "MTA20.Chase.Card.LeadGrows" : shift < 0 ? "MTA20.Chase.Card.LeadShrinks" : "MTA20.Chase.Card.LeadHolds", { q, p: pu, n: Math.abs(shift), lead, max: state.escapeAt })}</li>`];
   const buttons = [];
   for (const p of state.participants) {
     const r = state.rolls[rollKey(p.actor)];
     if (!r?.botch) continue;
     const actor = fromUuidSync(p.actor), v = p.vehicle ? actor?.items.get(p.vehicle) : null;
-    lines.push(`<li class="mta-paradox"><b>${esc(p.name)} botched:</b> ${esc(leg.botch)}${leg.damage ? ` (${leg.damage} ${v ? "to the vehicle" : "bashing"})` : ""}.</li>`);
+    lines.push(`<li class="mta-paradox">${t(!leg.damage ? "MTA20.Chase.Card.Botched" : v ? "MTA20.Chase.Card.BotchedVehicle" : "MTA20.Chase.Card.BotchedBashing", { name: esc(p.name), botch: esc(leg.botch), n: leg.damage })}</li>`);
     if (v && leg.damage) { const V = await import("../dice/vehicles.mjs"); await V.hitVehicle(v, leg.damage); }
-    else if (leg.damage) buttons.push(`<button type="button" class="mta-chat-btn" data-mta-action="apply" data-amount="${leg.damage}" data-type="bashing" data-targets="${p.token ?? ""}" data-soak="1" data-source="${esc(leg.botch)}"><i class="fa-solid fa-shield-halved"></i> ${esc(p.name)}: Soak & Apply ${leg.damage}</button>`);
+    else if (leg.damage) buttons.push(`<button type="button" class="mta-chat-btn" data-mta-action="apply" data-amount="${leg.damage}" data-type="bashing" data-targets="${p.token ?? ""}" data-soak="1" data-source="${esc(leg.botch)}"><i class="fa-solid fa-shield-halved"></i> ${t("MTA20.Chase.Card.SoakApply", { name: esc(p.name), n: leg.damage })}</button>`);
   }
-  if (done) lines.push(`<li class="${done === "escaped" ? "mta-good" : "mta-paradox"}"><b>${done === "escaped" ? "They get away." : "They're caught."}</b> ${esc(done === "escaped" ? state.escaped : state.caught)}</li>`);
+  if (done) lines.push(`<li class="${done === "escaped" ? "mta-good" : "mta-paradox"}"><b>${t(done === "escaped" ? "MTA20.Chase.Card.GetAway" : "MTA20.Chase.Card.Caught")}</b> ${esc(done === "escaped" ? state.escaped : state.caught)}</li>`);
   await postCard(`<h3>${esc(leg.name)}</h3><ul class="mta-card-lines">${lines.join("")}</ul>${buttons.join("")}`);
   state.log = [...state.log, { leg: leg.name, q, p: pu, lead }];
   Object.assign(state, { lead, rolls: {}, leg: done ? state.leg : state.leg + 1, done });
@@ -264,11 +280,11 @@ function sidesHtml(state) {
       const tok = fromUuidSync(p.token), actor = fromUuidSync(p.actor), v = p.vehicle ? actor?.items.get(p.vehicle) : null;
       const r = state.rolls[rollKey(p.actor)], lr = !state.done ? legRoll(state, p) : null;
       return `<li><img src="${esc(tok?.texture?.src ?? actor?.img ?? "icons/svg/mystery-man.svg")}" alt=""/>
-        <span class="who"><b>${esc(p.name)}</b><small>${v ? `<i class="fa-solid fa-car-side"></i> ${esc(v.name)}` : `<i class="fa-solid fa-shoe-prints"></i> on foot`}${lr ? ` · ${esc(lr.label)} at ${lr.difficulty}` : ""}</small></span>
-        ${state.done ? "" : r ? `<span class="${r.botch ? "mta-paradox" : "mta-good"}">${r.botch ? "botch" : `${r.successes} success${r.successes === 1 ? "" : "es"}`}</span>` : `<a data-action="rollOne" data-actor="${p.actor}" class="mta-btn small" data-tooltip="Roll for them now"><i class="fa-solid fa-dice-d10"></i></a>`}
-        ${state.done ? "" : `<a data-action="swap" data-actor="${p.actor}" data-tooltip="Switch sides"><i class="fa-solid fa-right-left"></i></a>`}</li>`; }).join("") || `<li class="none">Nobody</li>`}</ul></div>`;
+        <span class="who"><b>${esc(p.name)}</b><small>${v ? `<i class="fa-solid fa-car-side"></i> ${esc(v.name)}` : `<i class="fa-solid fa-shoe-prints"></i> ${t("MTA20.Chase.OnFootLower")}`}${lr ? ` · ${t("MTA20.Chase.RollAt", { roll: esc(lr.label), difficulty: lr.difficulty })}` : ""}</small></span>
+        ${state.done ? "" : r ? `<span class="${r.botch ? "mta-paradox" : "mta-good"}">${r.botch ? t("MTA20.Chase.BotchWord") : t(r.successes === 1 ? "MTA20.Chase.SuccessesOne" : "MTA20.Chase.SuccessesOther", { n: r.successes })}</span>` : `<a data-action="rollOne" data-actor="${p.actor}" class="mta-btn small" data-tooltip="${esc(t("MTA20.Chase.Tip.RollNow"))}"><i class="fa-solid fa-dice-d10"></i></a>`}
+        ${state.done ? "" : `<a data-action="swap" data-actor="${p.actor}" data-tooltip="${esc(t("MTA20.Chase.Tip.SwitchSides"))}"><i class="fa-solid fa-right-left"></i></a>`}</li>`; }).join("") || `<li class="none">${t("MTA20.Chase.Nobody")}</li>`}</ul></div>`;
   };
-  return `<div class="mta-chase-sides">${col("quarry", "Being chased", "fa-person-running")}${col("pursuer", "Chasing", "fa-crosshairs")}</div>`;
+  return `<div class="mta-chase-sides">${col("quarry", t("MTA20.Chase.BeingChased"), "fa-person-running")}${col("pursuer", t("MTA20.Chase.Chasing"), "fa-crosshairs")}</div>`;
 }
 
 /* ---------------- the window ---------------- */
@@ -276,7 +292,7 @@ export class ChaseApp extends ApplicationV2 {
   static instance = null;
   static DEFAULT_OPTIONS = {
     id: "mta20-chase", classes: ["mta20", "mta-chase"],
-    window: { title: "Chase", icon: "fa-solid fa-person-running", resizable: true },
+    window: { title: "MTA20.Chase.Title", icon: "fa-solid fa-person-running", resizable: true },
     position: { width: 560, height: "auto" },
     actions: { plan: ChaseApp.#onPlan, prepRun: ChaseApp.#onPrepRun, prepEdit: ChaseApp.#onPrepEdit, prepPlan: ChaseApp.#onPrepPlan,
       prepAddLeg: ChaseApp.#onPrepAddLeg, prepDropLeg: ChaseApp.#onPrepDropLeg, prepDiscard: ChaseApp.#onPrepDiscard,
@@ -312,23 +328,23 @@ export class ChaseApp extends ApplicationV2 {
     if (!state) {
       const c = this.#candidates();
       div.innerHTML = `<form class="mta-roll-form" data-setup>
-        <p class="mta-hint">Add tokens with the <i class="fa-solid fa-person-running"></i> button on their token HUD (or select or target them), then choose who's running and what they're in. M20 has the pieces (stunt driving, Maneuverability, crashes: pp. 458-459); this runs them in legs around a lead track.</p>
-        ${c.length ? `<table class="mta-chase-who"><tr><th>Who</th><th>Side</th><th>In</th></tr>${c.map((t, i) => `<tr class="side-${t.pc ? "quarry" : "pursuer"}">
-          <td>${esc(t.name)}<input type="hidden" name="p.${i}.token" value="${t.token}"><input type="hidden" name="p.${i}.actor" value="${t.actor}"><input type="hidden" name="p.${i}.name" value="${esc(t.name)}"></td>
-          <td><select name="p.${i}.side" class="mta-chase-side"><option value="quarry" ${t.pc ? "selected" : ""}>🏃 Being chased</option><option value="pursuer" ${t.pc ? "" : "selected"}>🎯 Chasing</option><option value="">Not in it</option></select></td>
-          <td><select name="p.${i}.vehicle"><option value="">On foot</option>${t.vehicles.map(v => `<option value="${v.id}" ${t.vehicles.length === 1 ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></td></tr>`).join("")}</table>`
-          : `<p class="mta-warn">No tokens selected or targeted. Select the people in the chase (Shift-click for several), then <a data-action="refresh">refresh</a>.</p>`}
-        <label>What's going on? <small>(optional)</small><textarea name="brief" rows="2" placeholder="e.g. The cabal grabbed the ledger; two HIT Marks in a black van want it back"></textarea></label>
-        <div class="mta-form-row"><label>Legs <input type="number" name="legs" value="4" min="2" max="8"/></label></div>
+        <p class="mta-hint">${t("MTA20.Chase.Setup.Hint", { icon: `<i class="fa-solid fa-person-running"></i>` })}</p>
+        ${c.length ? `<table class="mta-chase-who"><tr><th>${t("MTA20.Chase.Setup.Who")}</th><th>${t("MTA20.Chase.Setup.Side")}</th><th>${t("MTA20.Chase.Setup.In")}</th></tr>${c.map((tk, i) => `<tr class="side-${tk.pc ? "quarry" : "pursuer"}">
+          <td>${esc(tk.name)}<input type="hidden" name="p.${i}.token" value="${tk.token}"><input type="hidden" name="p.${i}.actor" value="${tk.actor}"><input type="hidden" name="p.${i}.name" value="${esc(tk.name)}"></td>
+          <td><select name="p.${i}.side" class="mta-chase-side"><option value="quarry" ${tk.pc ? "selected" : ""}>${t("MTA20.Chase.Setup.OptionQuarry")}</option><option value="pursuer" ${tk.pc ? "" : "selected"}>${t("MTA20.Chase.Setup.OptionPursuer")}</option><option value="">${t("MTA20.Chase.Setup.OptionOut")}</option></select></td>
+          <td><select name="p.${i}.vehicle"><option value="">${t("MTA20.Chase.OnFoot")}</option>${tk.vehicles.map(v => `<option value="${v.id}" ${tk.vehicles.length === 1 ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select></td></tr>`).join("")}</table>`
+          : `<p class="mta-warn">${t("MTA20.Chase.Setup.NoTokens", { link: `<a data-action="refresh">${t("MTA20.Chase.Setup.RefreshLink")}</a>` })}</p>`}
+        <label>${t("MTA20.Chase.Setup.BriefLabel")}<textarea name="brief" rows="2" placeholder="${esc(t("MTA20.Chase.Setup.BriefPlaceholder"))}"></textarea></label>
+        <div class="mta-form-row"><label>${t("MTA20.Chase.Legs")} <input type="number" name="legs" value="${legDefault()}" min="2" max="8"/></label></div>
         <div class="mta-form-row">
-          <button type="button" class="mta-btn" data-action="plan" ${c.length ? "" : "disabled"}><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "flag-checkered"}"></i> ${aiReady() ? "Plan the chase (AI)" : "Start the chase"}</button>
-          ${prep ? `<button type="button" class="mta-btn active" data-action="prepRun" ${c.length ? "" : "disabled"} data-tooltip="These people, with the legs written for this scene: starts at once"><i class="fa-solid fa-flag-checkered"></i> Run the prepared chase</button>` : ""}
-          <a data-action="refresh" class="mta-btn"><i class="fa-solid fa-rotate"></i> Use the current selection</a>
+          <button type="button" class="mta-btn" data-action="plan" ${c.length ? "" : "disabled"}><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "flag-checkered"}"></i> ${t(aiReady() ? "MTA20.Chase.Setup.PlanAI" : "MTA20.Chase.Setup.StartButton")}</button>
+          ${prep ? `<button type="button" class="mta-btn active" data-action="prepRun" ${c.length ? "" : "disabled"} data-tooltip="${esc(t("MTA20.Chase.Tip.RunPrepared"))}"><i class="fa-solid fa-flag-checkered"></i> ${t("MTA20.Chase.RunPrepared")}</button>` : ""}
+          <a data-action="refresh" class="mta-btn"><i class="fa-solid fa-rotate"></i> ${t("MTA20.Chase.Setup.UseSelection")}</a>
         </div>
-        ${aiReady() ? "" : `<p class="mta-hint">No AI text model set up: the legs come from a built-in set.</p>`}
+        ${aiReady() ? "" : `<p class="mta-hint">${t("MTA20.Chase.Setup.NoAI")}</p>`}
         <p class="mta-hint mta-chase-prepared"><i class="fa-solid fa-floppy-disk"></i> ${prep
-          ? `Prepared for this scene: <b>${esc(prep.title || "The chase")}</b>, ${prep.legs?.length ? `${prep.legs.length} legs written` : "legs planned when it runs"}. <a data-action="prepEdit">Edit it</a>`
-          : `Write a chase for this scene before the game (its legs, setting and endings), then run it here with whoever's in it. <a data-action="prepEdit">Prepare a chase</a>`}</p>
+          ? `${t(prep.legs?.length ? "MTA20.Chase.Setup.PreparedWritten" : "MTA20.Chase.Setup.PreparedPlanned", { title: esc(prep.title || t("MTA20.Chase.DefaultTitle")), n: prep.legs?.length ?? 0 })} <a data-action="prepEdit">${t("MTA20.Chase.Setup.EditIt")}</a>`
+          : `${t("MTA20.Chase.Setup.PrepareHint")} <a data-action="prepEdit">${t("MTA20.Chase.Setup.PrepareLink")}</a>`}</p>
       </form>`;
       return div;
     }
@@ -336,50 +352,50 @@ export class ChaseApp extends ApplicationV2 {
     const pct = n => Math.round(100 * n / state.escapeAt);
     div.innerHTML = `<div class="mta-chase-run">
       <h2>${esc(state.title)}</h2>${state.setting ? `<p><em>${esc(state.setting)}</em></p>` : ""}
-      <div class="mta-chase-track" data-tooltip="0: caught · ${state.escapeAt}: away"><span>Caught</span><div class="bar"><div class="lead" style="width:${pct(state.lead)}%"></div></div><span>Away</span></div>
-      <p class="mta-chase-lead">Lead <b>${state.lead}</b> of ${state.escapeAt} <a data-action="lead" data-d="-1" data-tooltip="Pursuers gain (a spell, a shortcut)"><i class="fa-solid fa-minus"></i></a> <a data-action="lead" data-d="1" data-tooltip="Quarry gains"><i class="fa-solid fa-plus"></i></a></p>
+      <div class="mta-chase-track" data-tooltip="${esc(t("MTA20.Chase.Run.TrackTip", { max: state.escapeAt }))}"><span>${t("MTA20.Chase.Run.Caught")}</span><div class="bar"><div class="lead" style="width:${pct(state.lead)}%"></div></div><span>${t("MTA20.Chase.Run.Away")}</span></div>
+      <p class="mta-chase-lead">${t("MTA20.Chase.Run.Lead", { lead: state.lead, max: state.escapeAt })} <a data-action="lead" data-d="-1" data-tooltip="${esc(t("MTA20.Chase.Tip.PursuersGain"))}"><i class="fa-solid fa-minus"></i></a> <a data-action="lead" data-d="1" data-tooltip="${esc(t("MTA20.Chase.Tip.QuarryGains"))}"><i class="fa-solid fa-plus"></i></a></p>
       ${state.done ? sidesHtml(state) : ""}
-      ${state.done ? `<p class="${state.done === "escaped" ? "mta-good" : "mta-paradox"}"><b>${state.done === "escaped" ? "They got away." : "They were caught."}</b> ${esc(state.done === "escaped" ? state.escaped : state.caught)}</p>`
-      : `<fieldset class="mta-fieldset"><legend>Leg ${state.leg + 1} of ${state.legs.length}: ${esc(leg.name)}</legend>
-        <p>${esc(leg.narration)}</p><p><b>${esc(leg.obstacle)}</b> · on foot ${esc(FOOT[leg.foot] ?? "")} at ${leg.footDiff} · vehicles at ${leg.vehicleDiff} · a botch: ${esc(leg.botch)}${leg.damage ? ` (${leg.damage})` : ""}</p>
+      ${state.done ? `<p class="${state.done === "escaped" ? "mta-good" : "mta-paradox"}"><b>${t(state.done === "escaped" ? "MTA20.Chase.Run.GotAway" : "MTA20.Chase.Run.WereCaught")}</b> ${esc(state.done === "escaped" ? state.escaped : state.caught)}</p>`
+      : `<fieldset class="mta-fieldset"><legend>${t("MTA20.Chase.Run.LegOf", { n: state.leg + 1, total: state.legs.length, name: esc(leg.name) })}</legend>
+        <p>${esc(leg.narration)}</p><p>${t(leg.damage ? "MTA20.Chase.Run.LegLineDamage" : "MTA20.Chase.Run.LegLine", { obstacle: esc(leg.obstacle), foot: esc(footLabel(leg.foot)), footDiff: leg.footDiff, vehicleDiff: leg.vehicleDiff, botch: esc(leg.botch), damage: leg.damage })}</p>
         ${sidesHtml(state)}
         <div class="mta-form-row">
-          <button type="button" class="mta-btn" data-action="narrate"><i class="fa-solid fa-feather"></i> Read the leg to the table</button>
-          <button type="button" class="mta-btn" data-action="ask"><i class="fa-solid fa-comment-dots"></i> Ask the players to roll</button>
-          <button type="button" class="mta-btn active" data-action="resolve"><i class="fa-solid fa-flag-checkered"></i> Settle the leg</button>
+          <button type="button" class="mta-btn" data-action="narrate"><i class="fa-solid fa-feather"></i> ${t("MTA20.Chase.Run.Narrate")}</button>
+          <button type="button" class="mta-btn" data-action="ask"><i class="fa-solid fa-comment-dots"></i> ${t("MTA20.Chase.Run.Ask")}</button>
+          <button type="button" class="mta-btn active" data-action="resolve"><i class="fa-solid fa-flag-checkered"></i> ${t("MTA20.Chase.Run.Settle")}</button>
         </div></fieldset>`}
       ${state.log.length ? `<p class="mta-hint">${state.log.map(l => `${esc(l.leg)}: ${l.q}–${l.p} → ${l.lead}`).join(" · ")}</p>` : ""}
-      <div class="mta-form-row"><button type="button" class="mta-btn mta-danger" data-action="end"><i class="fa-solid fa-xmark"></i> ${state.done ? "Close the chase" : "End the chase now"}</button></div>
+      <div class="mta-form-row"><button type="button" class="mta-btn mta-danger" data-action="end"><i class="fa-solid fa-xmark"></i> ${t(state.done ? "MTA20.Chase.Run.Close" : "MTA20.Chase.Run.EndNow")}</button></div>
     </div>`;
     return div;
   }
   /** The prepared chase, all editable; every change is saved to the scene as it's made. */
   #prepHtml(prep) {
     const sel = (name, opts, cur) => `<select name="${name}">${Object.entries(opts).map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const legs = (prep.legs ?? []).map((l, i) => `<fieldset class="mta-fieldset mta-chase-prep-leg"><legend>Leg ${i + 1} <a data-action="prepDropLeg" data-i="${i}" data-tooltip="Remove this leg"><i class="fa-solid fa-trash"></i></a></legend>
-        <label>Name <input type="text" name="leg.${i}.name" value="${esc(l.name)}"></label>
-        <label>What the table sees <textarea name="leg.${i}.narration" rows="2">${esc(l.narration)}</textarea></label>
-        <label>The obstacle <input type="text" name="leg.${i}.obstacle" value="${esc(l.obstacle)}"></label>
-        <div class="mta-form-row"><label>On foot ${sel(`leg.${i}.foot`, FOOT, l.foot)}</label><label>at <input type="number" name="leg.${i}.footDiff" value="${l.footDiff}" min="3" max="10"></label>
-          <label>Vehicles at <input type="number" name="leg.${i}.vehicleDiff" value="${l.vehicleDiff}" min="3" max="10"></label></div>
-        <div class="mta-form-row"><label>A botch <input type="text" name="leg.${i}.botch" value="${esc(l.botch)}"></label><label>Damage <input type="number" name="leg.${i}.damage" value="${l.damage}" min="0" max="10"></label></div>
+    const legs = (prep.legs ?? []).map((l, i) => `<fieldset class="mta-fieldset mta-chase-prep-leg"><legend>${t("MTA20.Chase.Prep.LegN", { n: i + 1 })} <a data-action="prepDropLeg" data-i="${i}" data-tooltip="${esc(t("MTA20.Chase.Tip.RemoveLeg"))}"><i class="fa-solid fa-trash"></i></a></legend>
+        <label>${t("MTA20.Common.Name")} <input type="text" name="leg.${i}.name" value="${esc(l.name)}"></label>
+        <label>${t("MTA20.Chase.Prep.Narration")} <textarea name="leg.${i}.narration" rows="2">${esc(l.narration)}</textarea></label>
+        <label>${t("MTA20.Chase.Prep.Obstacle")} <input type="text" name="leg.${i}.obstacle" value="${esc(l.obstacle)}"></label>
+        <div class="mta-form-row"><label>${t("MTA20.Chase.OnFoot")} ${sel(`leg.${i}.foot`, footOptions(), l.foot)}</label><label>${t("MTA20.Chase.Prep.At")} <input type="number" name="leg.${i}.footDiff" value="${l.footDiff}" min="3" max="10"></label>
+          <label>${t("MTA20.Chase.Prep.VehiclesAt")} <input type="number" name="leg.${i}.vehicleDiff" value="${l.vehicleDiff}" min="3" max="10"></label></div>
+        <div class="mta-form-row"><label>${t("MTA20.Chase.Prep.Botch")} <input type="text" name="leg.${i}.botch" value="${esc(l.botch)}"></label><label>${t("MTA20.Chase.Prep.Damage")} <input type="number" name="leg.${i}.damage" value="${l.damage}" min="0" max="10"></label></div>
       </fieldset>`).join("");
     return `<form class="mta-roll-form" data-prep>
-      <p class="mta-hint"><i class="fa-solid fa-floppy-disk"></i> A chase prepared for <b>${esc(canvas.scene?.name ?? "this scene")}</b>, saved with the scene as you type. Who's in it is chosen at the table: put them in from their tokens as for any chase, then <b>Run the prepared chase</b>.</p>
-      <label>Title <input type="text" name="title" value="${esc(prep.title)}" placeholder="The chase"></label>
-      <label>What's going on? <small>(for the AI, if it plans the legs)</small><textarea name="brief" rows="2">${esc(prep.brief)}</textarea></label>
-      <label>Setting <small>(read out at the start)</small><textarea name="setting" rows="2">${esc(prep.setting)}</textarea></label>
+      <p class="mta-hint"><i class="fa-solid fa-floppy-disk"></i> ${t("MTA20.Chase.Prep.Hint", { scene: esc(canvas.scene?.name ?? t("MTA20.Chase.Prep.ThisScene")) })}</p>
+      <label>${t("MTA20.Chase.Prep.TitleLabel")} <input type="text" name="title" value="${esc(prep.title)}" placeholder="${esc(t("MTA20.Chase.DefaultTitle"))}"></label>
+      <label>${t("MTA20.Chase.Prep.BriefLabel")}<textarea name="brief" rows="2">${esc(prep.brief)}</textarea></label>
+      <label>${t("MTA20.Chase.Prep.SettingLabel")}<textarea name="setting" rows="2">${esc(prep.setting)}</textarea></label>
       <div class="mta-form-row">
-        <button type="button" class="mta-btn" data-action="prepPlan"><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "dice"}"></i> ${aiReady() ? "Plan the legs (AI)" : "Fill in built-in legs"}</button>
-        <label>Legs <input type="number" name="legCount" value="${prep.legCount ?? 4}" min="2" max="8"></label>
-        <button type="button" class="mta-btn" data-action="prepAddLeg"><i class="fa-solid fa-plus"></i> Add a leg</button>
+        <button type="button" class="mta-btn" data-action="prepPlan"><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "dice"}"></i> ${t(aiReady() ? "MTA20.Chase.Prep.PlanAI" : "MTA20.Chase.Prep.FillStock")}</button>
+        <label>${t("MTA20.Chase.Legs")} <input type="number" name="legCount" value="${prep.legCount ?? legDefault()}" min="2" max="8"></label>
+        <button type="button" class="mta-btn" data-action="prepAddLeg"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chase.Prep.AddLeg")}</button>
       </div>
-      ${legs || `<p class="mta-hint">No legs yet: plan them, write your own, or leave them empty to plan them when the chase starts.</p>`}
-      <label>If they get away <input type="text" name="escaped" value="${esc(prep.escaped)}"></label>
-      <label>If they're caught <input type="text" name="caught" value="${esc(prep.caught)}"></label>
+      ${legs || `<p class="mta-hint">${t("MTA20.Chase.Prep.NoLegs")}</p>`}
+      <label>${t("MTA20.Chase.Prep.IfEscaped")} <input type="text" name="escaped" value="${esc(prep.escaped)}"></label>
+      <label>${t("MTA20.Chase.Prep.IfCaught")} <input type="text" name="caught" value="${esc(prep.caught)}"></label>
       <div class="mta-form-row">
-        <button type="button" class="mta-btn active" data-action="prepDone"><i class="fa-solid fa-check"></i> Done</button>
-        <button type="button" class="mta-btn mta-danger" data-action="prepDiscard"><i class="fa-solid fa-trash"></i> Discard</button>
+        <button type="button" class="mta-btn active" data-action="prepDone"><i class="fa-solid fa-check"></i> ${t("MTA20.Common.Done")}</button>
+        <button type="button" class="mta-btn mta-danger" data-action="prepDiscard"><i class="fa-solid fa-trash"></i> ${t("MTA20.Chase.Prep.Discard")}</button>
       </div>
     </form>`;
   }
@@ -391,10 +407,10 @@ export class ChaseApp extends ApplicationV2 {
     const f = new foundry.applications.ux.FormDataExtended(form).object;
     const legs = [];
     for (let i = 0; `leg.${i}.name` in f; i++) legs.push({ name: String(f[`leg.${i}.name`] ?? "").trim(), narration: String(f[`leg.${i}.narration`] ?? "").trim(), obstacle: String(f[`leg.${i}.obstacle`] ?? "").trim(),
-      foot: FOOT[f[`leg.${i}.foot`]] ? f[`leg.${i}.foot`] : "attribute.dexterity|ability.athletics", footDiff: clamp(f[`leg.${i}.footDiff`] || 6, 3, 10),
-      vehicleDiff: clamp(f[`leg.${i}.vehicleDiff`] || 6, 3, 10), botch: String(f[`leg.${i}.botch`] ?? "").trim(), damage: clamp(f[`leg.${i}.damage`], 0, 10) });
+      foot: FOOT[f[`leg.${i}.foot`]] ? f[`leg.${i}.foot`] : "attribute.dexterity|ability.athletics", footDiff: clamp(f[`leg.${i}.footDiff`] || footDefault(), 3, 10),
+      vehicleDiff: clamp(f[`leg.${i}.vehicleDiff`] || vehicleDefault(), 3, 10), botch: String(f[`leg.${i}.botch`] ?? "").trim(), damage: clamp(f[`leg.${i}.damage`], 0, 10) });
     return { ...old, title: String(f.title ?? "").trim(), brief: String(f.brief ?? "").trim(), setting: String(f.setting ?? "").trim(),
-      escaped: String(f.escaped ?? "").trim(), caught: String(f.caught ?? "").trim(), legCount: clamp(f.legCount || 4, 2, 8), legs };
+      escaped: String(f.escaped ?? "").trim(), caught: String(f.caught ?? "").trim(), legCount: clamp(f.legCount || legDefault(), 2, 8), legs };
   }
   async #savePrep(prep = this.#readPrep(), render = true) { await setPrep(prep); if (render) await this.render(); return prep; }
   _onRender(context, options) {
@@ -420,18 +436,18 @@ export class ChaseApp extends ApplicationV2 {
   }
   static async #onPlan(event, el) {
     const { f, participants } = this.#readWho();
-    if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn("A chase needs someone running and someone chasing.");
-    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Planning…`;
-    try { await startChase({ participants, brief: String(f.brief ?? "").trim(), legs: clamp(f.legs || 4, 2, 8) }); }
-    catch (err) { ui.notifications.error(`The chase couldn't be planned: ${err.message}`); this.render(); }
+    if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn(t("MTA20.Chase.Warn.NeedSides"));
+    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.Chase.Planning")}`;
+    try { await startChase({ participants, brief: String(f.brief ?? "").trim(), legs: clamp(f.legs || legDefault(), 2, 8) }); }
+    catch (err) { ui.notifications.error(t("MTA20.Chase.Error.Plan", { error: err.message })); this.render(); }
   }
   /** Run the scene's prepared chase with the people chosen in the setup. */
   static async #onPrepRun(event, el) {
     const { participants } = this.#readWho();
-    if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn("A chase needs someone running and someone chasing.");
-    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Starting…`;
+    if (!participants.some(p => p.side === "quarry") || !participants.some(p => p.side === "pursuer")) return ui.notifications.warn(t("MTA20.Chase.Warn.NeedSides"));
+    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.Chase.Starting")}`;
     try { await runPrepared(participants); }
-    catch (err) { ui.notifications.error(`The chase couldn't start: ${err.message}`); this.render(); }
+    catch (err) { ui.notifications.error(t("MTA20.Chase.Error.Start", { error: err.message })); this.render(); }
   }
   /** Write (or go on writing) the scene's prepared chase. */
   static async #onPrepEdit() {
@@ -440,18 +456,18 @@ export class ChaseApp extends ApplicationV2 {
   }
   static async #onPrepPlan(event, el) {
     const prep = this.#readPrep();
-    if (prep.legs.some(l => l.name || l.obstacle) && !await DialogV2.confirm({ window: { title: "Plan the legs again?" }, content: "<p>This replaces the legs you have. The title, setting and endings you wrote stay.</p>" })) return;
-    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Planning…`;
+    if (prep.legs.some(l => l.name || l.obstacle) && !await DialogV2.confirm({ window: { title: "MTA20.Chase.Dialog.ReplanTitle" }, content: `<p>${t("MTA20.Chase.Dialog.ReplanContent")}</p>` })) return;
+    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.Chase.Planning")}`;
     try {
       const plan = await planChase({ participants: [], brief: prep.brief, legs: prep.legCount });
       // What the Storyteller already wrote stays; the plan fills in the rest.
       await this.#savePrep({ ...prep, title: prep.title || plan.title, setting: prep.setting || plan.setting, escaped: prep.escaped || plan.escaped, caught: prep.caught || plan.caught, legs: plan.legs.map(l => ({ ...blankLeg(), ...l })) });
-    } catch (err) { ui.notifications.error(`The legs couldn't be planned: ${err.message}`); this.render(); }
+    } catch (err) { ui.notifications.error(t("MTA20.Chase.Error.PlanLegs", { error: err.message })); this.render(); }
   }
   static async #onPrepAddLeg() { const prep = this.#readPrep(); prep.legs.push(blankLeg()); await this.#savePrep(prep); }
   static async #onPrepDropLeg(event, el) { const prep = this.#readPrep(); prep.legs.splice(Number(el.dataset.i), 1); await this.#savePrep(prep); }
   static async #onPrepDiscard() {
-    if (!await DialogV2.confirm({ window: { title: "Discard the prepared chase?" }, content: "<p>The prepared chase on this scene is deleted.</p>" })) return;
+    if (!await DialogV2.confirm({ window: { title: "MTA20.Chase.Dialog.DiscardTitle" }, content: `<p>${t("MTA20.Chase.Dialog.DiscardContent")}</p>` })) return;
     await setPrep(null); this.#editing = false; this.render();
   }
   static async #onNarrate() {
@@ -463,7 +479,7 @@ export class ChaseApp extends ApplicationV2 {
   static async #onResolve() {
     const s = getState(); if (!s) return;
     const missing = s.participants.filter(p => !s.rolls[rollKey(p.actor)]).map(p => p.name);
-    if (missing.length && !await DialogV2.confirm({ window: { title: "Settle the leg?" }, content: `<p>${esc(missing.join(", "))} ${missing.length > 1 ? "haven't" : "hasn't"} rolled. Count them as no successes?</p>` })) return;
+    if (missing.length && !await DialogV2.confirm({ window: { title: "MTA20.Chase.Dialog.SettleTitle" }, content: `<p>${t(missing.length > 1 ? "MTA20.Chase.Dialog.SettleMany" : "MTA20.Chase.Dialog.SettleOne", { names: esc(missing.join(", ")) })}</p>` })) return;
     return resolveLeg(s);
   }
   static async #onLead(event, el) { const s = getState(); if (!s || s.done) return; s.lead = clamp(s.lead + Number(el.dataset.d), 0, s.escapeAt); await setState(s); }
@@ -476,7 +492,7 @@ export class ChaseApp extends ApplicationV2 {
 }
 
 export function openChase() {
-  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller runs chases.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.Chase.Warn.GMOnly"));
   return (ChaseApp.instance ?? new ChaseApp()).render({ force: true });
 }
 
@@ -493,7 +509,7 @@ export function registerChase() {
     const b = document.createElement("button");
     b.type = "button"; b.className = `control-icon mta-chase-btn${on ? " active" : ""}`;
     const part = getState()?.participants?.find(p => p.token === doc.uuid);
-    b.dataset.tooltip = part ? `In the chase: ${part.side === "quarry" ? "being chased" : "chasing"} (click to take out)` : on ? "Added to the next chase (click to take out)" : getState() && !getState().done ? "Join the chase" : "Add to the chase";
+    b.dataset.tooltip = t(part ? (part.side === "quarry" ? "MTA20.Chase.Hud.InQuarry" : "MTA20.Chase.Hud.InPursuer") : on ? "MTA20.Chase.Hud.Added" : getState() && !getState().done ? "MTA20.Chase.Hud.Join" : "MTA20.Chase.Hud.Add");
     if (part) b.classList.add(`side-${part.side}`);
     b.innerHTML = `<i class="fa-solid fa-person-running"></i>`;
     b.addEventListener("click", async ev => { ev.preventDefault(); ev.stopPropagation(); await toggleToken(doc); b.classList.toggle("active", inChase(doc)); });

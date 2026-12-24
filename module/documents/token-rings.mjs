@@ -5,6 +5,7 @@
  * dynamic token ring, so it looks the same everywhere.
  */
 import { canUpload, storeImage, imageFileName } from "../ai/images.mjs";
+import { t } from "../i18n.mjs";
 
 const DIR = "mta20-portraits";
 const SIZE = 512;
@@ -12,8 +13,8 @@ export const FRAME_COLORS = { mage: "#9b6ad6", mortal: "#c3c6d4", creature: "#b3
 
 export function registerTokenRingSettings() {
   game.settings.register("mta20", "tokenRings", {
-    name: "Round framed tokens",
-    hint: "Character and NPC pictures become round tokens with a border coloured by kind (violet mages, silver Sleepers, red creatures, teal spirits). The square picture stays on the sheet. Applies to new portraits, and once to existing actors with a picture (not the default icons).",
+    name: "MTA20.Settings.tokenRings.Name",
+    hint: "MTA20.Settings.tokenRings.Hint",
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register("mta20", "tokenFramesApplied", { scope: "world", config: false, type: Boolean, default: false });
@@ -40,7 +41,7 @@ const mix = (hex, to, k) => {
 export async function frameImage(src, type = "mortal") {
   const img = await new Promise((resolve, reject) => {
     const i = new Image(); i.crossOrigin = "anonymous";
-    i.onload = () => resolve(i); i.onerror = () => reject(new Error("Could not load the picture."));
+    i.onload = () => resolve(i); i.onerror = () => reject(new Error(t("MTA20.Token.Error.LoadPicture")));
     i.src = src;
   });
   const S = SIZE, c = S / 2, ro = S * 0.47, ri = S * 0.405;
@@ -118,6 +119,6 @@ export async function applyTokenRings({ force = false } = {}) {
     try { if (await frameActor(a)) n++; } catch (err) { console.warn(`mta20 | token frame for ${a.name}`, err); }
   }
   await game.settings.set("mta20", "tokenFramesApplied", true);
-  if (n) { console.log(`mta20 | framed ${n} token${n > 1 ? "s" : ""}`); ui.notifications.info(`Made round framed tokens for ${n} actor${n > 1 ? "s" : ""}.`); }
+  if (n) { console.log(`mta20 | framed ${n} token${n > 1 ? "s" : ""}`); ui.notifications.info(t(n > 1 ? "MTA20.Token.Info.FramedOther" : "MTA20.Token.Info.FramedOne", { n })); }
   return n;
 }

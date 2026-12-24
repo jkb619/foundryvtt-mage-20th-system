@@ -9,6 +9,7 @@
  */
 import * as Turn from "../dice/turn.mjs";
 import { tokenZone } from "../zones/zones.mjs";
+import { t } from "../i18n.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
@@ -16,8 +17,8 @@ let queued = false;
 
 export function registerCombatTracker() {
   game.settings.register("mta20", "trackerDetails", {
-    name: "Mage details in the combat tracker",
-    hint: "Under each fighter you can see (your own characters, or everyone for the Storyteller): health, Willpower, Paradox, defences held in reserve and zone; and under the acting character, its planned actions.",
+    name: "MTA20.Settings.trackerDetails.Name",
+    hint: "MTA20.Settings.trackerDetails.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => rerender()
   });
   Hooks.on("renderCombatTracker", (app, html) => decorate(html?.nodeType === 1 ? html : html[0], app));
@@ -56,7 +57,7 @@ function decorate(root, app) {
     if (!(game.user.isGM || a.isOwner)) {
       // Everyone else sees only a wound badge, as before.
       const pen = a.system?.health?.penalty;
-      if (pen < 0) li.querySelector(".token-name .name, .token-name")?.insertAdjacentHTML("beforeend", ` <span class="mta-wound">${pen <= -99 ? "Out" : pen}</span>`);
+      if (pen < 0) li.querySelector(".token-name .name, .token-name")?.insertAdjacentHTML("beforeend", ` <span class="mta-wound">${pen <= -99 ? t("MTA20.CombatTracker.Out") : pen}</span>`);
       return;
     }
     if (!details) return;
@@ -84,23 +85,23 @@ function bitsFor(c) {
   const h = s.health;
   if (h?.status) {
     const out = h.penalty <= -99;
-    bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="Health${h.penalty < 0 && !out ? `: wound penalty ${h.penalty}` : ""}"><i class="fa-solid fa-heart-pulse"></i> ${esc(h.status ?? "")}${h.penalty < 0 && !out ? ` <b>${h.penalty}</b>` : ""}</span>`);
+    bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="${h.penalty < 0 && !out ? t("MTA20.CombatTracker.HealthPenalty", { n: h.penalty }) : t("MTA20.CombatTracker.Health")}"><i class="fa-solid fa-heart-pulse"></i> ${esc(h.status ?? "")}${h.penalty < 0 && !out ? ` <b>${h.penalty}</b>` : ""}</span>`);
   }
-  if (s.willpower) bits.push(`<span data-tooltip="Willpower"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
+  if (s.willpower) bits.push(`<span data-tooltip="${t("MTA20.Roll.Trait.Willpower")}"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
   // Sorcerers: hung spells and objects holding a stored spell, each released with one click (one action, this turn).
   for (const h of a.type === "sorcerer" ? s.hung ?? [] : [])
-    bits.push(`<a class="mta-ct-hung" data-ct-hung="${esc(h.id)}" data-tooltip="Hung spell: ${esc(h.path)} level ${h.level}, ${h.successes} successes${h.note ? ` · ${esc(h.note)}` : ""}. Click to release it now: it takes effect this turn instead of ${Math.max(1, h.level)} turn${h.level > 1 ? "s" : ""} of casting."><i class="fa-solid fa-bolt"></i> ${esc(h.name)}</a>`);
+    bits.push(`<a class="mta-ct-hung" data-ct-hung="${esc(h.id)}" data-tooltip="${t(h.level > 1 ? "MTA20.CombatTracker.HungOther" : "MTA20.CombatTracker.HungOne", { path: esc(h.path), level: h.level, successes: h.successes, note: h.note ? ` · ${esc(h.note)}` : "", n: Math.max(1, h.level) })}"><i class="fa-solid fa-bolt"></i> ${esc(h.name)}</a>`);
   for (const it of a.items.filter(i => i.type === "tool" && i.system.stored?.path))
-    bits.push(`<a class="mta-ct-hung" data-ct-stored="${it.id}" data-tooltip="Stored in ${esc(it.name)}: ${esc(it.system.stored.name)} (${esc(it.system.stored.path)} level ${it.system.stored.level}). Click to perform the trigger${it.system.stored.trigger ? ` (${esc(it.system.stored.trigger)})` : ""} and release it."><i class="fa-solid fa-gem"></i> ${esc(it.system.stored.name)}</a>`);
-  if (a.type === "sorcerer" && (s.hung?.length ?? 0) >= 2) bits.push(`<span class="hurt" data-tooltip="Every two hung spells add +1 difficulty to all of this sorcerer's rolls">+${Math.floor(s.hung.length / 2)} diff</span>`);
-  if (a.type === "mage" && s.wheel) bits.push(`<span class="px ${s.wheel.paradox >= 10 ? "high" : s.wheel.paradox >= 5 ? "mid" : ""}" data-tooltip="Paradox"><i class="fa-solid fa-burst"></i> ${s.wheel.paradox}</span>`);
+    bits.push(`<a class="mta-ct-hung" data-ct-stored="${it.id}" data-tooltip="${t(it.system.stored.trigger ? "MTA20.CombatTracker.StoredTrigger" : "MTA20.CombatTracker.Stored", { item: esc(it.name), name: esc(it.system.stored.name), path: esc(it.system.stored.path), level: it.system.stored.level, trigger: esc(it.system.stored.trigger) })}"><i class="fa-solid fa-gem"></i> ${esc(it.system.stored.name)}</a>`);
+  if (a.type === "sorcerer" && (s.hung?.length ?? 0) >= 2) bits.push(`<span class="hurt" data-tooltip="${t("MTA20.CombatTracker.HungPenaltyTip")}">${t("MTA20.CombatTracker.HungPenalty", { n: Math.floor(s.hung.length / 2) })}</span>`);
+  if (a.type === "mage" && s.wheel) bits.push(`<span class="px ${s.wheel.paradox >= 10 ? "high" : s.wheel.paradox >= 5 ? "mid" : ""}" data-tooltip="${t("MTA20.CombatTracker.Paradox")}"><i class="fa-solid fa-burst"></i> ${s.wheel.paradox}</span>`);
   const def = a.flags?.mta20?.defence ?? {};
   const held = (def.reserved ?? []).map(r => `${Turn.DEFENCES[r.type]?.label ?? r.type} ${r.dice}`);
-  if (def.desperate) held.push(`desperate dodge ${def.desperate}`);
-  if (held.length) bits.push(`<span class="def" data-tooltip="Defences held in reserve"><i class="fa-solid fa-shield-halved"></i> ${esc(held.join(", "))}</span>`);
+  if (def.desperate) held.push(t("MTA20.CombatTracker.DesperateDodge", { n: def.desperate }));
+  if (held.length) bits.push(`<span class="def" data-tooltip="${t("MTA20.CombatTracker.Reserved")}"><i class="fa-solid fa-shield-halved"></i> ${esc(held.join(", "))}</span>`);
   try {
     const z = c.token ? tokenZone(c.token) : null;
-    if (z?.name) bits.push(`<span data-tooltip="Zone"><i class="fa-solid fa-location-dot"></i> ${esc(z.name)}</span>`);
+    if (z?.name) bits.push(`<span data-tooltip="${t("MTA20.CombatTracker.Zone")}"><i class="fa-solid fa-location-dot"></i> ${esc(z.name)}</span>`);
   } catch { /* no zones on this scene */ }
   return bits;
 }
@@ -111,7 +112,7 @@ function planFor(cur) {
   if (!a?.isOwner) return "";
   const v = Turn.view(a);
   if (!v.active) return "";
-  const acts = v.actions.map(x => `<li class="${x.rolled ? "done" : ""}">${x.n}. ${esc(x.label)} <b>${x.extra ? "free" : `${x.dice}d`}</b>${x.defence ? " <i>held</i>" : ""}${x.rolled ? ` <i class="fa-solid fa-check"></i>${x.result != null && typeof x.result !== "object" ? ` ${esc(x.result)}` : ""}` : ""}</li>`).join("") || "<li><i>Nothing planned yet.</i></li>";
-  return `<li class="mta-ct-plan"><div class="ph"><i class="fa-solid fa-layer-group"></i> ${esc(a.name)}'s turn${v.desperate ? " (desperate defence)" : ""}: <b>${v.used}</b> of <b>${v.pool}</b> dice${v.poolModText ? ` (${esc(v.poolModText)})` : ""}
-    <a data-ct="sheet" data-tooltip="Open the sheet"><i class="fa-solid fa-user"></i></a></div><ul>${acts}</ul></li>`;
+  const acts = v.actions.map(x => `<li class="${x.rolled ? "done" : ""}">${x.n}. ${esc(x.label)} <b>${x.extra ? t("MTA20.CombatTracker.Free") : t("MTA20.CombatTracker.Dice", { n: x.dice })}</b>${x.defence ? ` <i>${t("MTA20.CombatTracker.Held")}</i>` : ""}${x.rolled ? ` <i class="fa-solid fa-check"></i>${x.result != null && typeof x.result !== "object" ? ` ${esc(x.result)}` : ""}` : ""}</li>`).join("") || `<li><i>${t("MTA20.CombatTracker.NothingPlanned")}</i></li>`;
+  return `<li class="mta-ct-plan"><div class="ph"><i class="fa-solid fa-layer-group"></i> ${t(v.desperate ? "MTA20.CombatTracker.TurnDesperate" : "MTA20.CombatTracker.Turn", { name: esc(a.name), used: v.used, pool: v.pool })}${v.poolModText ? ` (${esc(v.poolModText)})` : ""}
+    <a data-ct="sheet" data-tooltip="${t("MTA20.CombatTracker.OpenSheet")}"><i class="fa-solid fa-user"></i></a></div><ul>${acts}</ul></li>`;
 }

@@ -9,6 +9,7 @@
  */
 import { BANDS, zonesOf, hasZones, tokenZone, tokenCenter, bandBetween, engagedIds, adjacentZones, setEngaged, clearEngagement, stepTo,
   zoneHasSleepers, witnessText, isZone, registerZoneSocket } from "./zones.mjs";
+import { t } from "../i18n.mjs";
 
 const BAND_COLOR = { close: 0xff6b6b, near: 0xe8c46a, far: 0x8ec5ff, distant: 0x9a8fb0 };
 let root = null, altHeld = false, pending = false;
@@ -17,13 +18,13 @@ const textStyle = (size, fill = 0xf2eaff) => new PIXI.TextStyle({ fontFamily: "C
 
 export function registerZoneOverlay() {
   game.settings.register("mta20", "zoneOutlines", {
-    name: "Zone outlines on the map",
-    hint: "In zone scenes, draw a faint outline around each zone (hold Alt for the names). Stored per player on this computer.",
+    name: "MTA20.Settings.zoneOutlines.Name",
+    hint: "MTA20.Settings.zoneOutlines.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => schedule()
   });
   game.settings.register("mta20", "zoneBands", {
-    name: "Range bands on tokens",
-    hint: "In zone scenes, with one token selected, show Close / Near / Far / Distant over the other tokens. Stored per player on this computer.",
+    name: "MTA20.Settings.zoneBands.Name",
+    hint: "MTA20.Settings.zoneBands.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => schedule()
   });
   Hooks.on("canvasReady", () => { root?.destroy({ children: true }); root = null; schedule(); refreshRegions(); });
@@ -90,9 +91,9 @@ function draw() {
     if (altHeld || hot) {
       const b = z.polygons?.[0]?.getBounds?.();
       if (b) {
-        const t = new PIXI.Text(z.name + (zoneHasSleepers(z) ? " · Sleepers" : ""), textStyle(Math.max(16, canvas.dimensions.size * 0.22), color));
-        t.anchor.set(0.5); t.position.set(b.x + b.width / 2, b.y + b.height / 2);
-        L.labels.addChild(t);
+        const txt = new PIXI.Text(zoneHasSleepers(z) ? t("MTA20.Zones.NameSleepers", { name: z.name }) : z.name, textStyle(Math.max(16, canvas.dimensions.size * 0.22), color));
+        txt.anchor.set(0.5); txt.position.set(b.x + b.width / 2, b.y + b.height / 2);
+        L.labels.addChild(txt);
       }
     }
   }
@@ -108,21 +109,21 @@ function draw() {
   }
   // My tokens: which zone they stand in.
   const size = Math.max(13, canvas.dimensions.size * 0.16);
-  for (const t of canvas.tokens.controlled) {
-    const z = tokenZone(t.document);
-    const txt = z ? z.name + (zoneHasSleepers(z) ? " · Sleepers" : "") : "no zone";
+  for (const tk of canvas.tokens.controlled) {
+    const z = tokenZone(tk.document);
+    const txt = z ? (zoneHasSleepers(z) ? t("MTA20.Zones.NameSleepers", { name: z.name }) : z.name) : t("MTA20.Zones.NoZone");
     const label = new PIXI.Text(txt, textStyle(size, z ? Number(foundry.utils.Color.from(z.color)) : 0x9a8fb0));
-    label.anchor.set(0.5, 0); label.position.set(t.center.x, t.bounds.bottom + 4);
+    label.anchor.set(0.5, 0); label.position.set(tk.center.x, tk.bounds.bottom + 4);
     L.labels.addChild(label);
   }
   // With one token selected: the band to every other token.
   const me = canvas.tokens.controlled.length === 1 ? canvas.tokens.controlled[0] : null;
-  if (me && setting("zoneBands")) for (const t of tokens) {
-    if (t === me) continue;
-    const band = bandBetween(me.document, t.document);
+  if (me && setting("zoneBands")) for (const tk of tokens) {
+    if (tk === me) continue;
+    const band = bandBetween(me.document, tk.document);
     if (!band) continue;
     const tag = new PIXI.Text(band.label, textStyle(size, BAND_COLOR[band.key]));
-    tag.anchor.set(0.5, 1); tag.position.set(t.center.x, t.bounds.top - 4);
+    tag.anchor.set(0.5, 1); tag.position.set(tk.center.x, tk.bounds.top - 4);
     L.labels.addChild(tag);
   }
 }
@@ -133,7 +134,7 @@ function onMove(doc, movement, operation, user) {
   const from = movement?.origin ? tokenZone(doc, movement.origin) : null;
   const to = movement?.destination ? tokenZone(doc, movement.destination) : tokenZone(doc);
   if (from?.id === to?.id) return schedule();
-  if (to) canvas.interface.createScrollingText(tokenCenter(doc, movement?.destination), `→ ${to.name}`,
+  if (to) canvas.interface.createScrollingText(tokenCenter(doc, movement?.destination), t("MTA20.Zones.Entered", { name: to.name }),
     { anchor: CONST.TEXT_ANCHOR_POINTS.TOP, fontSize: 28, fill: Number(foundry.utils.Color.from(to.color)), stroke: 0x0d0616, strokeThickness: 4, jitter: 0 });
   if (user?.id === game.user.id && engagedIds(doc).length) clearEngagement(doc);
   schedule();
@@ -147,8 +148,8 @@ function onRegionConfig(app, html) {
   if (root.querySelector(".mta-zone-crowd")) return;
   const box = document.createElement("div");
   box.className = "form-group mta-zone-crowd";
-  box.innerHTML = `<label>Crowd of Sleepers</label><div class="form-fields"><input type="checkbox" ${region.getFlag("mta20", "zone")?.crowd ? "checked" : ""}/></div>
-    <p class="hint">Ordinary people fill this zone (passers-by, customers) without tokens for them: vulgar magick here is witnessed. Sleeper tokens standing in the zone count anyway.</p>`;
+  box.innerHTML = `<label>${t("MTA20.Zones.CrowdLabel")}</label><div class="form-fields"><input type="checkbox" ${region.getFlag("mta20", "zone")?.crowd ? "checked" : ""}/></div>
+    <p class="hint">${t("MTA20.Zones.CrowdHint")}</p>`;
   box.querySelector("input").addEventListener("change", ev => { ev.stopPropagation(); region.setFlag("mta20", "zone", { ...(region.getFlag("mta20", "zone") ?? {}), crowd: ev.target.checked }).then(schedule); });
   const where = root.querySelector(".tab.active .form-group") ?? root.querySelector(".form-group");
   if (where) where.before(box); else root.querySelector("form, .window-content")?.prepend(box);
@@ -172,19 +173,19 @@ function onTokenHud(hud, html) {
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); fn(); });
     col.append(b);
   };
-  if (zone) btn("fa-solid fa-person-walking", "Step to an adjacent zone (one move)", () => stepDialog(doc, zone));
-  btn("fa-solid fa-hand-fist", "Engage the targeted characters in your zone (melee)", () => engageTargets(doc));
-  if (engagedIds(doc).length) btn("fa-solid fa-person-running", "Disengage from melee", () => clearEngagement(doc).then(schedule));
+  if (zone) btn("fa-solid fa-person-walking", t("MTA20.Zones.Hud.Step"), () => stepDialog(doc, zone));
+  btn("fa-solid fa-hand-fist", t("MTA20.Zones.Hud.Engage"), () => engageTargets(doc));
+  if (engagedIds(doc).length) btn("fa-solid fa-person-running", t("MTA20.Zones.Hud.Disengage"), () => clearEngagement(doc).then(schedule));
 }
 
 async function stepDialog(doc, zone) {
   const next = adjacentZones(zone);
-  if (!next.length) return ui.notifications.info(`${zone.name} doesn't touch another zone.`);
+  if (!next.length) return ui.notifications.info(t("MTA20.Zones.Step.NoNeighbours", { name: zone.name }));
   const choice = await foundry.applications.api.DialogV2.wait({
-    window: { title: `${doc.name}: step from ${zone.name}`, icon: "fa-solid fa-person-walking" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p>Move one zone (one action). ${engagedIds(doc).length ? "Leaving the zone breaks engagement." : ""}</p>`,
-    buttons: [...next.map((z, i) => ({ action: z.id, label: z.name + (zoneHasSleepers(z) ? " (Sleepers)" : ""), icon: "fa-solid fa-arrow-right", default: i === 0 })),
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
+    window: { title: t("MTA20.Zones.Step.Title", { name: doc.name, zone: zone.name }), icon: "fa-solid fa-person-walking" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p>${t(engagedIds(doc).length ? "MTA20.Zones.Step.ContentEngaged" : "MTA20.Zones.Step.Content")}</p>`,
+    buttons: [...next.map((z, i) => ({ action: z.id, label: zoneHasSleepers(z) ? t("MTA20.Zones.Step.OptionSleepers", { name: z.name }) : z.name, icon: "fa-solid fa-arrow-right", default: i === 0 })),
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }]
   });
   const target = next.find(z => z.id === choice);
   if (target) await stepTo(doc, target);
@@ -193,12 +194,16 @@ async function stepDialog(doc, zone) {
 async function engageTargets(doc) {
   const mine = tokenZone(doc);
   const targets = [...game.user.targets].map(t => t.document).filter(t => t.id !== doc.id);
-  if (!targets.length) return ui.notifications.info("Target the character to engage first (hover it and press T).");
+  if (!targets.length) return ui.notifications.info(t("MTA20.Zones.Notify.NoTarget"));
   const reach = targets.filter(t => mine && tokenZone(t)?.id === mine.id);
   const far = targets.filter(t => !reach.includes(t));
   for (const t of reach) await setEngaged(doc, t, true);
-  if (far.length) ui.notifications.warn(`${far.map(t => t.name).join(", ")} ${far.length > 1 ? "are" : "is"} not in ${mine?.name ?? "your zone"}: Step there first.`);
-  if (reach.length) ui.notifications.info(`${doc.name} engages ${reach.map(t => t.name).join(", ")}.`);
+  if (far.length) {
+    const many = far.length > 1, names = far.map(tk => tk.name).join(", ");
+    ui.notifications.warn(mine ? t(many ? "MTA20.Zones.Warn.NotInZoneOther" : "MTA20.Zones.Warn.NotInZoneOne", { names, zone: mine.name })
+      : t(many ? "MTA20.Zones.Warn.NotInYourZoneOther" : "MTA20.Zones.Warn.NotInYourZoneOne", { names }));
+  }
+  if (reach.length) ui.notifications.info(t("MTA20.Zones.Notify.Engages", { name: doc.name, names: reach.map(tk => tk.name).join(", ") }));
   schedule();
 }
 

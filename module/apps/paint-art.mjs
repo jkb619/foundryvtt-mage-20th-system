@@ -12,6 +12,7 @@
 import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, storeImage } from "../ai/images.mjs";
 import { paintPortrait, applyPortrait } from "../ai/portrait.mjs";
 import { eraArt } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const IMAGE_DIR = "mta20-items";
 const plain = html => { const d = document.createElement("div"); d.innerHTML = html ?? ""; return d.textContent.replace(/\s+/g, " ").trim(); };
@@ -23,7 +24,7 @@ const canPaint = doc => doc?.isOwner && imagesReady() && canUpload() && (doc.doc
 
 export function registerPaintArt() {
   const option = (docOf) => ({
-    label: "Paint picture (AI)", icon: "fa-solid fa-paintbrush",
+    label: "MTA20.PaintArt.MenuLabel", icon: "fa-solid fa-paintbrush",
     visible: li => { const d = docOf(li); return !!d && canPaint(d); },
     onClick: (event, li) => paint(docOf(li))
   });
@@ -48,7 +49,7 @@ export function mountPaintButton(doc, img) {
   const working = busy.has(doc.uuid);
   b.className = `mta-paint-btn mta-ai mta-ai-icon ${ph ? "placeholder" : ""}`;
   b.innerHTML = `<i class="fa-solid ${working ? "fa-spinner fa-spin" : "fa-paintbrush"}"></i>`;
-  b.dataset.tooltip = working ? "Painting…" : ph ? "Paint a picture for this (AI): it still has placeholder art" : "Paint a new picture (AI)";
+  b.dataset.tooltip = t(working ? "MTA20.PaintArt.Painting" : ph ? "MTA20.PaintArt.TooltipPlaceholder" : "MTA20.PaintArt.TooltipRepaint");
   b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); if (!working) paint(doc); });
   holder.append(b);
 }
@@ -56,21 +57,21 @@ export function mountPaintButton(doc, img) {
 /** Confirm, then paint a character's portrait or an item's picture. */
 export async function paint(doc) {
   if (!doc) return;
-  if (!canPaint(doc)) return ui.notifications.warn("Painting needs a Pictures provider (Configure AI Assistant) and permission to upload files.");
-  if (doc.pack) return ui.notifications.warn("Compendium entries are locked: bring this into the world first, then paint it.");
+  if (!canPaint(doc)) return ui.notifications.warn(t("MTA20.PaintArt.Warn.CannotPaint"));
+  if (doc.pack) return ui.notifications.warn(t("MTA20.PaintArt.Warn.Compendium"));
   const actor = doc.documentName === "Actor";
   const ok = await foundry.applications.api.DialogV2.confirm({
-    window: { title: `Paint: ${doc.name}`, icon: "fa-solid fa-paintbrush" }, classes: ["mta20", "mta-dialog"],
-    content: `<p>Paint ${actor ? "a portrait" : "a picture"} for <b>${foundry.utils.escapeHTML(doc.name)}</b> from its ${actor ? "concept and description" : "name and description"}${actor ? ", and make its framed token" : ""}.</p>
-      <p class="mta-hint">One picture from your Pictures provider (usually a few cents). The old picture is replaced.</p>`
+    window: { title: t("MTA20.PaintArt.Dialog.Title", { name: doc.name }), icon: "fa-solid fa-paintbrush" }, classes: ["mta20", "mta-dialog"],
+    content: `<p>${t(actor ? "MTA20.PaintArt.Dialog.ActorBody" : "MTA20.PaintArt.Dialog.ItemBody", { name: foundry.utils.escapeHTML(doc.name) })}</p>
+      <p class="mta-hint">${t("MTA20.PaintArt.Dialog.Hint")}</p>`
   });
   if (!ok) return;
   busy.add(doc.uuid); doc.sheet?.rendered && doc.sheet.render();
-  ui.notifications.info(`Painting ${doc.name}…`);
+  ui.notifications.info(t("MTA20.PaintArt.Notify.Painting", { name: doc.name }));
   try {
     if (actor) await paintActorNow(doc); else await paintItemNow(doc);
-    ui.notifications.info(`${doc.name} has a new picture.`);
-  } catch (err) { ui.notifications.error(`Painting ${doc.name} failed: ${err.message}`); }
+    ui.notifications.info(t("MTA20.PaintArt.Notify.Done", { name: doc.name }));
+  } catch (err) { ui.notifications.error(t("MTA20.PaintArt.Notify.Failed", { name: doc.name, message: err.message })); }
   finally { busy.delete(doc.uuid); doc.sheet?.rendered && doc.sheet.render(); }
 }
 
@@ -80,7 +81,7 @@ async function paintActorNow(actor) {
   const bio = plain(s.biography);
   const spec = { kind, concept: id.concept || actor.name, affiliation: id.affiliation || "", appearance: lookIn(bio), biography: bio.slice(0, 700) };
   const { src } = await paintPortrait(spec);
-  if (!await applyPortrait(actor, src)) ui.notifications.info("Portrait sent to the Storyteller to save.");
+  if (!await applyPortrait(actor, src)) ui.notifications.info(t("MTA20.PaintArt.Notify.SentToGM"));
 }
 /** The sentences of a description that say what someone looks like, if any. */
 function lookIn(text) {
@@ -94,7 +95,7 @@ async function paintItemNow(item) {
   const prompt = `Painted ${symbolic ? "symbolic emblem" : "item illustration"} for a ${eraArt()}, ${symbolic ? "an evocative symbol" : "the object alone"}, centred on a plain dark background, no text, no letters. `
     + `${item.name} (${item.type}${item.system?.kind ? `, ${item.system.kind}` : ""}).${what ? ` ${what}` : ""}`;
   const { images } = await generateImages({ prompt: prompt.slice(0, 1800), n: 1, aspect: "1:1" });
-  if (!images[0]) throw new Error("No picture came back.");
+  if (!images[0]) throw new Error(t("MTA20.PaintArt.Error.NoPicture"));
   const path = await storeImage(await shrinkImage(images[0].src, { square: 400 }), IMAGE_DIR, imageFileName(item.name));
   await item.update({ img: path });
 }

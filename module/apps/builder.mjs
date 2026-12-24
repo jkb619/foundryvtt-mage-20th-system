@@ -2,14 +2,16 @@ import { MTA } from "../config.mjs";
 import { TEMPLATES, AFFINITY, TECHNOCRACY, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avatarRating } from "../rules/creation.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { withoutSorcerer } from "../rules/books.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 
+/** The steps of each kind: [id, label key]. */
 const STEPS = {
-  mage: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "Spheres & Arete"], ["focus", "Focus & Rotes"], ["review", "Review"]],
-  sleeper: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["focus", "Story & Gear"], ["review", "Review"]],
-  sorcerer: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "Paths & Numina"], ["focus", "Story & Gear"], ["review", "Review"]],
-  spirit: [["concept", "Concept"], ["spirit", "Spirit Traits"], ["review", "Review"]]
+  mage: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "SpheresArete"], ["focus", "FocusRotes"], ["review", "Review"]],
+  sleeper: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["focus", "StoryGear"], ["review", "Review"]],
+  sorcerer: [["concept", "Concept"], ["attributes", "Attributes"], ["abilities", "Abilities"], ["advantages", "Advantages"], ["magick", "PathsNumina"], ["focus", "StoryGear"], ["review", "Review"]],
+  spirit: [["concept", "Concept"], ["spirit", "SpiritTraits"], ["review", "Review"]]
 };
 /** Which item types each drop zone accepts. */
 const DROP = { identity: ["affiliation", "sect", "archetype", "essence", "concept"], focus: ["paradigm", "practice", "instrument"], backgrounds: ["background"], merits: ["merit"], flaws: ["flaw"], rotes: ["rote"], gear: ["weapon", "armor", "wonder", "gear"], charms: ["power"] };
@@ -17,7 +19,7 @@ const DROP = { identity: ["affiliation", "sect", "archetype", "essence", "concep
 export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-builder"],
-    window: { title: "Character Builder", icon: "fa-solid fa-hat-wizard", resizable: true },
+    window: { title: "MTA20.Builder.Title", icon: "fa-solid fa-hat-wizard", resizable: true },
     position: { width: 980, height: 820 },
     actions: {
       step: CharacterBuilder.#onStep, next: CharacterBuilder.#onNext, prev: CharacterBuilder.#onPrev,
@@ -44,17 +46,19 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     const T = TEMPLATES[s.kind];
     const ctx = {
       spec: s, step: this.step, kind: s.kind, isMage: s.kind === "mage", isSpirit: s.kind === "spirit", isSorcerer: s.kind === "sorcerer",
-      steps: this.steps.map(([id, label], i) => ({ id, label, n: i + 1, active: id === this.step })),
+      steps: this.steps.map(([id, label], i) => ({ id, label: t(`MTA20.Builder.Step.${label}`), n: i + 1, active: id === this.step })),
       isFirst: this.steps[0][0] === this.step, isLast: this.steps.at(-1)[0] === this.step,
-      kinds: await withoutSorcerer({ mage: "Mage (Tradition, Technocrat or Disparate)", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer / Psychic", spirit: "Spirit" }),
+      kinds: await withoutSorcerer({ mage: t("MTA20.Builder.Kind.mage"), sleeper: t("MTA20.Builder.Kind.sleeper"), sorcerer: t("MTA20.Builder.Kind.sorcerer"), spirit: t("MTA20.Builder.Kind.spirit") }),
       template: T, analysis: a,
+      templateLine: T?.ref ? t("MTA20.Builder.TemplateRef", { label: foundry.utils.escapeHTML(T.label), ref: foundry.utils.escapeHTML(T.ref) })
+        : t("MTA20.Builder.Template", { label: foundry.utils.escapeHTML(T?.label ?? "") }),
       affiliations: Object.fromEntries([...Object.keys(AFFINITY), ...(s.affiliation && !(s.affiliation in AFFINITY) ? [s.affiliation] : [])].map(k => [k, k])),
       affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),
-      essences: { "": "—", Dynamic: "Dynamic", Pattern: "Pattern", Primordial: "Primordial", Questing: "Questing" },
+      essences: { "": "—", ...Object.fromEntries(["Dynamic", "Pattern", "Primordial", "Questing"].map(e => [e, t(`MTA20.Builder.Essence.${e}`)])) },
       backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
     };
     if (this.step === "attributes") ctx.attrGroups = Object.entries(MTA.attributes).map(([g, keys]) => ({
-      g, label: g[0].toUpperCase() + g.slice(1), pool: a.priorities?.attributes[g]?.pool, spent: a.priorities?.attributes[g]?.spent,
+      g, label: t(`MTA20.Builder.AttrGroup.${g}`), pool: a.priorities?.attributes[g]?.pool, spent: a.priorities?.attributes[g]?.spent,
       traits: keys.map(k => ({ key: k, label: MTA.attributeLabels[k], value: s.attributes[k], spec: s.specs[k] ?? "", showSpec: s.attributes[k] >= 4 }))
     }));
     if (this.step === "abilities") ctx.abilGroups = Object.entries(MTA.abilities).map(([g, keys]) => ({
@@ -68,8 +72,8 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     if (this.step === "review") {
       ctx.summary = {
         attrs: Object.values(MTA.attributes).flat().map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", "),
-        abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", ") || "none",
-        bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", ") || "none",
+        abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", ") || t("MTA20.Builder.None"),
+        bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", ") || t("MTA20.Builder.None"),
         spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${MTA.sphereLabels[k]} ${s.spheres[k]}`).join(", "),
         merits: s.merits.map(m => `${m.name} (${m.value})`).join(", "), flaws: s.flaws.map(m => `${m.name} (${m.value})`).join(", "),
         rotes: s.rotes.map(r => r.name).join(", "), gear: s.gear.map(g => g.name).join(", "), paths: s.paths.map(p => `${p.name} ${p.value}`).join(", ")
@@ -107,10 +111,10 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     zone.classList.remove("drag");
     const data = foundry.applications.ux.TextEditor.implementation.getDragEventData(event);
     const list = zone.dataset.drop;
-    if (data?.type !== "Item") return ui.notifications.warn("Drop an Item from a compendium or the Items sidebar.");
+    if (data?.type !== "Item") return ui.notifications.warn(t("MTA20.Builder.Warn.DropItem"));
     const item = await fromUuid(data.uuid);
     if (!item) return;
-    if (!DROP[list].includes(item.type)) return ui.notifications.warn(`${item.name} is a ${item.type}; this box takes ${DROP[list].join(" or ")} items.`);
+    if (!DROP[list].includes(item.type)) return ui.notifications.warn(t("MTA20.Builder.Warn.WrongType", { name: item.name, type: item.type, types: DROP[list].join(t("MTA20.Builder.OrJoiner")) }));
     const s = this.spec;
     if (list === "identity") return this.#applyIdentity(item);
     if (list === "focus") {
@@ -123,12 +127,12 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     if (list === "rotes") {
       const over = MTA.spheres.filter(k => (item.system.spheres?.[k] ?? 0) > (s.spheres[k] ?? 0));
-      if (over.length) ui.notifications.warn(`${item.name} needs ${over.map(k => `${MTA.sphereLabels[k]} ${item.system.spheres[k]}`).join(", ")}; raise those Spheres or the rote won't be castable.`);
+      if (over.length) ui.notifications.warn(t("MTA20.Builder.Warn.RoteNeeds", { name: item.name, needs: over.map(k => `${MTA.sphereLabels[k]} ${item.system.spheres[k]}`).join(", ") }));
       s.rotes.push({ name: item.name, uuid: item.uuid, spheres: { ...item.system.spheres }, style: item.system.style });
     } else if (list === "charms") s.spirit.charms.push({ name: item.name, uuid: item.uuid, description: "" });
     else if (list === "gear") s.gear.push({ name: item.name, uuid: item.uuid });
     else {
-      if (s[list].some(e => e.name === item.name)) return ui.notifications.info(`${item.name} is already on the list.`);
+      if (s[list].some(e => e.name === item.name)) return ui.notifications.info(t("MTA20.Builder.Info.AlreadyListed", { name: item.name }));
       const v = list === "backgrounds" ? 1 : Math.max(1, Number(item.system.value) || 1);
       s[list].push({ name: item.name, value: v, uuid: item.uuid });
     }
@@ -150,13 +154,13 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
     } else if (item.type === "concept") {
       s.concept = item.name;
     } else if (item.type === "essence") {
-      if (s.kind !== "mage") return ui.notifications.warn("Only mages have an Avatar Essence.");
+      if (s.kind !== "mage") return ui.notifications.warn(t("MTA20.Builder.Warn.EssenceMagesOnly"));
       s.essence = item.name;
     } else if (item.type === "archetype") {
       const which = await DialogV2.wait({
-        window: { title: `${item.name}: Nature or Demeanor?` }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-        content: `<p>Use <b>${foundry.utils.escapeHTML(item.name)}</b> as the character's:</p>`,
-        buttons: [{ action: "nature", label: "Nature", default: true }, { action: "demeanor", label: "Demeanor" }, { action: "cancel", label: "Cancel" }]
+        window: { title: t("MTA20.Builder.ArchetypeTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+        content: `<p>${t("MTA20.Builder.ArchetypeUse", { name: foundry.utils.escapeHTML(item.name) })}</p>`,
+        buttons: [{ action: "nature", label: "MTA20.Builder.Nature", default: true }, { action: "demeanor", label: "MTA20.Builder.Demeanor" }, { action: "cancel", label: "MTA20.Common.Cancel" }]
       });
       if (which !== "nature" && which !== "demeanor") return;
       s[which] = item.name;
@@ -217,19 +221,19 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onOpenPack(event, target) {
     const pack = game.packs.get(target.dataset.pack);
     if (pack) pack.render(true);
-    else ui.notifications.info("That compendium isn't available. Turn on the Mage: The Ascension Compendium module.");
+    else ui.notifications.info(t("MTA20.Builder.Info.NoCompendium"));
   }
 
   static async #onFinish() {
     const a = analyze(this.spec);
     if (!a.ok) {
       const ok = await DialogV2.confirm({
-        window: { title: "Rules problems" },
-        content: `<p>This character breaks ${a.errors.length} creation rule(s):</p><ul>${a.errors.map(e => `<li>${foundry.utils.escapeHTML(e)}</li>`).join("")}</ul><p>Create it anyway (for example with Storyteller approval)?</p>`
+        window: { title: "MTA20.Builder.RulesProblems" },
+        content: `<p>${t("MTA20.Builder.BreaksRules", { n: a.errors.length })}</p><ul>${a.errors.map(e => `<li>${foundry.utils.escapeHTML(e)}</li>`).join("")}</ul><p>${t("MTA20.Builder.CreateAnyway")}</p>`
       });
       if (!ok) return;
     }
     const actor = await createActorFromSpec(this.spec);
-    if (actor) { ui.notifications.info(`${actor.name} created.`); this.close(); }
+    if (actor) { ui.notifications.info(t("MTA20.Builder.Info.Created", { name: actor.name })); this.close(); }
   }
 }

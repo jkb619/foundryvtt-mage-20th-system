@@ -8,6 +8,7 @@
  *    reduced motion sees the still picture.
  */
 import { livePortrait } from "./living-portrait.mjs";
+import { t } from "../i18n.mjs";
 
 const INNER = 0.405;   // the framed token's inner circle, as a fraction of its width (documents/token-rings.mjs)
 const videos = new Map();   // clip → { video, texture, users }
@@ -15,7 +16,7 @@ const framed = path => /-token-[a-z0-9]+\.webp$/i.test(path ?? "");
 
 export function registerLivingTokens() {
   game.settings.register("mta20", "livingTokens", {
-    name: "Animated tokens", hint: "Play characters' living portraits inside their tokens on the map, where the Storyteller has turned it on. Turn off to see still tokens (this computer only; also helps slower computers).",
+    name: "MTA20.Settings.livingTokens.Name", hint: "MTA20.Settings.livingTokens.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => refreshAll()
   });
   Hooks.on("refreshToken", token => sync(token));
@@ -27,7 +28,7 @@ export function registerLivingTokens() {
 /** Turn the animated token on or off for a character (owner or Storyteller). */
 export async function setAnimatedToken(actor, on) {
   const f = actor.getFlag("mta20", "livePortrait");
-  if (!f?.src) return ui.notifications.warn(`${actor.name} has no living portrait yet: bring the portrait to life first.`);
+  if (!f?.src) return ui.notifications.warn(t("MTA20.LivingToken.Warn.NoLoop", { name: actor.name }));
   await actor.setFlag("mta20", "livePortrait", { ...f, token: !!on });
 }
 export const tokenAnimated = actor => !!actor?.getFlag?.("mta20", "livePortrait")?.token && !!livePortrait(actor);

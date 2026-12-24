@@ -12,6 +12,7 @@
  */
 import { libraryPassages, libraryFolder, libraryIndex, tokenize, BM25 } from "../ai/retrieval.mjs";
 import { generateStructured, aiReady } from "../ai/providers.mjs";
+import { t } from "../i18n.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -25,7 +26,7 @@ export function registerRuleLookup() {
     const m = text.match(/^\/rules?\s+(.+)/i);
     if (!m) return true;
     const pdf = m[1].match(/^pdfs?:?\s+(.+)/i);
-    ruleLookup((pdf ? pdf[1] : m[1]).trim(), { pdfOnly: !!pdf }).catch(err => ui.notifications.error(`Rule lookup failed: ${err.message}`));
+    ruleLookup((pdf ? pdf[1] : m[1]).trim(), { pdfOnly: !!pdf }).catch(err => ui.notifications.error(t("MTA20.RuleLookup.Error.Failed", { error: err.message })));
     return false;
   });
   Hooks.on("renderChatMessageHTML", decorate);
@@ -150,7 +151,7 @@ async function bookPage(book, query, text) {
 }
 
 export async function ruleLookup(query, { pdfOnly = false } = {}) {
-  if (!query) return ui.notifications.info("Usage: /rule soak aggravated (or /rule pdf soak aggravated for the books only)");
+  if (!query) return ui.notifications.info(t("MTA20.RuleLookup.Usage"));
   const me = [game.user.id];
   const journals = pdfOnly ? [] : await journalPassages(query, 4).catch(err => { console.warn("mta20 | rule lookup journals", err); return []; });
   // The PDF library adds the book page itself, when the Storyteller has one: fewer when the journals already answer.
@@ -159,28 +160,28 @@ export async function ruleLookup(query, { pdfOnly = false } = {}) {
   const books = new Map();
   for (const h of journals) { const key = `${h.journal}|${h.page}`; if (!books.has(key)) books.set(key, await bookFor(h.journal, h.page).catch(() => null)); }
   if (!journals.length && !pdfs.length) {
-    return ChatMessage.implementation.create({ speaker: { alias: "Rules" }, whisper: me,
-      content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-book"></i> ${esc(query)}</h3><p>Nothing found in ${pdfOnly ? "the PDF library (the Storyteller builds it in Game Settings → System Settings → PDF library)" : "the reference journals or the PDF library"}. Try other words (for example "soak aggravated" or "Paradox backlash").</p></div>`,
+    return ChatMessage.implementation.create({ speaker: { alias: t("MTA20.RuleLookup.Speaker") }, whisper: me,
+      content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-book"></i> ${esc(query)}</h3><p>${pdfOnly ? t("MTA20.RuleLookup.NothingPdf") : t("MTA20.RuleLookup.NothingAll")}</p></div>`,
       flags: { mta20: { kind: "rule" } } });
   }
   const jItems = journals.map(h => `<li><div class="src"><b>${esc(h.journal)}</b> › ${esc(h.page)}
-      <span class="mta-rule-btns"><button type="button" class="mta-chat-btn mta-rule-journal" data-uuid="${esc(h.uuid)}"><i class="fa-solid fa-book-open-reader"></i> Open</button>${books.get(`${h.journal}|${h.page}`) ? `<button type="button" class="mta-chat-btn mta-rule-bookpage" data-book="${esc(books.get(`${h.journal}|${h.page}`))}" data-text="${esc(h.text.slice(0, 400))}" data-tooltip="The same rule in ${esc(bookName(books.get(`${h.journal}|${h.page}`)))} (PDF)"><i class="fa-solid fa-file-pdf"></i> Book page</button>` : ""}</span></div>
+      <span class="mta-rule-btns"><button type="button" class="mta-chat-btn mta-rule-journal" data-uuid="${esc(h.uuid)}"><i class="fa-solid fa-book-open-reader"></i> ${t("MTA20.Common.Open")}</button>${books.get(`${h.journal}|${h.page}`) ? `<button type="button" class="mta-chat-btn mta-rule-bookpage" data-book="${esc(books.get(`${h.journal}|${h.page}`))}" data-text="${esc(h.text.slice(0, 400))}" data-tooltip="${t("MTA20.RuleLookup.BookPageTip", { book: esc(bookName(books.get(`${h.journal}|${h.page}`))) })}"><i class="fa-solid fa-file-pdf"></i> ${t("MTA20.RuleLookup.BookPage")}</button>` : ""}</span></div>
       <p>${excerpt(h.text.replace(/^([^.]*\.)\s\1\s/, ""), query)}</p></li>`).join("");
-  const pItems = pdfs.map(h => `<li><div class="src"><b>${esc(bookName(h.book))}</b>, page ${h.page} <small>(PDF)</small>
-      <button type="button" class="mta-chat-btn mta-rule-open" data-book="${esc(h.book)}" data-page="${h.page}"><i class="fa-solid fa-book-open"></i> Open page</button></div>
+  const pItems = pdfs.map(h => `<li><div class="src">${t("MTA20.RuleLookup.PdfSource", { book: esc(bookName(h.book)), page: h.page })}
+      <button type="button" class="mta-chat-btn mta-rule-open" data-book="${esc(h.book)}" data-page="${h.page}"><i class="fa-solid fa-book-open"></i> ${t("MTA20.RuleLookup.OpenPage")}</button></div>
       <p>${excerpt(h.text, query)}</p></li>`).join("");
   const hits = [...journals.map(h => ({ label: `${h.journal} › ${h.page}`, uuid: h.uuid, text: h.text.slice(0, 1400) })),
     ...pdfs.map(h => ({ book: h.book, page: h.page, text: h.text.slice(0, 1400) }))];
-  return ChatMessage.implementation.create({ speaker: { alias: "Rules" }, whisper: me,
-    content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-${pdfOnly ? "file-pdf" : "book"}"></i> ${esc(query)}${pdfOnly ? " <small>(PDF library)</small>" : ""}</h3><ol>${jItems}${pItems}</ol>${!pdfOnly && libraryFolder() ? `<div class="mta-card-buttons"><button type="button" class="mta-chat-btn mta-rule-morepdf"><i class="fa-solid fa-file-pdf"></i> More from the PDFs</button></div>` : ""}</div>`,
+  return ChatMessage.implementation.create({ speaker: { alias: t("MTA20.RuleLookup.Speaker") }, whisper: me,
+    content: `<div class="mta-card mta-rule-card"><h3><i class="fa-solid fa-${pdfOnly ? "file-pdf" : "book"}"></i> ${esc(query)}${pdfOnly ? ` <small>${t("MTA20.RuleLookup.PdfLibrary")}</small>` : ""}</h3><ol>${jItems}${pItems}</ol>${!pdfOnly && libraryFolder() ? `<div class="mta-card-buttons"><button type="button" class="mta-chat-btn mta-rule-morepdf"><i class="fa-solid fa-file-pdf"></i> ${t("MTA20.RuleLookup.MorePdfs")}</button></div>` : ""}</div>`,
     flags: { mta20: { kind: "rule", query, hits } } });
 }
 
 /** Open a reference journal at the page a result came from. */
 async function openJournalPage(uuid) {
   const page = await fromUuid(uuid);
-  if (!page) return ui.notifications.warn("That journal page isn't available.");
-  if (!page.parent?.testUserPermission?.(game.user, "OBSERVER") && !game.user.isGM) return ui.notifications.warn("You don't have permission to open that journal.");
+  if (!page) return ui.notifications.warn(t("MTA20.RuleLookup.Warn.NoPage"));
+  if (!page.parent?.testUserPermission?.(game.user, "OBSERVER") && !game.user.isGM) return ui.notifications.warn(t("MTA20.RuleLookup.Warn.NoPermission"));
   return page.parent.sheet.render(true, { pageId: page.id });
 }
 
@@ -206,10 +207,10 @@ function decorate(message, html) {
   const hits = message.getFlag("mta20", "hits") ?? [];
   if (!card || !hits.length || !aiReady() || card.querySelector(".mta-rule-ask") || message.getFlag("mta20", "answered")) return;
   const row = document.createElement("div"); row.className = "mta-card-buttons";
-  row.innerHTML = `<button type="button" class="mta-chat-btn mta-rule-ask"><i class="fa-solid fa-wand-magic-sparkles"></i> Ask the AI</button>`;
+  row.innerHTML = `<button type="button" class="mta-chat-btn mta-rule-ask"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.RuleLookup.AskAi")}</button>`;
   row.querySelector("button").addEventListener("click", async ev => {
     ev.preventDefault(); ev.stopPropagation();
-    const btn = ev.currentTarget; btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Reading the passages…`;
+    const btn = ev.currentTarget; btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.RuleLookup.Reading")}`;
     try { await askAi(message); } catch (err) { ui.notifications.error(err.message); btn.disabled = false; }
   });
   card.append(row);
@@ -225,7 +226,7 @@ async function askAi(message) {
     context: hits.map(h => h.uuid ? `[${h.label}] ${h.text}` : `[${bookName(h.book)}, p. ${h.page}] ${h.text}`).join("\n\n"),
     prompt: `Question: ${message.getFlag("mta20", "query")}` });
   await message.setFlag("mta20", "answered", true);
-  await ChatMessage.implementation.create({ speaker: { alias: "Rules" }, whisper: [game.user.id],
+  await ChatMessage.implementation.create({ speaker: { alias: t("MTA20.RuleLookup.Speaker") }, whisper: [game.user.id],
     content: `<div class="mta-card mta-rule-card mta-rule-answer"><h3><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(message.getFlag("mta20", "query"))}</h3><p>${esc(res.data?.answer ?? "")}</p></div>`,
     flags: { mta20: { kind: "rule-answer" } } });
 }
@@ -245,15 +246,15 @@ async function loadPdf(book) {
 export class PdfPage extends ApplicationV2 {
   static DEFAULT_OPTIONS = { classes: ["mta20", "mta-pdf-page"], window: { icon: "fa-solid fa-book-open", resizable: true }, position: { width: 760, height: 900 } };
   constructor({ book, page = 1 } = {}) { super({ id: `mta20-pdf-${Date.now().toString(36)}` }); this.book = book; this.page = page; this.count = 0; }
-  get title() { return `${bookName(this.book)}, page ${this.page}`; }
+  get title() { return t("MTA20.RuleLookup.Pdf.Title", { book: bookName(this.book), page: this.page }); }
 
   async _renderHTML() {
     const el = document.createElement("div");
     el.className = "mta-pdf-body";
-    el.innerHTML = `<div class="bar"><a data-go="-1" data-tooltip="Previous page"><i class="fa-solid fa-chevron-left"></i></a>
-      <span class="pg">Page ${this.page}${this.count ? ` of ${this.count}` : ""}</span><a data-go="1" data-tooltip="Next page"><i class="fa-solid fa-chevron-right"></i></a>
-      <a class="tab" href="${pdfPath(this.book)}#page=${this.page}" target="_blank" data-tooltip="Open the whole PDF in a browser tab"><i class="fa-solid fa-up-right-from-square"></i></a></div>
-      <div class="pagebox"><canvas></canvas><p class="mta-hint loading">Opening the page…</p></div>`;
+    el.innerHTML = `<div class="bar"><a data-go="-1" data-tooltip="${t("MTA20.RuleLookup.Pdf.Previous")}"><i class="fa-solid fa-chevron-left"></i></a>
+      <span class="pg">${this.count ? t("MTA20.RuleLookup.Pdf.PageOf", { page: this.page, count: this.count }) : t("MTA20.RuleLookup.Pdf.Page", { page: this.page })}</span><a data-go="1" data-tooltip="${t("MTA20.RuleLookup.Pdf.Next")}"><i class="fa-solid fa-chevron-right"></i></a>
+      <a class="tab" href="${pdfPath(this.book)}#page=${this.page}" target="_blank" data-tooltip="${t("MTA20.RuleLookup.Pdf.OpenWhole")}"><i class="fa-solid fa-up-right-from-square"></i></a></div>
+      <div class="pagebox"><canvas></canvas><p class="mta-hint loading">${t("MTA20.RuleLookup.Pdf.Opening")}</p></div>`;
     return el;
   }
   _replaceHTML(result, content) {
@@ -270,7 +271,7 @@ export class PdfPage extends ApplicationV2 {
     try {
       const pdf = await loadPdf(this.book);
       this.count = pdf.numPages;
-      root.querySelector(".pg").textContent = `Page ${this.page} of ${this.count}`;
+      root.querySelector(".pg").textContent = t("MTA20.RuleLookup.Pdf.PageOf", { page: this.page, count: this.count });
       const page = await pdf.getPage(Math.min(this.page, this.count));
       const box = root.querySelector(".pagebox"), canvas = root.querySelector("canvas");
       const base = page.getViewport({ scale: 1 });
@@ -281,7 +282,7 @@ export class PdfPage extends ApplicationV2 {
       root.querySelector(".loading")?.remove();
       this.window.title.textContent = this.title;
     } catch (err) {
-      root.querySelector(".loading").textContent = `Couldn't open the PDF: ${err.message}`;
+      root.querySelector(".loading").textContent = t("MTA20.RuleLookup.Pdf.Error", { error: err.message });
     }
   }
 }

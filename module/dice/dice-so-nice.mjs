@@ -3,6 +3,8 @@
  * preferred one, so players who haven't chosen their own dice colours roll it; a player's own
  * choice in Dice So Nice's settings still wins. Does nothing when Dice So Nice isn't enabled.
  */
+import { t } from "../i18n.mjs";
+
 export const MTA_COLORSET = {
   name: "mta20-purple-gold",
   description: "Mage: Purple & Gold",
@@ -17,6 +19,7 @@ export const MTA_COLORSET = {
 
 export function registerDiceSoNice() {
   Hooks.once("diceSoNiceReady", dice3d => {
-    dice3d.addColorset(MTA_COLORSET, "preferred");
+    // The shown names in the player's language (translations are loaded by the time Dice So Nice is ready).
+    dice3d.addColorset({ ...MTA_COLORSET, description: t("MTA20.Dice.DiceSoNice.Description"), category: t("MTA20.Dice.DiceSoNice.Category") }, "preferred");
   });
 }

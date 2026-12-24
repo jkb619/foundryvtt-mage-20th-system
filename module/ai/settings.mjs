@@ -5,8 +5,10 @@ import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { showCostTracker } from "./session-usage.mjs";
 import { STT_PROVIDERS, sttConfig, sttKeyNote, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
-import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, MIN_LINES } from "../apps/voice-learn.mjs";
+import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, minLines } from "../apps/voice-learn.mjs";
+import { advancedFold, groupKeys, saveAdvanced, resetField, bindAdvanced } from "../advanced.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -41,28 +43,29 @@ export function registerAiSettings() {
   registerSttSettings();
 
   game.settings.registerMenu("mta20", "pdfLibraryMenu", {
-    name: "PDF library", label: "Your Mage PDFs", icon: "fa-solid fa-book",
-    hint: "The folder of your Mage PDFs and its index: used by the AI tools, /rule lookups, and to decide which supplements' optional rules appear.",
+    name: "MTA20.Settings.pdfLibraryMenu.Name", label: "MTA20.Settings.pdfLibraryMenu.Label", icon: "fa-solid fa-book",
+    hint: "MTA20.Settings.pdfLibraryMenu.Hint",
     type: PdfLibraryApp, restricted: false
   });
   game.settings.registerMenu("mta20", "aiMenu", {
-    name: "AI Assistant", label: "Configure AI Assistant", icon: "fa-solid fa-wand-magic-sparkles",
-    hint: "Providers, keys and models for the AI tools: text, pictures, video, voice, music, sound effects and speech to text.",
+    name: "MTA20.Settings.aiMenu.Name", label: "MTA20.Settings.aiMenu.Label", icon: "fa-solid fa-wand-magic-sparkles",
+    hint: "MTA20.Settings.aiMenu.Hint",
     type: AiSettingsApp, restricted: false
   });
   game.settings.registerMenu("mta20", "welcomeMenu", {
-    name: "Getting Started", label: "Show the welcome guide", icon: "fa-solid fa-circle-info",
-    hint: "The tools, the AI features, costs, and where to put your PDFs.", type: WelcomeApp, restricted: false
+    name: "MTA20.Settings.welcomeMenu.Name", label: "MTA20.Settings.welcomeMenu.Label", icon: "fa-solid fa-circle-info",
+    hint: "MTA20.Settings.welcomeMenu.Hint", type: WelcomeApp, restricted: false
   });
 }
 
 export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta20-ai-settings", tag: "form", classes: ["mta20", "mta-ai-settings"],
-    window: { title: "AI Assistant", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
+    window: { title: "MTA20.AI.Settings.WindowTitle", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true) }
+    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true),
+      advReset: function (event, el) { return resetField(this.element, el.dataset.key); } }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
 
@@ -71,7 +74,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const provider = g("aiProvider");
     const def = PROVIDERS[provider];
     return {
-      providers: Object.fromEntries([["", "None (AI features off)"], ...Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])]),
+      providers: Object.fromEntries([["", t("MTA20.AI.Settings.NoneText")], ...Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])]),
       provider, apiKey: g("aiApiKey"), hasKey: !!g("aiApiKey"),
       baseUrl: g("aiBaseUrl"), urlPlaceholder: def?.url ?? "", model: g("aiModel") || def?.model || "",
       ...(() => {
@@ -82,19 +85,14 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           customModel: known ? "" : model, modelIsCustom: !known && !!model };
       })(),
       keyHint: { anthropic: "sk-ant-…", grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[provider] ?? "",
-      providerHint: {
-        anthropic: "Claude Opus gives the best rules judgement; Claude Haiku is much cheaper. Requests use structured output and prompt caching.",
-        grok: "Uses the Grok Responses API with structured output; xAI caches repeated prompts and reports exact costs.",
-        openai: "Uses the OpenAI Responses API with structured output. OpenAI doesn't publish prices to the system, so costs show as unknown.",
-        gemini: "Uses the Gemini API with a JSON response schema. Google doesn't publish prices to the system, so costs show as unknown."
-      }[provider] ?? "",
+      providerHint: ["anthropic", "grok", "openai", "gemini"].includes(provider) ? t(`MTA20.AI.Settings.ProviderHint.${provider}`) : "",
       ...(() => {
         const ic = imageConfig();
         const cache = g("aiImageModelCache")?.[ic.provider];
-        const list = cache?.models?.length ? cache.models : (ic.def ? [{ id: ic.def.model, label: `${ic.def.model} (default)` }] : []);
+        const list = cache?.models?.length ? cache.models : (ic.def ? [{ id: ic.def.model, label: t("MTA20.AI.Settings.DefaultModel", { model: ic.def.model }) }] : []);
         const known = list.some(m => m.id === ic.model);
         return {
-          imageProviders: Object.fromEntries([["", "None (no AI pictures)"], ...Object.entries(IMAGE_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          imageProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneImages")], ...Object.entries(IMAGE_PROVIDERS).map(([k, v]) => [k, v.label])]),
           imageProvider: ic.provider, imageKey: g("aiImageKey"), imageSameAsText: !!ic.provider && ic.provider === provider,
           imageKeyHint: { grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[ic.provider] ?? "",
           imageModel: ic.model, imageModelList: list, imageModelsLoaded: !!cache?.models?.length,
@@ -107,13 +105,13 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const vc = videoConfig();
         const sharedKey = !!vc.provider && ((provider === vc.provider && g("aiApiKey")) || (imageConfig().provider === vc.provider && imageConfig().apiKey));
         return {
-          videoProviders: Object.fromEntries([["", "None (no AI videos)"], ...Object.entries(VIDEO_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          videoProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneVideo")], ...Object.entries(VIDEO_PROVIDERS).map(([k, v]) => [k, v.label])]),
           videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoKeyShared: !!sharedKey,
           videoKeyHint: { grok: "xai-…", gemini: "AIza…" }[vc.provider] ?? "", videoModelHint: VIDEO_MODEL_HINTS[vc.provider] ?? "",
           videoModel: g("aiVideoModel"), videoModelPlaceholder: vc.def?.model ?? "",
           videoResolutions: VIDEO_RESOLUTION_OPTIONS[vc.provider] ?? {}, videoResolution: vc.resolution,
           videoLengths: VIDEO_LENGTHS, videoSeconds: String(vc.seconds),
-          videoEstimate: vc.def ? `about $${videoCost(vc).toFixed(2)} per video` : ""
+          videoEstimate: vc.def ? t("MTA20.AI.Settings.VideoEstimate", { cost: videoCost(vc).toFixed(2) }) : ""
         };
       })(),
       ...(() => {
@@ -121,7 +119,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const list = voiceOptions(vc.provider);
         const shared = p => [aiConfig(), imageConfig(), videoConfig()].some(c => c.provider === p && c.apiKey);
         return {
-          voiceProviders: Object.fromEntries([["", "None (no reading aloud)"], ...Object.entries(VOICE_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          voiceProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneVoice")], ...Object.entries(VOICE_PROVIDERS).map(([k, v]) => [k, v.label])]),
           voiceProvider: vc.provider,
           voiceKeys: Object.entries(VOICE_PROVIDERS).map(([id, d]) => ({ id, label: d.label, key: g(`aiVoiceKey_${id}`) || (id === vc.provider ? g("aiVoiceKey") : ""),
             shared: shared(id), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
@@ -132,11 +130,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })(),
       ...(() => {
         const mc = musicConfig(), sc = sfxConfig();
-        const keyNote = p => p === "elevenlabs" ? "the ElevenLabs key in Voice" : p === "gemini" ? "your Gemini key (Text, Pictures, Video or Voice)" : "";
+        const keyNote = p => p === "elevenlabs" ? t("MTA20.AI.Settings.KeyNote.elevenlabs") : p === "gemini" ? t("MTA20.AI.Settings.KeyNote.gemini") : "";
         return {
-          musicProviders: Object.fromEntries([["", "None"], ...Object.entries(MUSIC_PROVIDERS).map(([k, v]) => [k, v.label])]), musicProvider: mc.provider,
+          musicProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(MUSIC_PROVIDERS).map(([k, v]) => [k, v.label])]), musicProvider: mc.provider,
           musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
-          sfxProviders: Object.fromEntries([["", "None"], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
+          sfxProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
           sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey,
           syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeGmToken")
         };
@@ -144,43 +142,45 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ...(() => {
         const c = sttConfig();
         return {
-          sttProviders: Object.fromEntries([["", "None (no speech to text)"], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
+          sttProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneStt")], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
           sttProvider: c.provider, sttModel: g("aiSttModel"), sttModelPlaceholder: c.def?.model ?? "", sttLanguage: g("aiSttLanguage"),
-          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? `about $${c.def.perHour.toFixed(2)} an hour of speech` : "", micProblem: micProblem(),
-          voiceLearn: !!g("voiceLearn"), voiceModelSize: MODEL_SIZE, voiceMinLines: MIN_LINES,
-          voicesKnown: knownVoices().map(v => `${v.name} (${v.lines} line${v.lines === 1 ? "" : "s"})`).join(", ")
+          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? t("MTA20.AI.Settings.SttPrice", { cost: c.def.perHour.toFixed(2) }) : "", micProblem: micProblem(),
+          voiceLearn: !!g("voiceLearn"), voiceModelSize: MODEL_SIZE, voiceMinLines: minLines(),
+          sttAdvanced: advancedFold(["stt", "voice"], { name: "stt", editable: g => g !== "stt" || game.user.isGM }),
+          voicesKnown: knownVoices().map(v => t(v.lines === 1 ? "MTA20.AI.Settings.VoiceLines.One" : "MTA20.AI.Settings.VoiceLines.Other", { name: v.name, n: v.lines })).join(", ")
         };
       })(),
       effort: g("aiEffort"),
-      efforts: { low: "Low (cheapest, recommended)", medium: "Medium", high: "High (slower, costlier)" },
+      efforts: { low: t("MTA20.AI.Settings.Effort.low"), medium: t("MTA20.AI.Settings.Effort.medium"), high: t("MTA20.AI.Settings.Effort.high") },
       isAnthropic: provider === "anthropic",
       totals: (() => {
-        const t = g("aiUsageTotals") ?? {};
-        if (!t.requests) return null;
+        const u = g("aiUsageTotals") ?? {};
+        if (!u.requests) return null;
         const f = v => Number(v ?? 0).toLocaleString();
-        return { requests: t.requests, input: f((t.input ?? 0) + (t.cached ?? 0) + (t.cacheWrite ?? 0)), cached: f(t.cached), output: f(t.output),
-          reasoning: f(t.reasoning), cost: money(t.cost ?? 0), unpriced: t.unpriced ?? 0, since: String(t.since ?? "").slice(0, 16).replace("T", " ") };
+        return { requests: u.requests, input: f((u.input ?? 0) + (u.cached ?? 0) + (u.cacheWrite ?? 0)), cached: f(u.cached), output: f(u.output),
+          reasoning: f(u.reasoning), cost: money(u.cost ?? 0), unpriced: u.unpriced ?? 0, since: String(u.since ?? "").slice(0, 16).replace("T", " ") };
       })(),
       isGM: game.user.isGM
     };
   }
 
   _onRender() {
+    bindAdvanced(this.element);
     // First time the settings open with a key and no model list yet: fetch the list (with prices) automatically.
     const g = k => game.settings.get("mta20", k);
     if (!this._autoLoaded && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
       this._autoLoaded = true;
       const out = this.element.querySelector("[data-models-result]");
-      if (out) out.textContent = "Loading the models your key can use…";
-      listModels().then(() => this.render()).catch(err => { if (out) out.textContent = `Could not load models: ${err.message}`; });
+      if (out) out.textContent = t("MTA20.AI.Settings.LoadingModels");
+      listModels().then(() => this.render()).catch(err => { if (out) out.textContent = t("MTA20.AI.Settings.LoadModelsFailed", { message: err.message }); });
     }
     // Pictures: the same automatic first load of the model list, and the provider switch.
     const ic = imageConfig();
     if (!this._autoImages && ic.def && ic.apiKey && !(g("aiImageModelCache")?.[ic.provider]?.models?.length)) {
       this._autoImages = true;
       const out = this.element.querySelector("[data-image-models-result]");
-      if (out) out.textContent = "Loading the picture models your key can use…";
-      AiSettingsApp.#loadImageModels().then(() => this.render()).catch(err => { if (out) out.textContent = `Could not load picture models: ${err.message}`; });
+      if (out) out.textContent = t("MTA20.AI.Settings.LoadingImageModels");
+      AiSettingsApp.#loadImageModels().then(() => this.render()).catch(err => { if (out) out.textContent = t("MTA20.AI.Settings.LoadImageModelsFailed", { message: err.message }); });
     }
     const isel = this.element.querySelector("select[name=aiImageModelSelect]");
     const icustom = this.element.querySelector("[data-custom-image-model]");
@@ -251,10 +251,12 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiAutoHandouts" in fd) await game.settings.set("mta20", "aiAutoHandouts", !!fd.aiAutoHandouts);
+    // Speech to text → Advanced: the speech-to-chat limits (the Storyteller's) and voice learning (this browser's).
+    await saveAdvanced(fd, [...groupKeys("stt"), ...groupKeys("voice")]);
   }
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);
-    ui.notifications.info("AI Assistant settings saved in this browser."); for (const d of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) d?.render?.();   // AI buttons appear or go with the keys
+    ui.notifications.info(t("MTA20.AI.Settings.Saved")); for (const d of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) d?.render?.();   // AI buttons appear or go with the keys
     this.close();
   }
   /** Fetch the picture models for the chosen picture provider and remember them (with when). */
@@ -269,31 +271,31 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async #onImageModels() {
     const out = this.element.querySelector("[data-image-models-result]");
-    if (out) { out.textContent = "Asking the provider…"; out.className = "mta-test-result"; }
+    if (out) { out.textContent = t("MTA20.AI.Settings.AskingProvider"); out.className = "mta-test-result"; }
     try {
       await AiSettingsApp.#save(this.element);
       const list = await AiSettingsApp.#loadImageModels();
       // Say what came back, so a reload that finds the same list still visibly did something.
       const when = new Date().toLocaleTimeString();
       this._imageMsg = list.length
-        ? `Found ${list.length} picture model${list.length === 1 ? "" : "s"} at ${when}: ${list.map(m => m.id).join(", ")}.`
-        : `The provider listed no picture models for this key (${when}).`;
+        ? t(list.length === 1 ? "MTA20.AI.Settings.FoundImageModels.One" : "MTA20.AI.Settings.FoundImageModels.Other", { n: list.length, when, models: list.map(m => m.id).join(", ") })
+        : t("MTA20.AI.Settings.NoImageModels", { when });
       ui.notifications.info(this._imageMsg);
       this.render();
     } catch (err) {
-      if (out) { out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad"); }
+      if (out) { out.textContent = err instanceof AiError ? err.message : t("MTA20.AI.Settings.Failed", { message: err.message }); out.classList.add("bad"); }
     }
   }
   static async #onModels() {
     await AiSettingsApp.#save(this.element);
     const out = this.element.querySelector("[data-models-result]");
-    out.textContent = "Asking the provider…"; out.className = "mta-test-result";
+    out.textContent = t("MTA20.AI.Settings.AskingProvider"); out.className = "mta-test-result";
     try {
       const list = await listModels();
-      ui.notifications.info(`Loaded ${list.length} model(s).`);
+      ui.notifications.info(t("MTA20.AI.Settings.LoadedModels", { n: list.length }));
       this.render();
     } catch (err) {
-      out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
+      out.textContent = err instanceof AiError ? err.message : t("MTA20.AI.Settings.Failed", { message: err.message }); out.classList.add("bad");
     }
   }
 
@@ -302,57 +304,57 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onVoiceLearn(event, el) {
     const on = !game.settings.get("mta20", "voiceLearn");
     if (on) {
-      const ok = await DialogV2.confirm({ window: { title: "Learn who's speaking by voice?" }, content: `
-        <p>For one computer shared by several players. Speech to chat learns each player character's voice from the lines whose speaker is known (the name said first, or a selected token), then recognises an unnamed "I…".</p>
-        <ul><li>This browser downloads a speech model once (${MODEL_SIZE}, from Hugging Face, with the Transformers.js library from jsDelivr, its code checked against pinned checksums) and runs it on this computer.</li>
-        <li>Voiceprints (numbers describing how each voice sounds, not recordings) are kept only in this browser. Nothing about voices is sent anywhere or saved in the world.</li>
-        <li>Tell your players, and get their OK: a voiceprint is biometric personal data. "Forget all voices" clears them.</li></ul>` });
+      const ok = await DialogV2.confirm({ window: { title: "MTA20.AI.Settings.VoiceLearn.Title" }, content: `
+        <p>${t("MTA20.AI.Settings.VoiceLearn.Intro")}</p>
+        <ul><li>${t("MTA20.AI.Settings.VoiceLearn.Download", { size: MODEL_SIZE })}</li>
+        <li>${t("MTA20.AI.Settings.VoiceLearn.Prints")}</li>
+        <li>${t("MTA20.AI.Settings.VoiceLearn.Consent")}</li></ul>` });
       if (!ok) return;
       const out = this.element.querySelector("[data-voice-learn-result]");
       el.disabled = true;
       try {
         await game.settings.set("mta20", "voiceLearn", true);
-        if (out) out.textContent = "Loading the speech model…";
-        await loadModel((pct, file) => { if (out) out.textContent = `Downloading the speech model: ${pct}%${file ? ` (${String(file).split("/").pop()})` : ""}`; });
-        ui.notifications.info("Voice learning is on: name yourselves (or select your token) for the first few lines.");
+        if (out) out.textContent = t("MTA20.AI.Settings.VoiceLearn.Loading");
+        await loadModel((pct, file) => { if (out) out.textContent = file ? t("MTA20.AI.Settings.VoiceLearn.DownloadingFile", { pct, file: String(file).split("/").pop() }) : t("MTA20.AI.Settings.VoiceLearn.Downloading", { pct }); });
+        ui.notifications.info(t("MTA20.AI.Settings.VoiceLearn.On"));
       } catch (err) {
         await game.settings.set("mta20", "voiceLearn", false);
-        ui.notifications.error(`The speech model couldn't load: ${err.message}`);
+        ui.notifications.error(t("MTA20.AI.Settings.VoiceLearn.LoadFailed", { message: err.message }));
       }
     } else await game.settings.set("mta20", "voiceLearn", false);
     this.render();
   }
   static async #onForgetVoices() {
-    if (!await DialogV2.confirm({ window: { title: "Forget all voices?" }, content: "<p>Every voiceprint kept in this browser is deleted. Voice learning starts again from nothing.</p>" })) return;
+    if (!await DialogV2.confirm({ window: { title: "MTA20.AI.Settings.ForgetVoices.Title" }, content: `<p>${t("MTA20.AI.Settings.ForgetVoices.Content")}</p>` })) return;
     await forgetVoices(); this.render();
   }
   /** Record a few seconds and show what the speech-to-text provider heard. */
   static async #onMicTest(event, el) {
     await AiSettingsApp.#save(this.element);
     const out = this.element.querySelector("[data-stt-result]");
-    const say = t => { if (out) out.textContent = t; };
+    const say = text => { if (out) out.textContent = text; };
     let rec;
     try {
       rec = await startRecording({ maxSeconds: 5 });
-      el.disabled = true; say("Listening for 5 seconds: say something…");
+      el.disabled = true; say(t("MTA20.AI.Settings.Mic.Listening"));
       await new Promise(r => setTimeout(r, 5000));
       const { blob, seconds } = await rec.stop();
-      say("Transcribing…");
+      say(t("MTA20.AI.Settings.Mic.Transcribing"));
       const text = await transcribe(blob, { seconds });
-      say(text ? `Heard: "${text}"` : "Heard nothing. Is the right microphone chosen in the browser?");
+      say(text ? t("MTA20.AI.Settings.Mic.Heard", { text }) : t("MTA20.AI.Settings.Mic.HeardNothing"));
     } catch (err) {
       rec?.cancel();
-      say(err.name === "NotAllowedError" ? "The browser was refused the microphone. Allow it for this site and try again." : `Didn't work: ${err.message}`);
+      say(err.name === "NotAllowedError" ? t("MTA20.AI.Settings.Mic.Refused") : t("MTA20.AI.Settings.Mic.Failed", { message: err.message }));
     } finally { el.disabled = false; }
   }
   static async #onSyrinscapeTest() {
     const out = this.element.querySelector("[data-syr-result]");
     try {
       await AiSettingsApp.#save(this.element);
-      if (out) out.textContent = "Asking Syrinscape…";
+      if (out) out.textContent = t("MTA20.AI.Settings.Syrinscape.Asking");
       const { testSyrinscape } = await import("../apps/syrinscape.mjs");
       const r = await testSyrinscape();
-      if (out) out.textContent = `Connected: ${r.moods} moods and ${r.elements} elements in your library.`;
+      if (out) out.textContent = t("MTA20.AI.Settings.Syrinscape.Connected", { moods: r.moods, elements: r.elements });
     } catch (err) { if (out) out.textContent = err.message; }
   }
 
@@ -363,7 +365,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       await AiSettingsApp.#save(this.element);
       const p = target.dataset.provider || game.settings.get("mta20", "aiVoiceProvider");
       const list = await loadVoices(p);
-      if (out) out.textContent = `${VOICE_PROVIDERS[p]?.label}: ${list.length} voices available.`;
+      if (out) out.textContent = t("MTA20.AI.Settings.VoicesAvailable", { provider: VOICE_PROVIDERS[p]?.label, n: list.length });
       this.render();
     } catch (err) { if (out) out.textContent = err.message; }
   }
@@ -372,8 +374,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const out = this.element.querySelector("[data-voice-result]");
     try {
       await AiSettingsApp.#save(this.element);
-      if (out) out.textContent = "Speaking…";
-      const { blob } = await speak("The rain had not stopped for three days, and the chantry's wards hummed like a struck bell. Somewhere below, something was listening.");
+      if (out) out.textContent = t("MTA20.AI.Settings.Speaking");
+      const { blob } = await speak(t("MTA20.AI.Settings.SampleLine"));
       const url = URL.createObjectURL(blob);
       const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url);
       await a.play();
@@ -389,12 +391,12 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onTest() {
     await AiSettingsApp.#save(this.element);
     const out = this.element.querySelector("[data-test-result]");
-    out.textContent = "Testing…"; out.className = "mta-test-result";
+    out.textContent = t("MTA20.AI.Settings.Testing"); out.className = "mta-test-result";
     try {
       const r = await testConnection();
-      out.textContent = `Connected. ${usageText(r)}`; out.classList.add("ok");
+      out.textContent = t("MTA20.AI.Settings.Connected", { usage: usageText(r) }); out.classList.add("ok");
     } catch (err) {
-      out.textContent = err instanceof AiError ? err.message : `Failed: ${err.message}`; out.classList.add("bad");
+      out.textContent = err instanceof AiError ? err.message : t("MTA20.AI.Settings.Failed", { message: err.message }); out.classList.add("bad");
     }
   }
   static #onReveal(event, target) {
@@ -411,7 +413,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta20-pdf-library", tag: "form", classes: ["mta20", "mta-ai-settings"],
-    window: { title: "PDF library", icon: "fa-solid fa-book", resizable: true },
+    window: { title: "MTA20.PdfLibrary.WindowTitle", icon: "fa-solid fa-book", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: PdfLibraryApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
     actions: { copyPath: PdfLibraryApp.#onCopyPath, index: PdfLibraryApp.#onIndex, browse: PdfLibraryApp.#onBrowse }
@@ -453,7 +455,7 @@ export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async #onSubmit(event, form) {
     await PdfLibraryApp.#save(form);
-    ui.notifications.info("PDF library settings saved.");
+    ui.notifications.info(t("MTA20.PdfLibrary.Saved"));
     this.close();
   }
 
@@ -466,13 +468,13 @@ export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try { await navigator.clipboard.writeText(path); copied = true; } catch { /* clipboard unavailable */ }
     const esc = foundry.utils.escapeHTML;
     await DialogV2.prompt({
-      window: { title: "Open the PDF folder in File Explorer", icon: "fa-solid fa-folder-open" },
+      window: { title: "MTA20.PdfLibrary.CopyPath.Title", icon: "fa-solid fa-folder-open" },
       classes: ["mta20", "mta-dialog"],
-      content: `<p>${copied ? "The folder path is copied." : "Copy this folder path:"}</p>
+      content: `<p>${t(copied ? "MTA20.PdfLibrary.CopyPath.Copied" : "MTA20.PdfLibrary.CopyPath.CopyThis")}</p>
         <p><input type="text" readonly value="${esc(path)}" style="width:100%;font-family:monospace"/></p>
-        <ol><li>Press <b>Windows key + R</b>.</li><li>Press <b>Ctrl + V</b> to paste the path.</li><li>Press <b>Enter</b>. File Explorer opens the folder.</li></ol>
-        <p class="mta-hint">Foundry's app only opens web links, so it can't open File Explorer itself. You can also right-click Foundry's taskbar icon and choose <b>Browse User Data</b>, then go to <code>${esc(rel)}</code>.</p>`,
-      ok: { label: "Done", icon: "fa-solid fa-check" },
+        <ol><li>${t("MTA20.PdfLibrary.CopyPath.Step1")}</li><li>${t("MTA20.PdfLibrary.CopyPath.Step2")}</li><li>${t("MTA20.PdfLibrary.CopyPath.Step3")}</li></ol>
+        <p class="mta-hint">${t("MTA20.PdfLibrary.CopyPath.Hint", { folder: `<code>${esc(rel)}</code>` })}</p>`,
+      ok: { label: "MTA20.Common.Done", icon: "fa-solid fa-check" },
       rejectClose: false
     });
   }
@@ -489,19 +491,19 @@ export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const pdfs = uniqueNames(files.filter(f => /\.pdf$/i.test(f.name)));
     const out = this.element.querySelector("[data-index-result]");
     const bar = this.element.querySelector("[data-pdf-progress]");
-    if (!pdfs.length) { out.textContent = "Only PDF files can be added."; return; }
-    if (pdfs.length < files.length) ui.notifications.info(`Found ${pdfs.length} PDF(s); skipped ${files.length - pdfs.length} other file(s).`);
+    if (!pdfs.length) { out.textContent = t("MTA20.PdfLibrary.OnlyPdfs"); return; }
+    if (pdfs.length < files.length) ui.notifications.info(t("MTA20.PdfLibrary.Skipped", { pdfs: pdfs.length, other: files.length - pdfs.length }));
     await PdfLibraryApp.#save(this.element);
     try {
       bar.hidden = false;
       const names = await uploadPdfs(pdfs, p => {
         bar.value = p.pct;
-        out.textContent = `Uploading ${p.file} (${p.index + 1} of ${p.count}): ${p.pct}%`;
+        out.textContent = t("MTA20.PdfLibrary.Uploading", { file: p.file, i: p.index + 1, count: p.count, pct: p.pct });
       });
       bar.hidden = true;
-      out.textContent = `Added ${names.length} PDF(s). Building the index…`;
+      out.textContent = t("MTA20.PdfLibrary.AddedBuilding", { n: names.length });
       const r = await buildLibraryIndex(msg => { out.textContent = msg; });
-      ui.notifications.info(`Added ${names.length} PDF(s); the library now has ${r.chunks} passages from ${r.files} book(s).`);
+      ui.notifications.info(t("MTA20.PdfLibrary.Added", { n: names.length, chunks: r.chunks, files: r.files }));
       this.render();
     } catch (err) {
       bar.hidden = true;
@@ -514,7 +516,7 @@ export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const out = this.element.querySelector("[data-index-result]");
     try {
       const r = await buildLibraryIndex(msg => { out.textContent = msg; });
-      out.textContent = `Indexed ${r.files} PDF(s) into ${r.chunks} passages.`;
+      out.textContent = t("MTA20.PdfLibrary.Indexed", { files: r.files, chunks: r.chunks });
       this.render();
     } catch (err) { out.textContent = err.message; }
   }
@@ -524,7 +526,7 @@ export class PdfLibraryApp extends HandlebarsApplicationMixin(ApplicationV2) {
 export class WelcomeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta20-welcome", classes: ["mta20", "mta-welcome"],
-    window: { title: "Welcome to Mage: The Ascension (M20)", icon: "fa-solid fa-moon", resizable: true },
+    window: { title: "MTA20.Welcome.WindowTitle", icon: "fa-solid fa-moon", resizable: true },
     position: { width: 720, height: 760 },
     actions: {
       ai: () => new AiSettingsApp().render(true),
@@ -535,7 +537,8 @@ export class WelcomeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static PARTS = { body: { template: "systems/mta20/templates/apps/welcome.hbs", scrollable: [".mta-welcome-body"] } };
 
   async _prepareContext() {
-    return { isGM: game.user.isGM, libraryPath: game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY, dataPath: "Data" };
+    const libraryPath = game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY;
+    return { isGM: game.user.isGM, libraryPath, libraryCode: libraryCode(libraryPath), dataPath: "Data" };
   }
 
   _onClose(options) {
@@ -549,19 +552,26 @@ export class WelcomeApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onJournal() {
-    const html = await foundry.applications.handlebars.renderTemplate("systems/mta20/templates/apps/welcome-content.hbs",
-      { libraryPath: game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY });
+    const libraryPath = game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY;
+    const html = await foundry.applications.handlebars.renderTemplate("systems/mta20/templates/apps/welcome-content.hbs", { libraryPath, libraryCode: libraryCode(libraryPath) });
     let j = game.journal.getName("Mage System Guide: Tools, AI and PDFs");
     if (j) await j.pages.contents[0]?.update({ "text.content": html });
-    else j = await JournalEntry.implementation.create({ name: "Mage System Guide: Tools, AI and PDFs", pages: [{ name: "Guide", type: "text", text: { content: html } }] });
+    else j = await JournalEntry.implementation.create({ name: "Mage System Guide: Tools, AI and PDFs", pages: [{ name: t("MTA20.Welcome.JournalPage"), type: "text", text: { content: html } }] });
     j.sheet.render(true);
   }
 }
 
+/** The library folder as escaped <code> markup, for the guide's sentence that names it ({code}). */
+const libraryCode = path => `<code>${foundry.utils.escapeHTML(String(path ?? ""))}</code>`;
+
 export async function maybeShowWelcome() {
   await migrateLibraryPath();
   ensureLibraryFolder();
-  if (game.user.isGM && !game.settings.get("mta20", "welcomeShown")) new WelcomeApp().render(true);
+  if (!game.user.isGM) return;
+  // A world that hasn't chosen a feature tier gets the setup wizard in place of the welcome guide (until "Not now").
+  const W = await import("../apps/setup-wizard.mjs");
+  if (W.shouldShowWizard()) return W.openSetupWizard();
+  if (!game.settings.get("mta20", "welcomeShown")) new WelcomeApp().render(true);
 }
 
 /**
@@ -578,7 +588,7 @@ async function migrateLibraryPath() {
     const FP = foundry.applications.apps.FilePicker.implementation;
     const old = await FP.browse("data", current);
     const pdfs = old.files.filter(f => /\.pdf$/i.test(f));
-    if (pdfs.length) ui.notifications.warn(`The PDF library moved to ${DEFAULT_LIBRARY} so system updates keep it. Move your ${pdfs.length} PDF(s) from ${current} into it, then rebuild the index.`, { permanent: true });
+    if (pdfs.length) ui.notifications.warn(t("MTA20.PdfLibrary.Moved", { folder: DEFAULT_LIBRARY, n: pdfs.length, old: current }), { permanent: true });
   } catch { /* old folder doesn't exist */ }
 }
 

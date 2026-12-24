@@ -8,7 +8,8 @@
  *    the table again later.
  * game.mta20.tarotDraw() opens it; { lay: "celtic" } picks the spread it starts on.
  */
-import { LAYS, READINGS, SUITS, RANK_PERSON, loadDeck, shuffleArray, coin, cardText, synthesis } from "./tarot.mjs";
+import { LAYS, READINGS, SUITS, RANK_PERSON, loadDeck, shuffleArray, coin, cardText, synthesis, cardName } from "./tarot.mjs";
+import { t, tEn } from "../i18n.mjs";
 import { revealToTable, show } from "./tarot-reveal.mjs";
 import { zoomAttrs } from "./card-zoom.mjs";
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
@@ -16,7 +17,7 @@ import { voiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
-const OMEN = { label: "An omen or quick answer", aspects: ["What the cards say"] };
+const OMEN = { label: "MTA20.Tarot.Reading.Omen.Label", aspects: ["MTA20.Tarot.Reading.Omen.Aspect1"] };
 
 const QUICK_READING = `You are the reader at a Mage: The Ascension table, interpreting a Mage Tarot draw made in play for a quick omen or a random answer.
 If a question or situation is given, answer it through the cards; otherwise read them as an omen for what comes next.
@@ -32,30 +33,30 @@ const QUICK_SCHEMA = {
 /** Ask what the draw is for, deal it, interpret it, reveal it and post it. */
 export async function tarotDraw({ lay: startLay = "single" } = {}) {
   const deck = await loadDeck();
-  if (!deck) return ui.notifications.warn("The Mage Tarot deck comes with the Mage compendium module (mta-compendium). Install and enable it to draw cards.");
+  if (!deck) return ui.notifications.warn(t("MTA20.Tarot.Draw.Warn.NoDeck"));
   const canAi = aiReady(), canVoice = voiceReady() && canUpload();
-  const readings = [["omen", OMEN.label], ...Object.entries(READINGS).map(([k, v]) => [k, v.label])];
+  const readings = [["omen", t(OMEN.label)], ...Object.entries(READINGS).map(([k, v]) => [k, t(v.label)])];
   const opt = (pairs, sel) => pairs.map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
   const { DialogV2 } = foundry.applications.api;
   const form = await DialogV2.wait({
-    window: { title: "Tarot Draw", icon: "fa-solid fa-star-and-crescent" },
+    window: { title: "MTA20.Tarot.Draw.Title", icon: "fa-solid fa-star-and-crescent" },
     classes: ["mta20", "mta-dialog", "mta-tarot-draw"], position: { width: 460 }, rejectClose: false,
     content: `<div class="mta-roll-form">
-      <label>What is it about? <span class="mta-hint">(optional)</span>
-        <input type="text" name="question" placeholder="e.g. Is the warehouse watched? What does the stranger want?" autofocus/></label>
-      <label>Reading <select name="reading">${opt(readings, "omen")}</select></label>
-      <label>Spread <select name="lay">${opt(Object.entries(LAYS).map(([k, v]) => [k, v.label]), LAYS[startLay] ? startLay : "single")}</select></label>
-      <label class="mta-check"><input type="checkbox" name="reversals" checked/> Reversed cards</label>
-      <fieldset class="mta-fieldset"><legend>Reveal to</legend>
-        <label class="mta-check"><input type="radio" name="to" value="table" ${game.user.isGM ? "checked" : ""}/> The table: the cards turn over on everyone's screen</label>
-        <label class="mta-check"><input type="radio" name="to" value="me" ${game.user.isGM ? "" : "checked"}/> Just me (the chat card is whispered to me)</label>
+      <label>${t("MTA20.Tarot.Draw.About")} <span class="mta-hint">${t("MTA20.Tarot.Draw.Optional")}</span>
+        <input type="text" name="question" placeholder="${esc(t("MTA20.Tarot.Draw.QuestionPlaceholder"))}" autofocus/></label>
+      <label>${t("MTA20.Tarot.Label.Reading")} <select name="reading">${opt(readings, "omen")}</select></label>
+      <label>${t("MTA20.Tarot.Draw.Spread")} <select name="lay">${opt(Object.entries(LAYS).map(([k, v]) => [k, t(v.label)]), LAYS[startLay] ? startLay : "single")}</select></label>
+      <label class="mta-check"><input type="checkbox" name="reversals" checked/> ${t("MTA20.Tarot.Label.Reversals")}</label>
+      <fieldset class="mta-fieldset"><legend>${t("MTA20.Tarot.Draw.RevealTo")}</legend>
+        <label class="mta-check"><input type="radio" name="to" value="table" ${game.user.isGM ? "checked" : ""}/> ${t("MTA20.Tarot.Draw.ToTable")}</label>
+        <label class="mta-check"><input type="radio" name="to" value="me" ${game.user.isGM ? "" : "checked"}/> ${t("MTA20.Tarot.Draw.ToMe")}</label>
       </fieldset>
-      ${canAi ? `<label class="mta-check mta-ai"><input type="checkbox" name="ai" checked/> Interpret with the AI</label>` : `<p class="mta-hint">Without the AI Assistant, the reading uses the cards' meanings.</p>`}
-      ${canVoice ? `<label class="mta-check mta-ai"><input type="checkbox" name="voice" ${game.user.isGM ? "checked" : ""}/> Read it aloud (narrator voice)</label>` : ""}
+      ${canAi ? `<label class="mta-check mta-ai"><input type="checkbox" name="ai" checked/> ${t("MTA20.Tarot.Draw.UseAi")}</label>` : `<p class="mta-hint">${t("MTA20.Tarot.Draw.NoAi")}</p>`}
+      ${canVoice ? `<label class="mta-check mta-ai"><input type="checkbox" name="voice" ${game.user.isGM ? "checked" : ""}/> ${t("MTA20.Tarot.Draw.Voice")}</label>` : ""}
     </div>`,
-    buttons: [{ action: "draw", label: "Draw", icon: "fa-solid fa-hand-sparkles", default: true,
+    buttons: [{ action: "draw", label: "MTA20.Tarot.Draw.Draw", icon: "fa-solid fa-hand-sparkles", default: true,
       callback: (event, button) => new foundry.applications.ux.FormDataExtended(button.form).object },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }]
   });
   if (!form || typeof form !== "object") return null;
   return drawAndRead(deck, {
@@ -75,30 +76,33 @@ async function drawAndRead(deck, { question, readingKey, layKey, reversals, tabl
     pool = pool.filter(c => c.id !== querent.id);
   }
   const dealt = lay.positions.map((p, i) => ({ card: pool[i], reversed: reversals && coin(1 / 3), revealed: true }));
-  const lines = dealt.map((d, i) => {
+  // What people see (t), and the same lines in English for the AI (tEn).
+  const linesFor = tr => dealt.map((d, i) => {
     const pos = lay.positions[i];
-    const aspect = lay.positions.length === 1 ? r.aspects[0] : pos.label;
-    return { d, pos, ...cardText(d.card, d.reversed, aspect, readingKey, pos) };
+    const aspect = lay.positions.length === 1 ? tr(r.aspects[0]) : tr(pos.label);
+    return { d, pos, ...cardText(d.card, d.reversed, aspect, readingKey, pos, tr) };
   });
+  const lines = linesFor(t);
   const notes = synthesis(dealt, readingKey);
-  const named = l => `${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}`;
+  const named = (l, tr = t) => cardName(l.d.card.name, l.d.reversed, tr);
 
   // Without the AI (or if it fails): the card meanings, which the reveal shows and the voice reads.
-  let reading = { title: question || r.label, words: lines.map(l => `${l.aspect}: ${named(l)}. ${l.base} ${l.idea ?? ""}`.trim()).join("\n\n"), notes: [] };
-  const progress = ui.notifications.info(ai || voice ? "Reading the cards…" : "Dealing…", { permanent: ai || voice });
+  let reading = { title: question || t(r.label), words: lines.map(l => t("MTA20.Tarot.PlainLineIdea", { aspect: l.aspect, card: named(l), base: l.base, idea: l.idea ?? "" }).trim()).join("\n\n"), notes: [] };
+  const progress = ui.notifications.info(ai || voice ? t("MTA20.Tarot.Draw.Reading") : t("MTA20.Tarot.Draw.Dealing"), { permanent: ai || voice });
   try {
     if (ai) {
-      const prompt = [`Reading type: ${r.label}. Spread: ${lay.label}.`, question ? `Question or situation: ${question}` : "No question given: read it as an omen.",
+      const linesEn = linesFor(tEn), notesEn = synthesis(dealt, readingKey, tEn);
+      const prompt = [`Reading type: ${tEn(r.label)}. Spread: ${tEn(lay.label)}.`, question ? `Question or situation: ${question}` : "No question given: read it as an omen.",
         querent ? `Querent card: ${querent.name}.` : "",
-        ...lines.map(l => { const c = l.d.card, s = SUITS[c.suit];
-          return `- ${l.aspect}: ${named(l)}. Meaning ${c.meaning}; keywords ${(l.d.reversed ? c.reversed : c.upright).join(", ")}; suit ${s.label}${s.faction ? ` (${s.faction}, ${s.element})` : ""}${c.association ? `; association ${c.association}` : ""}.`; }),
-        notes.length ? `Overall: ${notes.join(" ")}` : ""].filter(Boolean).join("\n");
+        ...linesEn.map(l => { const c = l.d.card, s = SUITS[c.suit];
+          return `- ${l.aspect}: ${named(l, tEn)}. Meaning ${c.meaning}; keywords ${(l.d.reversed ? c.reversed : c.upright).join(", ")}; suit ${tEn(s.label)}${s.faction ? ` (${tEn(s.faction)}, ${tEn(s.element)})` : ""}${c.association ? `; association ${c.association}` : ""}.`; }),
+        notesEn.length ? `Overall: ${notesEn.join(" ")}` : ""].filter(Boolean).join("\n");
       try {
         const res = await generateStructured({ system: [QUICK_READING], prompt, schema: QUICK_SCHEMA, name: "tarot_quick", maxTokens: 900, light: true });
         if (res.data?.words) reading = { title: res.data.title || reading.title, words: res.data.words, notes: res.data.notes ?? [] };
       } catch (err) {
         console.warn("mta20 | tarot draw reading", err);
-        ui.notifications.warn(`The AI reading failed, so the card meanings are used: ${err instanceof AiError ? err.message : err.message}`);
+        ui.notifications.warn(t("MTA20.Tarot.Draw.Warn.AiFailed", { error: err instanceof AiError ? err.message : err.message }));
       }
     }
     let audio = null;
@@ -106,11 +110,11 @@ async function drawAndRead(deck, { question, readingKey, layKey, reversals, tabl
       try {
         const { blob, ext } = await speak(reading.words);
         audio = await storeImage(blob, "mta20-audio", `tarot-${Date.now().toString(36)}.${ext}`);
-      } catch (err) { console.warn("mta20 | tarot draw voice", err); ui.notifications.warn(`The reading won't be read aloud: ${err.message}`); }
+      } catch (err) { console.warn("mta20 | tarot draw voice", err); ui.notifications.warn(t("MTA20.Tarot.Warn.NoVoice", { error: err.message })); }
     }
     // The reveal: everyone's screen, or this one only.
-    const data = { title: question || `${r.label}: ${lay.label}`, back: deck.backSrc, size: lay.size, reading: { title: reading.title, text: reading.words }, audio,
-      cards: dealt.map((d, i) => ({ src: d.card.src, name: d.card.name, reversed: d.reversed, label: lay.positions[i].label, x: lay.positions[i].x, y: lay.positions[i].y })) };
+    const data = { title: question || t("MTA20.Tarot.ReadingLay", { reading: t(r.label), lay: t(lay.label) }), back: deck.backSrc, size: lay.size, reading: { title: reading.title, text: reading.words }, audio,
+      cards: dealt.map((d, i) => ({ src: d.card.src, name: d.card.name, reversed: d.reversed, label: t(lay.positions[i].label), x: lay.positions[i].x, y: lay.positions[i].y })) };
     if (table) revealToTable(data); else show(data);
     await postCard({ question, r, lay, dealt, querent, lines, notes, reading, audio, table });
   } finally { progress?.remove?.(); }
@@ -118,24 +122,24 @@ async function drawAndRead(deck, { question, readingKey, layKey, reversals, tabl
 
 /** The chat card: a narration card (so it can be read aloud and played for the table), with the cards and the reading. */
 async function postCard({ question, r, lay, dealt, querent, lines, notes, reading, audio, table }) {
-  const chips = dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${zoomAttrs(d.card.src, `${lay.positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`, d.reversed)}><img src="${d.card.src}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
+  const chips = dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${zoomAttrs(d.card.src, t("MTA20.Tarot.PosCard", { label: t(lay.positions[i].label), card: cardName(d.card.name, d.reversed) }), d.reversed)}><img src="${d.card.src}" alt=""/><span>${esc(t(lay.positions[i].label))}</span></div>`).join("");
   const paras = reading.words.split(/\n{2,}/).map(p => `<p>${esc(p.trim())}</p>`).join("");
-  const cards = `<ul class="mta-tarot-quick-cards">${lines.map(l => `<li><b>${esc(l.aspect)}</b>: ${esc(l.d.card.name)}${l.d.reversed ? " (reversed)" : ""}. <span class="mta-hint">${esc(l.base)}</span></li>`).join("")}</ul>`;
+  const cards = `<ul class="mta-tarot-quick-cards">${lines.map(l => `<li><b>${esc(l.aspect)}</b>: ${esc(named(l))}. <span class="mta-hint">${esc(l.base)}</span></li>`).join("")}</ul>`;
   const gm = reading.notes.length || notes.length
-    ? `<details class="mta-tarot-quick-notes"><summary>Storyteller notes</summary><ul>${[...reading.notes, ...notes].map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : "";
+    ? `<details class="mta-tarot-quick-notes"><summary>${t("MTA20.Tarot.Draw.StNotes")}</summary><ul>${[...reading.notes, ...notes].map(n => `<li>${esc(n)}</li>`).join("")}</ul></details>` : "";
   // Storyteller notes stay out of a card the players see: on a private draw they go in the card, otherwise in a whisper.
   const notesHere = !table && game.user.isGM ? gm : "";
   const content = `<div class="mta-card mta-prose mta-tarot-chat mta-tarot-quick">
     <h3><i class="fa-solid fa-star-and-crescent"></i> ${esc(reading.title)}</h3>
     ${question ? `<p class="mta-tarot-quick-q"><em>${esc(question)}</em></p>` : ""}
-    <div class="mta-tarot-chips">${chips}</div>${querent ? `<p class="mta-hint">Querent: ${esc(querent.name)}</p>` : ""}
+    <div class="mta-tarot-chips">${chips}</div>${querent ? `<p class="mta-hint">${t("MTA20.Tarot.QuerentCaption", { name: esc(querent.name) })}</p>` : ""}
     <div class="mta-speak">${paras}</div>${cards}${notesHere}</div>`;
   await ChatMessage.create({
-    content, speaker: ChatMessage.getSpeaker({ alias: "Mage Tarot" }), whisper: table ? [] : [game.user.id],
-    flags: { mta20: { kind: "prose", tarot: { reading: r.label, lay: lay.label }, ...(audio ? { audio: { src: audio } } : {}) } }
+    content, speaker: ChatMessage.getSpeaker({ alias: t("MTA20.Tarot.Title") }), whisper: table ? [] : [game.user.id],
+    flags: { mta20: { kind: "prose", tarot: { reading: tEn(r.label), lay: tEn(lay.label) }, ...(audio ? { audio: { src: audio } } : {}) } }
   });
   if (table && game.user.isGM && gm) {
     await ChatMessage.create({ content: `<div class="mta20 mta-chat mta-tarot-quick">${gm.replace("<details", "<details open")}</div>`,
-      speaker: ChatMessage.getSpeaker({ alias: "Mage Tarot" }), whisper: [game.user.id] });
+      speaker: ChatMessage.getSpeaker({ alias: t("MTA20.Tarot.Title") }), whisper: [game.user.id] });
   }
 }

@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { t } from "../i18n.mjs";
 
 const F = foundry.data.fields;
 const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: true, nullable: false, integer: true, initial, min, max });
@@ -47,8 +48,8 @@ class CharacterData extends foundry.abstract.TypeDataModel {
     const h = this.health;
     // Mooks (M20 p. 414): nameless extras have four health levels.
     const mook = !!this.parent?.flags?.mta20?.mook && this.parent?.type !== "mage";
-    const levels = (mook ? MOOK_LEVELS : MTA.healthLevels).map(l => ({ ...l }));
-    for (let i = 0; i < h.extra; i++) levels.splice(levels.length - 1, 0, { key: `extra${i}`, label: "Bruised", penalty: 0 });
+    const levels = (mook ? MOOK_LEVELS.map(l => ({ ...l, label: t(`MTA20.Actor.Health.Mook.${l.key}`) })) : MTA.healthLevels.map(l => ({ ...l })));
+    for (let i = 0; i < h.extra; i++) levels.splice(levels.length - 1, 0, { key: `extra${i}`, label: MTA.healthLevels[0].label, penalty: 0 });
     const n = levels.length;
     const agg = Math.min(h.aggravated, n), leth = Math.min(h.lethal, n - agg), bash = Math.min(h.bashing, n - agg - leth);
     levels.forEach((l, i) => {
@@ -61,18 +62,18 @@ class CharacterData extends foundry.abstract.TypeDataModel {
     h.value = Math.max(n - filled, 0);
     h.filled = filled;
     const current = filled > 0 ? levels[filled - 1] : null;
-    h.status = current ? current.label : "Healthy";
+    h.status = current ? current.label : t("MTA20.Actor.Health.Healthy");
     h.penalty = current ? (current.penalty ?? -99) : 0;
     h.incapacitated = filled >= n;
     h.dead = h.bashing + h.lethal + h.aggravated > n;
-    if (h.dead) h.status = "Dead";
-    if (mook && filled >= n && !h.dead) h.status = "Out of the fight";
+    if (h.dead) h.status = t("MTA20.Actor.Health.Dead");
+    if (mook && filled >= n && !h.dead) h.status = t("MTA20.Actor.Health.OutOfFight");
     h.mook = mook;
     // Recovery time (M20 pp. 406, 446): each level by its row, bashing in hours, lethal and aggravated in days.
     let hours = 0, days = 0;
     levels.forEach((l, i) => { const row = Math.min(i, 6); if (l.state === "bashing") hours += HEAL_HOURS[row]; else if (l.state) days += HEAL_DAYS[row]; });
-    h.healText = !filled ? "" : `Heals in about ${[days ? fmtDays(days) : "", hours ? `${hours} hour${hours > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ")} of rest${days && filled >= 3 ? "; untreated lethal wounds below Hurt get worse daily (p. 407)" : ""}.`;
-    h.move = mook ? "" : MOVE[Math.min(filled, MOVE.length - 1)];
+    h.healText = !filled ? "" : healText(days, hours, !!days && filled >= 3);
+    h.move = mook ? "" : moveText(Math.min(filled, MOVE.length - 1));
   }
 
   get woundPenalty() { return this.health.penalty <= -99 ? 0 : this.health.penalty; }
@@ -81,8 +82,17 @@ class CharacterData extends foundry.abstract.TypeDataModel {
 const MOOK_LEVELS = [{ key: "healthy", label: "Healthy", penalty: 0 }, { key: "hurt", label: "Hurt", penalty: -1 }, { key: "wounded", label: "Wounded", penalty: -2 }, { key: "crippled", label: "Crippled", penalty: -5 }];
 const HEAL_HOURS = [1, 1, 1, 1, 3, 6, 12];
 const HEAL_DAYS = [1, 3, 7, 30, 60, 90, 150];
-const MOVE = ["", "", "", "half normal movement", "no running", "hobble 3 yards a turn", "crawl 1 yard a turn", "cannot move"];
-const fmtDays = d => d >= 60 ? `${Math.round(d / 30)} months` : d >= 14 ? `${Math.round(d / 7)} weeks` : `${d} day${d > 1 ? "s" : ""}`;
+/** Movement by levels filled (M20 p. 406): "" or the key of what's left. */
+const MOVE = ["", "", "", "Half", "NoRunning", "Hobble", "Crawl", "None"];
+const moveText = i => MOVE[i] ? t(`MTA20.Actor.Health.Move.${MOVE[i]}`) : "";
+const fmtDays = d => d >= 60 ? t("MTA20.Actor.Health.Months", { n: Math.round(d / 30) }) : d >= 14 ? t("MTA20.Actor.Health.Weeks", { n: Math.round(d / 7) })
+  : t(d > 1 ? "MTA20.Actor.Health.Days" : "MTA20.Actor.Health.Day", { n: d });
+const fmtHours = h => t(h > 1 ? "MTA20.Actor.Health.Hours" : "MTA20.Actor.Health.Hour", { n: h });
+/** "Heals in about 11 days and 4 hours of rest." (with the warning about untreated lethal wounds when it applies). */
+function healText(days, hours, worse) {
+  const time = days && hours ? t("MTA20.Actor.Health.DaysAndHours", { days: fmtDays(days), hours: fmtHours(hours) }) : days ? fmtDays(days) : fmtHours(hours);
+  return t(worse ? "MTA20.Actor.Health.HealsWorse" : "MTA20.Actor.Health.Heals", { time });
+}
 
 export class MageData extends CharacterData {
   static defineSchema() {
@@ -172,7 +182,7 @@ export class SpiritData extends foundry.abstract.TypeDataModel {
   }
 
   prepareDerivedData() {
-    // Spirits roll Willpower for initiative, attack with Willpower, damage with Rage, soak with Willpower (M20 p. 418).
+    // Spirits roll Willpower for initiative, attack with Willpower, damage with Rage, soak with Willpower (M20 p. 417).
     this.initiative = { rating: this.willpower.max + this.initiativeBonus };
     // Essence doubles as the spirit's health.
     this.health = { value: this.essence.value, max: this.essence.max, penalty: 0 };

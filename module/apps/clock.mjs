@@ -11,12 +11,14 @@
  *  - Ages: a character's birth date (or an age typed in, turned into one), the age from the clock, "doesn't age";
  *    birthdays show up when time passes.
  *  - Downtime recovery (world setting, off by default), by the M20 rules, for player characters, also in "While time
- *    passed": healing on the Healing Damage chart (p. 407; times add up, the worst level first; medical care needed for
- *    bashing at Wounded or worse and lethal or aggravated at Injured or worse, p. 409); a point of Willpower a day for a
- *    good night's sleep (p. 332); Paradox under 5 fading a point a week if the mage does nothing overtly magickal
- *    (p. 550; permanent Paradox stays); a Node's Quintessence each week (p. 321: the Storyteller sets the rate, 2 per
+ *    passed": healing on the Healing Damage chart (p. 406; times add up, the worst level first; medical care needed for
+ *    bashing at Wounded or worse and lethal or aggravated at Injured or worse, p. 408); a point of Willpower a day for a
+ *    good night's sleep (p. 331); Paradox under 5 fading a point a week if the mage does nothing overtly magickal
+ *    (p. 549; permanent Paradox stays); a Node's Quintessence each week (p. 320: the Storyteller sets the rate, 2 per
  *    dot suggested, half as free Quintessence, half as Tass).
  */
+import { t as tr } from "../i18n.mjs";
+
 const { DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
@@ -53,7 +55,7 @@ export function parseSpan(text) {
 }
 
 export async function advance(seconds) {
-  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller moves the clock.");
+  if (!game.user.isGM) return ui.notifications.warn(tr("MTA20.Clock.Warn.GMOnly"));
   if (!seconds) return;
   await game.time.advance(seconds);
 }
@@ -112,12 +114,12 @@ export function birthdaysBetween(from, to) {
 /* ---------------- downtime recovery (M20) ---------------- */
 
 const HOUR = 3600;
-/** Healing Damage chart (M20 p. 407), seconds per health level. */
+/** Healing Damage chart (M20 p. 406), seconds per health level. */
 const HEAL = {
   bashing: { bruised: HOUR, hurt: HOUR, injured: HOUR, wounded: HOUR, mauled: 3 * HOUR, crippled: 6 * HOUR, incapacitated: 12 * HOUR },
   lethal: { bruised: DAY, hurt: 3 * DAY, injured: 7 * DAY, wounded: 30 * DAY, mauled: 60 * DAY, crippled: 90 * DAY, incapacitated: 150 * DAY }
 };
-/** Levels that heal only with medical care (Medicine 2+) or Life magick (M20 p. 409). */
+/** Levels that heal only with medical care (Medicine 2+) or Life magick (M20 p. 408). */
 const NEEDS_CARE = { bashing: new Set(["wounded", "mauled", "crippled", "incapacitated"]), lethal: new Set(["injured", "wounded", "mauled", "crippled", "incapacitated"]) };
 export const recoveryOn = () => !!S("downtimeRecovery");
 
@@ -136,7 +138,7 @@ export function downtimeFor(actor, seconds, { care = true } = {}) {
   while (a + l + b > 0) {
     const i = Math.min(a + l + b, keys.length) - 1, key = keys[i] ?? "incapacitated";
     const type = b > 0 ? "bashing" : l > 0 ? "lethal" : "aggravated", table = type === "bashing" ? "bashing" : "lethal";
-    if (!care && NEEDS_CARE[table].has(key)) { out.blocked = `${type} at ${key} needs medical care`; left = 0; break; }
+    if (!care && NEEDS_CARE[table].has(key)) { out.blocked = tr("MTA20.Clock.Downtime.NeedsCare", { type: tr(`MTA20.Clock.Damage.${type}`), level: tr(`MTA20.Clock.Level.${key}`) }); left = 0; break; }
     const need = HEAL[table][key] ?? HEAL[table].incapacitated;
     if (left < need) break;
     left -= need; out.heal[type]++;
@@ -146,26 +148,38 @@ export function downtimeFor(actor, seconds, { care = true } = {}) {
   const days = Math.floor(seconds / DAY), weeks = Math.floor(seconds / (7 * DAY));
   // Willpower: a point for each night's sleep.
   if (sys.willpower) out.wp = Math.max(0, Math.min(days, (sys.willpower.max ?? 0) - (sys.willpower.value ?? 0)));
-  // Paradox under 5 fades a point a week (permanent Paradox stays).
+  // A Paradox pool under 5 fades a point a week (M20 p. 549). The pool counts permanent points too; those never fade.
   const w = sys.wheel;
   if (w) {
     const fading = (w.paradox ?? 0) - (w.permanent ?? 0);
-    if (fading > 0 && fading < 5) out.paradox = Math.min(fading, weeks);
-    // A Node's Quintessence each week: half free (onto the wheel, if there's room), half as Tass.
+    if (fading > 0 && (w.paradox ?? 0) < 5) out.paradox = Math.min(fading, weeks);
+    // A Node's Quintessence each week: half free (onto the wheel), half as Tass. The free half fills the wheel only up to
+    // the Avatar rating, the most personal Quintessence a mage can store (M20 p. 332), and never into the Paradox points
+    // (p. 331: Quintessence stops when it reaches them). Quintessence already above the Avatar rating stays.
     const node = actor.items?.filter(it => it.type === "background" && /\bnode\b/i.test(it.name)).reduce((n, it) => n + (Number(it.system?.value) || 0), 0) ?? 0;
     if (node > 0 && weeks > 0) {
       const total = Math.round((Number(S("nodeQuintessence")) || 2) * node * weeks);
-      const room = Math.max(0, 20 - (w.quintessence ?? 0) - Math.max(0, (w.paradox ?? 0) - out.paradox));
-      out.quint = Math.min(room, Math.ceil(total / 2)); out.tass = Math.floor(total / 2);
+      out.quint = Math.min(quintRoom(actor, out.paradox), Math.ceil(total / 2)); out.tass = Math.floor(total / 2);
     }
   }
   return out;
 }
+/** The Avatar (or Genius) Background rating: the most personal Quintessence a mage can store (M20 p. 332). */
+export const avatarRating = actor => actor?.items?.find?.(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system?.value ?? 0;
+/**
+ * Room for Quintessence absorbed at a Node: up to the Avatar rating, and short of the Paradox on the shared 20-box wheel
+ * (M20 pp. 331-332). faded: Paradox points fading in the same downtime, which free their boxes.
+ */
+export function quintRoom(actor, faded = 0) {
+  const w = actor?.system?.wheel ?? {}, q = w.quintessence ?? 0;
+  const wheelRoom = 20 - q - Math.max(0, (w.paradox ?? 0) - faded);
+  return Math.max(0, Math.min(wheelRoom, avatarRating(actor) - q));
+}
 /** What it means, in words. */
 export function downtimeText(r) {
-  const heal = Object.entries(r.heal).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(", ");
-  return [heal ? `heals ${heal}` : "", r.blocked ? `(${r.blocked})` : "", r.wp ? `+${r.wp} Willpower` : "", r.paradox ? `−${r.paradox} Paradox (if no overt magick)` : "",
-    r.quint ? `+${r.quint} Quintessence from their Node` : "", r.tass ? `${r.tass} Tass gathered` : ""].filter(Boolean).join("; ");
+  const heal = Object.entries(r.heal).filter(([, n]) => n).map(([k, n]) => tr("MTA20.Clock.Downtime.HealPart", { n, type: tr(`MTA20.Clock.Damage.${k}`) })).join(", ");
+  return [heal ? tr("MTA20.Clock.Downtime.Heals", { list: heal }) : "", r.blocked ? `(${r.blocked})` : "", r.wp ? tr("MTA20.Clock.Downtime.Willpower", { n: r.wp }) : "", r.paradox ? tr("MTA20.Clock.Downtime.Paradox", { n: r.paradox }) : "",
+    r.quint ? tr("MTA20.Clock.Downtime.Quintessence", { n: r.quint }) : "", r.tass ? tr("MTA20.Clock.Downtime.Tass", { n: r.tass }) : ""].filter(Boolean).join("; ");
 }
 const hasAny = r => Object.values(r.heal).some(Boolean) || r.wp || r.paradox || r.quint || r.tass || r.blocked;
 /** Apply one character's recovery. */
@@ -179,7 +193,8 @@ export async function applyDowntime(actor, r, { health = true, wp = true, parado
   }
   if (wp && r.wp) upd["system.willpower.value"] = Math.min(sys.willpower.max, sys.willpower.value + r.wp);
   if (paradox && r.paradox) upd["system.wheel.paradox"] = Math.max(sys.wheel.permanent ?? 0, sys.wheel.paradox - r.paradox);
-  if (quint && r.quint) upd["system.wheel.quintessence"] = Math.min(20, sys.wheel.quintessence + r.quint);
+  // Paradox fading is applied first, so its boxes are free; the Avatar rating is still the most it holds (M20 p. 332).
+  if (quint && r.quint) upd["system.wheel.quintessence"] = sys.wheel.quintessence + Math.min(r.quint, quintRoom(actor, paradox ? r.paradox : 0));
   if (Object.keys(upd).length) await actor.update(upd);
 }
 
@@ -208,20 +223,21 @@ export async function reviewDue(due, from, to, { downtime = [], birthdays = [] }
   const C = await import("./chronicle.mjs");
   const c = C.chronicle();
   const box = (n, on = true) => `<input type="checkbox" name="${n}" ${on ? "checked" : ""}>`;
-  const sch = due.schemes.map((s, i) => `<tr><td>${box(`s${i}`)}</td><td><b>${esc(s.name)}</b></td><td>advances ${s.steps > 1 ? `${s.steps} stages` : "a stage"}, to ${s.to + 1}: ${esc(s.stage)}</td></tr>`).join("");
-  const con = due.consequences.map((x, i) => `<tr><td><select name="c${i}"><option value="landed">Lands now</option><option value="keep">Not yet</option><option value="dropped">Drop it</option></select></td><td colspan="2">${esc(x.effect)} <small>(due ${esc(fmtDay(x.due))})</small></td></tr>`).join("");
+  const sch = due.schemes.map((s, i) => `<tr><td>${box(`s${i}`)}</td><td><b>${esc(s.name)}</b></td><td>${tr(s.steps > 1 ? "MTA20.Clock.Review.AdvancesMany" : "MTA20.Clock.Review.AdvancesOne", { n: s.steps, to: s.to + 1, stage: esc(s.stage) })}</td></tr>`).join("");
+  const con = due.consequences.map((x, i) => `<tr><td><select name="c${i}"><option value="landed">${tr("MTA20.Clock.Review.LandsNow")}</option><option value="keep">${tr("MTA20.Clock.Review.NotYet")}</option><option value="dropped">${tr("MTA20.Clock.Review.DropIt")}</option></select></td><td colspan="2">${esc(x.effect)} <small>${tr("MTA20.Clock.Review.Due", { date: esc(fmtDay(x.due)) })}</small></td></tr>`).join("");
   const ai = (await import("../ai/providers.mjs")).aiReady();
+  const nothing = tr("MTA20.Clock.Review.Nothing");
   const a = await DialogV2.prompt({
-    window: { title: "While time passed", icon: "fa-solid fa-hourglass-half", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 720 },
-    content: `<p><b>${esc(fmt(from))}</b> → <b>${esc(fmt(to))}</b>.${sch || con ? " What the chronicle says happened in between." : ""}${sch ? " Untick a scheme the characters held back (its next stage is put off by its pace)." : ""}</p>
-      ${sch ? `<h4 class="mta-subhead">Schemes</h4><table class="mta-outcome-cast">${sch}</table>` : ""}
-      ${con ? `<h4 class="mta-subhead">Consequences due</h4><table class="mta-outcome-cast">${con}</table>` : ""}
-      ${downtime.length ? `<h4 class="mta-subhead">Downtime <small>(M20 recovery)</small></h4><table class="mta-outcome-cast mta-downtime">${downtime.map((d, i) => `<tr><td>${box(`d${i}`)}</td><td><b>${esc(d.actor.name)}</b></td>
-        <td><span data-care-on>${esc(downtimeText(d.care) || "nothing")}</span><span data-care-off hidden>${esc(downtimeText(d.alone) || "nothing")}</span>
-        <br><label class="mta-check"><input type="checkbox" name="care${i}" checked data-care="${i}"> Rest and medical care</label></td></tr>`).join("")}</table>` : ""}
-      ${birthdays.length ? `<p><i class="fa-solid fa-cake-candles"></i> ${birthdays.map(b => `${esc(b.actor.name)} turns ${b.age}`).join("; ")}.</p>` : ""}
-      ${ai ? `<label class="mta-check"><input type="checkbox" name="rumours"> Then write Word on the street for the players</label>` : ""}`,
-    ok: { label: "Apply", icon: "fa-solid fa-check", callback: (ev, btn) => {
+    window: { title: "MTA20.Clock.Review.Title", icon: "fa-solid fa-hourglass-half", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 720 },
+    content: `<p><b>${esc(fmt(from))}</b> → <b>${esc(fmt(to))}</b>.${sch || con ? ` ${tr("MTA20.Clock.Review.Between")}` : ""}${sch ? ` ${tr("MTA20.Clock.Review.Untick")}` : ""}</p>
+      ${sch ? `<h4 class="mta-subhead">${tr("MTA20.Clock.Review.Schemes")}</h4><table class="mta-outcome-cast">${sch}</table>` : ""}
+      ${con ? `<h4 class="mta-subhead">${tr("MTA20.Clock.Review.ConsequencesDue")}</h4><table class="mta-outcome-cast">${con}</table>` : ""}
+      ${downtime.length ? `<h4 class="mta-subhead">${tr("MTA20.Clock.Review.Downtime")}</h4><table class="mta-outcome-cast mta-downtime">${downtime.map((d, i) => `<tr><td>${box(`d${i}`)}</td><td><b>${esc(d.actor.name)}</b></td>
+        <td><span data-care-on>${esc(downtimeText(d.care) || nothing)}</span><span data-care-off hidden>${esc(downtimeText(d.alone) || nothing)}</span>
+        <br><label class="mta-check"><input type="checkbox" name="care${i}" checked data-care="${i}"> ${tr("MTA20.Clock.Review.Care")}</label></td></tr>`).join("")}</table>` : ""}
+      ${birthdays.length ? `<p><i class="fa-solid fa-cake-candles"></i> ${tr("MTA20.Clock.Review.Birthdays", { list: birthdays.map(b => tr("MTA20.Clock.Review.Turns", { name: esc(b.actor.name), age: b.age })).join("; ") })}</p>` : ""}
+      ${ai ? `<label class="mta-check"><input type="checkbox" name="rumours"> ${tr("MTA20.Clock.Review.Rumours")}</label>` : ""}`,
+    ok: { label: "MTA20.Common.Apply", icon: "fa-solid fa-check", callback: (ev, btn) => {
       const f = btn.form.elements;
       return { schemes: due.schemes.map((s, i) => ({ ...s, apply: !!f[`s${i}`]?.checked })), consequences: due.consequences.map((x, i) => ({ ...x, set: f[`c${i}`]?.value ?? "keep" })), rumours: !!f.rumours?.checked,
         downtime: downtime.map((d, i) => ({ ...d, apply: !!f[`d${i}`]?.checked, care: !!f[`care${i}`]?.checked })) };
@@ -250,7 +266,7 @@ export async function reviewDue(due, from, to, { downtime = [], birthdays = [] }
   await C.saveChronicle(c);
   // Recovery as the box said: with rest and medical care, or without.
   for (const d of a.downtime ?? []) if (d.apply) await applyDowntime(d.actor, downtimeFor(d.actor, to - from, { care: d.care }));
-  if (a.rumours) { try { await C.rumoursWithReview(); } catch (err) { ui.notifications.warn(`No rumours: ${err.message}`); } }
+  if (a.rumours) { try { await C.rumoursWithReview(); } catch (err) { ui.notifications.warn(tr("MTA20.Rumours.NoRumours", { error: err.message })); } }
   return true;
 }
 
@@ -297,7 +313,7 @@ function stamp() {
   // The chat card's time shows the in-game date on hover.
   Hooks.on("renderChatMessageHTML", (m, html) => {
     const on = m.getFlag("mta20", "on"); if (on == null) return;
-    const ts = html.querySelector(".message-timestamp"); if (ts) ts.dataset.tooltip = `In game: ${fmt(on)}`;
+    const ts = html.querySelector(".message-timestamp"); if (ts) ts.dataset.tooltip = tr("MTA20.Clock.InGame", { date: fmt(on) });
   });
 }
 
@@ -307,15 +323,15 @@ export function registerClock() {
   game.settings.register("mta20", "chronicleStart", { scope: "world", config: false, type: String, default: "" });
   game.settings.register("mta20", "timeTrip", { scope: "world", config: false, type: Object, default: {} });
   game.settings.register("mta20", "backwardTravel", {
-    name: "Backward time travel", hint: "M20 p. 523: going back in time is extremely difficult (+3 difficulty, always vulgar, Paradox stacks) but possible, at the Storyteller's discretion (p. 524). How Do You DO That? p. 13 lets a chronicle rule it out.",
-    scope: "world", config: true, type: String, default: "allowed", choices: { allowed: "Allowed, by the book's rules", forbidden: "Not in this chronicle" }
+    name: "MTA20.Settings.backwardTravel.Name", hint: "MTA20.Settings.backwardTravel.Hint",
+    scope: "world", config: true, type: String, default: "allowed", choices: { allowed: "MTA20.Settings.backwardTravel.Choices.allowed", forbidden: "MTA20.Settings.backwardTravel.Choices.forbidden" }
   });
   game.settings.register("mta20", "downtimeRecovery", {
-    name: "Downtime recovery (M20)", hint: "When the story's clock moves on, player characters recover by the M20 rules: healing (Healing Damage chart, with or without medical care), a point of Willpower a night, small Paradox fading a point a week, and their Node's Quintessence. You approve it in While time passed.",
+    name: "MTA20.Settings.downtimeRecovery.Name", hint: "MTA20.Settings.downtimeRecovery.Hint",
     scope: "world", config: true, type: Boolean, default: false
   });
   game.settings.register("mta20", "nodeQuintessence", {
-    name: "Node Quintessence per dot, per week", hint: "M20 p. 321 leaves it to the Storyteller: 2 suggested (half free Quintessence, half Tass); a high-magick chronicle might give 5 or 10, a dying one 1.",
+    name: "MTA20.Settings.nodeQuintessence.Name", hint: "MTA20.Settings.nodeQuintessence.Hint",
     scope: "world", config: true, type: Number, default: 2, range: { min: 0, max: 10, step: 1 }
   });
   // An age typed on the sheet becomes a birth date; "Doesn't age" keeps the age it had.
@@ -351,9 +367,9 @@ export function registerClock() {
     const arg = m[1].trim();
     if (arg && game.user.isGM) {
       const s = parseSpan(arg);
-      if (s == null) ui.notifications.warn(`"${arg}" isn't an amount of time: try +3d, 2 weeks, 6h or -1h.`);
-      else advance(s).then(() => ui.notifications.info(`It's now ${fmt()}.`));
-    } else ChatMessage.implementation.create({ content: `<p><i class="fa-solid fa-clock"></i> ${esc(fmt())}</p>`, whisper: [game.user.id], speaker: { alias: "The clock" } });
+      if (s == null) ui.notifications.warn(tr("MTA20.Clock.Warn.BadSpanTry", { text: arg }));
+      else advance(s).then(() => ui.notifications.info(tr("MTA20.Clock.Notify.ItsNow", { date: fmt() })));
+    } else ChatMessage.implementation.create({ content: `<p><i class="fa-solid fa-clock"></i> ${esc(fmt())}</p>`, whisper: [game.user.id], speaker: { alias: tr("MTA20.Clock.Speaker") } });
     return false;
   });
 }

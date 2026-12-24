@@ -11,6 +11,9 @@
  *   menu), or closed; "/cost" in chat, or the button in the AI settings, opens it again. Open or closed and where it was
  *   are remembered per browser.
  */
+import { tierAllows } from "../tiers.mjs";
+import { t as tr } from "../i18n.mjs";
+
 const KEY = "mta20.aiSession";
 const blank = () => ({ start: Date.now(), requests: 0, input: 0, cached: 0, cacheWrite: 0, output: 0, reasoning: 0, cost: 0, unpriced: 0,
   images: 0, videos: 0, speech: 0, music: 0, sfx: 0, by: {} });
@@ -35,10 +38,21 @@ export function featureFromStack() {
   const stack = new Error().stack ?? "";
   for (const m of stack.matchAll(/\/module\/(?:[\w-]+\/)*([\w-]+)\.mjs/g)) {
     if (PLUMBING.has(m[1])) continue;
+    // The co-GM's tools (apps/cogm-tools/*.mjs) are the co-GM, whichever file holds them.
+    if (m[0].includes("/cogm-tools/")) return "Co-GM";
     return FEATURES[m[1]] ?? m[1].replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
   }
   return "Other";
 }
+
+/**
+ * Feature and provider names are stored in English in the totals (and keyed by them): shown in Foundry's language
+ * where the system knows the name (MTA20.Usage.Feature.<id>, MTA20.Usage.Provider.<label>), else as stored.
+ */
+const FEATURE_ID = Object.fromEntries([...Object.entries(FEATURES), ["other", "Other"], ["earlier", "Earlier"]].reverse()
+  .map(([file, name]) => [name, file.replace(/(^|-)(.)/g, (m, a, c) => c.toUpperCase())]));   // the first file of a name
+const featureLabel = name => FEATURE_ID[name] ? tr(`MTA20.Usage.Feature.${FEATURE_ID[name]}`) : name;
+const providerLabel = name => name === "Earlier" ? tr("MTA20.Usage.Earlier") : name === "Unknown" ? tr("MTA20.Usage.UnknownProvider") : name;
 
 export function sessionUsage() {
   try { return { ...blank(), ...JSON.parse(sessionStorage.getItem(KEY) ?? "{}") }; } catch { return blank(); }
@@ -91,13 +105,14 @@ export function resetSessionUsage() { save(blank()); }
 const k = v => v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}k` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(v);
 const usd = c => !c ? "$0.00" : `$${c < 0.01 ? c.toFixed(4) : c < 1 ? c.toFixed(3) : c.toFixed(2)}`;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
-const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+/** "1 picture" / "3 pictures": MTA20.Usage.Count.<what>.One / .Other, each a whole phrase with {n}. */
+const plural = (n, what) => tr(`MTA20.Usage.Count.${what}.${n === 1 ? "One" : "Other"}`, { n });
 const costText = r => `${usd(r.cost)}${r.unpriced ? "+" : ""}`;
 
 /** What was made, in a line. */
 function madeLine(t) {
-  return [t.images ? plural(t.images, "picture") : "", t.videos ? plural(t.videos, "video") : "", t.speech ? `${plural(t.speech, "passage")} read aloud` : "",
-    t.music ? plural(t.music, "music track") : "", t.sfx ? plural(t.sfx, "sound effect") : ""].filter(Boolean).join(" · ");
+  return [t.images ? plural(t.images, "Picture") : "", t.videos ? plural(t.videos, "Video") : "", t.speech ? plural(t.speech, "ReadAloud") : "",
+    t.music ? plural(t.music, "MusicTrack") : "", t.sfx ? plural(t.sfx, "SoundEffect") : ""].filter(Boolean).join(" · ");
 }
 
 /** Rows of the breakdown, summed by provider, by feature, or by both; costliest first. Use from before the breakdown began shows as "Earlier". */
@@ -121,7 +136,7 @@ export class AiCostTracker extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "mta-ai-cost",
     classes: ["mta20", "mta-ai-cost"],
-    window: { title: "AI cost", icon: "fa-solid fa-coins", minimizable: true, resizable: true },
+    window: { title: "MTA20.Usage.WindowTitle", icon: "fa-solid fa-coins", minimizable: true, resizable: true },
     position: { width: 340, height: "auto" },
     actions: {
       scope: AiCostTracker.#onScope,
@@ -155,29 +170,29 @@ export class AiCostTracker extends ApplicationV2 {
   /** Title: the costs, so a minimized window still shows them. */
   get title() {
     const t = sessionUsage(), a = allTimeUsage();
-    return `AI cost: ${usd(t.cost)}${t.unpriced ? "+" : ""} session · ${usd(a.cost)}${a.unpriced ? "+" : ""} all`;
+    return tr("MTA20.Usage.Title", { session: `${usd(t.cost)}${t.unpriced ? "+" : ""}`, all: `${usd(a.cost)}${a.unpriced ? "+" : ""}` });
   }
 
   async _renderHTML() {
     const { scope, group } = this.view;
     const t = scope === "all" ? allTimeUsage() : sessionUsage();
-    const since = scope === "all" ? (t.since ? `since ${new Date(t.since).toLocaleDateString()}` : "")
-      : `since ${new Date(t.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    const since = scope === "all" ? (t.since ? tr("MTA20.Usage.Since", { when: new Date(t.since).toLocaleDateString() }) : "")
+      : tr("MTA20.Usage.Since", { when: new Date(t.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
     const rows = breakdown(t, group);
     const tokens = t.input + t.cached + t.cacheWrite + t.output;
     const btn = (action, value, label, on) => `<button type="button" data-action="${action}" data-value="${value}" class="${on ? "active" : ""}">${label}</button>`;
-    const head = group === "both" ? "<th>Provider</th><th>Feature</th>" : `<th>${group === "provider" ? "Provider" : "Feature"}</th>`;
-    const cells = r => group === "both" ? `<td>${esc(r.earlier ? "" : r.provider)}</td><td>${esc(r.feature)}</td>` : `<td>${esc(group === "provider" ? r.provider : r.feature)}</td>`;
+    const head = group === "both" ? `<th>${tr("MTA20.Usage.Provider")}</th><th>${tr("MTA20.Usage.FeatureHead")}</th>` : `<th>${group === "provider" ? tr("MTA20.Usage.Provider") : tr("MTA20.Usage.FeatureHead")}</th>`;
+    const cells = r => group === "both" ? `<td>${esc(r.earlier ? "" : providerLabel(r.provider))}</td><td>${esc(featureLabel(r.feature))}</td>` : `<td>${esc(group === "provider" ? providerLabel(r.provider) : featureLabel(r.feature))}</td>`;
     const html = `
-      <div class="mta-cost-tabs">${btn("scope", "session", "This session", scope === "session")}${btn("scope", "all", "All sessions", scope === "all")}</div>
-      <div class="mta-cost-sum"><b>${costText(t)}</b> <span>${plural(t.requests, "request")} · ${k(tokens)} tokens${since ? ` · ${since}` : ""}</span>
-        ${scope === "session" ? `<a data-action="reset" data-tooltip="Start this session's total again"><i class="fa-solid fa-rotate-left"></i></a>` : ""}</div>
+      <div class="mta-cost-tabs">${btn("scope", "session", tr("MTA20.Usage.ThisSession"), scope === "session")}${btn("scope", "all", tr("MTA20.Usage.AllSessions"), scope === "all")}</div>
+      <div class="mta-cost-sum"><b>${costText(t)}</b> <span>${tr(since ? "MTA20.Usage.SumSince" : "MTA20.Usage.Sum", { requests: plural(t.requests, "Request"), tokens: k(tokens), since })}</span>
+        ${scope === "session" ? `<a data-action="reset" data-tooltip="${tr("MTA20.Usage.ResetTip")}"><i class="fa-solid fa-rotate-left"></i></a>` : ""}</div>
       ${madeLine(t) ? `<div class="mta-cost-made">${madeLine(t)}</div>` : ""}
-      <div class="mta-cost-tabs mta-cost-group">By ${btn("group", "provider", "provider", group === "provider")}${btn("group", "feature", "feature", group === "feature")}${btn("group", "both", "both", group === "both")}</div>
-      ${rows.length ? `<table class="mta-cost-table"><thead><tr>${head}<th>Req.</th><th>Cost</th></tr></thead><tbody>`
+      <div class="mta-cost-tabs mta-cost-group">${tr("MTA20.Usage.By", { provider: btn("group", "provider", tr("MTA20.Usage.ByProvider"), group === "provider"), feature: btn("group", "feature", tr("MTA20.Usage.ByFeature"), group === "feature"), both: btn("group", "both", tr("MTA20.Usage.ByBoth"), group === "both") })}</div>
+      ${rows.length ? `<table class="mta-cost-table"><thead><tr>${head}<th>${tr("MTA20.Usage.Requests")}</th><th>${tr("MTA20.Usage.Cost")}</th></tr></thead><tbody>`
         + rows.map(r => `<tr>${cells(r)}<td>${r.requests}</td><td>${costText(r)}</td></tr>`).join("") + `</tbody></table>`
-        : `<p class="mta-hint">No AI use ${scope === "all" ? "yet" : "this session yet"}.</p>`}
-      <p class="mta-hint">This browser only. "+": some requests had no known price. Videos, music and sound effects are estimates.${scope === "all" ? " Reset the all-time total in the AI settings." : ""} Closed? Type <b>/cost</b> in chat.</p>`;
+        : `<p class="mta-hint">${tr(scope === "all" ? "MTA20.Usage.NoneYet" : "MTA20.Usage.NoneThisSession")}</p>`}
+      <p class="mta-hint">${tr(scope === "all" ? "MTA20.Usage.FootAll" : "MTA20.Usage.Foot")}</p>`;
     const div = document.createElement("div");
     div.innerHTML = html;
     return div;
@@ -243,6 +258,8 @@ export function registerUsageTracker() {
   reg("aiCostView", { type: Object, default: {} });
   const refresh = () => {
     const app = AiCostTracker.instance;
+    // The Basic tier hides it (whether it was open is kept for when the tier shows it again).
+    if (!tierAllows("ai")) { if (app.rendered) app.close({ keepOpenState: true }); return; }
     if (app.rendered) return app.render();
     const used = sessionUsage().requests > 0 || allTimeUsage().requests > 0;
     if (game.settings.get("mta20", "aiCostOpen") && (game.user.isGM || used)) AiCostTracker.open();
@@ -250,6 +267,7 @@ export function registerUsageTracker() {
   Hooks.once("ready", refresh);
   Hooks.on("closeDetachedWindow", () => setTimeout(() => AiCostTracker.redock(), 300));
   Hooks.on("mta20AiUsage", refresh);
+  Hooks.on("mta20FeatureTier", refresh);
   Hooks.on("clientSettingChanged", key => { if (key === "mta20.aiUsageTotals" && AiCostTracker.instance.rendered) AiCostTracker.instance.render(); });
   Hooks.on("chatMessage", (log, message) => {
     const text = String(message).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").trim();

@@ -17,6 +17,7 @@ import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { voiceReady, anyVoiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 import { voiceProfile, profileLabel } from "./npc-voice.mjs";
+import { t } from "../i18n.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const FOLDER = "Seekings";
@@ -29,6 +30,8 @@ const ESSENCE = {
   questing: "a wanderer and seeker: it is never finished; it speaks in roads, riddles and doors left open"
 };
 const working = new Set();   // seeking journals the AI is writing for (in this browser)
+/** The Essence as shown ("unknown" is also what the AI is told, in English). */
+const essenceLabel = e => e === "unknown" ? t("MTA20.Seeking.EssenceUnknown") : e;
 
 export function registerSeekings() {
   Hooks.on("updateJournalEntry", (j) => { if (!j.getFlag("mta20", "seeking")) return; maybeOpen(j); refresh(j); maybeAvatarTurn(j); });
@@ -58,30 +61,31 @@ function avatarOf(actor) {
 /* -------------------------------------------- */
 
 export async function startSeeking(actor) {
-  if (!game.user.isGM) throw new Error("The Storyteller starts a Seeking.");
-  if (actor?.type !== "mage") throw new Error("Only mages undertake Seekings.");
-  if (!aiReady()) throw new AiError("The Avatar needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  if (!game.user.isGM) throw new Error(t("MTA20.Seeking.Error.GmOnly"));
+  if (actor?.type !== "mage") throw new Error(t("MTA20.Seeking.Error.MageOnly"));
+  if (!aiReady()) throw new AiError(t("MTA20.Seeking.Error.NeedAi"), { kind: "config" });
   const player = game.users.find(u => !u.isGM && actor.testUserPermission(u, "OWNER"));
   const { DialogV2 } = foundry.applications.api;
   const opts = await DialogV2.wait({
-    window: { title: `Seeking: ${actor.name}`, icon: "fa-solid fa-eye" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p class="mta-hint">${esc(actor.name)}'s Avatar (${esc(avatarOf(actor).essence)} Essence) leads ${player ? esc(player.name) : "you"} through a dream. You can steer it privately, take over the Avatar's lines, or end it at any time, and you decide the outcome.</p>
-      <label>Theme (optional) <input type="text" name="theme" placeholder="e.g. her fear of drowning; the Death card; who she failed"/></label>
-      <label>Exchanges <select name="turns"><option value="4">4 (short)</option><option value="6" selected>6</option><option value="9">9 (long)</option></select></label>
-      ${anyVoiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>The Avatar speaks aloud (${voiceProfile(actor, "avatar")?.voice ? `its own voice: ${esc(profileLabel(actor, "avatar"))}` : "narrator voice"})</span></label>
-        ${voiceProfile(actor, "avatar")?.voice ? "" : `<p class="mta-hint">To give the Avatar a voice of its own, use "Avatar's voice" on the sheet's Biography tab.</p>`}` : ""}
-      ${player ? "" : `<p class="mta-warn">No player owns ${esc(actor.name)}: you will play the mage yourself.</p>`}`,
-    buttons: [{ action: "go", label: "Begin the Seeking", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {
+    window: { title: t("MTA20.Seeking.Title", { name: actor.name }), icon: "fa-solid fa-eye" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p class="mta-hint">${player ? t("MTA20.Seeking.Start.Intro", { name: esc(actor.name), essence: esc(essenceLabel(avatarOf(actor).essence)), player: esc(player.name) })
+        : t("MTA20.Seeking.Start.IntroYou", { name: esc(actor.name), essence: esc(essenceLabel(avatarOf(actor).essence)) })}</p>
+      <label>${t("MTA20.Seeking.Start.Theme")} <input type="text" name="theme" placeholder="${t("MTA20.Seeking.Start.ThemePlaceholder")}"/></label>
+      <label>${t("MTA20.Seeking.Start.Exchanges")} <select name="turns"><option value="4">${t("MTA20.Seeking.Start.Short")}</option><option value="6" selected>6</option><option value="9">${t("MTA20.Seeking.Start.Long")}</option></select></label>
+      ${anyVoiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>${voiceProfile(actor, "avatar")?.voice ? t("MTA20.Seeking.Start.VoiceOwn", { voice: esc(profileLabel(actor, "avatar")) }) : t("MTA20.Seeking.Start.VoiceNarrator")}</span></label>
+        ${voiceProfile(actor, "avatar")?.voice ? "" : `<p class="mta-hint">${t("MTA20.Seeking.Start.VoiceHint")}</p>`}` : ""}
+      ${player ? "" : `<p class="mta-warn">${t("MTA20.Seeking.Start.NoPlayer", { name: esc(actor.name) })}</p>`}`,
+    buttons: [{ action: "go", label: "MTA20.Seeking.Start.Begin", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {
       const f = btn.form.elements; return { theme: f.theme.value.trim(), turns: Number(f.turns.value) || 6, voice: !!f.voice?.checked };
-    } }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
+    } }, { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!opts) return;
   let folder = game.folders.find(f => f.type === "JournalEntry" && f.name === FOLDER);
   folder ??= await Folder.implementation.create({ name: FOLDER, type: "JournalEntry", color: "#2a1745" });
   const ownership = { default: 0, ...(player ? { [player.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } : {}) };
   const date = new Date().toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
-  const j = await JournalEntry.implementation.create({ name: `Seeking: ${actor.name} (${date})`, folder: folder.id, ownership,
-    pages: [{ name: "The Seeking", type: "text", text: { content: "<p><em>The dream has not begun.</em></p>" } }],
+  const j = await JournalEntry.implementation.create({ name: t("MTA20.Seeking.JournalName", { name: actor.name, date }), folder: folder.id, ownership,
+    pages: [{ name: t("MTA20.Seeking.PageName"), type: "text", text: { content: `<p><em>${t("MTA20.Seeking.NotBegun")}</em></p>` } }],
     flags: { mta20: { seeking: { actorId: actor.id, userId: player?.id ?? game.user.id, theme: opts.theme, max: opts.turns, voice: opts.voice,
       status: "active", turns: [], verdict: null, started: Date.now() } } } });
   new SeekingApp(j).render({ force: true });
@@ -152,16 +156,16 @@ async function avatarTurn(j) {
       context: `${av.text}\nThis Avatar's manner: ${av.persona}.\n${s.theme ? `Storyteller's theme: ${s.theme}.` : "No theme: draw it from the mage's life and flaws."}`,
       prompt: `${said.length ? `The Seeking so far:\n${transcript(s)}` : "Open the Seeking: the mage falls asleep or into meditation, and the dream begins."}\n\n${last ? "This is the last turn: bring the dream to its end." : `Turn ${mageTurns + 1} of about ${s.max}.`}` });
     const text = String(res.data?.text ?? "").trim();
-    if (!text) throw new AiError("The Avatar said nothing.");
+    if (!text) throw new AiError(t("MTA20.Seeking.Error.SaidNothing"));
     let audio = null;
     if (s.voice) {
-      if (!anyVoiceReady() || !canUpload()) ui.notifications.warn("The Avatar's turn isn't spoken: set up Voice in the AI Assistant settings (and the Storyteller must be able to upload files).");
+      if (!anyVoiceReady() || !canUpload()) ui.notifications.warn(t("MTA20.Seeking.Warn.NotSpoken"));
       else try { audio = await voiceFor(text, actor); }
-      catch (err) { console.warn("mta20 | avatar voice", err); ui.notifications.warn(`The Avatar's turn isn't spoken: ${err.message}`); }
+      catch (err) { console.warn("mta20 | avatar voice", err); ui.notifications.warn(t("MTA20.Seeking.Warn.NotSpokenError", { error: err.message })); }
     }
     await save(j, x => { x.turns.push({ role: "avatar", text, audio, t: Date.now() }); if (res.data?.end || last) x.status = "ending"; });
     await writeTranscript(j);
-  } catch (err) { ui.notifications.error(`The Avatar couldn't answer: ${err.message}`); }
+  } catch (err) { ui.notifications.error(t("MTA20.Seeking.Error.NoAnswer", { error: err.message })); }
   finally { working.delete(j.id); refresh(j); }
 }
 
@@ -182,10 +186,10 @@ async function playTurn(src) {
 
 async function writeTranscript(j) {
   const s = j.getFlag("mta20", "seeking");
-  const html = s.turns.filter(t => t.role !== "note").map(t => t.role === "avatar" ? `<p class="avatar"><em>${esc(t.text)}</em></p>` : `<p class="mage"><b>${esc(game.actors.get(s.actorId)?.name ?? "The mage")}:</b> ${esc(t.text)}</p>`).join("")
-    + (s.verdict?.shared ? `<hr/><p><b>Out of the dream:</b> <em>${esc(s.verdict.insight)}</em></p>` : "");
+  const html = s.turns.filter(x => x.role !== "note").map(x => x.role === "avatar" ? `<p class="avatar"><em>${esc(x.text)}</em></p>` : `<p class="mage"><b>${esc(game.actors.get(s.actorId)?.name ?? t("MTA20.Seeking.TheMage"))}:</b> ${esc(x.text)}</p>`).join("")
+    + (s.verdict?.shared ? `<hr/><p><b>${t("MTA20.Seeking.OutOfDream")}</b> <em>${esc(s.verdict.insight)}</em></p>` : "");
   const page = j.pages.contents[0];
-  if (page) await page.update({ "text.content": html || "<p><em>The dream has not begun.</em></p>" });
+  if (page) await page.update({ "text.content": html || `<p><em>${t("MTA20.Seeking.NotBegun")}</em></p>` });
 }
 
 /* -------------------------------------------- */
@@ -206,26 +210,27 @@ export class SeekingApp extends ApplicationV2 {
     const el = document.createElement("div");
     el.className = "mta-seeking-body";
     const canVoice = gm && anyVoiceReady() && canUpload();
-    const voiceBtn = t => t.audio ? `<a class="say" data-sk="play" data-t="${t.t}" data-tooltip="Play the Avatar's words again (on this computer)"><i class="fa-solid fa-volume-high"></i></a>`
-      : canVoice ? `<a class="say mta-ai mta-ai-icon" data-sk="voice" data-t="${t.t}" data-tooltip="Read this aloud in the Avatar's voice (for everyone with the Seeking open)"><i class="fa-solid fa-${this.voicing === t.t ? "spinner fa-spin" : "volume-low"}"></i></a>` : "";
-    const turns = s.turns.filter(t => gm || t.role !== "note").map(t => t.role === "avatar"
-      ? `<div class="turn avatar">${voiceBtn(t)}<p>${esc(t.text)}</p></div>`
-      : t.role === "note" ? `<div class="turn note"><i class="fa-solid fa-user-secret"></i> ${esc(t.text)}</div>`
-      : `<div class="turn mage"><b>${esc(actor?.name ?? "You")}</b><p>${esc(t.text)}</p></div>`).join("");
+    const voiceBtn = x => x.audio ? `<a class="say" data-sk="play" data-t="${x.t}" data-tooltip="${t("MTA20.Seeking.Tip.PlayAgain")}"><i class="fa-solid fa-volume-high"></i></a>`
+      : canVoice ? `<a class="say mta-ai mta-ai-icon" data-sk="voice" data-t="${x.t}" data-tooltip="${t("MTA20.Seeking.Tip.ReadAloud")}"><i class="fa-solid fa-${this.voicing === x.t ? "spinner fa-spin" : "volume-low"}"></i></a>` : "";
+    const turns = s.turns.filter(x => gm || x.role !== "note").map(x => x.role === "avatar"
+      ? `<div class="turn avatar">${voiceBtn(x)}<p>${esc(x.text)}</p></div>`
+      : x.role === "note" ? `<div class="turn note"><i class="fa-solid fa-user-secret"></i> ${esc(x.text)}</div>`
+      : `<div class="turn mage"><b>${esc(actor?.name ?? t("MTA20.Seeking.You"))}</b><p>${esc(x.text)}</p></div>`).join("");
     const verdict = s.verdict && (gm || s.verdict.shared) ? `<div class="verdict ${s.verdict.passed ? "pass" : "fail"}">
-        ${gm ? `<p><b>The AI's view: ${s.verdict.passed ? "the mage came through" : "the mage did not come through"}.</b> ${esc(s.verdict.reasoning)}</p>` : ""}
+        ${gm ? `<p><b>${s.verdict.passed ? t("MTA20.Seeking.Verdict.AiPassed") : t("MTA20.Seeking.Verdict.AiFailed")}</b> ${esc(s.verdict.reasoning)}</p>` : ""}
         <p><em>${esc(s.verdict.insight)}</em></p>
-        ${gm && !s.verdict.shared ? `<div class="btns"><a data-sk="share" data-ok="1"><i class="fa-solid fa-check"></i> They passed</a><a data-sk="share" data-ok="0"><i class="fa-solid fa-xmark"></i> They did not</a></div>` : ""}
-        ${gm && s.verdict.shared && s.verdict.passed && !s.verdict.raised ? `<div class="btns"><a data-sk="arete"><i class="fa-solid fa-arrow-up"></i> Raise Arete ${actor?.system.arete ?? "?"} → ${(actor?.system.arete ?? 0) + 1} (${(actor?.system.arete ?? 0) * 8} experience)</a></div>` : ""}
+        ${gm && !s.verdict.shared ? `<div class="btns"><a data-sk="share" data-ok="1"><i class="fa-solid fa-check"></i> ${t("MTA20.Seeking.Verdict.Passed")}</a><a data-sk="share" data-ok="0"><i class="fa-solid fa-xmark"></i> ${t("MTA20.Seeking.Verdict.NotPassed")}</a></div>` : ""}
+        ${gm && s.verdict.shared && s.verdict.passed && !s.verdict.raised ? `<div class="btns"><a data-sk="arete"><i class="fa-solid fa-arrow-up"></i> ${t("MTA20.Seeking.Verdict.RaiseArete", { from: actor?.system.arete ?? "?", to: (actor?.system.arete ?? 0) + 1, xp: (actor?.system.arete ?? 0) * 8 })}</a></div>` : ""}
       </div>` : "";
-    el.innerHTML = `<div class="head">${actor ? `<img src="${esc(actor.img)}" alt=""/>` : ""}<div><b>${esc(actor?.name ?? "")}</b><small>${esc(avatarOf(actor ?? { system: {}, items: [] }).essence)} Essence${s.theme && gm ? ` · theme: ${esc(s.theme)}` : ""}</small></div>
-        <span class="status">${s.status === "active" ? (working.has(this.journal.id) || waiting ? "The Avatar is speaking…" : "Your answer") : s.status === "ending" ? "The dream ends" : "Done"}</span></div>
-      <div class="turns">${turns || `<p class="mta-hint">The dream is beginning…</p>`}</div>${verdict}
+    const essence = esc(essenceLabel(avatarOf(actor ?? { system: {}, items: [] }).essence));
+    el.innerHTML = `<div class="head">${actor ? `<img src="${esc(actor.img)}" alt=""/>` : ""}<div><b>${esc(actor?.name ?? "")}</b><small>${s.theme && gm ? t("MTA20.Seeking.EssenceTheme", { essence, theme: esc(s.theme) }) : t("MTA20.Seeking.Essence", { essence })}</small></div>
+        <span class="status">${s.status === "active" ? (working.has(this.journal.id) || waiting ? t("MTA20.Seeking.Status.Speaking") : t("MTA20.Seeking.Status.YourAnswer")) : s.status === "ending" ? t("MTA20.Seeking.Status.Ending") : t("MTA20.Common.Done")}</span></div>
+      <div class="turns">${turns || `<p class="mta-hint">${t("MTA20.Seeking.Status.Beginning")}</p>`}</div>${verdict}
       <div class="foot">
-        ${mine && s.status === "active" && !waiting ? `<textarea name="answer" rows="3" placeholder="What does ${esc(actor?.name ?? "the mage")} do, say or choose?">${esc(this.draft)}</textarea><button type="button" data-sk="answer"><i class="fa-solid fa-feather"></i> Answer</button>` : ""}
-        ${gm && s.status !== "done" ? `<details class="gm"><summary><i class="fa-solid fa-user-secret"></i> Storyteller</summary>
-          <textarea name="note" rows="2" placeholder="Steer the Avatar's next turn (the player never sees this)"></textarea>
-          <div class="btns"><a data-sk="note"><i class="fa-solid fa-compass"></i> Add note</a><a data-sk="speak"><i class="fa-solid fa-pen"></i> Write the Avatar's next turn myself</a>${waiting && !working.has(this.journal.id) && aiReady() ? `<a data-sk="nudge" class="mta-ai"><i class="fa-solid fa-rotate"></i> Let the Avatar answer</a>` : ""}<a data-sk="end" ${aiReady() ? `class="mta-ai"` : ""}><i class="fa-solid fa-flag-checkered"></i> ${aiReady() ? "End and judge" : "End the dream"}</a></div></details>` : ""}
+        ${mine && s.status === "active" && !waiting ? `<textarea name="answer" rows="3" placeholder="${t("MTA20.Seeking.AnswerPlaceholder", { name: esc(actor?.name ?? t("MTA20.Seeking.TheMageLower")) })}">${esc(this.draft)}</textarea><button type="button" data-sk="answer"><i class="fa-solid fa-feather"></i> ${t("MTA20.Seeking.Answer")}</button>` : ""}
+        ${gm && s.status !== "done" ? `<details class="gm"><summary><i class="fa-solid fa-user-secret"></i> ${t("MTA20.Common.Storyteller")}</summary>
+          <textarea name="note" rows="2" placeholder="${t("MTA20.Seeking.NotePlaceholder")}"></textarea>
+          <div class="btns"><a data-sk="note"><i class="fa-solid fa-compass"></i> ${t("MTA20.Seeking.AddNote")}</a><a data-sk="speak"><i class="fa-solid fa-pen"></i> ${t("MTA20.Seeking.WriteMyself")}</a>${waiting && !working.has(this.journal.id) && aiReady() ? `<a data-sk="nudge" class="mta-ai"><i class="fa-solid fa-rotate"></i> ${t("MTA20.Seeking.LetAnswer")}</a>` : ""}<a data-sk="end" ${aiReady() ? `class="mta-ai"` : ""}><i class="fa-solid fa-flag-checkered"></i> ${aiReady() ? t("MTA20.Seeking.EndJudge") : t("MTA20.Seeking.EndDream")}</a></div></details>` : ""}
       </div>`;
     return el;
   }
@@ -254,7 +259,7 @@ export class SeekingApp extends ApplicationV2 {
       await save(j, s => { s.turns.push({ role: "note", text, t: Date.now() }); });
     } else if (what === "speak") {
       const text = root.querySelector("textarea[name=note]").value.trim();
-      if (!text) return ui.notifications.info("Write the Avatar's words in the Storyteller box first.");
+      if (!text) return ui.notifications.info(t("MTA20.Seeking.Info.WriteFirst"));
       await save(j, s => { s.turns.push({ role: "avatar", text, t: Date.now() }); });
       await writeTranscript(j);
     } else if (what === "nudge") { maybeAvatarTurn(j, { now: true }); }
@@ -285,7 +290,7 @@ async function judge(j) {
   const actor = game.actors.get(s.actorId);
   await save(j, { status: "ending" });
   if (!aiReady()) {
-    await save(j, { verdict: { passed: false, reasoning: "No AI is set up in this browser, so there is no AI judgement: decide yourself whether the mage came through.", insight: "", shared: false } });
+    await save(j, { verdict: { passed: false, reasoning: t("MTA20.Seeking.Verdict.NoAi"), insight: "", shared: false } });
     return;
   }
   const res = await generateStructured({ system: [JUDGE], name: "seeking_judge", schema: JUDGE_SCHEMA, maxTokens: 700, light: false,
@@ -297,14 +302,14 @@ async function raiseArete(j) {
   const s = j.getFlag("mta20", "seeking"), a = game.actors.get(s.actorId);
   const cur = a.system.arete ?? 1, cost = cur * 8, xp = a.system.experience ?? {}, left = (xp.total ?? 0) - (xp.spent ?? 0);
   const { DialogV2 } = foundry.applications.api;
-  const choice = await DialogV2.wait({ window: { title: `Raise Arete: ${a.name}`, icon: "fa-solid fa-arrow-up" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p>Arete ${cur} → ${cur + 1} costs <b>${cost}</b> experience (current rating × 8). ${a.name} has <b>${left}</b> unspent.</p>`,
-    buttons: [{ action: "spend", label: `Raise and spend ${cost}`, icon: "fa-solid fa-arrow-up", default: left >= cost },
-      { action: "free", label: "Raise without spending", icon: "fa-solid fa-gift" }, { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }] });
+  const choice = await DialogV2.wait({ window: { title: t("MTA20.Seeking.Raise.Title", { name: a.name }), icon: "fa-solid fa-arrow-up" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p>${t("MTA20.Seeking.Raise.Content", { from: cur, to: cur + 1, cost, name: a.name, left })}</p>`,
+    buttons: [{ action: "spend", label: t("MTA20.Seeking.Raise.Spend", { cost }), icon: "fa-solid fa-arrow-up", default: left >= cost },
+      { action: "free", label: "MTA20.Seeking.Raise.Free", icon: "fa-solid fa-gift" }, { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }] });
   if (choice !== "spend" && choice !== "free") return;
   const upd = { "system.arete": cur + 1 };
-  if (choice === "spend") { upd["system.experience.spent"] = (xp.spent ?? 0) + cost; upd["system.experience.log"] = `${xp.log ? `${xp.log}\n` : ""}${new Date().toLocaleDateString()}: −${cost} (Arete ${cur} → ${cur + 1}, after a Seeking)`; }
+  if (choice === "spend") { upd["system.experience.spent"] = (xp.spent ?? 0) + cost; upd["system.experience.log"] = `${xp.log ? `${xp.log}\n` : ""}${t("MTA20.Seeking.Raise.Log", { date: new Date().toLocaleDateString(), cost, from: cur, to: cur + 1 })}`; }
   await a.update(upd);
   await save(j, x => { x.verdict.raised = true; });
-  ui.notifications.info(`${a.name}'s Arete is now ${cur + 1}.`);
+  ui.notifications.info(t("MTA20.Seeking.Info.AreteNow", { name: a.name, n: cur + 1 }));
 }

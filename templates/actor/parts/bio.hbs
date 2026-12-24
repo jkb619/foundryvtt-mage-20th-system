@@ -1,46 +1,46 @@
 <section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="bio">
   {{#unless isSpirit}}
   <div class="mta-panel mta-xp">
-    <h3 class="mta-panel-title">Experience</h3>
-    <label>Total <input type="number" name="system.experience.total" value="{{system.experience.total}}"/></label>
-    <label>Spent <input type="number" name="system.experience.spent" value="{{system.experience.spent}}"/></label>
-    <span class="mta-xp-left">Unspent: <b>{{xpLeft}}</b></span>
-    <label class="mta-check mta-xp-spend" data-tooltip="On: raising a trait (or adding a rote) takes its cost from unspent experience, and a raise the character can't afford is refused; lowering a trait gives the points back. Off: dots are free, e.g. while building the character. Costs: M20 p. 336.">
-      <input type="checkbox" name="flags.mta20.xpSpend" {{#if xpSpend}}checked{{/if}}/> Pay with experience</label>
-    {{#if isMage}}<label class="mta-xp-aff" data-tooltip="Affinity Sphere: raising it costs current rating × 7 instead of × 8">Affinity Sphere <select name="flags.mta20.affinity">{{selectOptions xpSphereChoices selected=xpAffinity}}</select></label>{{/if}}
-    {{#if xpLog.length}}<details class="mta-xp-log"><summary>Experience log</summary><ul>{{#each xpLog}}<li>{{this}}</li>{{/each}}</ul></details>{{/if}}
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Experience"}}</h3>
+    <label>{{localize "MTA20.Sheet.Bio.Total"}} <input type="number" name="system.experience.total" value="{{system.experience.total}}"/></label>
+    <label>{{localize "MTA20.Sheet.Bio.Spent"}} <input type="number" name="system.experience.spent" value="{{system.experience.spent}}"/></label>
+    <span class="mta-xp-left">{{{localize "MTA20.Sheet.Bio.Unspent" n=xpLeft}}}</span>
+    <label class="mta-check mta-xp-spend" data-tooltip="{{localize 'MTA20.Sheet.Bio.PayWithXpTip'}}">
+      <input type="checkbox" name="flags.mta20.xpSpend" {{#if xpSpend}}checked{{/if}}/> {{localize "MTA20.Sheet.Bio.PayWithXp"}}</label>
+    {{#if isMage}}<label class="mta-xp-aff" data-tooltip="{{localize 'MTA20.Sheet.Bio.AffinityTip'}}">{{localize "MTA20.Sheet.Bio.AffinitySphere"}} <select name="flags.mta20.affinity">{{selectOptions xpSphereChoices selected=xpAffinity}}</select></label>{{/if}}
+    {{#if xpLog.length}}<details class="mta-xp-log"><summary>{{localize "MTA20.Sheet.Bio.XpLog"}}</summary><ul>{{#each xpLog}}<li>{{this}}</li>{{/each}}</ul></details>{{/if}}
   </div>
   {{/unless}}
   {{#if ageInfo}}
   <div class="mta-panel mta-age">
-    <h3 class="mta-panel-title">Age <small>(on the story's clock)</small></h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Age"}} <small>{{localize "MTA20.Sheet.Bio.AgeClock"}}</small></h3>
     <div class="mta-form-row">
-      <label>Born <input type="date" name="system.identity.born" value="{{ageInfo.born}}" {{#unless editable}}disabled{{/unless}}/></label>
-      <label data-tooltip="Type an age: the birth date is worked out from the story's date ({{ageInfo.today}})">or age <input type="number" name="flags.mta20.setAge" min="0" max="9999" placeholder="{{ageInfo.age}}" style="width:5em" {{#unless editable}}disabled{{/unless}}/></label>
-      <label class="mta-check" data-tooltip="Life magick, a spirit, an Avatar's quirk: the age stays where it is"><input type="checkbox" name="system.identity.ageless" {{#if ageInfo.ageless}}checked{{/if}} {{#unless editable}}disabled{{/unless}}/> Doesn't age</label>
+      <label>{{localize "MTA20.Sheet.Bio.Born"}} <input type="date" name="system.identity.born" value="{{ageInfo.born}}" {{#unless editable}}disabled{{/unless}}/></label>
+      <label data-tooltip="{{localize 'MTA20.Sheet.Bio.SetAgeTip' today=ageInfo.today}}">{{localize "MTA20.Sheet.Bio.OrAge"}} <input type="number" name="flags.mta20.setAge" min="0" max="9999" placeholder="{{ageInfo.age}}" style="width:5em" {{#unless editable}}disabled{{/unless}}/></label>
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.Sheet.Bio.AgelessTip'}}"><input type="checkbox" name="system.identity.ageless" {{#if ageInfo.ageless}}checked{{/if}} {{#unless editable}}disabled{{/unless}}/> {{localize "MTA20.Sheet.Bio.Ageless"}}</label>
       <b class="mta-age-now">{{ageInfo.text}}</b>
     </div>
   </div>
   {{/if}}
   <div class="mta-panel mta-prose">
-    <h3 class="mta-panel-title">Biography</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Biography"}}</h3>
     <prose-mirror name="system.biography" value="{{system.biography}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.biography}}}</prose-mirror>
   </div>
   {{#if isGM}}
   <div class="mta-panel mta-voice-panel">
-    <h3 class="mta-panel-title">Voice <small>(Storyteller)</small></h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Voice"}} <small>{{localize "MTA20.Sheet.Bio.VoiceNote"}}</small></h3>
     <div data-voice-panel></div>
   </div>
   {{#if isMage}}
   <div class="mta-panel mta-voice-panel">
-    <h3 class="mta-panel-title">Avatar's voice <small>(Seekings; Storyteller)</small></h3>
-    <p class="mta-hint">How the mage's Avatar sounds when it speaks in a Seeking. Without one, the narrator voice is used.</p>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.AvatarVoice"}} <small>{{localize "MTA20.Sheet.Bio.AvatarVoiceNote"}}</small></h3>
+    <p class="mta-hint">{{localize "MTA20.Sheet.Bio.AvatarVoiceHint"}}</p>
     <div data-avatar-voice-panel></div>
   </div>
   {{/if}}
   {{/if}}
   <div class="mta-panel mta-prose">
-    <h3 class="mta-panel-title">Storyteller Notes</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.StorytellerNotes"}}</h3>
     <prose-mirror name="system.notes" value="{{system.notes}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.notes}}}</prose-mirror>
   </div>
 </section>

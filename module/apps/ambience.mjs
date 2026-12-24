@@ -12,12 +12,20 @@
  */
 import { generateStructured, aiReady } from "../ai/providers.mjs";
 import { onEveryDocument } from "../detached.mjs";
+import { t } from "../i18n.mjs";
 
 export const LAYERS = {
   room: "Room tone", rain: "Rain", wind: "Wind", city: "City rumble", hum: "Electrical hum", drip: "Dripping water",
   crowd: "Crowd murmur", fire: "Fire crackle", machine: "Machinery drone", night: "Night insects", water: "Water and waves"
 };
 export const SPACES = { open: "Open air", room: "Room", hall: "Large hall", cave: "Cave or tunnel" };
+// LAYERS and SPACES are the English names, for the AI's instructions; these are the lang keys shown in the editor.
+const LAYER_LABEL = {
+  room: "MTA20.Ambience.Layer.room", rain: "MTA20.Ambience.Layer.rain", wind: "MTA20.Ambience.Layer.wind", city: "MTA20.Ambience.Layer.city",
+  hum: "MTA20.Ambience.Layer.hum", drip: "MTA20.Ambience.Layer.drip", crowd: "MTA20.Ambience.Layer.crowd", fire: "MTA20.Ambience.Layer.fire",
+  machine: "MTA20.Ambience.Layer.machine", night: "MTA20.Ambience.Layer.night", water: "MTA20.Ambience.Layer.water"
+};
+const SPACE_LABEL = { open: "MTA20.Ambience.Space.open", room: "MTA20.Ambience.Space.room", hall: "MTA20.Ambience.Space.hall", cave: "MTA20.Ambience.Space.cave" };
 const S = (k, d = null) => { try { return game.settings.get("mta20", k); } catch { return d; } };
 
 /* -------------------------------------------- */
@@ -26,7 +34,7 @@ const S = (k, d = null) => { try { return game.settings.get("mta20", k); } catch
 
 export function registerAmbience() {
   game.settings.register("mta20", "ambienceVolume", {
-    name: "Scene ambience volume", hint: "Background sound for the scene (rain, wind, a city, a cave…), made on this computer. 0 turns it off.",
+    name: "MTA20.Settings.ambienceVolume.Name", hint: "MTA20.Settings.ambienceVolume.Hint",
     scope: "client", config: true, type: Number, default: 0.5, range: { min: 0, max: 1, step: 0.05 }, onChange: () => engine.apply()
   });
   Hooks.on("canvasReady", () => engine.apply());
@@ -36,7 +44,7 @@ export function registerAmbience() {
   Hooks.on("getSceneControlButtons", controls => {
     const sounds = controls.sounds ?? (Array.isArray(controls) ? controls.find(c => c.name === "sounds") : null);
     if (!sounds?.tools || !game.user.isGM) return;
-    const tool = { name: "mtaAmbience", order: 90, title: "Scene ambience (Mage)", icon: "fa-solid fa-wind", button: true, onChange: () => editAmbience() };
+    const tool = { name: "mtaAmbience", order: 90, title: "MTA20.Ambience.Tool", icon: "fa-solid fa-wind", button: true, onChange: () => editAmbience() };
     if (Array.isArray(sounds.tools)) sounds.tools.push(tool); else sounds.tools.mtaAmbience = tool;
   });
   // Browsers only start sound after the player has clicked something: resume then.
@@ -275,17 +283,17 @@ export async function editAmbience(scene = canvas?.scene) {
   if (!game.user.isGM || !scene) return;
   const { DialogV2 } = foundry.applications.api;
   let mix = mixOf(scene) ?? { on: false, space: "room", layers: { room: 0.4 } };
-  const render = () => `<p class="mta-hint">Made live on each player's computer; each player sets their own volume in System Settings.${mix.note ? ` <i>${foundry.utils.escapeHTML(mix.note)}</i>` : ""}</p>
-    <label class="mta-check"><input type="checkbox" name="on" ${mix.on ? "checked" : ""}/><span>Play ambience on this scene</span></label>
-    <label>Space <select name="space">${Object.entries(SPACES).map(([k, v]) => `<option value="${k}" ${mix.space === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-    <div class="mta-amb-layers">${Object.entries(LAYERS).map(([k, v]) => `<label><span>${v}</span><input type="range" name="l.${k}" min="0" max="1" step="0.05" value="${mix.layers?.[k] ?? 0}"/></label>`).join("")}</div>
-    <p class="mta-hint">During combat on this scene a heartbeat and a low drone join in.</p>`;
+  const render = () => `<p class="mta-hint">${t("MTA20.Ambience.Hint")}${mix.note ? ` <i>${foundry.utils.escapeHTML(mix.note)}</i>` : ""}</p>
+    <label class="mta-check"><input type="checkbox" name="on" ${mix.on ? "checked" : ""}/><span>${t("MTA20.Ambience.PlayHere")}</span></label>
+    <label>${t("MTA20.Ambience.Space.Label")} <select name="space">${Object.keys(SPACES).map(k => `<option value="${k}" ${mix.space === k ? "selected" : ""}>${t(SPACE_LABEL[k])}</option>`).join("")}</select></label>
+    <div class="mta-amb-layers">${Object.keys(LAYERS).map(k => `<label><span>${t(LAYER_LABEL[k])}</span><input type="range" name="l.${k}" min="0" max="1" step="0.05" value="${mix.layers?.[k] ?? 0}"/></label>`).join("")}</div>
+    <p class="mta-hint">${t("MTA20.Ambience.CombatHint")}</p>`;
   const read = form => {
     const f = new foundry.applications.ux.FormDataExtended(form).object;
     return { ...mix, on: !!f.on, space: f.space, layers: Object.fromEntries(Object.keys(LAYERS).map(k => [k, Number(f[`l.${k}`]) || 0]).filter(([, v]) => v > 0)) };
   };
   const res = await DialogV2.wait({
-    window: { title: `Ambience: ${scene.navName || scene.name}`, icon: "fa-solid fa-volume-high" }, classes: ["mta20", "mta-dialog", "mta-ambience"], position: { width: 420 }, rejectClose: false,
+    window: { title: t("MTA20.Ambience.Title", { scene: scene.navName || scene.name }), icon: "fa-solid fa-volume-high" }, classes: ["mta20", "mta-dialog", "mta-ambience"], position: { width: 420 }, rejectClose: false,
     content: render(),
     render: (ev, dialog) => {
       // Changes are heard at once (saved on the scene); Cancel puts the old mix back.
@@ -293,9 +301,9 @@ export async function editAmbience(scene = canvas?.scene) {
       dialog.element.querySelector("form")?.addEventListener("input", save);
     },
     buttons: [
-      ...(aiReady() ? [{ action: "ai", label: "Pick with AI", icon: "fa-solid fa-wand-magic-sparkles" }] : []),
-      { action: "save", label: "Done", icon: "fa-solid fa-check", default: true, callback: (ev, btn) => read(btn.form) },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
+      ...(aiReady() ? [{ action: "ai", label: "MTA20.Ambience.PickAi", icon: "fa-solid fa-wand-magic-sparkles" }] : []),
+      { action: "save", label: "MTA20.Common.Done", icon: "fa-solid fa-check", default: true, callback: (ev, btn) => read(btn.form) },
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }]
   });
   if (res === "ai") { await pickAmbience(scene, { on: true }); return editAmbience(scene); }
   if (res && typeof res === "object") await scene.setFlag("mta20", "ambience", res);

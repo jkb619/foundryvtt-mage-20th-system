@@ -1,26 +1,26 @@
 <section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="advantages">
   <div class="mta-columns two">
-    {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Backgrounds" type="background" list=items.backgrounds use="Roll" cols="dots"}}
+    {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Backgrounds" type="background" list=items.backgrounds use="MTA20.Common.Roll" cols="dots"}}
     <div>
-      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Merits" type="merit" list=items.merits cols="merit"}}
-      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Flaws" type="flaw" list=items.flaws cols="merit"}}
+      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Merits" type="merit" list=items.merits cols="merit"}}
+      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Flaws" type="flaw" list=items.flaws cols="merit"}}
     </div>
   </div>
   {{#if isCreature}}
   <div class="mta-panel">
-    <h3 class="mta-panel-title">Creature</h3>
-    <label class="mta-trait"><span class="mta-trait-name">Scale</span><select name="system.scale">{{selectOptions scales selected=system.scale}}</select></label>
-    <label class="mta-stack"><span>Weaknesses</span><textarea name="system.weaknesses" rows="3">{{system.weaknesses}}</textarea></label>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Advantages.Creature"}}</h3>
+    <label class="mta-trait"><span class="mta-trait-name">{{localize "MTA20.Sheet.Advantages.Scale"}}</span><select name="system.scale">{{selectOptions scales selected=system.scale}}</select></label>
+    <label class="mta-stack"><span>{{localize "MTA20.Sheet.Advantages.Weaknesses"}}</span><textarea name="system.weaknesses" rows="3">{{system.weaknesses}}</textarea></label>
   </div>
   {{/if}}
   {{#if isMortal}}
   <div class="mta-panel">
-    <h3 class="mta-panel-title">Other Traits</h3>
-    <div class="mta-trait"><span class="mta-trait-name">True Faith</span>{{mtaDots system.faith 10 "system.faith"}}</div>
-    <div class="mta-trait"><span class="mta-trait-name">Quintessence</span><input type="number" name="system.quintessence" value="{{system.quintessence}}" min="0" max="20"/></div>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Advantages.OtherTraits"}}</h3>
+    <div class="mta-trait"><span class="mta-trait-name">{{localize "MTA20.Sheet.Advantages.TrueFaith"}}</span>{{mtaDots system.faith 10 "system.faith"}}</div>
+    <div class="mta-trait"><span class="mta-trait-name">{{localize "MTA20.Sheet.Label.Quintessence"}}</span><input type="number" name="system.quintessence" value="{{system.quintessence}}" min="0" max="20"/></div>
   </div>
   {{/if}}
-  {{#unless isSpirit}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Powers, Paths & Numina" type="power" list=items.powers use="Roll" cols="power"}}{{/unless}}
-  {{#unless isMage}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Wonders & Devices" type="wonder" list=items.wonders cols="wonder"}}{{/unless}}
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Equipment" type="gear" list=items.gear cols="gear"}}
+  {{#unless isSpirit}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Powers" type="power" list=items.powers use="MTA20.Common.Roll" cols="power"}}{{/unless}}
+  {{#unless isMage}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Wonders" type="wonder" list=items.wonders cols="wonder"}}{{/unless}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Equipment" type="gear" list=items.gear cols="gear"}}
 </section>

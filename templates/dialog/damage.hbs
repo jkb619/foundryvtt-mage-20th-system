@@ -1,11 +1,11 @@
 <form class="mta-roll-form">
   <div class="mta-form-row">
-    <label>Amount <input type="number" name="amount" value="1" min="0" autofocus/></label>
-    <label>Type <select name="type">{{selectOptions types}}</select></label>
+    <label>{{localize "MTA20.Combat.Form.Amount"}} <input type="number" name="amount" value="1" min="0" autofocus/></label>
+    <label>{{localize "MTA20.Combat.Form.Type"}} <select name="type">{{selectOptions types}}</select></label>
   </div>
   <div class="mta-form-row checks">
-    <label class="mta-check"><input type="radio" name="mode" value="damage" checked/><span>Take damage</span></label>
-    <label class="mta-check"><input type="radio" name="mode" value="heal"/><span>Heal</span></label>
-    <label class="mta-check"><input type="checkbox" name="soak" checked/><span>Roll soak first</span></label>
+    <label class="mta-check"><input type="radio" name="mode" value="damage" checked/><span>{{localize "MTA20.Combat.Form.TakeDamage"}}</span></label>
+    <label class="mta-check"><input type="radio" name="mode" value="heal"/><span>{{localize "MTA20.Combat.Form.Heal"}}</span></label>
+    <label class="mta-check"><input type="checkbox" name="soak" checked/><span>{{localize "MTA20.Combat.Form.SoakFirst"}}</span></label>
   </div>
 </form>

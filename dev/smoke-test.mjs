@@ -592,9 +592,9 @@ try {
             must(/connected player/.test((await V.answerRequest(clip, { user: null })).error ?? ""), "a clip with no sender was transcribed");
             const offline = game.users.find(u => !u.active);
             if (offline) must(/connected player/.test((await V.answerRequest(clip, { user: offline })).error ?? ""), "a clip from an offline user was transcribed");
-            const keptLimit = { ...V.STT_LIMIT }; V.STT_LIMIT.perMinute = 1;
-            try { must(/recordings in a minute/.test((await V.answerRequest(clip, { user: game.user })).error ?? ""), "the per-minute limit didn't hold"); }
-            finally { Object.assign(V.STT_LIMIT, keptLimit); }
+            const keptLimit = game.settings.get("mta20", "advSttPerMinute"); await game.settings.set("mta20", "advSttPerMinute", 1);
+            try { must(/recordings? in a minute/.test((await V.answerRequest(clip, { user: game.user })).error ?? ""), "the per-minute limit didn't hold"); }
+            finally { await game.settings.set("mta20", "advSttPerMinute", keptLimit); }
             // The socket carries no recordings any more: a broadcast stt-request is ignored.
             must(!/stt-request|stt-result/.test(await (await fetch("/systems/mta20/module/apps/voice-input.mjs")).text()), "voice-input still uses the socket");
             return `chat box, then "${msg.speaker.alias}" said it`;
@@ -712,7 +712,7 @@ try {
             await ui.journal.render(); await sleep(300);
             const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
             const header = ui.journal.element.querySelector(`[data-uuid="${folder.uuid}"] .folder-header`);
-            const close = opts.find(o => /Close the adventure/.test(o.label)); must(close && header && close.visible(header), "no Close the adventure in the folder menu");
+            const close = opts.find(o => /Close the adventure/.test(game.i18n.localize(o.label))); must(close && header && close.visible(header), "no Close the adventure in the folder menu");
             must(!A.playedAdventures().includes(folder), "played before it was closed");
             // Following it isn't allowed yet: it hasn't been played.
             let refused = false; try { await J.composeJournal({ kind: "story", description: "", follow: folder.id }); } catch { refused = true; }
@@ -821,7 +821,7 @@ try {
             await ui.journal.render(); await sleep(300);
             const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
             const header = ui.journal.element.querySelector(`[data-uuid="${b.uuid}"] .folder-header`);
-            must(opts.find(o => /Write it as a book/.test(o.label))?.visible(header), "no Write it as a book in the folder menu");
+            must(opts.find(o => /Write it as a book/.test(game.i18n.localize(o.label)))?.visible(header), "no Write it as a book in the folder menu");
             const r = await B.writeBook(b, { players: true });
             book = r.journal;
             const pages = book.pages.contents.sort((x, y) => x.sort - y.sort).map(p => p.name);
@@ -905,7 +905,7 @@ try {
             await mage.sheet.close();
             // M20 p. 409's example: three lethal and two bashing heal in four hours (the bashing) plus eleven days.
             await mage.update({ "system.health.lethal": 3, "system.health.bashing": 2, "system.health.aggravated": 0, "flags.mta20.healProgress": 0,
-              "system.willpower.value": 2, "system.willpower.max": 5, "system.wheel.paradox": 3, "system.wheel.permanent": 0, "system.wheel.quintessence": 2 });
+              "system.willpower.value": 2, "system.willpower.max": 5, "system.wheel.paradox": 3, "system.wheel.permanent": 0, "system.wheel.quintessence": 1 });
             const h4 = K.downtimeFor(mage, 4 * 3600);
             must(h4.heal.bashing === 2 && h4.heal.lethal === 0, `4 hours: ${JSON.stringify(h4.heal)}`);
             const all = K.downtimeFor(mage, 4 * 3600 + 11 * 86400);
@@ -913,11 +913,12 @@ try {
             const alone = K.downtimeFor(mage, 30 * 86400, { care: false });
             must(alone.heal.bashing === 0 && /needs medical care/.test(alone.blocked ?? ""), `without care: ${JSON.stringify(alone)}`);
             // Willpower a night, Paradox under 5 a week, a Node's Quintessence.
-            node.push(...await mage.createEmbeddedDocuments("Item", [{ name: "Node", type: "background", system: { value: 2 } }]));
+            // A Node pays out; the Avatar rating is how much Quintessence the mage can hold (M20 p. 332): 1 held, room for 4.
+            node.push(...await mage.createEmbeddedDocuments("Item", [{ name: "Node", type: "background", system: { value: 2 } }, { name: "Avatar", type: "background", system: { value: 5 } }]));
             const wk = K.downtimeFor(mage, 14 * 86400);
             must(wk.wp === 3 && wk.paradox === 2 && wk.quint === 4 && wk.tass === 4, `two weeks: ${JSON.stringify({ wp: wk.wp, px: wk.paradox, q: wk.quint, t: wk.tass })}`);
             await K.applyDowntime(mage, wk);
-            must(mage.system.health.lethal === 0 && mage.system.willpower.value === 5 && mage.system.wheel.paradox === 1 && mage.system.wheel.quintessence === 6, "the recovery wasn't applied");
+            must(mage.system.health.lethal === 0 && mage.system.willpower.value === 5 && mage.system.wheel.paradox === 1 && mage.system.wheel.quintessence === 5, "the recovery wasn't applied");
             return "age 30 → 31; healed as the book's example; +3 Willpower, −2 Paradox, +4 Quintessence";
           } finally {
             if (node.length) await mage.deleteEmbeddedDocuments("Item", node.map(i => i.id));
@@ -1105,7 +1106,7 @@ try {
             await ui.journal.render(); await sleep(300);
             const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts);
             const header = ui.journal.element.querySelector(`[data-uuid="${adv.uuid}"] .folder-header`);
-            must(opts.find(o => /Make a film kit \(trailer or episode\)/.test(o.label))?.visible(header), "no film kit in the adventure folder's menu");
+            must(opts.find(o => /Make a film kit \(trailer or episode\)/.test(game.i18n.localize(o.label)))?.visible(header), "no film kit in the adventure folder's menu");
             const film = await F.makeStoryFilm(adv, { form: "trailer" }); journal = film.journal;
             must(film.dir.startsWith(`worlds/${game.world.id}/mta20-films/${F.slug(adv.name)}/trailer-`), `dir ${film.dir}`);
             must(film.shots.length === 2 && film.shots[1].audio.some(p => /voiceover/.test(p)), `voiceover: ${JSON.stringify(film.shots.map(s => s.audio))}`);
@@ -1478,7 +1479,7 @@ try {
           if (pcActor) {
             [tok] = await canvas.scene.createEmbeddedDocuments("Token", [{ ...(await pcActor.getTokenDocument()).toObject(), x: 300, y: 300 }]);
             let refused = false; try { await B.TOOLS?.show_token?.({ name: "Smoke Test PC", visible: false }); } catch (e) { refused = /player's character/.test(e.message); }
-            const src = await (await fetch("/systems/mta20/module/apps/cogm-bridge.mjs")).text();
+            const src = await (await fetch("/systems/mta20/module/apps/cogm-tools/map.mjs")).text();
             must((refused || /never hides those/.test(src)) && !canvas.scene.tokens.get(tok.id)?.hidden, "a player's token was hidden");
             must(B.whisperTarget(player.name) === player && B.whisperTarget("Smoke Test PC") === player, "the whisper didn't find the player");
           }
@@ -1507,6 +1508,356 @@ try {
         return `sockets, Storyteller notes and migration, co-GM${player ? "" : " (no player user: token and whisper checks skipped)"}, Improvised Effects, voice code`;
       });
 
+      /** The world settings the tiers and the wizard touch, to put back after each check. */
+      const TIER_KEYS = ["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "setupWizardDismissed", "welcomeShown"];
+      const keepTier = () => Object.fromEntries(TIER_KEYS.map(k => [k, game.settings.get("mta20", k)]));
+      const putBackTier = async kept => {
+        // The windows first (closing the wizard without a tier marks it dismissed), then the tier (so putting a setting
+        // back isn't taken for a hand-made change), then the rest.
+        for (const id of ["mta20-setup-wizard", "mta20-feature-tier", "mta20-pdf-library", "mta20-st-hub"]) await foundry.applications.instances.get(id)?.close().catch(() => {});
+        await sleep(500);
+        for (const k of TIER_KEYS) if (game.settings.get("mta20", k) !== kept[k]) await game.settings.set("mta20", k, kept[k]);
+        for (const k of TIER_KEYS) must(game.settings.get("mta20", k) === kept[k], `${k} wasn't put back`);
+      };
+      const hubTools = async () => {
+        const Hub = await import("/systems/mta20/module/apps/st-hub.mjs");
+        await Hub.openHub(); await sleep(500);
+        const hub = foundry.applications.instances.get("mta20-st-hub");
+        return { hub, has: label => !!hub.element.querySelector(`[data-tool="${label}"]`) };
+      };
+
+      await check("Feature tiers: each sets its settings and only hides; Basic hides every AI button (the keys stay); a setting changed by hand makes it Custom", async () => {
+        const T = await import("/systems/mta20/module/tiers.mjs");
+        const C = await import("/systems/mta20/module/ai/caps.mjs");
+        const CG = await import("/systems/mta20/module/apps/cogm.mjs");
+        const U = await import("/systems/mta20/module/ai/session-usage.mjs");
+        const kept = keepTier(), key = game.settings.get("mta20", "aiApiKey");
+        const s = k => game.settings.get("mta20", k);
+        const sidebars = async () => { for (const d of [ui.scenes, ui.journal, ui.items, ui.chat]) await d.render({ force: true }); await sleep(600); };
+        try {
+          must(T.featureTier() === (T.TIERS[kept.featureTier] ? kept.featureTier : "custom"), `tier ${T.featureTier()} for "${kept.featureTier}"`);
+          // Basic: no AI anywhere, nothing lost.
+          await T.applyTier("basic"); await sleep(400);
+          must(s("featureTier") === "basic" && !s("sttEnabled") && !s("aiAutoHandouts") && !s("aiVoiceAuto"), "Basic didn't set its settings");
+          must(!C.aiCaps().any && !T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), "Basic still allows AI");
+          must(s("aiApiKey") === key, "Basic changed the AI key");
+          await sidebars();
+          must(!ui.scenes.element.querySelector(".mta-maptest-btn") && !ui.journal.element.querySelector(".mta-journalgen-btn") && !ui.items.element.querySelector(".mta-itemgen-btn"), "an AI sidebar button is still there");
+          must(ui.journal.element.querySelector(".mta-handout-btn"), "the hand-made Player handout button went too");
+          must(!ui.chat.element.querySelector(".mta-prose-bar"), "the narration switches are still in chat");
+          must(!U.AiCostTracker?.instance?.rendered, "the AI cost panel is still open");
+          let refused = false; try { await CG.askCogm("Smoke test"); } catch (e) { refused = /feature tier/.test(e.message); }
+          must(refused, "the co-GM answered in Basic");
+          let h = await hubTools();
+          must(h.has("Chase") && h.has("Chronicle") && h.has("Player handout") && h.has("Tarot") && h.has("Setup…"), "a Basic tool is missing from the hub");
+          must(!h.has("Co-GM") && !h.has("AI Assistant") && !h.has("Item creator") && !h.has("Scene builder") && !h.has("Effect translator"), "an AI tool shows in the hub in Basic");
+          await h.hub.close();
+          // AI-assisted: the Storyteller's AI tools, not the co-GM or speech to chat.
+          await T.applyTier("assisted"); await sleep(300);
+          must(!s("sttEnabled") && !s("aiAutoHandouts") && T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), "AI-assisted is wrong");
+          h = await hubTools();
+          if (MOCK) must(C.aiCaps().text && h.has("Item creator") && h.has("AI Assistant") && !h.has("Co-GM"), "the hub doesn't follow AI-assisted");
+          await h.hub.close();
+          if (MOCK) { await sidebars(); must(ui.journal.element.querySelector(".mta-journalgen-btn"), "the Journal Generator button didn't come back"); }
+          // Full: everything.
+          await T.applyTier("full"); await sleep(300);
+          must(s("sttEnabled") && s("aiAutoHandouts") && T.tierAllows("cogm") && T.tierAllows("stt") && T.tierAllows("autoHandouts"), "Full didn't turn everything on");
+          h = await hubTools();
+          if (MOCK) must(h.has("Co-GM"), "no Co-GM in Full");
+          await h.hub.close();
+          // A tier's setting changed by hand: Custom, and nothing hidden.
+          await T.applyTier("assisted"); await game.settings.set("mta20", "aiAutoHandouts", true); await sleep(500);
+          must(T.featureTier() === "custom" && T.tierAllows("cogm"), `a hand-made change left the tier ${T.featureTier()}`);
+          return "Basic, AI-assisted, Full and Custom";
+        } finally { await putBackTier(kept); await sidebars(); }
+      });
+
+      await check("Setup wizard: opens on a world with no tier, steps through (Basic skips the keys), works detached, and doesn't come back after Not now; Setup… in the hub still opens it", async () => {
+        const T = await import("/systems/mta20/module/tiers.mjs");
+        const W = await import("/systems/mta20/module/apps/setup-wizard.mjs");
+        const AS = await import("/systems/mta20/module/ai/settings.mjs");
+        const kept = keepTier();
+        const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(100); } throw new Error(what); };
+        const wiz = () => foundry.applications.instances.get("mta20-setup-wizard");
+        const step = () => Number(wiz()?.element?.querySelector(".mta-wizard")?.dataset.step);
+        const click = sel => { const el = wiz().element.querySelector(sel); if (!el) throw new Error(`no ${sel} at step ${step()}`); el.click(); };
+        try {
+          await wiz()?.close();
+          await game.settings.set("mta20", "featureTier", ""); await game.settings.set("mta20", "setupWizardDismissed", false); await game.settings.set("mta20", "welcomeShown", true);
+          must(W.shouldShowWizard(), "the wizard wouldn't show on a world with no tier");
+          // At load it comes up by itself (in place of the welcome guide).
+          await AS.maybeShowWelcome(); await until(() => wiz()?.rendered, "the wizard didn't open at load");
+          const app = wiz();
+          await app.detachWindow(); await until(() => app.element?.ownerDocument !== document, "the wizard didn't move to its own window");
+          must(step() === 1 && app.element.querySelectorAll("[data-action=pick]").length === 4 && app.element.querySelector("[data-action=next]").disabled, "step 1 is wrong");
+          must(/own key/.test(app.element.textContent) && /Free/.test(app.element.textContent), "step 1 doesn't say what each tier costs");
+          click("[data-tier=assisted]"); await until(() => app.element.querySelector("[data-tier=assisted].active"), "picking a tier didn't show");
+          must(app.element.querySelector("[data-tier-changes]"), "no note of what the tier changes");
+          click("[data-action=next]"); await until(() => step() === 2, "no step 2 (AI keys)");
+          must(T.featureTier() === "assisted" && !W.shouldShowWizard(), "the tier wasn't chosen");
+          click("[data-action=ai]"); await until(() => foundry.applications.instances.get("mta20-ai-settings")?.rendered, "the AI settings didn't open");
+          await foundry.applications.instances.get("mta20-ai-settings").close();
+          click("[data-action=next]"); await until(() => step() === 3, "no step 3 (PDFs)");
+          click("[data-action=library]"); await until(() => foundry.applications.instances.get("mta20-pdf-library")?.rendered, "the PDF library didn't open");
+          await foundry.applications.instances.get("mta20-pdf-library").close();
+          click("[data-action=next]"); await until(() => step() === 4, "no step 4 (done)");
+          must(app.element.querySelectorAll("[data-action=try]").length >= 3, "nothing to try first");
+          must(app.element.ownerDocument !== document, "the wizard left its own window");
+          click("[data-action=back]"); await until(() => step() === 3, "Back didn't go back");
+          click("[data-action=next]"); await until(() => step() === 4, "Next didn't come back to step 4");
+          click("[data-action=finish]"); await until(() => !wiz()?.rendered, "Finish didn't close it");
+          // Basic has no AI keys step.
+          await W.openSetupWizard(); await until(() => wiz()?.rendered, "the wizard didn't open again");
+          click("[data-tier=basic]"); await sleep(200); click("[data-action=next]"); await until(() => step() === 3, "Basic didn't skip the keys");
+          must(T.featureTier() === "basic", "Basic wasn't chosen");
+          await wiz().close(); await until(() => !wiz()?.rendered, "it didn't close");
+          // Not now: never by itself again, but Setup… in the hub still has it.
+          await game.settings.set("mta20", "featureTier", ""); await game.settings.set("mta20", "setupWizardDismissed", false);
+          await W.openSetupWizard(); await until(() => wiz()?.rendered, "the wizard didn't open for Not now");
+          click("[data-action=notNow]"); await until(() => !wiz()?.rendered, "Not now didn't close it");
+          must(game.settings.get("mta20", "setupWizardDismissed") && !W.shouldShowWizard(), "Not now didn't stick");
+          await AS.maybeShowWelcome(); await sleep(800);
+          must(!wiz()?.rendered, "the wizard came back after Not now");
+          const h = await hubTools();
+          h.hub.element.querySelector('[data-tool="Setup…"]').click(); await until(() => wiz()?.rendered, "Setup… in the hub didn't open it");
+          await wiz().close(); await h.hub.close();
+          // The small Feature tier window in System Settings.
+          const menu = new (game.settings.menus.get("mta20.featureTierMenu").type)(); await menu.render({ force: true }); await sleep(400);
+          must(menu.element.querySelectorAll("[data-action=pick]").length === 4, "the Feature tier window is empty");
+          await menu.close();
+          return "at load, 4 steps detached, Basic 3, Not now sticks, Setup… reopens";
+        } finally { await putBackTier(kept); }
+      });
+
+      await check("What players can see (Storyteller tools): the privacy model in short, with live warnings for file browsing, speech to chat and voice learning", async () => {
+        const Hub = await import("/systems/mta20/module/apps/st-hub.mjs");
+        const ST = await import("/systems/mta20/module/gm-store.mjs");
+        const kept = { stt: game.settings.get("mta20", "sttEnabled"), learn: game.settings.get("mta20", "voiceLearn") };
+        const until = async (f, what) => { for (let i = 0; i < 60; i++) { if (f()) return; await sleep(100); } throw new Error(what); };
+        let user = null, hub = null;
+        const panel = () => hub.element.querySelector("[data-privacy]");
+        try {
+          await game.settings.set("mta20", "sttEnabled", false); await game.settings.set("mta20", "voiceLearn", false);
+          hub = await Hub.openHub(); await sleep(500);
+          await hub.detachWindow(); await until(() => hub.element?.ownerDocument !== document, "the hub didn't move to its own window");
+          const t = panel()?.textContent ?? "";
+          must(/What players can see/.test(t) && /Sent to every browser anyway/.test(t) && /console/.test(t) && /Sent to you alone/.test(t) && /speech-to-chat recording/.test(t) && /Browse files/.test(t), "the panel's summary is missing");
+          must(!panel().querySelector("[data-check=stt], [data-check=voiceLearn]"), "a warning shows with speech to chat and voice learning off");
+          must(Hub.privacyChecks().length === panel().querySelectorAll("[data-check]:not([data-check=none])").length, "the badge and the checks disagree");
+          // Each live check turns on.
+          user = await User.implementation.create({ name: "Smoke Test Browser", role: CONST.USER_ROLES.TRUSTED });
+          await game.settings.set("mta20", "sttEnabled", true); await game.settings.set("mta20", "voiceLearn", true);
+          await until(() => panel()?.querySelector("[data-check=stt]") && panel()?.querySelector("[data-check=voiceLearn]"), "the speech to chat and voice learning warnings didn't show");
+          if (user.can("FILES_BROWSE")) await until(() => ST.browsingPlayers().includes(user.name) && panel()?.querySelector("[data-check=browse]")?.textContent.includes(user.name), "the player who may browse files isn't named");
+          must(panel().querySelector("[data-privacy-badge]"), "no warning badge");
+          await hub.attachWindow(); await until(() => hub.element?.ownerDocument === document, "the hub didn't come back");
+          return `${Hub.privacyChecks().map(c => c.id).join(", ")}; detached and back`;
+        } finally {
+          await user?.delete();
+          await game.settings.set("mta20", "sttEnabled", kept.stt); await game.settings.set("mta20", "voiceLearn", kept.learn);
+          await hub?.close();
+        }
+      });
+
+      /* ---------------- Advanced settings ---------------- */
+      const ADV_UNTIL = async (f, what) => { for (let i = 0; i < 80; i++) { if (await f()) return; await sleep(100); } throw new Error(what); };
+      const keepSettings = keys => Object.fromEntries(keys.map(k => [k, foundry.utils.deepClone(game.settings.get("mta20", k))]));
+      const putBack = async kept => { for (const [k, v] of Object.entries(kept)) if (JSON.stringify(game.settings.get("mta20", k)) !== JSON.stringify(v)) await game.settings.set("mta20", k, v); };
+
+      await check("Advanced settings: a closed Advanced fold in AI Assistant → Speech to text, and one Advanced settings window (System Settings and the Storyteller tools) with a fieldset per feature; defaults shown, typed values clamped, Reset to default; works detached; not a tier setting", async () => {
+        const A = await import("/systems/mta20/module/advanced.mjs");
+        const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+        const Hub = await import("/systems/mta20/module/apps/st-hub.mjs");
+        const kept = keepSettings(["advSttPerMinute", "advVoiceSure", "advChaseLegs", "advFilmTrailerSeconds", "advStyleFilm"]);
+        const tier = keepTier();
+        let ai = null, app = null, hub = null;
+        try {
+          // The defaults are today's values.
+          const D = k => JSON.stringify(A.ADVANCED[k].default);
+          must(D("advSttPerMinute") === "8" && D("advSttAtOnce") === "1" && D("advSttMaxSeconds") === "30" && D("advVoiceSure") === "0.86" && D("advVoiceMargin") === "0.04" && D("advVoiceMaybe") === "0.75"
+            && D("advVoiceMinLines") === "3" && D("advVoiceKeep") === "20" && D("advChaseLegs") === "4" && D("advChaseFootDiff") === "6" && D("advChaseVehicleDiff") === "6"
+            && D("advFilmTrailerSeconds") === '{"lo":60,"hi":90}' && D("advFilmEpisodeShots") === '{"lo":14,"hi":24}' && D("advRumours") === '{"lo":3,"hi":6}' && D("advBookMedium") === "1500", "a default isn't today's value");
+          const T = await import("/systems/mta20/module/tiers.mjs");
+          must(!Object.values(T.TIERS).some(t => Object.keys(t.settings).some(k => k in A.ADVANCED)), "an advanced setting is a tier setting");
+          // AI Assistant → Speech to text: the Advanced fold, closed, with its defaults.
+          ai = new AiSettingsApp(); await ai.render(true); await sleep(1000);
+          const fold = ai.element.querySelector("fieldset[data-stt] details[data-advanced=stt]");
+          must(fold && !fold.open, "no closed Advanced fold in Speech to text");
+          must(fold.querySelector("[name=advSttPerMinute]") && fold.querySelector("[name=advVoiceSure]") && fold.querySelector("[name=advVoiceKeep]"), "the speech-to-chat or voice-learning fields are missing");
+          must(/Default 8 · 1 to 30/.test(fold.querySelector("[data-adv-field=advSttPerMinute] [data-adv-default]")?.textContent ?? ""), "the default isn't shown");
+          // Typed out of bounds: shown clamped, saved clamped.
+          const per = fold.querySelector("[name=advSttPerMinute]"); per.value = "99"; per.dispatchEvent(new Event("change", { bubbles: true }));
+          must(per.value === "30", `typed 99, shows ${per.value}`);
+          const sure = fold.querySelector("[name=advVoiceSure]"); sure.value = "0.9"; sure.dispatchEvent(new Event("change", { bubbles: true }));
+          ai.element.requestSubmit(); await ADV_UNTIL(() => game.settings.get("mta20", "advSttPerMinute") === 30 && game.settings.get("mta20", "advVoiceSure") === 0.9, "the fold's values weren't saved");
+          // Reset to default: saved at once, the field shows it.
+          ai = new AiSettingsApp(); await ai.render(true); await sleep(800);
+          ai.element.querySelector("[data-action=advReset][data-key=advSttPerMinute]").click();
+          await ADV_UNTIL(() => game.settings.get("mta20", "advSttPerMinute") === 8 && ai.element.querySelector("[name=advSttPerMinute]").value === "8", "Reset to default didn't put 8 back");
+          await ai.close(); ai = null;
+          // The window: in System Settings, and in the Storyteller tools.
+          must(game.settings.menus.get("mta20.advancedMenu")?.type === A.AdvancedSettingsApp, "no Advanced settings in System Settings");
+          hub = await Hub.openHub(); await sleep(500);
+          const btn = hub.element.querySelector('[data-tool="Advanced settings"]'); must(btn, "no Advanced settings in the Storyteller tools");
+          btn.click(); await ADV_UNTIL(() => foundry.applications.instances.get("mta20-advanced")?.rendered, "the Advanced settings window didn't open");
+          app = foundry.applications.instances.get("mta20-advanced"); await hub.close(); hub = null;
+          must(A.WINDOW_GROUPS.every(g => app.element.querySelector(`fieldset[data-adv-group=${g}]`)), "a feature's fieldset is missing");
+          // Detached, on another monitor: clamping, saving and Reset to default still work there.
+          await app.detachWindow(); await ADV_UNTIL(() => app.element?.ownerDocument !== document, "the window didn't move to its own window");
+          await sleep(400);
+          const q = n => app.element.querySelector(`[name="${n}"]`);
+          q("advChaseLegs").value = "99"; q("advChaseLegs").dispatchEvent(new Event("change", { bubbles: true }));
+          must(q("advChaseLegs").value === "8", `legs typed 99 show ${q("advChaseLegs").value}`);
+          q("advFilmTrailerSeconds.lo").value = "100"; q("advFilmTrailerSeconds.hi").value = "70"; q("advFilmTrailerSeconds.hi").dispatchEvent(new Event("change", { bubbles: true }));
+          must(q("advFilmTrailerSeconds.lo").value === "70" && q("advFilmTrailerSeconds.hi").value === "100", "a range typed backwards isn't put in order");
+          q("advStyleFilm").value = "Static, contemplative.";
+          app.element.requestSubmit();
+          await ADV_UNTIL(() => game.settings.get("mta20", "advChaseLegs") === 8 && game.settings.get("mta20", "advFilmTrailerSeconds").lo === 70 && game.settings.get("mta20", "advStyleFilm") === "Static, contemplative.", "the detached window didn't save");
+          for (const k of ["advChaseLegs", "advFilmTrailerSeconds", "advStyleFilm"]) app.element.querySelector(`[data-action=advReset][data-key=${k}]`).click();
+          await ADV_UNTIL(() => A.isDefault("advChaseLegs") && A.isDefault("advFilmTrailerSeconds") && A.isDefault("advStyleFilm") && q("advChaseLegs").value === "4" && q("advFilmTrailerSeconds.lo").value === "60" && q("advStyleFilm").value === "", "Reset to default didn't work detached");
+          await app.attachWindow(); await ADV_UNTIL(() => app.element?.ownerDocument === document, "the window didn't come back");
+          // Not a tier setting: changing one keeps the world's tier.
+          await game.settings.set("mta20", "featureTier", "assisted");
+          await A.setAdvanced("advChaseLegs", 5); await sleep(400);
+          must(game.settings.get("mta20", "featureTier") === "assisted", "changing an advanced setting turned the world custom");
+          return "fold closed, clamped, saved, reset; window from the hub, detached and back; the tier kept";
+        } finally {
+          for (const w of [ai, hub, app]) await w?.close().catch(() => {});
+          await putBack(kept); await putBackTier(tier);
+        }
+      });
+
+      await check("Advanced settings: the speech-to-chat limits change what answerRequest allows", async () => {
+        const V = await import("/systems/mta20/module/apps/voice-input.mjs");
+        const kept = keepSettings(["advSttPerMinute", "advSttAtOnce", "advSttMaxSeconds"]), tier = keepTier();
+        const clip = { type: "audio/webm", seconds: 1, data: btoa("\x1a\x45\xdf\xa3fake") };
+        // A stand-in sender of its own, so earlier checks' recordings don't count against it.
+        const user = { id: `smokeAdv${foundry.utils.randomID(6)}`, active: true };
+        try {
+          await game.settings.set("mta20", "advSttPerMinute", 8); await game.settings.set("mta20", "advSttAtOnce", 1);
+          must(JSON.stringify(V.sttLimit()) === '{"perMinute":8,"atOnce":1}' && V.maxSeconds() === kept.advSttMaxSeconds, "the limit isn't 8 a minute, one at a time");
+          await game.settings.set("mta20", "sttEnabled", true);
+          await game.settings.set("mta20", "advSttPerMinute", 2);
+          const limited = async () => /in a minute/.test((await V.answerRequest(clip, { user })).error ?? "");
+          must(!await limited() && !await limited(), "the first two recordings were refused");
+          must(await limited(), "a third recording in the minute wasn't refused with the limit at 2");
+          await game.settings.set("mta20", "advSttPerMinute", 3);
+          must(!await limited(), "raising the limit to 3 didn't allow a third");
+          must(await limited(), "a fourth wasn't refused with the limit at 3");
+          await game.settings.set("mta20", "advSttMaxSeconds", 12);
+          must(V.maxSeconds() === 12, "the longest recording didn't change");
+          return "2 a minute: the third refused; 3 a minute: the third allowed";
+        } finally { await putBack(kept); await putBackTier(tier); }
+      });
+
+      await check("Advanced settings: voice-learning thresholds change recognition (this browser's settings)", async () => {
+        const L = await import("/systems/mta20/module/apps/voice-learn.mjs");
+        const kept = keepSettings(["voiceLearn", "voicePrints", "advVoiceSure", "advVoiceMaybe", "advVoiceMinLines", "advVoiceKeep"]);
+        const A = await import("/systems/mta20/module/advanced.mjs");
+        must(A.groupKeys("voice").every(k => A.ADVANCED[k].scope === "client"), "voice learning's thresholds aren't kept in this browser");
+        // Stand-in voices, as in the voice learning check: two directions in 512 numbers, with a little noise.
+        const voice = mix => Array.from({ length: 512 }, (_, i) => (i % 2 === 0 ? 1 : mix) + (Math.random() - 0.5) * 0.1);
+        let mix = 0;
+        L.EMBED.fn = async () => voice(mix);
+        const print = () => L.voiceprint(new Blob([new Uint8Array(8)]), 3);
+        try {
+          await game.settings.set("mta20", "voiceLearn", true); await L.forgetVoices();
+          for (let i = 0; i < 3; i++) await L.learn(mage, await print());
+          const same = await print();
+          must(L.recognise(same)?.sure, "three examples in the same voice aren't recognised at the defaults");
+          await game.settings.set("mta20", "advVoiceMinLines", 5);
+          const g = L.recognise(same); must(g && !g.sure, "needing 5 examples, 3 still gave the line");
+          await game.settings.set("mta20", "advVoiceMinLines", 3);
+          // A voice only half like it (about 0.7): nothing at the defaults; a suggestion with "Suggest a match" at 0.5.
+          mix = 1; const half = await print();
+          must(!L.recognise(half), "a half-like voice was suggested at the defaults");
+          await game.settings.set("mta20", "advVoiceMaybe", 0.5);
+          const h = L.recognise(half); must(h && !h.sure, `with Suggest a match at 0.5: ${JSON.stringify(h && { score: h.score, sure: h.sure })}`);
+          // Kept per character: the newest only.
+          mix = 0; await game.settings.set("mta20", "advVoiceKeep", 3);
+          await L.learn(mage, await print()); await L.learn(mage, await print());
+          must(L.known()[0]?.lines === 3, `kept ${L.known()[0]?.lines} voiceprints with the limit at 3`);
+          return `sure at the defaults; not with 5 examples needed; a ${Math.round(100 * h.score)}% voice suggested at 0.5; 3 kept`;
+        } finally { L.EMBED.fn = null; await L.forgetVoices(); await putBack(kept); }
+      });
+
+      await check("Advanced settings: the chase defaults apply to a new chase and a new prepared chase", async () => {
+        const Ch = await import("/systems/mta20/module/apps/chase.mjs");
+        const ST = await import("/systems/mta20/module/gm-store.mjs");
+        const kept = keepSettings(["advChaseLegs", "advChaseFootDiff", "advChaseVehicleDiff"]);
+        const hadPrep = !!Ch.chasePrep();
+        let app = null;
+        try {
+          must(Ch.blankPrep().legCount === 4 && Ch.blankLeg().footDiff === 6 && Ch.blankLeg().vehicleDiff === 6, "the defaults aren't 4 legs at difficulty 6");
+          await game.settings.set("mta20", "advChaseLegs", 6); await game.settings.set("mta20", "advChaseFootDiff", 5); await game.settings.set("mta20", "advChaseVehicleDiff", 8);
+          must(Ch.blankPrep().legCount === 6 && Ch.blankLeg().footDiff === 5 && Ch.blankLeg().vehicleDiff === 8, `new prep: ${JSON.stringify(Ch.blankPrep())}, new leg: ${JSON.stringify(Ch.blankLeg())}`);
+          if (canvas.scene?.getFlag("mta20", "chase")) return "set (a chase is running on this scene: the window wasn't opened)";
+          app = await Ch.openChase(); await sleep(600);
+          must(app.element.querySelector("form[data-setup] [name=legs]")?.value === "6", "the chase window doesn't start at 6 legs");
+          if (hadPrep) return "a new chase at 6 legs (this scene already has a prepared chase: left alone)";
+          // A new prepared chase, written in the window: 6 legs, and an added leg at 5 on foot and 8 in a vehicle.
+          app.element.querySelector("[data-action=prepEdit]").click();
+          await ADV_UNTIL(() => app.element.querySelector("form[data-prep] [name=legCount]"), "the prepared chase didn't open");
+          must(app.element.querySelector("[name=legCount]").value === "6" && Ch.chasePrep()?.legCount === 6, "the new prepared chase isn't 6 legs");
+          app.element.querySelector("[data-action=prepAddLeg]").click();
+          await ADV_UNTIL(() => Ch.chasePrep()?.legs?.length === 1, "no leg added");
+          must(Ch.chasePrep().legs[0].footDiff === 5 && Ch.chasePrep().legs[0].vehicleDiff === 8 && app.element.querySelector("[name='leg.0.vehicleDiff']")?.value === "8", `the added leg: ${JSON.stringify(Ch.chasePrep().legs[0])}`);
+          return "a new chase at 6 legs; a new prepared chase at 6 legs, its leg at 5 and 8";
+        } finally {
+          await app?.close();
+          if (!hadPrep && canvas.scene) await ST.gmSet(`chasePrep.${canvas.scene.id}`, null);
+          await putBack(kept);
+        }
+      });
+
+      await check("Advanced settings: house styles go after the rules (never lifting them), and rumour, trailer, episode and chapter sizes reach their instructions", async () => {
+        const A = await import("/systems/mta20/module/advanced.mjs");
+        const F = await import("/systems/mta20/module/apps/film.mjs");
+        const C = await import("/systems/mta20/module/apps/chronicle.mjs");
+        const B = await import("/systems/mta20/module/apps/book.mjs");
+        const keys = ["advStyleFilm", "advStyleRumours", "advStyleBook", "advStyleNarration", "advFilmTrailerSeconds", "advFilmTrailerShots", "advFilmEpisodeShots", "advRumours", "advBookMedium"];
+        const kept = keepSettings(keys);
+        const realFetch = window.fetch;
+        try {
+          for (const k of keys) await A.resetAdvanced(k);
+          // Nothing set: the instructions are as they always were.
+          must(F.filmSystem(F.STORY_TASK("trailer")).length === 1 && C.rumourSystem().length === 1 && B.chapterTask(true).length === 2, "a house style block with no house style");
+          must(/a 60 to 90 second trailer: 8 to 14 shots/.test(F.STORY_TASK("trailer")) && /14 to 24 shots/.test(F.STORY_TASK("episode")) && /Three to six, each/.test(C.rumourSystem()[0]), "the default sizes changed");
+          // A film house style: last, marked, after the shot rules, which keep their safety lines.
+          await game.settings.set("mta20", "advStyleFilm", "Static, contemplative; people may look at the camera.");
+          const fs = F.filmSystem(F.STORY_TASK("trailer"));
+          must(fs.length === 2 && /^# House style from the Storyteller/.test(fs[1]) && fs[1].includes("people may look at the camera") && /no real-world politics/.test(fs[1]) && /no real-world politics/.test(fs[0]), "the film house style isn't after the rules, or the rules lost a safety line");
+          // Sizes: trailer, episode, rumours, a chapter's words.
+          await game.settings.set("mta20", "advFilmTrailerSeconds", { lo: 45, hi: 75 }); await game.settings.set("mta20", "advFilmTrailerShots", { lo: 6, hi: 10 });
+          await game.settings.set("mta20", "advFilmEpisodeShots", { lo: 10, hi: 12 }); await game.settings.set("mta20", "advRumours", { lo: 2, hi: 4 });
+          await game.settings.set("mta20", "advBookMedium", 1800);
+          must(/a 45 to 75 second trailer: 6 to 10 shots/.test(F.filmSystem(F.STORY_TASK("trailer"))[0]), "the trailer's size didn't reach its instructions");
+          must(/10 to 12 shots of 4 to 10 seconds/.test(F.STORY_TASK("episode")), "the episode's shots didn't reach its instructions");
+          must(B.chapterWords("medium") === 1800, "the chapter length didn't change");
+          // Rumours: the count, and a house style that can't lift the secret-keeping.
+          await game.settings.set("mta20", "advStyleRumours", "Gossip <b>overheard</b> in a Victorian club.");
+          const rs = C.rumourSystem();
+          must(/Two to four, each/.test(rs[0]) && /never reveal a secret plan/.test(rs[0]) && /secret the instructions above keep stays kept/.test(rs[1]) && rs[1].includes("Gossip overheard in a Victorian club.") && !/<b>/.test(rs[1]), "the rumour count or house style didn't reach the instructions safely");
+          // The book: after the player-safe lines, which stay.
+          await game.settings.set("mta20", "advStyleBook", "Hard-boiled first person.");
+          const bt = B.chapterTask(true);
+          must(bt.length === 3 && /Leave out the plan's secrets/.test(bt[1]) && /Hard-boiled first person/.test(bt[2]) && /player-safe/.test(bt[2]), "the book's house style isn't after the player-safe lines");
+          // End to end: the narration house style is in the request the AI gets (the mock).
+          let note = "";
+          if (MOCK) {
+            await game.settings.set("mta20", "advStyleNarration", "Terse, present tense.");
+            const sent = [];
+            window.fetch = (url, opts) => { if (String(url).includes(`localhost:${MOCK_PORT}`)) sent.push(String(opts?.body ?? "")); return realFetch(url, opts); };
+            const D = await import("/systems/mta20/module/ai/describe.mjs");
+            await D.writeItemDescription(knife);
+            window.fetch = realFetch;
+            must(sent.some(b => b.includes("House style from the Storyteller") && b.includes("Terse, present tense.")), "the narration house style isn't in the AI request");
+            note = "; the narration style reached the AI request";
+          }
+          return `film style after the shot rules; 45-75 s in 6-10 shots; episodes 10-12; two to four rumours; chapters 1,800 words${note}`;
+        } finally { window.fetch = realFetch; await putBack(kept); }
+      });
+
       await check("Windows open: hub, PDF library, optional rules, AI settings", async () => {
         const opened = [];
         for (const k of ["stHubMenu", "pdfLibraryMenu", "optionalRulesMenu", "aiMenu"]) {
@@ -1521,6 +1872,121 @@ try {
         for (const it of made) { await it.sheet.render({ force: true }); await sleep(250); must(it.sheet.element?.isConnected, `${it.type} sheet`); await it.sheet.close(); }
         for (const a of [mage, npc]) { await a.sheet.render({ force: true }); await sleep(800); must(a.sheet.element?.isConnected, `${a.type} sheet`); await a.sheet.close(); }
         return `${types.length} item types`;
+      });
+      /* ---------------- localization (lang/en.json) ---------------- */
+      /** Raw MTA20.* keys showing in an element: its text and the attributes people read. */
+      const rawKeys = el => {
+        if (!el) return [];
+        const RAW = /MTA20\.[A-Z][A-Za-z0-9]*\.[A-Za-z0-9_.]+/g, found = new Set();
+        for (const m of (el.textContent ?? "").matchAll(RAW)) found.add(m[0]);
+        for (const n of el.querySelectorAll?.("[placeholder], [title], [data-tooltip], [aria-label]") ?? []) {
+          for (const a of ["placeholder", "title", "data-tooltip", "aria-label"]) for (const m of (n.getAttribute(a) ?? "").matchAll(RAW)) found.add(m[0]);
+        }
+        return [...found];
+      };
+      await check("Localization: every MTA20 key in the system's loaded modules and templates is in en.json", async () => {
+        const urls = [...new Set(performance.getEntriesByType("resource").map(r => r.name).filter(u => /\/systems\/mta20\/(module\/.*\.mjs|mta20\.mjs|templates\/.*\.hbs)(\?|$)/.test(u)))];
+        for (const p of Object.keys(Handlebars.partials).filter(p => /^systems\/mta20\//.test(p))) urls.push(`/${p}`);
+        const missing = new Set(); let keys = 0;
+        for (const u of new Set(urls)) {
+          const src = await (await fetch(u)).text();
+          for (const m of src.matchAll(/["'`](MTA20\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)["'`]/g)) {
+            keys++;
+            const v = foundry.utils.getProperty(game.i18n.translations, m[1]);
+            if (typeof v !== "string" && !(v && typeof v === "object")) missing.add(`${m[1]} (${u.split("/systems/mta20/")[1] ?? u})`);
+          }
+        }
+        must(urls.length > 40, `only ${urls.length} files found to scan`);
+        must(!missing.size, `not in en.json: ${[...missing].slice(0, 8).join("; ")}`);
+        return `${keys} key uses in ${urls.length} files`;
+      });
+      await check("Localization: the sheets, main windows and chat cards show no raw MTA20 keys", async () => {
+        const bad = [], seen = [];
+        const look = (what, el) => { seen.push(what); const k = rawKeys(el); if (k.length) bad.push(`${what}: ${k.slice(0, 3).join(", ")}`); };
+        for (const a of [mage, npc]) { await a.sheet.render({ force: true }); await sleep(900); look(`${a.type} sheet`, a.sheet.element); await a.sheet.close(); }
+        const types = Object.keys(CONFIG.Item.dataModels);
+        const made = await mage.createEmbeddedDocuments("Item", types.map(t => ({ name: `Smoke i18n ${t}`, type: t })));
+        for (const it of made) { await it.sheet.render({ force: true }); await sleep(250); look(`${it.type} sheet`, it.sheet.element); await it.sheet.close(); }
+        await mage.deleteEmbeddedDocuments("Item", made.map(i => i.id));
+        for (const k of ["stHubMenu", "pdfLibraryMenu", "optionalRulesMenu", "aiMenu", "advancedMenu", "welcomeMenu"]) {
+          const M = game.settings.menus.get(`mta20.${k}`); if (!M) continue;
+          const app = new M.type(); await app.render({ force: true }); await sleep(1200);
+          look(k, app.element); look(`${k} title`, { textContent: app.title, querySelectorAll: () => [] }); await app.close();
+        }
+        for (const [name, open] of [["generator", "generator"], ["translator", "translator"], ["builder", "builder"], ["item creator", "itemCreator"], ["journal generator", "journal"], ["scene builder", "sceneBuilder"], ["ledger", "ledger"], ["tarot", "tarot"]]) {
+          const before = new Set(foundry.applications.instances.keys());
+          try { await game.mta20[open](); } catch (e) { bad.push(`${name}: ${e.message}`); continue; }
+          let app; for (let i = 0; i < 30 && !(app = [...foundry.applications.instances.values()].find(a => !before.has(a.id) && a.element?.isConnected)); i++) await sleep(100);
+          await sleep(600);
+          if (app) { look(name, app.element); look(`${name} title`, { textContent: app.title, querySelectorAll: () => [] }); await app.close(); } else bad.push(`${name}: didn't open`);
+        }
+        const sc = game.settings.sheet; await sc.render({ force: true }); await sleep(1500); look("System settings", sc.element); await sc.close();
+        look("scene controls", ui.controls.element);
+        const cards = game.messages.contents.slice(startMsgs);
+        for (const m of cards) { const d = document.createElement("div"); d.innerHTML = `${m.flavor ?? ""}${m.content ?? ""}`; look(`chat card ${m.id}`, d); }
+        must(cards.length >= 3, `only ${cards.length} chat cards to look at`);
+        must(!bad.length, bad.slice(0, 6).join(" | "));
+        return `${seen.length} views (${cards.length} chat cards)`;
+      });
+      await check("Localization: the AI language line is added only when Foundry's language isn't English", async () => {
+        const I = await import("/systems/mta20/module/i18n.mjs"), A = await import("/systems/mta20/module/advanced.mjs");
+        const P = await import("/systems/mta20/module/ai/providers.mjs");
+        const was = game.i18n.lang, realFetch = window.fetch, bodies = [];
+        const sent = async () => {
+          bodies.length = 0;
+          window.fetch = async (url, o) => { if (o?.body && /localhost:\d+|api\./.test(String(url))) { bodies.push(String(o.body)); throw new Error("smoke: stopped"); } return realFetch(url, o); };
+          try { await P.generateStructured({ system: ["Smoke instructions."], prompt: "x", schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] }, name: "smoke", maxTokens: 50 }); } catch { /* stopped */ }
+          finally { window.fetch = realFetch; }
+          return bodies.join("\n");
+        };
+        try {
+          game.i18n.lang = "en";
+          must(I.aiLanguageLine() === "" && I.withLanguage(["a"]).length === 1, "a language line in English");
+          must(!A.withHouseStyle(["a"], "book").some(s => /Write everything the players/.test(s)), "house style added a language line in English");
+          if (MOCK) must(!/Write everything the players/.test(await sent()), "the AI request had a language line in English");
+          for (const [lang, name] of [["es", "Spanish"], ["fr", "French"], ["ja", "Japanese"], ["pt-BR", "Brazilian Portuguese"]]) {
+            game.i18n.lang = lang;
+            const line = I.aiLanguageLine();
+            must(line.includes(`will read in ${name}`) && /JSON field names/.test(line), `${lang}: ${line}`);
+            const sys = A.withHouseStyle(["a"], "book");
+            must(sys.at(-1) === line && sys.filter(s => s === line).length === 1, `${lang}: house style instructions don't end with one language line`);
+            must(I.withLanguage(sys).length === sys.length, `${lang}: the line was added twice`);
+          }
+          game.i18n.lang = "es";
+          if (MOCK) { const b = await sent(); must(b.includes("will read in Spanish"), "the AI request had no Spanish line"); }
+          return MOCK ? "none in English; es, fr, ja, pt-BR each get one line, and it reaches the AI request" : "none in English; es, fr, ja, pt-BR each get one line";
+        } finally { game.i18n.lang = was; window.fetch = realFetch; }
+      });
+      await check("Localization: es, fr, ja and pt-BR have every English key with matching placeholders, and a mage sheet in each shows no raw MTA20 keys", async () => {
+        const LANGS = [["es", "Spanish"], ["fr", "French"], ["ja", "Japanese"], ["pt-BR", "Brazilian Portuguese"]];
+        const reg = [...(game.system.languages ?? [])];
+        const load = async l => (await fetch(`/systems/mta20/lang/${l}.json`, { cache: "no-store" })).json();
+        const en = await load("en"), E = foundry.utils.flattenObject(en);
+        const ph = s => [...String(s).matchAll(/\{[^{}]*\}/g)].map(m => m[0]).sort().join("|");
+        // Only this check sees the translations: each is swapped in and put back, so the other checks stay English.
+        const wasLang = game.i18n.lang, wasTr = game.i18n.translations;
+        try {
+          for (const [lang, name] of LANGS) {
+            must(reg.some(l => l.lang === lang && new RegExp(`lang/${lang}\\.json$`).test(l.path ?? "")), `${lang} isn't registered in system.json: ${JSON.stringify(reg)}`);
+            const tr = await load(lang), S = foundry.utils.flattenObject(tr);
+            const missing = Object.keys(E).filter(k => typeof S[k] !== "string" || !S[k].trim()), extra = Object.keys(S).filter(k => !(k in E));
+            must(!missing.length, `${lang}.json lacks ${missing.length}: ${missing.slice(0, 5).join(", ")}`);
+            must(!extra.length, `${lang}.json has keys en.json hasn't: ${extra.slice(0, 5).join(", ")}`);
+            const badPh = Object.keys(E).filter(k => ph(E[k]) !== ph(S[k]));
+            must(!badPh.length, `${lang}: placeholders differ: ${badPh.slice(0, 5).join(", ")}`);
+            game.i18n.lang = lang; game.i18n.translations = foundry.utils.mergeObject(foundry.utils.deepClone(wasTr), tr, { inplace: false });
+            try {
+              await mage.sheet.render({ force: true }); await sleep(900);
+              const raw = rawKeys(mage.sheet.element), txt = mage.sheet.element.textContent;
+              must(!raw.length, `raw keys on the ${name} sheet: ${raw.slice(0, 4).join(", ")}`);
+              // The trait names come from CONFIG tables localized once at start-up; text the templates localize shows the switch.
+              const shown = [tr.MTA20.Sheet.Tab.Traits, tr.MTA20.Sheet.Combat.SoakBashing];
+              must(shown.every(t => txt.includes(t)) && shown.some((t, i) => t !== [en.MTA20.Sheet.Tab.Traits, en.MTA20.Sheet.Combat.SoakBashing][i]), `the sheet isn't in ${name}`);
+            } finally { await mage.sheet.close(); game.i18n.lang = wasLang; game.i18n.translations = wasTr; }
+          }
+        } finally { game.i18n.lang = wasLang; game.i18n.translations = wasTr; }
+        must(game.i18n.localize("MTA20.Sheet.Tab.Traits") === en.MTA20.Sheet.Tab.Traits, "English didn't come back");
+        return `${Object.keys(E).length} keys in en and in each of ${LANGS.map(l => l[0]).join(", ")}, placeholders match; the sheet renders in each`;
       });
 
     window.__smokeRun = async idx => { const c = window.__smokeChecks[idx]; window.__smokeCheck = c.name; await runOne(c.name, c.fn); return results.at(-1); };

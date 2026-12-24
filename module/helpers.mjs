@@ -1,4 +1,5 @@
 import { MTA } from "./config.mjs";
+import { t } from "./i18n.mjs";
 
 const SafeString = (s) => new Handlebars.SafeString(s);
 
@@ -51,8 +52,7 @@ export function registerHelpers() {
   Handlebars.registerHelper("mtaSpecFlag", (spec, value) => {
     if (!String(spec ?? "").trim()) return "";
     const on = Number(value) >= 4;
-    const tip = on ? "Speciality applies: when it fits the roll, each 10 counts as two successes (tick Specialty applies)"
-      : "Flavour for now: a speciality counts once the trait reaches 4 dots";
+    const tip = on ? t("MTA20.Core.SpecFlag.Applies") : t("MTA20.Core.SpecFlag.Flavour");
     return new Handlebars.SafeString(`<span class="mta-spec-flag${on ? " on" : ""}" data-tooltip="${tip}">${on ? "★" : "◇"}</span>`);
   });
   Handlebars.registerHelper("mtaSigned", (n) => (n > 0 ? `+${n}` : `${n}`));

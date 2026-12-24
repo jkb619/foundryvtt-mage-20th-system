@@ -1,4 +1,5 @@
 import { MTA } from "../config.mjs";
+import { t } from "../i18n.mjs";
 
 const F = foundry.data.fields;
 const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: true, nullable: false, integer: true, initial, min, max });
@@ -64,12 +65,13 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
   }
   prepareDerivedData() {
     const d = this.damage;
-    this.damageText = `${d.strength ? "Str" + (d.base ? ` + ${d.base}` : "") : d.base} ${(MTA.damageTypes[d.type] ?? d.type).toLowerCase()}`;
+    const amount = d.strength ? (d.base ? t("MTA20.Item.Damage.StrPlus", { n: d.base }) : t("MTA20.Item.Damage.Str")) : d.base;
+    this.damageText = t("MTA20.Item.Damage.Text", { amount, type: (MTA.damageTypes[d.type] ?? d.type).toLowerCase() });
   }
 }
 
 /**
- * A vehicle (M20 pp. 457-462). Speeds are text, since some are multiples of the rider's Strength ("3x") or not
+ * A vehicle (M20 pp. 458-462). Speeds are text, since some are multiples of the rider's Strength ("3x") or not
  * numbers at all ("wind", "Mach 2"). structure.value is what's left of its Structure.
  */
 export class VehicleData extends foundry.abstract.TypeDataModel {
@@ -170,7 +172,7 @@ export class AffiliationData extends foundry.abstract.TypeDataModel {
     };
   }
   prepareDerivedData() {
-    this.affinityText = this.affinity.length ? this.affinity.map(k => (this.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]).join(", ") : "Any Sphere";
+    this.affinityText = this.affinity.length ? this.affinity.map(k => (this.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]).join(", ") : t("MTA20.Item.AnySphere");
   }
 }
 
@@ -190,7 +192,7 @@ export class ConceptData extends foundry.abstract.TypeDataModel {
 }
 
 /**
- * Focus (M20 pp. 565-601): a Paradigm, Practice or Instrument. related = associated practices, paradigms or
+ * Focus (M20 pp. 565-600): a Paradigm, Practice or Instrument. related = associated practices, paradigms or
  * instruments; abilities = a practice's usual Abilities; resonance = common Resonance traits.
  */
 export class FocusData extends foundry.abstract.TypeDataModel {

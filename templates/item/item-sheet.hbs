@@ -2,181 +2,181 @@
   <header class="mta-item-header">
     <img class="mta-item-portrait" src="{{item.img}}" alt="" data-action="editImage" data-edit="img"/>
     <div class="mta-item-title">
-      <div class="mta-kicker">{{#if is_sorcerer}}<span class="mta-sorc-badge">Sorcerer</span> {{/if}}{{typeLabel}}</div>
+      <div class="mta-kicker">{{#if is_sorcerer}}<span class="mta-sorc-badge">{{localize "MTA20.ItemSheet.SorcererBadge"}}</span> {{/if}}{{typeLabel}}</div>
       <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
     </div>
     <div class="mta-item-actions">
-      {{#if usable}}<button type="button" class="mta-btn" data-action="use"><i class="fa-solid fa-dice-d10"></i> {{#if is_rote}}Cast{{else if is_weapon}}Attack{{else if is_vehicle}}Drive{{else}}Roll{{/if}}</button>{{/if}}
-      <button type="button" class="mta-btn" data-action="toChat"><i class="fa-solid fa-comment"></i> Chat</button>
-      {{#if owned}}{{#if editable}}<button type="button" class="mta-btn mta-danger" data-action="deleteItem"><i class="fa-solid fa-trash"></i> Delete</button>{{/if}}{{/if}}
+      {{#if usable}}<button type="button" class="mta-btn" data-action="use"><i class="fa-solid fa-dice-d10"></i> {{#if is_rote}}{{localize "MTA20.Sheet.List.UseCast"}}{{else if is_weapon}}{{localize "MTA20.Sheet.List.UseAttack"}}{{else if is_vehicle}}{{localize "MTA20.Sheet.List.UseDrive"}}{{else}}{{localize "MTA20.Common.Roll"}}{{/if}}</button>{{/if}}
+      <button type="button" class="mta-btn" data-action="toChat"><i class="fa-solid fa-comment"></i> {{localize "MTA20.ItemSheet.Chat"}}</button>
+      {{#if owned}}{{#if editable}}<button type="button" class="mta-btn mta-danger" data-action="deleteItem"><i class="fa-solid fa-trash"></i> {{localize "MTA20.Common.Delete"}}</button>{{/if}}{{/if}}
     </div>
   </header>
   <div class="mta-item-body">
     <div class="mta-fields">
       {{#if is_ability}}
-        <label><span>Group</span><select name="system.group">{{selectOptions groupOptions selected=system.group}}</select></label>
-        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
-        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Group"}}</span><select name="system.group">{{selectOptions groupOptions selected=system.group}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Specialty"}}</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
       {{/if}}
       {{#if is_background}}
-        <label><span>Rating</span><span>{{mtaDots system.value system.max "system.value"}}</span></label>
-        <label><span>Maximum</span><input type="number" name="system.max" value="{{system.max}}" min="1" max="10"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value system.max "system.value"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Maximum"}}</span><input type="number" name="system.max" value="{{system.max}}" min="1" max="10"/></label>
       {{/if}}
       {{#if (mtaOr is_merit is_flaw)}}
-        <label><span>Points</span><input type="number" name="system.value" value="{{system.value}}"/></label>
-        <label><span>Cost options</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
-        <label><span>Category</span><select name="system.category">{{selectOptions meritCategories selected=system.category}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Points"}}</span><input type="number" name="system.value" value="{{system.value}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.CostOptions"}}</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Category"}}</span><select name="system.category">{{selectOptions meritCategories selected=system.category}}</select></label>
       {{/if}}
       {{#if is_rote}}
-        <label><span>Style</span><select name="system.style">{{selectOptions styleOptions selected=system.style}}</select></label>
-        {{#if roteParadox}}<div class="wide mta-rote-paradox" data-tooltip="From the highest Sphere ({{system.highest}}) and the world's Paradox rule">{{#each roteParadox.lines}}<p>{{this}}</p>{{/each}}</div>{{/if}}
-        <label><span>Faction</span><input type="text" name="system.faction" value="{{system.faction}}"/></label>
-        <label><span>Practice</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
-        <label class="wide"><span>Instruments</span><input type="text" name="system.instruments" value="{{system.instruments}}"/></label>
-        <label class="wide"><span>Successes</span><textarea name="system.successes" rows="2">{{system.successes}}</textarea></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Style"}}</span><select name="system.style">{{selectOptions styleOptions selected=system.style}}</select></label>
+        {{#if roteParadox}}<div class="wide mta-rote-paradox" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.RoteParadox' n=system.highest}}">{{#each roteParadox.lines}}<p>{{this}}</p>{{/each}}</div>{{/if}}
+        <label><span>{{localize "MTA20.ItemSheet.Field.Faction"}}</span><input type="text" name="system.faction" value="{{system.faction}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Practice"}}</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Instruments"}}</span><input type="text" name="system.instruments" value="{{system.instruments}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Successes"}}</span><textarea name="system.successes" rows="2">{{system.successes}}</textarea></label>
       {{/if}}
       {{#if is_weapon}}
-        <label><span>Kind</span><select name="system.kind">{{selectOptions weaponKinds selected=system.kind}}</select></label>
-        <label><span>Attribute</span><select name="system.attribute">{{selectOptions attributeOptions selected=system.attribute}}</select></label>
-        <label><span>Ability</span><select name="system.ability">{{selectOptions abilityOptions selected=system.ability}}</select></label>
-        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
-        <label><span>Damage dice</span><input type="number" name="system.damage.base" value="{{system.damage.base}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.damage.strength" {{checked system.damage.strength}}/><span>Add Strength</span></label>
-        <label><span>Damage type</span><select name="system.damage.type">{{selectOptions damageOptions selected=system.damage.type}}</select></label>
-        <label><span>Range (yd)</span><input type="number" name="system.range" value="{{system.range}}"/></label>
-        <label><span>Rate</span><input type="number" name="system.rate" value="{{system.rate}}"/></label>
-        <label><span>Clip</span><input type="number" name="system.clip" value="{{system.clip}}"/></label>
-        <label><span>Ammo</span><input type="number" name="system.ammo" value="{{system.ammo}}"/></label>
-        <label><span>Conceal</span><input type="text" name="system.conceal" value="{{system.conceal}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>Equipped</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Kind"}}</span><select name="system.kind">{{selectOptions weaponKinds selected=system.kind}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Attribute"}}</span><select name="system.attribute">{{selectOptions attributeOptions selected=system.attribute}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Ability"}}</span><select name="system.ability">{{selectOptions abilityOptions selected=system.ability}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Difficulty"}}</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.DamageDice"}}</span><input type="number" name="system.damage.base" value="{{system.damage.base}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.damage.strength" {{checked system.damage.strength}}/><span>{{localize "MTA20.ItemSheet.Field.AddStrength"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.DamageType"}}</span><select name="system.damage.type">{{selectOptions damageOptions selected=system.damage.type}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Range"}}</span><input type="number" name="system.range" value="{{system.range}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rate"}}</span><input type="number" name="system.rate" value="{{system.rate}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Clip"}}</span><input type="number" name="system.clip" value="{{system.clip}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Ammo"}}</span><input type="number" name="system.ammo" value="{{system.ammo}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Conceal"}}</span><input type="text" name="system.conceal" value="{{system.conceal}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>{{localize "MTA20.ItemSheet.Field.Equipped"}}</span></label>
       {{/if}}
       {{#if is_armor}}
-        <label><span>Rating</span><input type="number" name="system.rating" value="{{system.rating}}"/></label>
-        <label><span>Dex penalty</span><input type="number" name="system.penalty" value="{{system.penalty}}"/></label>
-        <label><span>Soaks</span><select name="system.soaks" data-tooltip="Which damage this armour stops. Ordinary armour stops bashing and lethal">{{selectOptions armorSoaks selected=system.soaks}}</select></label>
-        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>Worn</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><input type="number" name="system.rating" value="{{system.rating}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.DexPenalty"}}</span><input type="number" name="system.penalty" value="{{system.penalty}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Soaks"}}</span><select name="system.soaks" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.ArmorSoaks'}}">{{selectOptions armorSoaks selected=system.soaks}}</select></label>
+        <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>{{localize "MTA20.ItemSheet.Field.Worn"}}</span></label>
       {{/if}}
       {{#if is_wonder}}
-        <label><span>Kind</span><select name="system.kind">{{selectOptions wonderKinds selected=system.kind}}</select></label>
-        <label><span>Rating</span><span>{{mtaDots system.rating 5 "system.rating"}}</span></label>
-        <label><span>Arete</span><input type="number" name="system.arete" value="{{system.arete}}"/></label>
-        <label><span>Quintessence</span><span class="mta-pair"><input type="number" name="system.quintessence.value" value="{{system.quintessence.value}}"/> / <input type="number" name="system.quintessence.max" value="{{system.quintessence.max}}"/></span></label>
-        <label><span>Background cost</span><input type="number" name="system.backgroundCost" value="{{system.backgroundCost}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>Technocratic Device</span></label>
-        <label class="mta-check"><input type="checkbox" name="system.vulgar" {{checked system.vulgar}}/><span>Vulgar</span></label>
-        <label><span>Convention</span><input type="text" name="system.convention" value="{{system.convention}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Kind"}}</span><select name="system.kind">{{selectOptions wonderKinds selected=system.kind}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.rating 5 "system.rating"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Arete"}}</span><input type="number" name="system.arete" value="{{system.arete}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Quintessence"}}</span><span class="mta-pair"><input type="number" name="system.quintessence.value" value="{{system.quintessence.value}}"/> / <input type="number" name="system.quintessence.max" value="{{system.quintessence.max}}"/></span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.BackgroundCost"}}</span><input type="number" name="system.backgroundCost" value="{{system.backgroundCost}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>{{localize "MTA20.ItemSheet.Field.TechnocraticDevice"}}</span></label>
+        <label class="mta-check"><input type="checkbox" name="system.vulgar" {{checked system.vulgar}}/><span>{{localize "MTA20.ItemSheet.Field.Vulgar"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Convention"}}</span><input type="text" name="system.convention" value="{{system.convention}}"/></label>
       {{/if}}
       {{#if is_power}}
-        <label><span>Kind</span><select name="system.kind">{{selectOptions powerKinds selected=system.kind}}</select></label>
-        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
-        <label><span>Cost</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
-        <label><span>Roll</span><input type="text" name="system.pool" value="{{system.pool}}" placeholder="e.g. Gnosis"/></label>
-        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Kind"}}</span><select name="system.kind">{{selectOptions powerKinds selected=system.kind}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Cost"}}</span><input type="text" name="system.cost" value="{{system.cost}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Roll"}}</span><input type="text" name="system.pool" value="{{system.pool}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.PowerPool'}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Difficulty"}}</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
       {{/if}}
       {{#if is_vehicle}}
-        {{#if editable}}<label class="wide" data-tooltip="Fill in the traits from the M20 vehicle charts (pp. 460-462)"><span>From the M20 charts</span>
-          <select data-vehicle-preset><option value="">— Choose a vehicle to fill in its traits —</option>{{#each vehicleChart}}<optgroup label="{{label}}">{{#each rows}}<option value="{{name}}">{{name}}</option>{{/each}}</optgroup>{{/each}}</select></label>{{/if}}
-        <label><span>Class</span><select name="system.cls" data-tooltip="Cars add 1 die to a crash, trucks 3 (and shield those inside 3 more), military vehicles 5">{{selectOptions vehicleClasses selected=system.cls}}</select></label>
-        <label><span>Driven with</span><select name="system.skill">{{selectOptions vehicleSkills selected=system.skill}}</select></label>
-        <label data-tooltip="+1 difficulty to drive for every 10 mph over it. A number, or a multiple of the rider's Strength (3x)"><span>Safe speed (mph)</span><input type="text" name="system.safe" value="{{system.safe}}"/></label>
-        <label><span>Max speed (mph)</span><input type="text" name="system.max" value="{{system.max}}"/></label>
-        <label data-tooltip="The most dice anyone can roll to drive it"><span>Maneuverability</span><input type="number" name="system.maneuver" value="{{system.maneuver}}"/></label>
-        <label data-tooltip="How fast it's going now: for the speed penalty and crashes"><span>Current speed (mph)</span><input type="number" name="system.speed" value="{{system.speed}}"/></label>
-        <label><span>Crew</span><input type="number" name="system.crew" value="{{system.crew}}"/></label>
-        <label><span>Passengers</span><input type="number" name="system.passengers" value="{{system.passengers}}"/></label>
-        <label data-tooltip="Damage up to this bounces off its body; it also protects the people inside"><span>Durability</span><input type="number" name="system.durability" value="{{system.durability}}"/></label>
-        <label data-tooltip="For tanks: a weaker Durability on the sides (0 = the same all round)"><span>Sides</span><input type="number" name="system.sides" value="{{system.sides}}"/></label>
-        <label data-tooltip="The damage it takes before it's a wreck"><span>Structure</span><span class="mta-pair"><input type="number" name="system.structure.value" value="{{system.structure.value}}"/> / <input type="number" name="system.structure.max" value="{{system.structure.max}}"/></span></label>
-        <label class="mta-check" data-tooltip="Cycles, jetpacks and gyrocopters: the vehicle doesn't protect its rider"><input type="checkbox" name="system.exposed" {{checked system.exposed}}/><span>Rider exposed</span></label>
-        <label class="wide"><span>Weapons</span><input type="text" name="system.weapons" value="{{system.weapons}}"/></label>
-        {{#if system.wrecked}}<p class="wide mta-warn">Wrecked: no Structure left (M20 p. 458).</p>{{/if}}
+        {{#if editable}}<label class="wide" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.VehicleChart'}}"><span>{{localize "MTA20.ItemSheet.Field.FromTheM20Charts"}}</span>
+          <select data-vehicle-preset><option value="">{{localize "MTA20.ItemSheet.VehicleChoose"}}</option>{{#each vehicleChart}}<optgroup label="{{label}}">{{#each rows}}<option value="{{name}}">{{name}}</option>{{/each}}</optgroup>{{/each}}</select></label>{{/if}}
+        <label><span>{{localize "MTA20.ItemSheet.Field.Class"}}</span><select name="system.cls" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.VehicleClass'}}">{{selectOptions vehicleClasses selected=system.cls}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.DrivenWith"}}</span><select name="system.skill">{{selectOptions vehicleSkills selected=system.skill}}</select></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.SafeSpeed'}}"><span>{{localize "MTA20.ItemSheet.Field.SafeSpeed"}}</span><input type="text" name="system.safe" value="{{system.safe}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.MaxSpeed"}}</span><input type="text" name="system.max" value="{{system.max}}"/></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Maneuverability'}}"><span>{{localize "MTA20.ItemSheet.Field.Maneuverability"}}</span><input type="number" name="system.maneuver" value="{{system.maneuver}}"/></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.CurrentSpeed'}}"><span>{{localize "MTA20.ItemSheet.Field.CurrentSpeed"}}</span><input type="number" name="system.speed" value="{{system.speed}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Crew"}}</span><input type="number" name="system.crew" value="{{system.crew}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Passengers"}}</span><input type="number" name="system.passengers" value="{{system.passengers}}"/></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Durability'}}"><span>{{localize "MTA20.ItemSheet.Field.Durability"}}</span><input type="number" name="system.durability" value="{{system.durability}}"/></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Sides'}}"><span>{{localize "MTA20.ItemSheet.Field.Sides"}}</span><input type="number" name="system.sides" value="{{system.sides}}"/></label>
+        <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Structure'}}"><span>{{localize "MTA20.ItemSheet.Field.Structure"}}</span><span class="mta-pair"><input type="number" name="system.structure.value" value="{{system.structure.value}}"/> / <input type="number" name="system.structure.max" value="{{system.structure.max}}"/></span></label>
+        <label class="mta-check" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.RiderExposed'}}"><input type="checkbox" name="system.exposed" {{checked system.exposed}}/><span>{{localize "MTA20.ItemSheet.Field.RiderExposed"}}</span></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Weapons"}}</span><input type="text" name="system.weapons" value="{{system.weapons}}"/></label>
+        {{#if system.wrecked}}<p class="wide mta-warn">{{localize "MTA20.ItemSheet.Wrecked"}}</p>{{/if}}
         {{#if owned}}<div class="wide mta-form-row">
-          <button type="button" class="mta-btn" data-action="vehicleRam" data-tooltip="Ram or crash: Durability + 1 die per 10 mph + mass, bashing; those inside take it less the vehicle's protection (M20 p. 459)"><i class="fa-solid fa-car-burst"></i> Ram / crash</button>
-          <button type="button" class="mta-btn" data-action="vehicleHit" data-tooltip="Damage to the vehicle: up to its Durability bounces off, the rest comes off Structure"><i class="fa-solid fa-wrench"></i> Damage it</button>
-          <button type="button" class="mta-btn" data-action="vehicleBoom" data-tooltip="The gas tank goes up: a shot needs 3+ successes and 6+ health levels first; then about 12 dice of aggravated fire (M20 p. 459). Target who's caught in it."><i class="fa-solid fa-fire"></i> Explodes</button>
-          <button type="button" class="mta-btn" data-action="vehicleRepair" data-tooltip="Restore its Structure (after repairs: M20 p. 463)"><i class="fa-solid fa-screwdriver-wrench"></i> Repaired</button>
+          <button type="button" class="mta-btn" data-action="vehicleRam" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Ram'}}"><i class="fa-solid fa-car-burst"></i> {{localize "MTA20.ItemSheet.Ram"}}</button>
+          <button type="button" class="mta-btn" data-action="vehicleHit" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.DamageIt'}}"><i class="fa-solid fa-wrench"></i> {{localize "MTA20.ItemSheet.DamageIt"}}</button>
+          <button type="button" class="mta-btn" data-action="vehicleBoom" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Explodes'}}"><i class="fa-solid fa-fire"></i> {{localize "MTA20.ItemSheet.Explodes"}}</button>
+          <button type="button" class="mta-btn" data-action="vehicleRepair" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Repaired'}}"><i class="fa-solid fa-screwdriver-wrench"></i> {{localize "MTA20.ItemSheet.Repaired"}}</button>
         </div>{{/if}}
       {{/if}}
       {{#if is_gear}}
-        <label><span>Quantity</span><input type="number" name="system.quantity" value="{{system.quantity}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Quantity"}}</span><input type="number" name="system.quantity" value="{{system.quantity}}"/></label>
       {{/if}}
       {{#if is_sphere}}
-        <label><span>Key</span><input type="text" name="system.key" value="{{system.key}}"/></label>
-        <label><span>Technocratic name</span><input type="text" name="system.techName" value="{{system.techName}}"/></label>
-        <label class="wide"><span>Specialties</span><input type="text" name="system.specialties" value="{{system.specialties}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Key"}}</span><input type="text" name="system.key" value="{{system.key}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.TechnocraticName"}}</span><input type="text" name="system.techName" value="{{system.techName}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Specialties"}}</span><input type="text" name="system.specialties" value="{{system.specialties}}"/></label>
       {{/if}}
       {{#if is_affiliation}}
-        <label><span>Category</span><select name="system.category">{{selectOptions categoryOptions selected=system.category}}</select></label>
-        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>Technocratic (uses Enlightenment and Technocratic Sphere names)</span></label>
-        <label class="wide"><span>Also known as</span><input type="text" name="system.altNames" value="{{system.altNames}}"/></label>
-        <div class="wide mta-affinity-pick"><span class="mta-field-label">Affinity Spheres <em>(none ticked = any Sphere)</em></span>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Category"}}</span><select name="system.category">{{selectOptions categoryOptions selected=system.category}}</select></label>
+        <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>{{localize "MTA20.ItemSheet.Field.Technocratic"}}</span></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.AlsoKnownAs"}}</span><input type="text" name="system.altNames" value="{{system.altNames}}"/></label>
+        <div class="wide mta-affinity-pick"><span class="mta-field-label">{{localize "MTA20.ItemSheet.AffinitySpheres"}} <em>{{localize "MTA20.ItemSheet.AffinitySpheresNote"}}</em></span>
           <div class="mta-affinity-grid">{{#each affinityChoices}}<label class="mta-check">{{mtaSphereGlyph key}}<input type="checkbox" name="system.affinityFlags.{{key}}" {{checked on}}/><span>{{label}}</span></label>{{/each}}</div>
         </div>
-        <label class="wide"><span>Affinity note</span><input type="text" name="system.affinityNote" value="{{system.affinityNote}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.AffinityNote"}}</span><input type="text" name="system.affinityNote" value="{{system.affinityNote}}"/></label>
       {{/if}}
       {{#if is_sect}}
-        <label class="wide"><span>Affiliation</span><input type="text" name="system.affiliation" value="{{system.affiliation}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Affiliation"}}</span><input type="text" name="system.affiliation" value="{{system.affiliation}}"/></label>
       {{/if}}
       {{#if is_archetype}}
-        <label class="wide"><span>Regain Willpower</span><textarea name="system.willpower" rows="2">{{system.willpower}}</textarea></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.RegainWillpower"}}</span><textarea name="system.willpower" rows="2">{{system.willpower}}</textarea></label>
       {{/if}}
       {{#if is_focus}}
-        <label class="wide"><span>{{#if is_paradigm}}Common practices and factions{{else if is_practice}}Common paradigms and instruments{{else}}Used by these practices{{/if}}</span><textarea name="system.related" rows="2">{{system.related}}</textarea></label>
-        {{#if is_practice}}<label class="wide"><span>Associated Abilities</span><input type="text" name="system.abilities" value="{{system.abilities}}"/></label>{{/if}}
-        <label class="wide"><span>Common Resonance</span><input type="text" name="system.resonance" value="{{system.resonance}}"/></label>
+        <label class="wide"><span>{{#if is_paradigm}}{{localize "MTA20.ItemSheet.Field.RelatedParadigm"}}{{else if is_practice}}{{localize "MTA20.ItemSheet.Field.RelatedPractice"}}{{else}}{{localize "MTA20.ItemSheet.Field.RelatedInstrument"}}{{/if}}</span><textarea name="system.related" rows="2">{{system.related}}</textarea></label>
+        {{#if is_practice}}<label class="wide"><span>{{localize "MTA20.ItemSheet.Field.AssociatedAbilities"}}</span><input type="text" name="system.abilities" value="{{system.abilities}}"/></label>{{/if}}
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.CommonResonance"}}</span><input type="text" name="system.resonance" value="{{system.resonance}}"/></label>
       {{/if}}
       {{#if is_concept}}
-        <label class="wide"><span>Examples</span><input type="text" name="system.examples" value="{{system.examples}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Examples"}}</span><input type="text" name="system.examples" value="{{system.examples}}"/></label>
       {{/if}}
       {{#if is_essence}}
-        <label class="wide"><span>The Avatar seeks</span><input type="text" name="system.seeks" value="{{system.seeks}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.TheAvatarSeeks"}}</span><input type="text" name="system.seeks" value="{{system.seeks}}"/></label>
       {{/if}}
       {{#if is_path}}
-        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
-        <label><span>Ability</span><input type="text" name="system.ability" value="{{system.ability}}" placeholder="e.g. occult, or a secondary Ability" data-tooltip="Rolled with the casting Attribute; caps this Path's rating"/></label>
-        <label><span>Practice</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
-        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.spells" {{checked system.spells}}/><span>Has spells (untick for ritual-only Paths)</span></label>
-        <label class="mta-check"><input type="checkbox" name="system.wpPerLevel" {{checked system.wpPerLevel}}/><span>1 Willpower per level (Maelstroms)</span></label>
-        <label class="wide"><span>General Aspects</span><input type="text" name="system.aspectsText" value="{{aspectsText}}" data-tooltip="Comma-separated: {{aspectKeys}}"/></label>
-        <label class="wide"><span>Price of Failure</span><textarea name="system.failure" rows="2">{{system.failure}}</textarea></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Ability"}}</span><input type="text" name="system.ability" value="{{system.ability}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.PathAbility'}}" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.PathAbility'}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Practice"}}</span><input type="text" name="system.practice" value="{{system.practice}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Specialty"}}</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.spells" {{checked system.spells}}/><span>{{localize "MTA20.ItemSheet.Field.HasSpells"}}</span></label>
+        <label class="mta-check"><input type="checkbox" name="system.wpPerLevel" {{checked system.wpPerLevel}}/><span>{{localize "MTA20.ItemSheet.Field.WillpowerPerLevel"}}</span></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.GeneralAspects"}}</span><input type="text" name="system.aspectsText" value="{{aspectsText}}" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Aspects' keys=aspectKeys}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.PriceOfFailure"}}</span><textarea name="system.failure" rows="2">{{system.failure}}</textarea></label>
       {{/if}}
       {{#if is_ritual}}
-        <label><span>Path</span><input type="text" name="system.path" value="{{system.path}}"/></label>
-        <label><span>Level</span><input type="number" name="system.level" value="{{system.level}}" min="1" max="5"/></label>
-        <label><span>Casting time</span><input type="text" name="system.time" value="{{system.time}}" placeholder="10 minutes per level"/></label>
-        <label><span>Successes needed</span><input type="number" name="system.successes" value="{{system.successes}}" min="0"/></label>
-        <label><span>Difficulty</span><input type="number" name="system.difficulty" value="{{system.difficulty}}" min="0" max="10" data-tooltip="0: the usual level + 4"/></label>
-        <label><span>Stronger than a spell by</span><select name="system.boost">{{selectOptions ritualBoosts selected=system.boost}}</select></label>
-        <label class="wide"><span>Effect in brief</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
-        {{#if (eq system.kind "potion")}}<label><span>Doses left</span><input type="number" name="system.uses" value="{{system.uses}}" min="0" max="99"/></label>{{/if}}
+        <label><span>{{localize "MTA20.ItemSheet.Field.Path"}}</span><input type="text" name="system.path" value="{{system.path}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Level"}}</span><input type="number" name="system.level" value="{{system.level}}" min="1" max="5"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.CastingTime"}}</span><input type="text" name="system.time" value="{{system.time}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.RitualTime'}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.SuccessesNeeded"}}</span><input type="number" name="system.successes" value="{{system.successes}}" min="0"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Difficulty"}}</span><input type="number" name="system.difficulty" value="{{system.difficulty}}" min="0" max="10" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.RitualDifficulty'}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.StrongerThanASpellBy"}}</span><select name="system.boost">{{selectOptions ritualBoosts selected=system.boost}}</select></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.EffectInBrief"}}</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
+        {{#if (eq system.kind "potion")}}<label><span>{{localize "MTA20.ItemSheet.Field.DosesLeft"}}</span><input type="number" name="system.uses" value="{{system.uses}}" min="0" max="99"/></label>{{/if}}
         {{#if (eq system.kind "stored")}}
-        <label class="wide"><span>Stored spell</span><input type="text" value="{{#if system.stored.path}}{{system.stored.name}}: {{system.stored.path}} level {{system.stored.level}}, {{system.stored.successes}} successes{{else}}empty{{/if}}" disabled/></label>
-        <label class="wide"><span>Trigger</span><input type="text" name="system.stored.trigger" value="{{system.stored.trigger}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.StoredSpell"}}</span><input type="text" value="{{#if system.stored.path}}{{localize 'MTA20.ItemSheet.StoredSpell' name=system.stored.name path=system.stored.path level=system.stored.level n=system.stored.successes}}{{else}}{{localize 'MTA20.Sheet.Numina.Empty'}}{{/if}}" disabled/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Trigger"}}</span><input type="text" name="system.stored.trigger" value="{{system.stored.trigger}}"/></label>
         {{/if}}
       {{/if}}
       {{#if is_phenomenon}}
-        <label><span>Rating</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
-        <label><span>Specialty</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.mental" {{checked system.mental}}/><span>Mental (Mind Shields can block it)</span></label>
-        <label class="wide"><span>On a botch</span><textarea name="system.botch" rows="2">{{system.botch}}</textarea></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value 5 "system.value"}}</span></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Specialty"}}</span><input type="text" name="system.spec" value="{{system.spec}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.mental" {{checked system.mental}}/><span>{{localize "MTA20.ItemSheet.Field.Mental"}}</span></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.OnABotch"}}</span><textarea name="system.botch" rows="2">{{system.botch}}</textarea></label>
       {{/if}}
       {{#if is_society}}
-        <label><span>Category</span><input type="text" name="system.category" value="{{system.category}}"/></label>
-        <label class="mta-check"><input type="checkbox" name="system.antagonist" {{checked system.antagonist}}/><span>Antagonists only</span></label>
-        <label class="wide"><span>Favoured Paths</span><input type="text" name="system.pathsText" value="{{pathsText}}"/></label>
-        <label class="wide"><span>Favoured phenomena</span><input type="text" name="system.phenomenaText" value="{{phenomenaText}}"/></label>
-        <label class="wide"><span>Special rules</span><input type="text" name="system.special" value="{{system.special}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Category"}}</span><input type="text" name="system.category" value="{{system.category}}"/></label>
+        <label class="mta-check"><input type="checkbox" name="system.antagonist" {{checked system.antagonist}}/><span>{{localize "MTA20.ItemSheet.Field.AntagonistsOnly"}}</span></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.FavouredPaths"}}</span><input type="text" name="system.pathsText" value="{{pathsText}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.FavouredPhenomena"}}</span><input type="text" name="system.phenomenaText" value="{{phenomenaText}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.SpecialRules"}}</span><input type="text" name="system.special" value="{{system.special}}"/></label>
       {{/if}}
       {{#if is_tool}}
-        <label><span>Kind</span><select name="system.kind">{{selectOptions toolKinds selected=system.kind}}</select></label>
-        <label><span>Rating</span><input type="number" name="system.rating" value="{{system.rating}}" min="0" max="10"/></label>
-        <label><span>Bonus dice</span><input type="number" name="system.dice" value="{{system.dice}}"/></label>
-        <label><span>Difficulty change</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
-        <label class="wide"><span>Effect in brief</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Kind"}}</span><select name="system.kind">{{selectOptions toolKinds selected=system.kind}}</select></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><input type="number" name="system.rating" value="{{system.rating}}" min="0" max="10"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.BonusDice"}}</span><input type="number" name="system.dice" value="{{system.dice}}"/></label>
+        <label><span>{{localize "MTA20.ItemSheet.Field.DifficultyChange"}}</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
+        <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.EffectInBrief"}}</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
       {{/if}}
-      {{#if showDetail}}<label class="wide"><span>Details</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
-      <label class="wide"><span>Source</span><input type="text" name="system.source" value="{{system.source}}" placeholder="Book and page"/></label>
+      {{#if showDetail}}<label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Details"}}</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
+      <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Source"}}</span><input type="text" name="system.source" value="{{system.source}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.Source'}}"/></label>
     </div>
     {{#if (mtaOr is_rote is_wonder)}}
     <div class="mta-sphere-grid">
@@ -185,9 +185,9 @@
       {{/each}}
     </div>
     {{/if}}
-    {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag this onto a character sheet or into the Character Builder to {{#if is_archetype}}set their Nature or Demeanor{{else if is_concept}}set their concept{{else if is_paradigm}}set their paradigm{{else if is_practice}}set their practice{{else if is_instrument}}add it to their instruments{{else if is_essence}}set their Avatar Essence{{else if is_sect}}set their sect{{else}}set their affiliation{{/if}}.</p>{{/if}}
+    {{#if dropToSheet}}<p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> {{#if is_archetype}}{{localize "MTA20.ItemSheet.DropHint.archetype"}}{{else if is_concept}}{{localize "MTA20.ItemSheet.DropHint.concept"}}{{else if is_paradigm}}{{localize "MTA20.ItemSheet.DropHint.paradigm"}}{{else if is_practice}}{{localize "MTA20.ItemSheet.DropHint.practice"}}{{else if is_instrument}}{{localize "MTA20.ItemSheet.DropHint.instrument"}}{{else if is_essence}}{{localize "MTA20.ItemSheet.DropHint.essence"}}{{else if is_sect}}{{localize "MTA20.ItemSheet.DropHint.sect"}}{{else}}{{localize "MTA20.ItemSheet.DropHint.affiliation"}}{{/if}}</p>{{/if}}
     <div class="mta-panel mta-prose">
-      <h3 class="mta-panel-title">Description {{#if canDescribe}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="Have the AI write the description from the name and traits"><i class="fa-solid fa-feather"></i> Write with AI</button>{{/if}}</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Common.Description"}} {{#if canDescribe}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="{{localize 'MTA20.ItemSheet.Tip.Describe'}}"><i class="fa-solid fa-feather"></i> {{localize "MTA20.ItemSheet.Describe"}}</button>{{/if}}</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
     {{#if sorcLevels.length}}
@@ -196,7 +196,7 @@
     </div>
     {{/if}}
     {{#if sorcSpecial.length}}
-    <div class="mta-panel mta-sorc-special"><h3 class="mta-panel-title">This Path's own Aspects</h3>
+    <div class="mta-panel mta-sorc-special"><h3 class="mta-panel-title">{{localize "MTA20.ItemSheet.PathAspects"}}</h3>
       {{#each sorcSpecial}}<p><b>{{name}}:</b> {{#each scale}}<span class="mta-sorc-step"><b>{{mtaInc @index}}</b> {{this}}</span>{{/each}}</p>{{/each}}
     </div>
     {{/if}}

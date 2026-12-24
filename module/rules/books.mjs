@@ -5,6 +5,7 @@
  * keeps working: an era already set stays selectable, existing sorcerers keep their sheets.
  */
 import { ownedBooks } from "./optional-rules.mjs";
+import { t } from "../i18n.mjs";
 
 export const SORCERER_ITEMS = ["path", "ritual", "phenomenon", "society", "tool"];
 let cache = null;
@@ -48,7 +49,7 @@ async function eraChoices(app, html) {
   if (!opt || sel.value === "victorian" || await hasVictorian()) return;
   opt.remove();
   const hint = sel.closest(".form-group")?.querySelector(".hint, p.notes");
-  if (hint && !hint.querySelector(".mta-book-note")) hint.insertAdjacentHTML("beforeend", ` <span class="mta-book-note"><b>The Victorian Age appears here when the M20 Victorian Age PDF is in your PDF library.</b></span>`);
+  if (hint && !hint.querySelector(".mta-book-note")) hint.insertAdjacentHTML("beforeend", ` <span class="mta-book-note"><b>${t("MTA20.Rules.Books.VictorianNote")}</b></span>`);
 }
 
 export function registerBooks() {

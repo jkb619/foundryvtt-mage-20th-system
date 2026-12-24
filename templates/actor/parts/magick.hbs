@@ -3,87 +3,87 @@
     <div class="mta-panel mta-arete">
       <h3 class="mta-panel-title rollable" data-action="roll" data-first="arete">{{areteLabel}}</h3>
       {{mtaDots system.arete 10 "system.arete"}}
-      {{#if areteCapped}}<p class="mta-warn">Permanent Willpower is below {{areteLabel}}: casting is limited to {{system.effectiveArete}} (M20 p. 329).</p>{{/if}}
-      <button type="button" class="mta-big-btn" data-action="cast"><i class="fa-solid fa-wand-sparkles"></i> Cast Magick</button>
+      {{#if areteCapped}}<p class="mta-warn">{{localize "MTA20.Sheet.Magick.AreteCapped" arete=areteLabel n=system.effectiveArete}}</p>{{/if}}
+      <button type="button" class="mta-big-btn" data-action="cast"><i class="fa-solid fa-wand-sparkles"></i> {{localize "MTA20.Sheet.Magick.Cast"}}</button>
       <dl class="mta-stats mta-cast-ref">
-        <dt>Casting pool</dt><dd>{{system.effectiveArete}} dice</dd>
-        <dt>Avatar{{#if system.technocratic}} / Genius{{/if}}</dt><dd>{{avatar}} (Quintessence per turn)</dd>
-        <dt>Highest Sphere</dt><dd>{{system.highestSphere}}</dd>
+        <dt>{{localize "MTA20.Sheet.Magick.CastingPool"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=system.effectiveArete}}</dd>
+        <dt>{{#if system.technocratic}}{{localize "MTA20.Sheet.Magick.AvatarGenius"}}{{else}}{{localize "MTA20.Sheet.Magick.Avatar"}}{{/if}}</dt><dd>{{localize "MTA20.Sheet.Magick.AvatarValue" n=avatar}}</dd>
+        <dt>{{localize "MTA20.Sheet.Magick.HighestSphere"}}</dt><dd>{{system.highestSphere}}</dd>
       </dl>
       <table class="mta-ref-table">
-        {{#each (mtaCastStyles)}}<tr><th>{{label}}</th><td>highest Sphere + {{base}}</td></tr>{{/each}}
-        <tr><th>Modifiers</th><td>±3 at most; minimum 3</td></tr>
-        <tr><th>Quintessence</th><td>−1 per point, −3 at most</td></tr>
+        {{#each (mtaCastStyles)}}<tr><th>{{label}}</th><td>{{localize "MTA20.Sheet.Magick.StyleDifficulty" n=base}}</td></tr>{{/each}}
+        <tr><th>{{localize "MTA20.Sheet.Magick.Modifiers"}}</th><td>{{localize "MTA20.Sheet.Magick.ModifiersRule"}}</td></tr>
+        <tr><th>{{localize "MTA20.Sheet.Label.Quintessence"}}</th><td>{{localize "MTA20.Sheet.Magick.QuintessenceRule"}}</td></tr>
       </table>
     </div>
     <div class="mta-panel mta-wheel-panel">
-      <h3 class="mta-panel-title">Quintessence &amp; Paradox</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.WheelTitle"}}</h3>
       <div class="mta-wheel">
         {{#each wheel.boxes}}<span class="mta-wbox {{this}}" data-action="wheel" data-op="box" data-index="{{@index}}" style="--i:{{@index}}"></span>{{/each}}
         <div class="mta-wheel-hub">
-          <div class="q">{{wheel.quintessence}}<small>Quintessence</small></div>
-          <div class="p">{{wheel.paradox}}<small>Paradox{{#if wheel.permanent}} ({{wheel.permanent}} perm.){{/if}}</small></div>
+          <div class="q">{{wheel.quintessence}}<small>{{localize "MTA20.Sheet.Label.Quintessence"}}</small></div>
+          <div class="p">{{wheel.paradox}}<small>{{#if wheel.permanent}}{{localize "MTA20.Sheet.Magick.ParadoxPerm" n=wheel.permanent}}{{else}}{{localize "MTA20.Sheet.Magick.Paradox"}}{{/if}}</small></div>
         </div>
       </div>
       <div class="mta-wheel-controls">
-        <span>Q</span><a data-action="wheel" data-op="q-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="q+"><i class="fa-solid fa-plus"></i></a>
-        <span>P</span><a data-action="wheel" data-op="p-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="p+"><i class="fa-solid fa-plus"></i></a>
-        <label>Permanent <input type="number" name="system.wheel.permanent" value="{{system.wheel.permanent}}" min="0" max="20"/></label>
+        <span>{{localize "MTA20.Sheet.Magick.Q"}}</span><a data-action="wheel" data-op="q-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="q+"><i class="fa-solid fa-plus"></i></a>
+        <span>{{localize "MTA20.Sheet.Magick.P"}}</span><a data-action="wheel" data-op="p-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="p+"><i class="fa-solid fa-plus"></i></a>
+        <label>{{localize "MTA20.Sheet.Magick.Permanent"}} <input type="number" name="system.wheel.permanent" value="{{system.wheel.permanent}}" min="0" max="20"/></label>
       </div>
-      <button type="button" class="mta-btn mta-danger" data-action="backlash"><i class="fa-solid fa-burst"></i> Roll Backlash</button>
-      <p class="mta-hint">Click a box to set Quintessence; right-click to set Paradox.</p>
+      <button type="button" class="mta-btn mta-danger" data-action="backlash"><i class="fa-solid fa-burst"></i> {{localize "MTA20.Sheet.Magick.RollBacklash"}}</button>
+      <p class="mta-hint">{{localize "MTA20.Sheet.Magick.WheelHint"}}</p>
     </div>
   </div>
-  <div class="mta-section-title"><span>Spheres</span></div>
+  <div class="mta-section-title"><span>{{localize "MTA20.Sheet.Magick.Spheres"}}</span></div>
   <div class="mta-spheres">
     {{#each spheres}}
     <div class="mta-sphere">
       {{mtaSphereGlyph key}}
       <a class="mta-trait-name rollable" data-action="roll" data-first="sphere.{{key}}">{{label}}</a>
       {{mtaDots value 5 (concat path ".value")}}
-      <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>{{mtaSpecFlag spec value}}</span>
+      <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="{{localize 'MTA20.Sheet.Label.SpecialtyPlaceholder'}}"/>{{mtaSpecFlag spec value}}</span>
     </div>
     {{/each}}
   </div>
   <div class="mta-columns two">
     <div class="mta-panel">
-      <h3 class="mta-panel-title">Focus</h3>
-      <p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> Drag a Paradigm, Practice or Instrument onto the sheet to fill these in.</p>
-      <label class="mta-stack"><span>Paradigm</span><textarea name="system.focus.paradigm" rows="2">{{system.focus.paradigm}}</textarea></label>
-      <label class="mta-stack"><span>Practice</span><input type="text" name="system.focus.practice" value="{{system.focus.practice}}"/></label>
-      <label class="mta-stack"><span>Instruments</span><textarea name="system.focus.instruments" rows="2">{{system.focus.instruments}}</textarea></label>
+      <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Focus"}}</h3>
+      <p class="mta-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Sheet.Magick.FocusHint"}}</p>
+      <label class="mta-stack"><span>{{localize "MTA20.Sheet.Label.Paradigm"}}</span><textarea name="system.focus.paradigm" rows="2">{{system.focus.paradigm}}</textarea></label>
+      <label class="mta-stack"><span>{{localize "MTA20.Sheet.Label.Practice"}}</span><input type="text" name="system.focus.practice" value="{{system.focus.practice}}"/></label>
+      <label class="mta-stack"><span>{{localize "MTA20.Sheet.Label.Instruments"}}</span><textarea name="system.focus.instruments" rows="2">{{system.focus.instruments}}</textarea></label>
     </div>
     <div class="mta-panel">
-      <h3 class="mta-panel-title">Resonance</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Resonance"}}</h3>
       {{#each system.resonance}}
       <div class="mta-resonance">
-        <input type="text" name="system.resonance.{{@index}}.name" value="{{name}}" placeholder="e.g. Crackling"/>
+        <input type="text" name="system.resonance.{{@index}}.name" value="{{name}}" placeholder="{{localize 'MTA20.Sheet.Magick.ResonancePlaceholder'}}"/>
         <select name="system.resonance.{{@index}}.kind">{{selectOptions ../resonanceKinds selected=kind}}</select>
         {{mtaDots value 5 (concat "system.resonance." @index ".value")}}
         <a class="mta-row-ctl" data-action="resonance" data-op="del" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a>
       </div>
       {{/each}}
-      <a class="mta-add" data-action="resonance" data-op="add"><i class="fa-solid fa-plus"></i> Resonance</a>
+      <a class="mta-add" data-action="resonance" data-op="add"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Sheet.Magick.Resonance"}}</a>
     </div>
   </div>
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Rotes" type="rote" list=items.rotes use="Cast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Rotes" type="rote" list=items.rotes use="MTA20.Sheet.List.UseCast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
   {{#if improvised.length}}
   <div class="mta-panel mta-item-list mta-improv-list">
-    <h3 class="mta-panel-title">Improvised Effects <a class="mta-improv-all" data-action="improvAll" data-tooltip="Every improvised Effect cast in this adventure (a journal everyone can read)"><i class="fa-solid fa-book"></i></a></h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Improvised"}} <a class="mta-improv-all" data-action="improvAll" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovisedAllTip'}}"><i class="fa-solid fa-book"></i></a></h3>
     <ol class="mta-items">
       {{#each improvised}}
       <li class="mta-item" data-improv-id="{{id}}">
         <i class="fa-solid fa-wand-magic-sparkles mta-item-img mta-improv-icon"></i>
-        <span class="mta-item-main"><a class="mta-item-name" data-action="improvCast" data-tooltip="Cast again (Shift: add to turn)">{{title}}</a>{{#if summary}}<span class="mta-item-detail">{{summary}}</span>{{/if}}</span>
+        <span class="mta-item-main"><a class="mta-item-name" data-action="improvCast" data-tooltip="{{localize 'MTA20.Sheet.Magick.CastAgainShift'}}">{{title}}</a>{{#if summary}}<span class="mta-item-detail">{{summary}}</span>{{/if}}</span>
         <span class="mta-item-meta" data-tooltip="{{tip}}">{{sphereText}} · <span class="mta-rote-style {{#if vulgar}}vulgar{{/if}}">{{styleLabel}}</span></span>
         <span class="mta-item-ctls">
-          <a data-action="improvCast" data-tooltip="Cast again"><i class="fa-solid fa-rotate-right"></i></a>
-          <a data-action="improvForget" data-tooltip="Remove from this character&#39;s list (it stays in the adventure&#39;s Improvised Effects journal)"><i class="fa-solid fa-trash"></i></a>
+          <a data-action="improvCast" data-tooltip="{{localize 'MTA20.Sheet.Magick.CastAgain'}}"><i class="fa-solid fa-rotate-right"></i></a>
+          <a data-action="improvForget" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovForgetTip'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </li>
       {{/each}}
     </ol>
   </div>
   {{/if}}
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Wonders & Devices" type="wonder" list=items.wonders cols="wonder"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Wonders" type="wonder" list=items.wonders cols="wonder"}}
 </section>

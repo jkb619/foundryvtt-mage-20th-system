@@ -13,17 +13,20 @@ import { aiConfig, generateStructured, AiError, usageText } from "../ai/provider
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { detectWalls, roomsFromWalls } from "./walls.mjs";
+import { withHouseStyle } from "../advanced.mjs";
 import { DEFAULT_IMAGE_MODEL, imageModels, generateImages, imagesReady, imageModel, imageConfig } from "../ai/images.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const SAVE_DIR = "mta20-maps";
 const GRID_COLS = 12;
+const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 export const MAP_STYLES = {
-  painterly: { label: "Painterly and dark", text: "painterly digital illustration, rich muted colors, deep shadows, moody atmospheric lighting" },
-  grimoire: { label: "Ink and wash (grimoire)", text: "ink and watercolor wash on aged paper, violet and gold accents, hand-drawn linework, mystical" },
-  noir: { label: "Neon noir", text: "rain-wet surfaces, neon signs and sodium streetlights glowing in darkness, high contrast, cinematic" },
-  gritty: { label: "Gritty realistic", text: "photorealistic textures, grime and wear, overcast natural light, realistic materials" }
+  painterly: { get label() { return t("MTA20.SceneBuilder.Style.Painterly"); }, text: "painterly digital illustration, rich muted colors, deep shadows, moody atmospheric lighting" },
+  grimoire: { get label() { return t("MTA20.SceneBuilder.Style.Grimoire"); }, text: "ink and watercolor wash on aged paper, violet and gold accents, hand-drawn linework, mystical" },
+  noir: { get label() { return t("MTA20.SceneBuilder.Style.Noir"); }, text: "rain-wet surfaces, neon signs and sodium streetlights glowing in darkness, high contrast, cinematic" },
+  gritty: { get label() { return t("MTA20.SceneBuilder.Style.Gritty"); }, text: "photorealistic textures, grime and wear, overcast natural light, realistic materials" }
 };
 
 /* ------------------------------------------------------------------ */
@@ -157,7 +160,7 @@ const loadImage = src => new Promise((resolve, reject) => {
   const img = new Image();
   img.crossOrigin = "anonymous";
   img.onload = () => resolve(img);
-  img.onerror = () => reject(new Error("Could not load the map image."));
+  img.onerror = () => reject(new Error(t("MTA20.SceneBuilder.Error.MapLoad")));
   img.src = src;
 });
 
@@ -312,8 +315,8 @@ export function roomPlan(answer, found, g) {
   for (const room of found.rooms) {
     const a = info.get(room.index + 1);
     if (a && a.playable === false) continue;
-    let name = String(a?.name ?? "").trim().slice(0, 60) || `Area ${room.index + 1}`;
-    if (used.has(name.toLowerCase())) name = `${name} ${room.index + 1}`;
+    let name = String(a?.name ?? "").trim().slice(0, 60) || t("MTA20.SceneBuilder.AreaDefault", { n: room.index + 1 });
+    if (used.has(name.toLowerCase())) name = t("MTA20.SceneBuilder.AreaNumbered", { name, n: room.index + 1 });
     used.add(name.toLowerCase()); names.set(room.index, name);
     zones.push({ room, name, notes: String(a?.notes ?? "").slice(0, 200), adjacent: new Set() });
   }
@@ -338,7 +341,7 @@ export function roomPlan(answer, found, g) {
  * @returns {Promise<{zones: object[], named: boolean}>}
  */
 export async function zonesFromWalls(scene = canvas?.scene, { signal = null } = {}) {
-  if (!scene) throw new Error("No scene is being viewed.");
+  if (!scene) throw new Error(t("MTA20.SceneBuilder.Error.NoScene"));
   const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
   const src = level?.background?.src ?? scene.background?.src;
   const { sceneX, sceneY, sceneWidth, sceneHeight } = scene.getDimensions();
@@ -347,10 +350,10 @@ export async function zonesFromWalls(scene = canvas?.scene, { signal = null } = 
     walls: scene.walls.filter(w => !w.door).map(w => rel(w.c)),
     doors: scene.walls.filter(w => w.door).map(w => rel(w.c))
   };
-  if (!found.walls.length) throw new Error(`${scene.name} has no walls to find rooms from.`);
+  if (!found.walls.length) throw new Error(t("MTA20.SceneBuilder.Error.NoWalls", { name: scene.name }));
   const rooms = roomsFromWalls(found, sceneWidth, sceneHeight, { neckPx: scene.getFlag("mta20", "builder")?.neckPx ?? null, wallPx: scene.getFlag("mta20", "builder")?.thickness ?? null,
     natural: scene.getFlag("mta20", "builder")?.wallMode === "natural" });
-  if (rooms.rooms.length < 2) throw new Error("The walls don't divide this map into separate areas yet. Close the gaps (or add doors), then try again.");
+  if (rooms.rooms.length < 2) throw new Error(t("MTA20.SceneBuilder.Error.NoRooms"));
   let answer = null;
   const cfg = aiConfig();
   if (src && cfg.def && cfg.apiKey) {
@@ -402,7 +405,7 @@ function lightData(lights, scene) {
   });
 }
 
-const money = c => (c == null ? "not reported" : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(3)}`);
+const money = c => (c == null ? t("MTA20.SceneBuilder.Cost.NotReported") : `$${c < 0.01 ? c.toFixed(4) : c.toFixed(3)}`);
 
 /* ------------------------------------------------------------------ */
 /*  Scale: token size to match the map                                 */
@@ -434,7 +437,7 @@ const SCALE_SCHEMA = { type: "object", additionalProperties: false, required: ["
  * @returns {Promise<{widthFeet: number, size: number}|null>}
  */
 export async function rescaleScene(scene = canvas?.scene, { signal = null, ask = true } = {}) {
-  if (!scene) throw new Error("No scene is being viewed.");
+  if (!scene) throw new Error(t("MTA20.SceneBuilder.Error.NoScene"));
   const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
   const src = level?.background?.src || scene.background?.src;
   const d = scene.getDimensions();
@@ -447,9 +450,9 @@ export async function rescaleScene(scene = canvas?.scene, { signal = null, ask =
   }
   if (ask) {
     const answer = await foundry.applications.api.DialogV2.prompt({
-      window: { title: `Token size: ${scene.name}` },
-      content: `<p>How wide is the whole map, left edge to right edge, in feet? A person-sized token will be 5 feet across.${feet ? " The AI's estimate is filled in." : ""}</p><input type="number" name="feet" min="10" max="5000" step="5" value="${feet ?? ""}" autofocus/>`,
-      ok: { label: "Set token size", callback: (event, button) => button.form.elements.feet.valueAsNumber },
+      window: { title: t("MTA20.SceneBuilder.Rescale.Title", { name: scene.name }) },
+      content: `<p>${t(feet ? "MTA20.SceneBuilder.Rescale.PromptEstimate" : "MTA20.SceneBuilder.Rescale.Prompt")}</p><input type="number" name="feet" min="10" max="5000" step="5" value="${feet ?? ""}" autofocus/>`,
+      ok: { label: "MTA20.SceneBuilder.Rescale.Button", callback: (event, button) => button.form.elements.feet.valueAsNumber },
       rejectClose: false
     });
     if (!answer) return null;
@@ -485,10 +488,10 @@ function wallDocs(found, scene) {
  * @returns {Promise<{walls: number, doors: number}>}
  */
 export async function redoWalls(scene = canvas?.scene) {
-  if (!scene) throw new Error("No scene is being viewed.");
+  if (!scene) throw new Error(t("MTA20.SceneBuilder.Error.NoScene"));
   const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
   const src = level?.background?.src ?? scene.background?.src;
-  if (!src) throw new Error(`${scene.name} has no map picture.`);
+  if (!src) throw new Error(t("MTA20.SceneBuilder.Error.NoMapPicture", { name: scene.name }));
   await removeGeneratedWalls(scene);
   const b = scene.getFlag("mta20", "builder") ?? {};
   const found = await mapWalls(src, b.wallColor ?? null);
@@ -542,7 +545,7 @@ export async function realignBuiltScenes() {
 export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-maptest"],
-    window: { title: "Scene Builder", icon: "fa-solid fa-map", resizable: true },
+    window: { title: "MTA20.SceneBuilder.Title", icon: "fa-solid fa-map", resizable: true },
     position: { width: 1000, height: 840 },
     actions: {
       generate: SceneBuilder.#onGenerate, cancel: SceneBuilder.#onCancel, models: SceneBuilder.#onModels,
@@ -564,11 +567,21 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const cfg = aiConfig();
+    const b = this.built;
+    const built = b ? {
+      ...b,
+      summary: t("MTA20.SceneBuilder.Built.Summary", { name: esc(b.name), zones: b.zones.length, lights: b.lights, darkness: b.darkness })
+        + (b.mood ? t("MTA20.SceneBuilder.Built.MoodPart") : "")
+        + (b.walls ? t("MTA20.SceneBuilder.Built.WallsPart", { walls: b.walls, doors: b.doors, mode: esc(b.wallMode) }) : ""),
+      zones: b.zones.map(z => ({ ...z, touches: z.adjacent?.join(", ") ?? "" })),
+      closeUpAction: b.closeUp ? t("MTA20.SceneBuilder.Built.CloseUpAction", { button: `<button type="button" class="mta-btn small" data-action="rescalePlanned"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> ${t("MTA20.SceneBuilder.Built.TreatAs", { feet: b.closeUp.planned })}</button>` }) : ""
+    } : null;
     return {
+      aiNotReady: t("MTA20.SceneBuilder.Form.AiNotReady", { link: `<a data-action="settings">${t("MTA20.SceneBuilder.Form.AiSettingsLink")}</a>` }),
       isGrok: imagesReady(), canPaint: imagesReady(), pictureProvider: imageConfig().def?.label ?? "", aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
       count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, grid: this.grid, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
-      model: this.model, models: this.models, prompt: this.prompt, results: this.results, built: this.built,
+      model: this.model, models: this.models, prompt: this.prompt, results: this.results, built,
       busy: this.busy, step: this.progress.step, error: this.error, costLine: this.costLine
     };
   }
@@ -588,7 +601,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     el.querySelector("[data-field=model]")?.addEventListener("change", ev => { this.model = ev.target.value.trim(); game.settings.set("mta20", "aiImageModel", this.model); });
     // Each picture reports its real size once loaded.
     el.querySelectorAll("img[data-index]").forEach(img => {
-      const show = () => { const s = el.querySelector(`[data-size="${img.dataset.index}"]`); if (s) s.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`; };
+      const show = () => { const s = el.querySelector(`[data-size="${img.dataset.index}"]`); if (s) s.textContent = t("MTA20.SceneBuilder.ImageSize", { w: img.naturalWidth, h: img.naturalHeight }); };
       if (img.complete && img.naturalWidth) show(); else img.addEventListener("load", show, { once: true });
     });
   }
@@ -598,7 +611,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onModels() {
     try {
       this.models = await imageModels();
-      if (!this.models.length) ui.notifications.warn("This key lists no image models.");
+      if (!this.models.length) ui.notifications.warn(t("MTA20.SceneBuilder.Notify.NoImageModels"));
       else if (!this.models.some(m => m.id === this.model)) { this.model = this.models[0].id; await game.settings.set("mta20", "aiImageModel", this.model); }
     } catch (err) { this.error = err.message; }
     this.render();
@@ -613,20 +626,20 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Write the image prompt and paint this.count maps from this.description. Errors land in this.error. */
   async #paint() {
-    if (!this.description) { this.error = "Describe the place to map."; return this.render(); }
+    if (!this.description) { this.error = t("MTA20.SceneBuilder.Error.NoDescription"); return this.render(); }
     const cfg = aiConfig();
-    if (!imagesReady()) { this.error = "Painting maps needs a picture provider: choose one and enter its key under Pictures in the AI Assistant settings, or use an image you already have."; return this.render(); }
+    if (!imagesReady()) { this.error = t("MTA20.SceneBuilder.Error.NoPictureProvider"); return this.render(); }
     await game.settings.set("mta20", "aiImageModel", this.model);
     this.busy = true; this.error = ""; this.costLine = ""; this.built = null;
     const P = this.progress;
-    P.start("Writing the image prompt…");
+    P.start(t("MTA20.SceneBuilder.Step.WritingPrompt"));
     await this.render();
     let promptCost = null, promptUsage = "";
     try {
       if (this.useAi) {
         const key = this.walls && this.wallKey ? this.wallColor : null;
         const sizeRule = minMapRule();
-        const res = await generateStructured({ system: [PROMPT_RULES, ...(sizeRule ? [sizeRule] : []), ...(this.walls ? [WALL_PROMPT_RULES + (key ? " " + wallColourRule(key) + " Include this colour rule in the prompt, with the hex value." : "")] : [])],
+        const res = await generateStructured({ system: withHouseStyle([PROMPT_RULES, ...(sizeRule ? [sizeRule] : []), ...(this.walls ? [WALL_PROMPT_RULES + (key ? " " + wallColourRule(key) + " Include this colour rule in the prompt, with the hex value." : "")] : [])], "scenes"),
           prompt: `Place: ${this.description}\nStyle: ${MAP_STYLES[this.style].text}`,
           schema: PROMPT_SCHEMA, name: "map_prompt", maxTokens: 1500, signal: P.signal });
         this.prompt = res.data.prompt; promptCost = res.cost; promptUsage = usageText(res);
@@ -635,16 +648,19 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         const m = minMapFeet();
         this.planned = w >= 10 ? { width: m ? Math.max(w, m.long) : w, height: h ? (m ? Math.max(h, m.short) : h) : null } : null;
       } else { this.planned = null; this.prompt = plainPrompt(this.description, this.style, this.walls, this.walls && this.wallKey ? this.wallColor : null); }
-      P.set(`Painting ${this.count} map${this.count > 1 ? "s" : ""} with ${this.model}… this can take a minute.`);
+      P.set(t(this.count > 1 ? "MTA20.SceneBuilder.Step.PaintingOther" : "MTA20.SceneBuilder.Step.PaintingOne", { n: this.count, model: this.model }));
       const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, signal: P.signal });
-      if (!images.length) throw new AiError("No pictures came back.");
+      if (!images.length) throw new AiError(t("MTA20.SceneBuilder.Error.NoPictures"));
       const start = this.results.length;
       this.results.push(...images.map((im, i) => ({ ...im, index: start + i, label: this.description, wallColor: this.walls && this.wallKey ? this.wallColor : null })));
       const total = cost != null && (promptCost != null || !this.useAi) ? cost + (promptCost ?? 0) : null;
-      this.costLine = `Images: ${money(cost)}${this.useAi ? ` · prompt: ${promptUsage || money(promptCost)}` : ""}${total != null ? ` · total ${money(total)}` : ""} · ${P.elapsed}s`;
+      this.costLine = [t("MTA20.SceneBuilder.Cost.Images", { cost: money(cost) }),
+        ...(this.useAi ? [t("MTA20.SceneBuilder.Cost.Prompt", { cost: promptUsage || money(promptCost) })] : []),
+        ...(total != null ? [t("MTA20.SceneBuilder.Cost.Total", { cost: money(total) })] : []),
+        t("MTA20.SceneBuilder.Cost.Seconds", { n: P.elapsed })].join(" · ");
     } catch (err) {
       console.error("mta20 | scene builder", err);
-      this.error = err instanceof AiError ? err.message : `Map generation failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.GenerationFailed", { error: err.message });
     }
     P.stop();
     this.busy = false;
@@ -668,7 +684,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Store a picture in Data/mta20-maps (Storyteller only) and return its path. */
   async #storeSrc(src, label, suffix) {
-    if (!game.user.isGM) throw new Error("Only the Storyteller can save files.");
+    if (!game.user.isGM) throw new Error(t("MTA20.SceneBuilder.Error.GmOnlySave"));
     const FP = foundry.applications.apps.FilePicker.implementation;
     try { await FP.browse("data", SAVE_DIR); } catch { await FP.createDirectory("data", SAVE_DIR); }
     const blob = await (await fetch(src)).blob();
@@ -684,7 +700,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   static async #onSave(event, target) {
-    try { const p = await this.#store(this.#pick(target)); ui.notifications.info(`Saved to ${p}.`); }
+    try { const p = await this.#store(this.#pick(target)); ui.notifications.info(t("MTA20.SceneBuilder.Notify.Saved", { path: p })); }
     catch (err) { ui.notifications.error(err.message); }
     this.render();
   }
@@ -695,18 +711,18 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Read lights, darkness and scale (and zones, walls when on), then create the scene from one result. */
   async #buildFrom(r) {
     const cfg = aiConfig();
-    if (!(cfg.def && cfg.apiKey)) { this.error = "Reading zones needs the AI Assistant: set a provider and key first."; return this.render(); }
+    if (!(cfg.def && cfg.apiKey)) { this.error = t("MTA20.SceneBuilder.Error.NeedsAi"); return this.render(); }
     this.busy = true; this.error = ""; this.built = null;
     const P = this.progress;
-    P.start("Saving the map…");
+    P.start(t("MTA20.SceneBuilder.Step.SavingMap"));
     await this.render();
     try {
       const path = await this.#store(r);
-      const label = r.label || this.description || "New scene";
+      const label = r.label || this.description || t("MTA20.SceneBuilder.DefaultSceneName");
       const sceneName = String(this.options.sceneName || label).slice(0, 60);
       let mood = null, walls = null, rooms = null;
       if (this.walls) {
-        P.set("Finding walls and doors…");
+        P.set(t("MTA20.SceneBuilder.Step.FindingWalls"));
         try {
           walls = await mapWalls(path, r.wallColor ?? (this.wallKey ? this.wallColor : null));
           const img = await loadImage(path);
@@ -714,11 +730,11 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
             rooms = roomsFromWalls(walls, img.naturalWidth, img.naturalHeight, { neckPx: walls.neckPx, wallPx: walls.thickness, natural: walls.mode === "natural" });
             if (rooms.rooms.length < 2) rooms = null;   // the walls don't divide the map: read zones from the picture instead
           }
-        } catch (err) { console.warn("mta20 | walls", err); ui.notifications.warn(`No walls: ${err.message}`); }
+        } catch (err) { console.warn("mta20 | walls", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.NoWalls", { error: err.message })); }
       }
-      P.set("Laying a grid over the map…");
+      P.set(t("MTA20.SceneBuilder.Step.LayingGrid"));
       const g = await gridOverlay(path, GRID_COLS, { marks: rooms ? rooms.rooms.map(r => r.center) : [] });
-      P.set(`Reading ${rooms ? "rooms" : this.zones ? "zones" : "lights and darkness"} with ${cfg.model}…`);
+      P.set(t(rooms ? "MTA20.SceneBuilder.Step.ReadingRooms" : this.zones ? "MTA20.SceneBuilder.Step.ReadingZones" : "MTA20.SceneBuilder.Step.ReadingLights", { model: cfg.model }));
       const res = rooms
         ? await generateStructured({ system: [ROOM_RULES], images: [g.url], prompt: `Areas: 1–${rooms.rooms.length}. Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
             schema: ROOM_SCHEMA, name: "scene_rooms", maxTokens: 4000, signal: P.signal })
@@ -726,17 +742,17 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
             prompt: `Grid: columns A–${String.fromCharCode(64 + g.cols)}, rows 1–${g.rows}.${label ? ` The place: ${label}.` : ""}`,
             schema: ZONE_SCHEMA, name: "scene_zones", maxTokens: 4000, signal: P.signal });
       const plan = rooms ? roomPlan(res.data, rooms, g) : zonePlan(res.data, g);
-      if (this.zones && !plan.regions.length) throw new AiError("The AI found no zones on this map. Try again, or try another map, or build it without zones.");
+      if (this.zones && !plan.regions.length) throw new AiError(t("MTA20.SceneBuilder.Error.NoZonesFound"));
       if (!this.zones) plan.regions = [];
       let costs = [res.cost];
       if (this.mood && imagesReady() && plan.moodPrompt) {
-        P.set("Painting the mood picture…");
+        P.set(t("MTA20.SceneBuilder.Step.PaintingMood"));
         try {
           const m = await generateImages({ model: this.model, prompt: `Cinematic eye-level view, no text. ${plan.moodPrompt}`, n: 1, signal: P.signal });
           if (m.images[0]) { mood = await this.#storeSrc(m.images[0].src, label, "mood"); costs.push(m.cost); }
-        } catch (err) { if (err.kind === "cancelled") throw err; console.warn("mta20 | mood picture", err); ui.notifications.warn(`No mood picture: ${err.message}`); }
+        } catch (err) { if (err.kind === "cancelled") throw err; console.warn("mta20 | mood picture", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.NoMood", { error: err.message })); }
       }
-      P.set("Creating the scene…");
+      P.set(t("MTA20.SceneBuilder.Step.Creating"));
       const data = {
         name: sceneName, background: { src: path }, backgroundColor: String(game.settings.get("mta20", "sceneColor") || "#000000"),
         width: g.width, height: g.height, padding: 0,
@@ -758,35 +774,35 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
       if (level) await level.update({ "background.src": path });
       // Background sound to match (one light AI request); the Storyteller can change or switch it off.
-      try { const { pickAmbience } = await import("./ambience.mjs"); P.set("Choosing the ambience…"); await pickAmbience(scene, { on: true }); }
+      try { const { pickAmbience } = await import("./ambience.mjs"); P.set(t("MTA20.SceneBuilder.Step.Ambience")); await pickAmbience(scene, { on: true }); }
       catch (err) { console.warn("mta20 | ambience", err); }
       // A player handout of the mood picture, when the world makes them (AI Assistant settings → Pictures).
-      try { const H = await import("./handouts.mjs"); if (H.autoHandouts()) { P.set("Making the players' handout…"); await H.handoutForScene(scene, { signal: P.signal }); } }
-      catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | scene handout", err); ui.notifications.warn(`No handout for the scene: ${err.message}`); }
+      try { const H = await import("./handouts.mjs"); if (H.autoHandouts()) { P.set(t("MTA20.SceneBuilder.Step.Handout")); await H.handoutForScene(scene, { signal: P.signal }); } }
+      catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | scene handout", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.NoHandout", { error: err.message })); }
       const known = costs.every(c => c != null);
       this.built = { sceneId: scene.id, name: scene.name, zones: plan.zones, lights: plan.lights.length, darkness: plan.darkness, mood,
         walls: walls ? walls.walls.length : null, doors: walls ? walls.doors.length : null,
-        wallMode: walls ? (walls.mode === "colour" ? "traced by the wall colour" : "found by contrast (the map didn't use the wall colour)") : null,
-        cost: known ? money(costs.reduce((a, b) => a + b, 0)) : `zones ${usageText(res)}` };
+        wallMode: walls ? t(walls.mode === "colour" ? "MTA20.SceneBuilder.WallMode.Colour" : "MTA20.SceneBuilder.WallMode.Contrast") : null,
+        cost: known ? money(costs.reduce((a, b) => a + b, 0)) : t("MTA20.SceneBuilder.Cost.Zones", { usage: usageText(res) }) };
       // A close-up: the picture shows far less than the place was planned at, so tokens crowd it at 5 feet a square.
       const est = Math.round(Number(res.data?.width_feet) || 0), planned = this.planned?.width ?? 0;
       const min = minMapFeet();
       if (est && planned && est < planned * 0.55) {
         this.built.closeUp = { est, planned };
-        ui.notifications.warn(`${scene.name}: the picture shows about ${est} feet across, much less than the ${planned} feet planned (a close-up). Rescale it to ${planned} feet for room to move, or paint it again.`);
+        ui.notifications.warn(t("MTA20.SceneBuilder.Notify.CloseUp", { name: scene.name, est, planned }));
       } else if (est && min && est < min.long * 0.9) {
         // Painted smaller than the minimum map size: offer to count it as the minimum (things look a little larger).
-        this.built.closeUp = { est, planned: min.long, small: true, squares: `${min.across} by ${min.squares}` };
-        ui.notifications.warn(`${scene.name}: the picture shows about ${est} feet across, under the ${min.long}-foot minimum (${min.across} by ${min.squares} squares). Count it as ${min.long} feet, or paint it again.`);
+        this.built.closeUp = { est, planned: min.long, small: true, across: min.across, squares: min.squares };
+        ui.notifications.warn(t("MTA20.SceneBuilder.Notify.UnderMinimum", { name: scene.name, est, long: min.long, across: min.across, squares: min.squares }));
       }
       // Opened from a journal entry's "Build from this entry": tell it the scene is ready (links, NPC tokens).
       if (typeof this.options.onBuilt === "function") {
-        P.set("Linking the scene to the journal entry…");
-        try { await this.options.onBuilt(scene); } catch (err) { console.error("mta20 | onBuilt", err); ui.notifications.warn(`The scene was built, but linking it failed: ${err.message}`); }
+        P.set(t("MTA20.SceneBuilder.Step.Linking"));
+        try { await this.options.onBuilt(scene); } catch (err) { console.error("mta20 | onBuilt", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.LinkFailed", { error: err.message })); }
       }
     } catch (err) {
       console.error("mta20 | scene builder", err);
-      this.error = err instanceof AiError ? err.message : `Building the scene failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.BuildFailed", { error: err.message });
     }
     P.stop();
     this.busy = false;
@@ -804,9 +820,9 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       start(t) { this.step = t; onStep(t); }, set(t) { this.step = t; onStep(t); }, stop() {}, cancel() {}, paint() {} };
     this.render = async () => this;
     await this.#paint();
-    if (this.error || !this.results.length) throw new AiError(this.error || "No map was painted.");
+    if (this.error || !this.results.length) throw new AiError(this.error || t("MTA20.SceneBuilder.Error.NoMapPainted"));
     await this.#buildFrom(this.results.at(-1));
-    if (this.error || !this.built) throw new AiError(this.error || "The scene was not built.");
+    if (this.error || !this.built) throw new AiError(this.error || t("MTA20.SceneBuilder.Error.NotBuilt"));
     const scene = game.scenes.get(this.built.sceneId);
     // Built without anyone at the builder: a map painted under the minimum size counts as the minimum.
     if (this.built.closeUp?.small && scene) {
@@ -824,30 +840,30 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!scene || !this.built?.closeUp) return;
     await scene.setFlag("mta20", "builder.widthFeet", this.built.closeUp.planned);
     const r = await rescaleScene(scene, { ask: true });
-    if (r) { ui.notifications.info(`${scene.name}: the map now counts as ${r.widthFeet} feet wide.`); this.built.closeUp = null; this.render(); }
+    if (r) { ui.notifications.info(t("MTA20.SceneBuilder.Notify.Rescaled", { name: scene.name, feet: r.widthFeet })); this.built.closeUp = null; this.render(); }
   }
 
   /** Find the walls and doors of the scene being viewed again, from its map picture. */
   static async #onRewall() {
     const scene = canvas?.scene;
-    if (!scene) return ui.notifications.warn("Open the scene first.");
+    if (!scene) return ui.notifications.warn(t("MTA20.SceneBuilder.Notify.OpenScene"));
     try {
       const r = await redoWalls(scene);
-      ui.notifications.info(`${scene.name}: ${r.walls} walls and ${r.doors} doors ${r.mode === "colour" ? "traced by the wall colour" : "found by contrast"}. Generated walls from before were replaced; hand-drawn walls stayed.`);
+      ui.notifications.info(t(r.mode === "colour" ? "MTA20.SceneBuilder.Notify.RewallColour" : "MTA20.SceneBuilder.Notify.RewallContrast", { name: scene.name, walls: r.walls, doors: r.doors }));
     } catch (err) { ui.notifications.error(err.message); }
   }
 
   /** Rebuild the zones of the scene being viewed from its walls. */
   static async #onRezone() {
     const scene = canvas?.scene;
-    if (!scene) return ui.notifications.warn("Open the scene first.");
+    if (!scene) return ui.notifications.warn(t("MTA20.SceneBuilder.Notify.OpenScene"));
     this.busy = true; this.error = "";
     const P = this.progress;
-    P.start("Finding rooms from the walls…");
+    P.start(t("MTA20.SceneBuilder.Step.FindingRooms"));
     await this.render();
     try {
       const r = await zonesFromWalls(scene, { signal: P.signal });
-      ui.notifications.info(`${scene.name}: ${r.zones.length} zones from the walls (${r.zones.map(z => z.name).join(", ")}).${r.named ? "" : " Set up the AI Assistant to have them named."}`);
+      ui.notifications.info(t(r.named ? "MTA20.SceneBuilder.Notify.Rezoned" : "MTA20.SceneBuilder.Notify.RezonedUnnamed", { name: scene.name, n: r.zones.length, list: r.zones.map(z => z.name).join(", ") }));
     } catch (err) { console.error("mta20 | zones from walls", err); this.error = err.message; }
     P.stop(); this.busy = false; this.render();
   }
@@ -855,15 +871,15 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Size the tokens of the scene being viewed to its map. */
   static async #onRescale() {
     const scene = canvas?.scene;
-    if (!scene) return ui.notifications.warn("Open the scene first.");
+    if (!scene) return ui.notifications.warn(t("MTA20.SceneBuilder.Notify.OpenScene"));
     this.busy = true; this.error = "";
     const P = this.progress;
-    P.start("Estimating how big the map is…");
+    P.start(t("MTA20.SceneBuilder.Step.Estimating"));
     await this.render();
     try {
       const r = await rescaleScene(scene, { signal: P.signal });
-      if (r) ui.notifications.info(`${scene.name}: the map is ${r.widthFeet} feet wide, so a person-sized token is now ${r.size} pixels.`);
-    } catch (err) { console.error("mta20 | token size", err); this.error = err instanceof AiError ? err.message : `Sizing failed: ${err.message}`; }
+      if (r) ui.notifications.info(t("MTA20.SceneBuilder.Notify.TokenSized", { name: scene.name, feet: r.widthFeet, size: r.size }));
+    } catch (err) { console.error("mta20 | token size", err); this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.SizingFailed", { error: err.message }); }
     P.stop(); this.busy = false; this.render();
   }
 
@@ -873,12 +889,12 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!scene) return;
     const n = await removeGeneratedWalls(scene);
     this.built.walls = 0; this.built.doors = 0;
-    ui.notifications.info(`Removed ${n} generated walls and doors from ${scene.name}.`);
+    ui.notifications.info(t("MTA20.SceneBuilder.Notify.Unwalled", { n, name: scene.name }));
     this.render();
   }
 
   static #onOpen(event, target) {
     const r = this.#pick(target);
-    new foundry.applications.apps.ImagePopout({ src: r.saved ?? r.src, window: { title: r.label || "Map" } }).render(true);
+    new foundry.applications.apps.ImagePopout({ src: r.saved ?? r.src, window: { title: r.label || t("MTA20.SceneBuilder.MapTitle") } }).render(true);
   }
 }

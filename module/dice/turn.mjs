@@ -13,23 +13,26 @@
  * also written to the actor (flags.mta20.defence) so that an attacker's chat card, on any client, can offer them.
  */
 
+import { t } from "../i18n.mjs";
+
 const plans = new Map();
 let seq = 0;
 
-/** Defence presets: trait keys and a default difficulty for the roll dialog. */
+/** Defence presets: trait keys and a default difficulty for the roll dialog; label: MTA20.Turn.Defence.<type>. */
 export const DEFENCES = {
-  dodge: { label: "Dodge", first: "attribute.dexterity", second: "ability.athletics", difficulty: 6, icon: "fa-solid fa-person-running" },
-  block: { label: "Block", first: "attribute.dexterity", second: "ability.brawl", difficulty: 6, icon: "fa-solid fa-hand" },
-  parry: { label: "Parry", first: "attribute.dexterity", second: "ability.melee", difficulty: 6, icon: "fa-solid fa-khanda" },
-  countermagick: { label: "Countermagick", first: "arete", second: "", difficulty: 8, icon: "fa-solid fa-shield-halved", mageOnly: true }
+  dodge: { get label() { return t("MTA20.Turn.Defence.Dodge"); }, first: "attribute.dexterity", second: "ability.athletics", difficulty: 6, icon: "fa-solid fa-person-running" },
+  block: { get label() { return t("MTA20.Turn.Defence.Block"); }, first: "attribute.dexterity", second: "ability.brawl", difficulty: 6, icon: "fa-solid fa-hand" },
+  parry: { get label() { return t("MTA20.Turn.Defence.Parry"); }, first: "attribute.dexterity", second: "ability.melee", difficulty: 6, icon: "fa-solid fa-khanda" },
+  countermagick: { get label() { return t("MTA20.Turn.Defence.Countermagick"); }, first: "arete", second: "", difficulty: 8, icon: "fa-solid fa-shield-halved", mageOnly: true }
 };
 
 /** Spirits dodge with Willpower (M20 p. 445, combat summary) and have no block or parry. */
-const SPIRIT_DODGE = { label: "Dodge", first: "willpower", second: "", difficulty: 6, icon: "fa-solid fa-person-running" };
+const SPIRIT_DODGE = { get label() { return t("MTA20.Turn.Defence.Dodge"); }, first: "willpower", second: "", difficulty: 6, icon: "fa-solid fa-person-running" };
 export function defencesFor(actor) {
   if (actor.type === "spirit") return { dodge: SPIRIT_DODGE };
   const out = Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage"));
-  // Countermagick is difficulty 7 in M20 (p. 545); 8 under the Revised rules.
+  // Countermagick is difficulty 7 in M20 (p. 545); 8 under the Revised rules. The p. 445 summary chart prints 8; p. 545
+  // explains the two editions and suggests 7, which this follows.
   if (out.countermagick) out.countermagick = { ...out.countermagick, difficulty: game.settings.get("mta20", "paradoxRule") === "revised" ? 8 : 7 };
   return out;
 }
@@ -87,7 +90,7 @@ export function offeredDefences(actor, allowed) {
     if (!d) continue;
     const r = (f.reserved ?? []).find(x => x.type === type);
     if (r) out.push({ type, label: d.label, icon: d.icon, dice: r.dice });
-    else if (type === "dodge" && f.desperate > 0) out.push({ type, label: "Desperate dodge", icon: d.icon, dice: f.desperate });
+    else if (type === "dodge" && f.desperate > 0) out.push({ type, label: t("MTA20.Turn.DesperateDodge"), icon: d.icon, dice: f.desperate });
   }
   return out;
 }
@@ -100,7 +103,7 @@ export function offeredDefences(actor, allowed) {
 export async function useDefence(actor, type, { against = "" } = {}) {
   const p = plans.get(key(actor));
   const d = defencesFor(actor)[type];
-  if (!d) { ui.notifications.warn(`${actor.name} can't ${type}.`); return null; }
+  if (!d) { ui.notifications.warn(t("MTA20.Turn.Warn.Cant", { name: actor.name, action: DEFENCES[type]?.label.toLowerCase() ?? type })); return null; }
   if (p?.desperate && type === "dodge") return desperateDodge(actor, { against });
   const a = p?.actions.find(x => x.defence === type && !x.rolled);
   if (a) return rollOne(actor, a.id, { against });
@@ -109,31 +112,35 @@ export async function useDefence(actor, type, { against = "" } = {}) {
   const dice = i >= 0 ? f.reserved[i].dice : type === "dodge" ? f.desperate : 0;
   if (!dice) {
     // Aborting to a defence (M20 p. 411): give up the declared action for a full-pool defence, with a Willpower point or a Willpower roll at 6.
-    const how = await foundry.applications.api.DialogV2.wait({ window: { title: `${actor.name}: abort to ${d.label.toLowerCase()}?` }, classes: ["mta20", "mta-dialog"],
-      content: `<p>${actor.name} has no ${d.label.toLowerCase()} reserved. Abort the declared action to ${d.label.toLowerCase()} with the full pool (M20 p. 411)? It costs a point of Willpower, or a Willpower roll at difficulty 6.</p>`,
-      buttons: [{ action: "spend", label: "Spend 1 Willpower", icon: "fa-solid fa-bolt", default: true }, { action: "roll", label: "Roll Willpower (6)", icon: "fa-solid fa-dice-d10" }, { action: "no", label: "Don't defend", icon: "fa-solid fa-xmark" }],
+    const defence = d.label.toLowerCase();
+    const how = await foundry.applications.api.DialogV2.wait({ window: { title: t("MTA20.Turn.Abort.Title", { name: actor.name, defence }) }, classes: ["mta20", "mta-dialog"],
+      content: `<p>${t("MTA20.Turn.Abort.Content", { name: actor.name, defence })}</p>`,
+      buttons: [{ action: "spend", label: "MTA20.Turn.Abort.Spend", icon: "fa-solid fa-bolt", default: true }, { action: "roll", label: "MTA20.Turn.Abort.Roll", icon: "fa-solid fa-dice-d10" }, { action: "no", label: "MTA20.Turn.Abort.No", icon: "fa-solid fa-xmark" }],
       rejectClose: false }).catch(() => null);
     if (!how || how === "no") return null;
     if (how === "spend") {
       const wp = actor.system.willpower?.value ?? 0;
-      if (wp < 1) { ui.notifications.warn(`${actor.name} has no Willpower left.`); return null; }
+      if (wp < 1) { ui.notifications.warn(t("MTA20.Conditions.NoWillpowerLeft", { name: actor.name })); return null; }
       await actor.update({ "system.willpower.value": wp - 1 });
     } else {
-      const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: "Abort to defend", direct: true, noConditions: true, hint: "Success lets the character drop the declared action and defend (M20 p. 411)." });
-      if (!wr || wr.outcome !== "success") { ui.notifications.info(`${actor.name} can't break off in time.`); return null; }
+      const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: t("MTA20.Turn.Abort.RollTitle"), direct: true, noConditions: true, hint: t("MTA20.Turn.Abort.RollHint") });
+      if (!wr || wr.outcome !== "success") { ui.notifications.info(t("MTA20.Turn.Abort.TooLate", { name: actor.name })); return null; }
     }
     return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true,
-      note: `${against ? `against ${against} · ` : ""}aborted the declared action`, hint: "Each success removes one of the attacker's successes (M20 p. 411)." });
+      note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
   }
   const r = await game.mta20.rolls.rollTrait(actor, {
     first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true,
-    note: `${against ? `against ${against} · ` : ""}reserved ${dice} dice`, hint: "Each success removes one of the attacker's successes (M20 p. 411)."
+    note: `${againstNote(against)}${t("MTA20.Turn.Note.Reserved", { n: dice })}`, hint: t("MTA20.Turn.DefenceHint")
   });
   if (!r) return null;
   if (i >= 0) f.reserved.splice(i, 1); else f.desperate = Math.max(0, f.desperate - 1);
   await actor.update({ "flags.mta20.defence": f }, { render: false });
   return r;
 }
+
+/** "against Hank's Pistol · ", put before a defence roll's note ("" with no attack named). */
+const againstNote = against => against ? `${t("MTA20.Turn.Note.Against", { against })} · ` : "";
 
 /** The lowest full pool among the split actions (Time extra actions excluded): the M20 shared pool before any adjustment. */
 function lowestPool(p) {
@@ -154,7 +161,7 @@ export function adjustPool(actor, delta) {
   p.poolMod = before + delta;
   if (sharedPool(p) < 0 || !fits(p) || lowestPool(p) + p.poolMod < 1) {
     p.poolMod = before;
-    return ui.notifications.warn("The shared pool can't go lower: each action needs at least one die.");
+    return ui.notifications.warn(t("MTA20.Turn.Warn.PoolFloor"));
   }
   rebalance(p);
   refresh(actor);
@@ -205,30 +212,30 @@ export function clear(actor) {
  */
 export function add(actor, a) {
   const p = plan(actor);
-  if (p.desperate) { ui.notifications.warn("Desperate defence: a character who takes it can do nothing else this turn (M20 p. 411)."); return false; }
+  if (p.desperate) { ui.notifications.warn(t("MTA20.Turn.Warn.Desperate")); return false; }
   // Only one casting roll per turn (M20 p. 535); Time magick grants other actions, not more castings.
-  if ((a.kind ?? "") === "magick" && p.actions.some(x => x.kind === "magick")) { ui.notifications.warn("Only one casting roll per turn (M20 p. 535)."); return false; }
+  if ((a.kind ?? "") === "magick" && p.actions.some(x => x.kind === "magick")) { ui.notifications.warn(t("MTA20.Turn.Warn.OneCasting")); return false; }
   p.active = true;
   const action = { id: `a${++seq}`, label: a.label, detail: a.detail ?? "", full: Math.max(0, Math.floor(a.full ?? 0)), kind: a.kind ?? "standard",
     defence: a.defence ?? null, extra: false, dice: 0, rolled: false, result: "", exec: a.exec };
-  if (action.full <= 0) { ui.notifications.warn(`${a.label} has no dice to roll.`); return false; }
+  if (action.full <= 0) { ui.notifications.warn(t("MTA20.Turn.Warn.NoDice", { label: a.label })); return false; }
   p.actions.push(action);
   if (!fits(p)) {
     p.actions.pop();
-    ui.notifications.warn(`Not enough dice for another action: the shared pool is ${sharedPool({ ...p, actions: [...p.actions, action] })} and each action needs at least one die. Tick "Extra action (Time)" on an action gained from Time magick, or remove one.`);
+    ui.notifications.warn(t("MTA20.Turn.Warn.NotEnough", { n: sharedPool({ ...p, actions: [...p.actions, action] }) }));
     return false;
   }
   if (a.willpower && !p.willpower && !p.wpUsed) p.willpower = action.id;
   rebalance(p);
   refresh(actor);
-  ui.notifications.info(`Added to this turn: ${action.label}.`);
+  ui.notifications.info(t("MTA20.Turn.Added", { label: action.label }));
   return true;
 }
 
 /** Add a defence action (dodge, block, parry, countermagick) without opening a dialog; it rolls when attacked. */
 export function addDefence(actor, type) {
   const d = defencesFor(actor)[type];
-  if (!d) { ui.notifications.warn(type === "countermagick" ? "Only mages can use countermagick." : `${actor.name} can't ${type}.`); return false; }
+  if (!d) { ui.notifications.warn(type === "countermagick" ? t("MTA20.Turn.Warn.MagesOnly") : t("MTA20.Turn.Warn.Cant", { name: actor.name, action: DEFENCES[type]?.label.toLowerCase() ?? type })); return false; }
   const R = game.mta20.rolls;
   const a = R.resolveTrait(actor, d.first), b = R.resolveTrait(actor, d.second);
   const pen = actor.system.woundPenalty ?? 0;
@@ -237,7 +244,7 @@ export function addDefence(actor, type) {
     label: d.label, detail: [a.label, b.label].filter(Boolean).join(" + "), full, kind: "defence", defence: type,
     exec: ({ pool, willpower, note }) => R.rollTrait(actor, {
       first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: pool, direct: true,
-      forceWillpower: willpower, noWillpower: plan(actor).wpUsed && !willpower, note, hint: "Each success removes one of the attacker's successes (M20 p. 411)."
+      forceWillpower: willpower, noWillpower: plan(actor).wpUsed && !willpower, note, hint: t("MTA20.Turn.DefenceHint")
     })
   });
 }
@@ -260,7 +267,7 @@ export function step(actor, id, delta) {
   const split = p.actions.filter(x => !x.extra);
   const used = split.reduce((t, x) => t + x.dice, 0);
   if (delta < 0 && a.dice <= 1) return;
-  if (delta > 0 && a.dice >= a.full) return ui.notifications.info(`${a.label} already has its full ${a.full} dice.`);
+  if (delta > 0 && a.dice >= a.full) return ui.notifications.info(t("MTA20.Turn.FullDice", { label: a.label, n: a.full }));
   if (delta > 0 && used >= sharedPool(p)) {
     // Take a die from another unrolled action that can spare one.
     const donor = [...split].reverse().find(x => x !== a && !x.rolled && x.dice > 1);
@@ -277,7 +284,7 @@ export function setExtra(actor, id, on) {
   const a = p.actions.find(x => x.id === id);
   if (!a || a.rolled) return;
   a.extra = !!on;
-  if (!fits(p)) { a.extra = !on; ui.notifications.warn("That would leave an action without dice."); }
+  if (!fits(p)) { a.extra = !on; ui.notifications.warn(t("MTA20.Turn.Warn.NoDiceLeft")); }
   rebalance(p);
   refresh(actor);
 }
@@ -296,14 +303,15 @@ export async function rollOne(actor, id, { against = "" } = {}) {
   if (!a || a.rolled) return null;
   const n = p.actions.length, k = p.actions.indexOf(a) + 1;
   const pool = sharedPool(p);
-  const note = a.extra ? `Multiple actions: ${k} of ${n} · extra action (Time), full ${a.dice} dice`
-    : `Multiple actions: ${k} of ${n} · ${a.dice} of ${pool} shared dice${p.poolMod ? ` (lowest pool ${lowestPool(p)} ${p.poolMod > 0 ? "+" : "−"}${Math.abs(p.poolMod)} adjusted)` : ""}`;
-  const noteFull = against ? `against ${against} · ${note}` : note;
+  const note = a.extra ? t("MTA20.Turn.Note.Extra", { k, n, dice: a.dice })
+    : p.poolMod ? t("MTA20.Turn.Note.SharedAdjusted", { k, n, dice: a.dice, pool, lowest: lowestPool(p), mod: `${p.poolMod > 0 ? "+" : "−"}${Math.abs(p.poolMod)}` })
+    : t("MTA20.Turn.Note.Shared", { k, n, dice: a.dice, pool });
+  const noteFull = `${againstNote(against)}${note}`;
   const willpower = p.willpower === a.id && !p.wpUsed;
   const r = await a.exec({ pool: a.dice, willpower, note: noteFull });
   if (!r) return null; // dialog cancelled
   a.rolled = true;
-  a.result = r.botch ? "botch" : `${r.successes} success${r.successes === 1 ? "" : "es"}`;
+  a.result = r.botch ? t("MTA20.Turn.Result.Botch") : t(r.successes === 1 ? "MTA20.Turn.Result.SuccessOne" : "MTA20.Turn.Result.SuccessOther", { n: r.successes });
   if (willpower || r.willpower) { p.wpUsed = true; p.willpower = null; }
   finish(actor);
   return r;
@@ -313,7 +321,7 @@ export async function rollOne(actor, id, { against = "" } = {}) {
 export async function rollAll(actor) {
   const p = plan(actor);
   const todo = p.actions.filter(a => !a.rolled && !a.defence);
-  if (!todo.length) return ui.notifications.info("Nothing left to roll now. Defences roll when an attack comes in.");
+  if (!todo.length) return ui.notifications.info(t("MTA20.Turn.NothingLeft"));
   for (const a of todo) await rollOne(actor, a.id);
 }
 
@@ -333,7 +341,7 @@ export function toggleDesperate(actor) {
   const p = plan(actor);
   if (p.desperate) { p.desperate = false; p.dodges = 0; }
   else {
-    if (p.actions.some(a => a.rolled && !a.defence)) return ui.notifications.warn("This character already acted this turn, so a desperate defence is no longer possible.");
+    if (p.actions.some(a => a.rolled && !a.defence)) return ui.notifications.warn(t("MTA20.Turn.Warn.AlreadyActed"));
     p.actions = []; p.willpower = null; p.desperate = true; p.dodges = 0; p.active = true;
   }
   refresh(actor);
@@ -353,9 +361,9 @@ export async function desperateDodge(actor, { against = "" } = {}) {
   const d = defencesFor(actor).dodge;
   const r = await game.mta20.rolls.rollTrait(actor, {
     first: d.first, second: d.second, difficulty: d.difficulty, direct: true,
-    title: `Desperate defence: dodge ${k + 1}`, dice: -k, diceLabel: "earlier dodges", noWillpower: p.wpUsed,
-    note: `${against ? `against ${against} · ` : ""}${k ? `desperate defence: −${k} for earlier dodges this turn` : "desperate defence: full pool"}`,
-    hint: "Each success removes one of the attacker's successes (M20 p. 411)."
+    title: t("MTA20.Turn.Desperate.Title", { n: k + 1 }), dice: -k, diceLabel: t("MTA20.Turn.Desperate.EarlierDodges"), noWillpower: p.wpUsed,
+    note: `${againstNote(against)}${k ? t("MTA20.Turn.Desperate.NoteLess", { n: k }) : t("MTA20.Turn.Desperate.NoteFull")}`,
+    hint: t("MTA20.Turn.DefenceHint")
   });
   if (!r) return null;
   p.dodges++;

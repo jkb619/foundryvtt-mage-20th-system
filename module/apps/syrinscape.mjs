@@ -19,6 +19,8 @@
  * (The Syrinscape Controller module instead shares the Storyteller's token with every browser.)
  * If the "Syrinscape Controller" module is installed and active, this code stays out of its way and uses it instead.
  */
+import { t } from "../i18n.mjs";
+
 const COMMIT = "7d3150d3f95458bf155a53a9785a8066f95381e8";
 const CDN = `https://cdn.jsdelivr.net/gh/MetaMorphic-Digital/syrinscape-control@${COMMIT}/lib`;
 const SRI = {
@@ -62,7 +64,7 @@ function loadScripts() {
   loading ??= Promise.all(Object.entries(SRI).map(([file, hash]) => new Promise((resolve, reject) => {
     const s = document.createElement("script");
     s.src = `${CDN}/${file}`; s.integrity = hash; s.crossOrigin = "anonymous"; s.async = false;
-    s.onload = resolve; s.onerror = () => reject(new Error(`Couldn't load Syrinscape's ${file} (offline, blocked, or changed upstream).`));
+    s.onload = resolve; s.onerror = () => reject(new Error(t("MTA20.Syrinscape.Error.Load", { file })));
     document.head.append(s);
   })));
   return loading;
@@ -75,9 +77,9 @@ function start() {
 }
 async function startPlayer() {
   await loadScripts();
-  if (!globalThis.syrinscape?.player) throw new Error("Syrinscape's player didn't start.");
+  if (!globalThis.syrinscape?.player) throw new Error(t("MTA20.Syrinscape.Error.NoPlayer"));
   await game.audio.unlock;
-  await new Promise((resolve, reject) => { setTimeout(() => reject(new Error("Syrinscape didn't answer (check the token).")), 20000); syrinscape.player.init({
+  await new Promise((resolve, reject) => { setTimeout(() => reject(new Error(t("MTA20.Syrinscape.Error.NoAnswer"))), 20000); syrinscape.player.init({
     async configure() {
       syrinscape.config.audioContext = game.audio.environment;
       // The Storyteller signs in with their token; a listener keeps the anonymous token Syrinscape's player made.
@@ -99,7 +101,7 @@ export const syrinscapeAvailable = () => moduleActive() ? !!globalThis.syrinscap
 
 async function ready() {
   if (moduleActive()) return;
-  if (!controller()) throw new Error(game.user.isGM ? "Add your Syrinscape token in Configure AI Assistant → Sound effects (on this computer)." : "Only the Storyteller controls Syrinscape.");
+  if (!controller()) throw new Error(game.user.isGM ? t("MTA20.Syrinscape.Error.NoToken") : t("MTA20.Syrinscape.Error.NotGm"));
   if (!started) await start();
 }
 const bare = (id, p) => String(id).replace(new RegExp(`^${p}:`), "").trim();
@@ -126,7 +128,7 @@ export async function library({ refresh = false } = {}) {
     await syrinscape.config.init?.();
     const res = await fetch("https://syrinscape.com/account/remote-control-links/", { mode: "cors",
       headers: { Accept: "application/json", authorization: `token ${S("syrinscapeGmToken")}` } });
-    if (!res.ok) throw new Error(`Syrinscape didn't list your library (${res.status}). Check the token.`);
+    if (!res.ok) throw new Error(t("MTA20.Syrinscape.Error.Library", { status: res.status }));
     const list = await res.json();
     data = Object.fromEntries((list ?? []).map(e => [e.id, e]));
     await game.settings.set("mta20", "syrinscapeLibrary", data);

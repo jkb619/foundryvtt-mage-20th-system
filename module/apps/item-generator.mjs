@@ -12,17 +12,17 @@ import { imagesReady, generateImages, shrinkImage, imageFileName, canUpload, sto
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { eraArt } from "../era.mjs";
+import { withHouseStyle } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 export const ITEM_FOLDER = "AI Items";
 const IMAGE_DIR = "mta20-items";
 
-export const ITEM_KINDS = {
-  auto: "Let the AI choose", weapon: "Weapon", armor: "Armour", wonder: "Wonder (Talisman, Device, Fetish…)", gear: "Gear (mundane item)", vehicle: "Vehicle",
-  rote: "Rote", power: "Power (Spirit Charm or creature power)", merit: "Merit", flaw: "Flaw", background: "Background",
-  ritual: "Sorcerer: ritual", path: "Sorcerer: hedge-magic Path", phenomenon: "Sorcerer: psychic phenomenon", tool: "Sorcerer: Tool, Artifact, potion or creation"
-};
+/** The kinds of item (labels localized when read: getters over MTA20.ItemGenerator.Kind.<key>). */
+export const ITEM_KINDS = Object.defineProperties({}, Object.fromEntries(["auto", "weapon", "armor", "wonder", "gear", "vehicle", "rote", "power", "merit", "flaw", "background",
+  "ritual", "path", "phenomenon", "tool"].map(k => [k, { get: () => t(`MTA20.ItemGenerator.Kind.${k}`), enumerable: true }])));
 const SORC_TYPES = ["ritual", "path", "phenomenon", "tool"];
 
 const TASK = `# Task: one item for the Storyteller
@@ -45,7 +45,7 @@ Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
 Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3; soaks "lethal" for ordinary armour, "bashing" for padding that only stops blows, "aggravated" only for magickal or supernatural protection.
 Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
-Vehicles (M20 pp. 457-462): cls cycle, car, truck, military, aircraft, boat or other; skill drive, pilot (aircraft), jetpack or helmsman (boats). safe and max are speeds in mph as text ("70"), "3x" for a multiple of the rider's Strength (bicycles), or words ("wind", "Mach 2"); +1 difficulty per 10 mph over safe. maneuver 0-10 caps the driving dice pool. durability: health levels its body stops (sides: a weaker side value for tanks, else 0); structure: damage before it's a wreck. exposed true when the body doesn't protect the rider (cycles, jetpacks, gyrocopters). weapons: mounted weapons in short, with difficulty, damage dice and range, or "" for none. Benchmarks from the charts (safe/max/maneuver/crew/passengers/durability/structure): ${MTA.vehicleChart.map(r => `${r.name} ${r.safe}/${r.max}/${r.maneuver}/${r.crew}/${r.passengers}/${r.durability}${r.sides ? `(${r.sides} sides)` : ""}/${r.structure}`).join("; ")}. A magickal or Enlightened vehicle can go past these, but say how in the description.
+Vehicles (M20 pp. 458-462): cls cycle, car, truck, military, aircraft, boat or other; skill drive, pilot (aircraft), jetpack or helmsman (boats). safe and max are speeds in mph as text ("70"), "3x" for a multiple of the rider's Strength (bicycles), or words ("wind", "Mach 2"); +1 difficulty per 10 mph over safe. maneuver 0-10 caps the driving dice pool. durability: health levels its body stops (sides: a weaker side value for tanks, else 0); structure: damage before it's a wreck. exposed true when the body doesn't protect the rider (cycles, jetpacks, gyrocopters). weapons: mounted weapons in short, with difficulty, damage dice and range, or "" for none. Benchmarks from the charts (safe/max/maneuver/crew/passengers/durability/structure): ${MTA.vehicleChart.map(r => `${r.name} ${r.safe}/${r.max}/${r.maneuver}/${r.crew}/${r.passengers}/${r.durability}${r.sides ? `(${r.sides} sides)` : ""}/${r.structure}`).join("; ")}. A magickal or Enlightened vehicle can go past these, but say how in the description.
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
 Traits: value in points or dots; category physical, mental, social, supernatural or other.
@@ -78,11 +78,11 @@ const paras = t => String(t ?? "").split(/\n{2,}/).map(x => x.trim()).filter(Boo
 const spheres = (o, cap = 5) => Object.fromEntries(MTA.spheres.map(k => [k, clamp(o?.[k], 0, cap)]));
 
 /** The AI's answer as Item creation data. */
-export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
+export function itemFromAnswer(d, { source = t("MTA20.ItemGenerator.Source") } = {}) {
   const type = Object.keys(ITEM_KINDS).includes(d.type) && d.type !== "auto" ? d.type : "gear";
   const description = paras(d.description);
   const base = { name: d.name || ITEM_KINDS[type], type: type === "trait" ? "merit" : type, img: `systems/mta20/assets/icons/${type}.svg`, system: { description, source } };
-  const w = d.weapon ?? {}, a = d.armor ?? {}, x = d.wonder ?? {}, r = d.rote ?? {}, p = d.power ?? {}, t = d.trait ?? {};
+  const w = d.weapon ?? {}, a = d.armor ?? {}, x = d.wonder ?? {}, r = d.rote ?? {}, p = d.power ?? {}, tr = d.trait ?? {};
   const ri = d.ritual ?? {}, pa = d.path ?? {}, ph = d.phenomenon ?? {}, to = d.tool ?? {};
   const five = l => (l ?? []).slice(0, 5).map(v => String(v ?? ""));
   switch (type) {
@@ -102,10 +102,10 @@ export function itemFromAnswer(d, { source = "AI Item Creator" } = {}) {
         durability: clamp(v.durability, 0, 40), sides: clamp(v.sides, 0, 40), structure: { value: structure, max: structure }, exposed: !!v.exposed, weapons: String(v.weapons ?? "") }); break; }
     case "rote": Object.assign(base.system, { spheres: spheres(r.spheres), style: r.style || "coincidental", successes: r.successes ?? "", instruments: r.instruments ?? "", practice: r.practice ?? "" }); break;
     case "power": Object.assign(base.system, { kind: p.kind || "power", value: clamp(p.value, 0, 10), cost: p.cost ?? "", pool: p.pool ?? "", difficulty: clamp(p.difficulty || 6, 0, 10) }); break;
-    case "merit": case "flaw": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), category: t.category || "other" }); break;
-    case "background": Object.assign(base.system, { value: clamp(t.value || 1, 0, 10), max: 5 }); break;
+    case "merit": case "flaw": Object.assign(base.system, { value: clamp(tr.value || 1, 0, 10), category: tr.category || "other" }); break;
+    case "background": Object.assign(base.system, { value: clamp(tr.value || 1, 0, 10), max: 5 }); break;
     case "ritual": { const level = clamp(ri.level || 1, 1, 5);
-      Object.assign(base.system, { path: ri.path ?? "", level, time: ri.time || `${level * 10} minutes`, boost: ["rank", "successes", "unique"].includes(ri.boost) ? ri.boost : "unique",
+      Object.assign(base.system, { path: ri.path ?? "", level, time: ri.time || t("MTA20.ItemGenerator.RitualTime", { n: level * 10 }), boost: ["rank", "successes", "unique"].includes(ri.boost) ? ri.boost : "unique",
         successes: clamp(ri.successes || 1, 0, 30), difficulty: clamp(ri.difficulty, 0, 10), effect: ri.effect ?? "" }); break; }
     case "path": Object.assign(base.system, { value: 1, ability: String(pa.ability || "occult").toLowerCase().replace(/\s+/g, "") in MTA.abilityLabels ? String(pa.ability).toLowerCase().replace(/\s+/g, "") : (pa.ability || "occult"),
       practice: pa.practice ?? "", aspects: (pa.aspects ?? []).filter(k => k in MTA.sorcerer.aspects), levels: five(pa.levels), failure: pa.failure ?? "", spells: pa.spells !== false, wpPerLevel: !!pa.wp_per_level }); break;
@@ -126,7 +126,7 @@ export async function itemFolder(name = ITEM_FOLDER) {
  * created), so callers can put it in a folder or on an actor.
  */
 export async function aiItem({ description, type = "auto", context: extra = "", picture = false, signal = null, onStep = () => {} }) {
-  onStep("Searching your PDF library…");
+  onStep(t("MTA20.ItemGenerator.Step.Library"));
   const lib = await libraryContext(description.slice(0, 600)).catch(() => "");
   // Sorcerer items name a real Path where one fits: list the installed ones.
   let paths = "";
@@ -135,13 +135,13 @@ export async function aiItem({ description, type = "auto", context: extra = "", 
     const names = (await listItems("path")).map(p => p.name).sort();
     if (names.length) paths = `Installed hedge-magic Paths: ${names.join("; ")}`;
   }
-  onStep(`Waiting for ${aiConfig().model}…`);
-  const res = await generateStructured({ system: [SHARED_RULES, TASK], context: [extra, paths, lib].filter(Boolean).join("\n\n"),
+  onStep(t("MTA20.ItemGenerator.Step.Waiting", { model: aiConfig().model }));
+  const res = await generateStructured({ system: withHouseStyle([SHARED_RULES, TASK], "generators"), context: [extra, paths, lib].filter(Boolean).join("\n\n"),
     prompt: `${type !== "auto" ? `Type: ${type}.\n` : ""}Description from the Storyteller:\n${description}`, schema: ITEM_SCHEMA, name: "item", maxTokens: 4000, signal });
   if (type !== "auto") res.data.type = type;
   const data = itemFromAnswer(res.data);
   if (picture && imagesReady() && canUpload() && res.data.image_prompt) {
-    onStep("Painting a picture…");
+    onStep(t("MTA20.ItemGenerator.Step.Painting"));
     try {
       const { images } = await generateImages({ prompt: `Painted item illustration for a ${eraArt()}, the object alone, centred on a plain dark background, no text, no letters. ${res.data.image_prompt}`, n: 1, aspect: "1:1", signal });
       if (images[0]) data.img = await storeImage(await shrinkImage(images[0].src, { square: 400 }), IMAGE_DIR, imageFileName(data.name));
@@ -153,7 +153,7 @@ export async function aiItem({ description, type = "auto", context: extra = "", 
 export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-item-gen"],
-    window: { title: "Item Creator", icon: "fa-solid fa-gem", resizable: true },
+    window: { title: "MTA20.ItemGenerator.Title", icon: "fa-solid fa-gem", resizable: true },
     position: { width: 600, height: "auto" },
     actions: { generate: ItemGenerator.#onGenerate, cancel: ItemGenerator.#onCancel, open: ItemGenerator.#onOpen, settings: () => new AiSettingsApp().render(true) }
   };
@@ -179,11 +179,11 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onGenerate() {
     const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
     this.inputs.description = desc;
-    if (!desc) { this.error = "Describe the item first."; return this.render(); }
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    if (!desc) { this.error = t("MTA20.ItemGenerator.Error.NoDescription"); return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.ItemGenerator.Error.NoAi"); return this.render(); }
     this.busy = true; this.error = ""; this.created = null;
     const P = this.progress;
-    P.start("Starting…");
+    P.start(t("MTA20.ItemGenerator.Step.Starting"));
     await this.render();
     try {
       const { data, res } = await aiItem({ description: desc, type: this.inputs.type, picture: this.inputs.picture, signal: P.signal, onStep: t => P.set(t) });
@@ -193,7 +193,7 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
       item.sheet?.render(true);
     } catch (err) {
       console.error("mta20 | item creator", err);
-      this.error = err instanceof AiError ? err.message : `Making it failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.ItemGenerator.Error.Failed", { message: err.message });
     }
     P.stop(); this.busy = false;
     this.render();
@@ -203,13 +203,13 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
 /** Item Creator button in the Items sidebar, for anyone who may create items. */
 export function registerItemGenerator() {
   Hooks.on("renderItemDirectory", (app, html) => {
-    if (!game.user.can("ITEM_CREATE") || !aiReady()) return;
     const root = html?.nodeType === 1 ? html : html[0];
+    if (!game.user.can("ITEM_CREATE") || !aiReady()) return root?.querySelector(".mta-itemgen-btn")?.remove();
     if (root.querySelector(".mta-itemgen-btn")) return;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mta-itemgen-btn";
-    btn.innerHTML = `<i class="fa-solid fa-gem"></i> Generate with AI`;
+    btn.innerHTML = `<i class="fa-solid fa-gem"></i> ${t("MTA20.ItemGenerator.GenerateWithAi")}`;
     btn.addEventListener("click", () => new ItemGenerator().render(true));
     (root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);
   });

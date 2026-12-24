@@ -11,6 +11,8 @@
  *
  * Only a Storyteller can write. migrateSecrets() moves what older versions kept in flags (once, by the active GM).
  */
+import { t, lt } from "./i18n.mjs";
+
 const FLAG = "gmStore";
 const DATA = "gmStoreData";
 export const gmJournal = () => game.journal.find(j => j.getFlag("mta20", FLAG));
@@ -25,16 +27,16 @@ export function gmGet(key, fallback = null) {
 let making = null;
 async function journal() {
   const j = gmJournal(); if (j) return j;
-  making ??= JournalEntry.implementation.create({ name: "Storyteller notes", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
+  making ??= JournalEntry.implementation.create({ name: t("MTA20.Core.GmStore.JournalName"), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
     flags: { mta20: { [FLAG]: true, [DATA]: {} } },
-    pages: [{ name: "About", type: "text", text: { content: "<p>Kept by the Mage system for the Storyteller: prepared chases, film reference kits and other working notes the players mustn't read. Players can't open it. Don't delete it.</p>" } }] })
+    pages: [{ name: t("MTA20.Core.GmStore.PageName"), type: "text", text: { content: `<p>${t("MTA20.Core.GmStore.PageText")}</p>` } }] })
     .finally(() => { making = null; });
   return making;
 }
 
 /** Keep `value` under `key` (null or undefined removes it). Storyteller only. */
 export async function gmSet(key, value) {
-  if (!game.user.isGM) throw new Error("Only the Storyteller can change the Storyteller's notes.");
+  if (!game.user.isGM) throw new Error(t("MTA20.Core.GmStore.NotGM"));
   const [group, name] = String(key).split(/\.(.*)/s);
   const j = await journal();
   if (value === null || value === undefined) return name ? j.update({ [`flags.mta20.${DATA}.${group}.-=${name}`]: null }) : j.update({ [`flags.mta20.${DATA}.-=${group}`]: null });
@@ -77,7 +79,7 @@ export const browsingPlayers = () => game.users.filter(u => !u.isGM && u.can("FI
 export function browseWarning(what) {
   const who = browsingPlayers();
   if (!who.length) return "";
-  return `<p class="mta-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${foundry.utils.escapeHTML(what)} saved in the Data folder can be opened by players who may browse files (${who.map(n => foundry.utils.escapeHTML(n)).join(", ")}), even before you show them. To keep them secret, take away <i>Browse files</i> (Game Settings → Configure Permissions).</p>`;
+  return `<p class="mta-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${t("MTA20.Core.GmStore.BrowseWarning", { what: foundry.utils.escapeHTML(what), names: who.map(n => foundry.utils.escapeHTML(n)).join(", ") })}</p>`;
 }
-/** Reference kits turn a picture into photoreal views: never of a real person. */
-export const REAL_PHOTO_NOTE = "Reference kits send the portrait to the picture AI and make photoreal views of that face: use them for invented characters only, never a photo of a real person.";
+/** Reference kits turn a picture into photoreal views: never of a real person. A lazy text (String() gives it in Foundry's language). */
+export const REAL_PHOTO_NOTE = lt("MTA20.Core.GmStore.RealPhotoNote");

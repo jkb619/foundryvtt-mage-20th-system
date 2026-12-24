@@ -10,9 +10,11 @@
  *    Foundry's interface volume.
  * Fed by the cast (apps/sphere-fx.mjs sends a "sphere-sound" message to everyone).
  */
+import { t } from "../i18n.mjs";
+
 const SPHERES = ["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"];
 const SLOTS = [...SPHERES, "botch", "fizzle"];
-const LABEL = { botch: "Botch", fizzle: "Failed casting" };
+const LABEL = { botch: "MTA20.SphereSound.Botch", fizzle: "MTA20.SphereSound.Fizzle" };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 
 /** What to play for a casting: the slot (a Sphere, botch or fizzle), how loud and how long. Pure, for the rules tests. */
@@ -26,13 +28,13 @@ export function soundPlan({ spheres = [], level = 1, style = "coincidental", bot
 
 export function registerSphereSounds() {
   game.settings.register("mta20", "sphereSounds", {
-    name: "Sphere sounds", hint: "A short sound when magick lands, in each Sphere's voice (this computer only). Separate from the visual Sphere effects.",
+    name: "MTA20.Settings.sphereSounds.Name", hint: "MTA20.Settings.sphereSounds.Hint",
     scope: "client", config: true, type: Boolean, default: true
   });
   game.settings.register("mta20", "sphereSoundFiles", { scope: "world", config: false, type: Object, default: {} });
   game.settings.registerMenu("mta20", "sphereSoundMenu", {
-    name: "Sphere sounds", label: "Choose Sphere sounds", icon: "fa-solid fa-volume-high",
-    hint: "The sound each Sphere makes when magick lands: built in, a file of your own, or made by the AI.", type: SphereSoundApp, restricted: true
+    name: "MTA20.Settings.sphereSoundMenu.Name", label: "MTA20.Settings.sphereSoundMenu.Label", icon: "fa-solid fa-volume-high",
+    hint: "MTA20.Settings.sphereSoundMenu.Hint", type: SphereSoundApp, restricted: true
   });
 }
 
@@ -156,7 +158,7 @@ const PROMPT = { forces: "a crackle of electricity and a short thunderous snap",
 export class SphereSoundApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "mta20-sphere-sounds", classes: ["mta20", "mta-sphere-sounds"],
-    window: { title: "Sphere sounds", icon: "fa-solid fa-volume-high", resizable: true },
+    window: { title: "MTA20.SphereSound.Title", icon: "fa-solid fa-volume-high", resizable: true },
     position: { width: 620, height: 720 },
     actions: { preview: SphereSoundApp.#onPreview, pick: SphereSoundApp.#onPick, clear: SphereSoundApp.#onClear, generate: SphereSoundApp.#onGenerate }
   };
@@ -165,16 +167,17 @@ export class SphereSoundApp extends ApplicationV2 {
     const { sfxReady } = await import("../ai/audio-gen.mjs");
     const { canUpload } = await import("../ai/images.mjs");
     const ai = sfxReady() && canUpload();
-    const name = k => LABEL[k] ?? (k.includes(":") ? k.split(":")[1].replace(/\b\w/g, c => c.toUpperCase()) : k.charAt(0).toUpperCase() + k.slice(1));
-    const SC = (await import("../config.mjs")).MTA.sorcerer;
-    const groups = [["Spheres (mages)", SLOTS], ["Hedge-magic Paths (sorcerers)", SC.pathNames.map(n => `path:${n.toLowerCase()}`)], ["Psychic phenomena", SC.phenomenonNames.map(n => `psychic:${n.toLowerCase()}`)]];
+    const { MTA } = await import("../config.mjs");
+    const name = k => LABEL[k] ? t(LABEL[k]) : (k.includes(":") ? k.split(":")[1].replace(/\b\w/g, c => c.toUpperCase()) : MTA.sphereLabels?.[k] ?? k.charAt(0).toUpperCase() + k.slice(1));
+    const SC = MTA.sorcerer;
+    const groups = [[t("MTA20.SphereSound.GroupSpheres"), SLOTS], [t("MTA20.SphereSound.GroupPaths"), SC.pathNames.map(n => `path:${n.toLowerCase()}`)], [t("MTA20.SphereSound.GroupPsychic"), SC.phenomenonNames.map(n => `psychic:${n.toLowerCase()}`)]];
     const div = document.createElement("div");
-    div.innerHTML = `<p class="mta-hint">The sound each Sphere makes when magick lands. Built in unless you choose a file; vulgar magick plays louder than coincidental. Each player can turn sounds off in their own settings.</p>
-      ${groups.map(([title, slots]) => `<h3>${esc(title)}</h3><table class="mta-sound-table">${slots.map(k => `<tr><td><b>${esc(name(k))}</b></td><td><small>${files[k] ? esc(files[k].split("/").pop()) : "built in"}</small></td><td class="ctl">
-        <a class="mta-btn small" data-action="preview" data-k="${k}" data-tooltip="Hear it"><i class="fa-solid fa-play"></i></a>
-        <a class="mta-btn small" data-action="pick" data-k="${k}" data-tooltip="Choose a file"><i class="fa-solid fa-folder-open"></i></a>
-        ${ai ? `<a class="mta-btn small mta-ai" data-action="generate" data-k="${k}" data-tooltip="Make one with the AI (about a cent)"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
-        ${files[k] ? `<a class="mta-btn small" data-action="clear" data-k="${k}" data-tooltip="Back to the built-in sound"><i class="fa-solid fa-rotate-left"></i></a>` : ""}</td></tr>`).join("")}</table>`).join("")}`;
+    div.innerHTML = `<p class="mta-hint">${t("MTA20.SphereSound.Hint")}</p>
+      ${groups.map(([title, slots]) => `<h3>${esc(title)}</h3><table class="mta-sound-table">${slots.map(k => `<tr><td><b>${esc(name(k))}</b></td><td><small>${files[k] ? esc(files[k].split("/").pop()) : t("MTA20.SphereSound.BuiltIn")}</small></td><td class="ctl">
+        <a class="mta-btn small" data-action="preview" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Preview")}"><i class="fa-solid fa-play"></i></a>
+        <a class="mta-btn small" data-action="pick" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Pick")}"><i class="fa-solid fa-folder-open"></i></a>
+        ${ai ? `<a class="mta-btn small mta-ai" data-action="generate" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Generate")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+        ${files[k] ? `<a class="mta-btn small" data-action="clear" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Clear")}"><i class="fa-solid fa-rotate-left"></i></a>` : ""}</td></tr>`).join("")}</table>`).join("")}`;
     return div;
   }
   _replaceHTML(result, content) { content.replaceChildren(result); }
@@ -200,8 +203,8 @@ export class SphereSoundApp extends ApplicationV2 {
       const what = PROMPT[k] ?? (k.startsWith("psychic:") ? `a psychic power, ${k.slice(8)}: a thin inner ring and a heartbeat` : `hedge magic, the ${k.slice(5)} path: an old ritual working with a low drone`);
       const blob = await generateSfx({ prompt: `Short magical sound effect for a spell: ${what}. No music, no voice.`, seconds: k === "fizzle" ? 1 : 2, feature: "Sphere sounds" });
       await SphereSoundApp.#set(k, await storeImage(blob, "mta20-audio", `sphere-${k.replace(/[^a-z0-9]+/gi, "-")}-${Date.now().toString(36)}.mp3`));
-      ui.notifications.info(`A new sound for ${LABEL[k] ?? k.split(":").pop()}.`);
-    } catch (err) { ui.notifications.error(`The sound couldn't be made: ${err.message}`); }
+      ui.notifications.info(t("MTA20.SphereSound.Made", { name: LABEL[k] ? t(LABEL[k]) : k.split(":").pop() }));
+    } catch (err) { ui.notifications.error(t("MTA20.SphereSound.Failed", { error: err.message })); }
     this.render();
   }
 }

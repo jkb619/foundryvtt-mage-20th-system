@@ -1,5 +1,4 @@
 /**
-import { fromGM, localSrc } from "../socket-guard.mjs";
  * Tarot reveal for the table: the Storyteller's spread appears face down over every player's screen, laid out as in
  * the reader, and the cards turn over one at a time with a soft card sound, each showing its position and name
  * (reversed cards land upside down). When the last card is up, the AI's interpretation appears and, with Voice set up,
@@ -7,6 +6,9 @@ import { fromGM, localSrc } from "../socket-guard.mjs";
  * Sent over the system socket so everyone sees the same timeline. Click or Escape closes it (only for that player).
  * No strobing; with reduced motion the cards fade instead of flipping.
  */
+import { fromGM, localSrc } from "../socket-guard.mjs";
+import { t } from "../i18n.mjs";
+
 const SOCKET = "system.mta20";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
@@ -24,7 +26,7 @@ export function revealToTable(data) {
  * Show a reveal: { title, back, cards: [{src, name, label, reversed, x, y}], size: [w, h] (in card cells),
  * reading: {title, text} or null, audio: src or null, interval (ms) }.
  */
-export function show({ title = "Mage Tarot", back, cards = [], size = [3.8, 1.2], reading = null, audio = null, interval = 1500 } = {}) {
+export function show({ title = t("MTA20.Tarot.Title"), back, cards = [], size = [3.8, 1.2], reading = null, audio = null, interval = 1500 } = {}) {
   document.getElementById("mta-tarot-reveal")?.remove();
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   // Card cells sized to fit about 80% of the window.
@@ -36,10 +38,10 @@ export function show({ title = "Mage Tarot", back, cards = [], size = [3.8, 1.2]
     <div class="spread" style="width:${Math.round(size[0] * cw)}px;height:${Math.round(size[1] * ch)}px">
       ${cards.map((c, i) => `<div class="card ${c.reversed ? "rev" : ""}" data-i="${i}" style="left:${Math.round(c.x * cw)}px;top:${Math.round(c.y * ch)}px;width:${Math.round(cw * 0.86)}px;height:${Math.round(cw * 0.86 * 1.6)}px">
         <div class="inner"><img class="back" src="${esc(back)}" alt=""/><img class="front" src="${esc(c.src)}" alt="${esc(c.name)}"/></div>
-        <div class="cap"><b>${esc(c.label)}</b><span>${esc(c.name)}${c.reversed ? " (reversed)" : ""}</span></div></div>`).join("")}
+        <div class="cap"><b>${esc(c.label)}</b><span>${esc(c.reversed ? t("MTA20.Tarot.Reversed", { name: c.name }) : c.name)}</span></div></div>`).join("")}
     </div>
     <div class="reading"></div>
-    <div class="mta-mood-hint">Click to close</div>`;
+    <div class="mta-mood-hint">${t("MTA20.Tarot.ClickToClose")}</div>`;
   let audioEl = null;
   const close = () => { el.remove(); audioEl?.pause(); document.removeEventListener("keydown", onKey, true); };
   // Escape closes the reveal only (not also Foundry's main menu).

@@ -4,7 +4,7 @@
  *
  *  - It learns as you play: every spoken line whose speaker is known (the name said first, or a selected token) adds
  *    a voiceprint for that character: 512 numbers that describe how the voice sounds, not what was said.
- *  - An unnamed line is compared with them. A clear match (and at least MIN_LINES examples) is posted as that
+ *  - An unnamed line is compared with them. A clear match (and at least minLines() examples) is posted as that
  *    character and marked "recognised by voice"; a near one is only a suggestion; otherwise it stays unnamed.
  *  - "Spoken by…" on a spoken chat line (right-click) corrects the speaker and teaches the voice.
  *  - Voiceprints are made on this computer by a speech model running in the browser (WavLM speaker verification,
@@ -15,6 +15,9 @@
  *    checked against SHA-256 checksums before it runs (PINNED); a file that doesn't match isn't loaded. The model's
  *    weights are data, not code.
  */
+import { adv } from "../advanced.mjs";
+import { t, lt } from "../i18n.mjs";
+
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 
 export const MODEL = "Xenova/wavlm-base-plus-sv";
@@ -33,13 +36,23 @@ export async function verified({ url, sha256, type = "application/octet-stream" 
   if (!res.ok) throw new Error(`${url.split("/").pop()}: ${res.status}`);
   const buf = await res.arrayBuffer();
   const got = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))));
-  if (got !== sha256) throw new Error(`${url.split("/").pop()} didn't match its checksum, so it wasn't loaded.`);
+  if (got !== sha256) throw new Error(t("MTA20.VoiceLearn.Error.Checksum", { file: url.split("/").pop() }));
   return URL.createObjectURL(new Blob([buf], { type }));
 }
-export const MODEL_SIZE = "about 100 MB";
-const KEEP = 20;              // voiceprints kept per character (the newest)
+export const MODEL_SIZE = lt("MTA20.VoiceLearn.ModelSize");
+/** The defaults; each can be set for this browser (AI Assistant → Speech to text → Advanced). */
 export const MIN_LINES = 3;   // examples a character needs before a line is given to them by voice
-const SURE = 0.86, MARGIN = 0.04, MAYBE = 0.75, MIN_SECONDS = 1;
+const MIN_SECONDS = 1;
+/**
+ * How sure recognition must be, as set in this browser: sure (a line is given), margin (clear of the next voice), maybe
+ * (only a suggestion; never above sure), minLines (examples needed), keep (voiceprints kept per character, the newest).
+ * By default 0.86, 0.04, 0.75, 3 and 20.
+ */
+export function thresholds() {
+  const sure = adv("advVoiceSure");
+  return { sure, margin: adv("advVoiceMargin"), maybe: Math.min(adv("advVoiceMaybe"), sure), minLines: adv("advVoiceMinLines"), keep: adv("advVoiceKeep") };
+}
+export const minLines = () => adv("advVoiceMinLines");
 
 export function registerVoiceLearn() {
   const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
@@ -47,7 +60,7 @@ export function registerVoiceLearn() {
   reg("voicePrints", { type: Object, default: {} });
   const msgOf = li => game.messages.get(li?.closest?.("[data-message-id]")?.dataset.messageId ?? li?.dataset?.messageId);
   Hooks.on("getChatMessageContextOptions", (app, options) => options.push({
-    label: "Spoken by…", icon: "fa-solid fa-microphone",
+    label: "MTA20.VoiceLearn.SpokenBy", icon: "fa-solid fa-microphone",
     visible: li => { const m = msgOf(li); return !!m?.getFlag("mta20", "spoken") && (m.isAuthor || game.user.isGM); },
     onClick: (ev, li) => chooseSpeaker(msgOf(li))
   }));
@@ -117,7 +130,7 @@ async function learnNow(actor, print) {
   const a = actor.isToken ? (game.actors.get(actor.token?.actorId) ?? actor) : actor;
   const all = prints();
   const e = all[a.uuid] ??= { name: a.name, prints: [] };
-  e.name = a.name; e.prints = [...e.prints, print].slice(-KEEP);
+  e.name = a.name; e.prints = [...e.prints, print].slice(-thresholds().keep);
   await game.settings.set("mta20", "voicePrints", all);
 }
 function unlearn(actorUuid, print) { return inTurn(() => unlearnNow(actorUuid, print)); }
@@ -143,9 +156,9 @@ export function recognise(print) {
     scored.push({ actor, name: e.name, score: sims.reduce((s, v) => s + v, 0) / sims.length, lines: e.prints.length });
   }
   scored.sort((x, y) => y.score - x.score);
-  const [best, next] = scored;
-  if (!best || best.score < MAYBE) return null;
-  return { ...best, sure: best.score >= SURE && best.lines >= MIN_LINES && (!next || best.score - next.score >= MARGIN) };
+  const [best, next] = scored, t = thresholds();
+  if (!best || best.score < t.maybe) return null;
+  return { ...best, sure: best.score >= t.sure && best.lines >= t.minLines && (!next || best.score - next.score >= t.margin) };
 }
 
 /* ---------------- corrections ---------------- */
@@ -165,11 +178,11 @@ export async function setSpeaker(message, actor) {
 async function chooseSpeaker(message) {
   if (!message) return;
   const pcs = game.actors.filter(a => a.hasPlayerOwner && a.isOwner || (a.hasPlayerOwner && game.user.isGM));
-  if (!pcs.length) return ui.notifications.warn("There are no player characters to choose from.");
+  if (!pcs.length) return ui.notifications.warn(t("MTA20.VoiceLearn.Warn.NoPcs"));
   const id = await foundry.applications.api.DialogV2.prompt({
-    window: { title: "Spoken by…" },
-    content: `<p>Who said this?${learning() ? " The voice is learned for next time." : ""}</p><select name="who">${pcs.map(a => `<option value="${a.id}" ${a.id === message.speaker?.actor ? "selected" : ""}>${foundry.utils.escapeHTML(a.name)}</option>`).join("")}</select>`,
-    ok: { label: "That's who", callback: (ev, btn) => btn.form.elements.who.value }, rejectClose: false
+    window: { title: "MTA20.VoiceLearn.SpokenBy" },
+    content: `<p>${t(learning() ? "MTA20.VoiceLearn.WhoSaidLearn" : "MTA20.VoiceLearn.WhoSaid")}</p><select name="who">${pcs.map(a => `<option value="${a.id}" ${a.id === message.speaker?.actor ? "selected" : ""}>${foundry.utils.escapeHTML(a.name)}</option>`).join("")}</select>`,
+    ok: { label: "MTA20.VoiceLearn.ThatsWho", callback: (ev, btn) => btn.form.elements.who.value }, rejectClose: false
   });
   if (id) await setSpeaker(message, game.actors.get(id));
 }

@@ -7,18 +7,18 @@
     </div>
   </header>
   <div class="mta-card-params">
-    <span><b>{{pool}}</b> {{#if (mtaEq pool 1)}}die{{else}}dice{{/if}}</span>
-    <span>difficulty <b>{{difficulty}}</b>{{#if extraNeeded}} <em>(+{{extraNeeded}} needed)</em>{{/if}}</span>
-    {{#if needed}}<span><b>{{needed}}</b> successes needed</span>{{/if}}
-    {{#if specialty}}<span class="tag">specialty</span>{{/if}}
-    {{#if willpower}}<span class="tag wp">Willpower</span>{{/if}}
-    {{#if ignoreOnes}}<span class="tag">1s ignored</span>{{/if}}
+    <span>{{#if (mtaEq pool 1)}}{{{localize "MTA20.Roll.Card.DiceOne" n=pool}}}{{else}}{{{localize "MTA20.Roll.Card.DiceOther" n=pool}}}{{/if}}</span>
+    <span>{{{localize "MTA20.Roll.Card.Difficulty" n=difficulty}}}{{#if extraNeeded}} <em>{{localize "MTA20.Roll.Card.AtLeast" n=minSuccesses}}</em>{{/if}}</span>
+    {{#if needed}}<span>{{{localize "MTA20.Roll.Card.Needed" n=needed}}}</span>{{/if}}
+    {{#if specialty}}<span class="tag">{{localize "MTA20.Roll.Card.Specialty"}}</span>{{/if}}
+    {{#if willpower}}<span class="tag wp">{{localize "MTA20.Roll.Trait.Willpower"}}</span>{{/if}}
+    {{#if ignoreOnes}}<span class="tag">{{localize "MTA20.Roll.Card.OnesIgnored"}}</span>{{/if}}
   </div>
-  {{#if breakdown}}<div class="mta-card-pool" data-tooltip="How the dice pool was made">{{breakdown}}</div>{{/if}}
+  {{#if breakdown}}<div class="mta-card-pool" data-tooltip="{{localize "MTA20.Roll.Card.BreakdownTip"}}">{{breakdown}}</div>{{/if}}
   <div class="mta-dice">
     {{#each dice}}<span class="mta-die {{cls}}">{{value}}</span>{{/each}}
-    {{#if willpower}}<span class="mta-die auto" data-tooltip="Willpower">✦</span>{{/if}}
-    {{#if autoSuccesses}}<span class="mta-die auto" data-tooltip="Automatic success">+{{autoSuccesses}}</span>{{/if}}
+    {{#if willpower}}<span class="mta-die auto" data-tooltip="{{localize "MTA20.Roll.Trait.Willpower"}}">✦</span>{{/if}}
+    {{#if autoSuccesses}}<span class="mta-die auto" data-tooltip="{{localize "MTA20.Roll.Card.AutoTip"}}">+{{autoSuccesses}}</span>{{/if}}
   </div>
   <div class="mta-outcome">
     <span class="mta-outcome-label">{{outcomeLabel}}</span>

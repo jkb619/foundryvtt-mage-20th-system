@@ -1,5 +1,6 @@
 import { MTA } from "../config.mjs";
 import { aiCan } from "../ai/caps.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -34,8 +35,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       btn.type = "button";
       btn.className = "header-control icon fa-solid fa-file-pdf";
       btn.dataset.action = "exportPdf";
-      btn.dataset.tooltip = "Export to PDF (print-ready card; choose Save as PDF)";
-      btn.setAttribute("aria-label", "Export to PDF");
+      btn.dataset.tooltip = t("MTA20.ItemSheet.ExportPdfTip");
+      btn.setAttribute("aria-label", t("MTA20.Sheet.Frame.ExportPdf"));
       header.insertBefore(btn, header.querySelector("[data-action=toggleControls], [data-action=close]"));
     }
     return frame;
@@ -55,8 +56,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       sphereList: MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], value: s.spheres?.[k] ?? 0 })),
       attributeOptions: Object.fromEntries(Object.entries(MTA.attributeLabels)),
       abilityOptions: Object.fromEntries(Object.entries(MTA.abilityLabels)),
-      groupOptions: { talent: "Talent", skill: "Skill", knowledge: "Knowledge" },
-      styleOptions: game.mta20?.rolls?.ROTE_STYLES ?? { coincidental: "Coincidental", vulgar: "Vulgar", either: "Coincidental or vulgar" },
+      groupOptions: { talent: t("MTA20.ItemSheet.Group.talent"), skill: t("MTA20.ItemSheet.Group.skill"), knowledge: t("MTA20.ItemSheet.Group.knowledge") },
+      styleOptions: game.mta20?.rolls?.ROTE_STYLES ?? { coincidental: t("MTA20.ItemSheet.Style.coincidental"), vulgar: t("MTA20.ItemSheet.Style.vulgar"), either: t("MTA20.ItemSheet.Style.either") },
       roteParadox: item.roteParadox,
       damageOptions: MTA.damageTypes, weaponKinds: MTA.weaponKinds, armorSoaks: MTA.armorSoaks, wonderKinds: MTA.wonderKinds,
       powerKinds: MTA.powerKinds, meritCategories: MTA.meritCategories
@@ -67,14 +68,14 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool", "vehicle"]) ctx[`is_${t}`] = item.type === t;
     if (item.type === "vehicle") {
       ctx.vehicleClasses = Object.fromEntries(Object.entries(MTA.vehicleClasses).map(([k, v]) => [k, v.label]));
-      ctx.vehicleSkills = { drive: "Drive", pilot: "Pilot", jetpack: "Jetpack (or Pilot)", helmsman: "Helmsman (boats)" };
+      ctx.vehicleSkills = { drive: t("MTA20.ItemSheet.VehicleSkill.drive"), pilot: t("MTA20.ItemSheet.VehicleSkill.pilot"), jetpack: t("MTA20.ItemSheet.VehicleSkill.jetpack"), helmsman: t("MTA20.ItemSheet.VehicleSkill.helmsman") };
       ctx.vehicleChart = Object.entries(MTA.vehicleClasses).map(([k, c]) => ({ label: c.label, rows: MTA.vehicleChart.filter(r => r.cls === k) })).filter(g => g.rows.length);
     }
     // Sorcerer items (M20 Sorcerer): their own badge, dot scales and the Path's own Aspects.
     ctx.is_sorcerer = ["path", "ritual", "phenomenon", "society", "tool"].includes(item.type);
     if (ctx.is_sorcerer) {
       ctx.ritualBoosts = MTA.sorcerer.ritualBoosts;
-      ctx.toolKinds = { tool: "Tool of the Trade", artifact: "Artifact", lesser: "Lesser tool", potion: "Potion or powder (Alchemy)", creation: "Creation (Enchantment)", stored: "Object holding a stored spell" };
+      ctx.toolKinds = Object.fromEntries(["tool", "artifact", "lesser", "potion", "creation", "stored"].map(k => [k, t(`MTA20.ItemSheet.ToolKind.${k}`)]));
       ctx.aspectKeys = Object.keys(MTA.sorcerer.aspects).join(", ");
       ctx.aspectsText = (s.aspects ?? []).join(", ");
       ctx.pathsText = (s.paths ?? []).join(", ");
@@ -84,14 +85,13 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     }
     if (item.type === "affiliation") {
       ctx.affinityChoices = MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], on: s.affinity.includes(k) }));
-      ctx.categoryOptions = { "Traditions": "Traditions", "Technocratic Union": "Technocratic Union", "Disparates": "Disparates", "Nephandi": "Nephandi", "Marauders": "Marauders" };
+      ctx.categoryOptions = { "Traditions": t("MTA20.ItemSheet.Category.Traditions"), "Technocratic Union": t("MTA20.ItemSheet.Category.Technocracy"), "Disparates": t("MTA20.ItemSheet.Category.Disparates"), "Nephandi": t("MTA20.ItemSheet.Category.Nephandi"), "Marauders": t("MTA20.ItemSheet.Category.Marauders") };
     }
     ctx.dropToSheet = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"].includes(item.type);
     ctx.is_focus = ["paradigm", "practice", "instrument"].includes(item.type);
     // Per-character details only make sense once the item belongs to someone (or for loose world items being prepared).
     ctx.showDetail = !item.pack && ["background", "merit", "flaw", "power", "wonder", "weapon", "armor", "gear", "vehicle"].includes(item.type);
-    ctx.detailHint = ({ background: "For this character: who or what it is, and why (e.g. which allies, what the Sanctum looks like)",
-      merit: "How this shows up for this character", flaw: "How this shows up for this character" })[item.type] ?? "Notes for this character";
+    ctx.detailHint = t(({ background: "MTA20.ItemSheet.DetailHint.background", merit: "MTA20.ItemSheet.DetailHint.merit", flaw: "MTA20.ItemSheet.DetailHint.merit" })[item.type] ?? "MTA20.ItemSheet.DetailHint.other");
     ctx.canDescribe = this.isEditable && !item.pack && aiCan("text");
     ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power", "vehicle"].includes(item.type);
     return ctx;
@@ -142,15 +142,15 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       if (!name) return;
       const V = await import("../dice/vehicles.mjs");
       const sys = V.fromChart(name);
-      if (sys) await this.item.update({ system: sys, ...(this.item.name === "New Vehicle" || /^vehicle$/i.test(this.item.name) ? { name } : {}) });
+      if (sys) await this.item.update({ system: sys, ...(this.item.name === "New Vehicle" || this.item.name === t("MTA20.Sheet.NewItem.vehicle") || /^vehicle$/i.test(this.item.name) ? { name } : {}) });
     });
   }
   static #onChat() { return this.item.toChat(); }
   static async #onDelete() {
     const item = this.item;
     const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Delete Item" },
-      content: `<p>Delete <b>${item.name}</b> from ${item.actor?.name ?? "this character"}?</p>`
+      window: { title: "MTA20.ItemSheet.DeleteTitle" },
+      content: `<p>${item.actor ? t("MTA20.ItemSheet.DeleteContent", { name: item.name, actor: item.actor.name }) : t("MTA20.ItemSheet.DeleteContentNoActor", { name: item.name })}</p>`
     });
     if (!ok) return;
     await this.close();

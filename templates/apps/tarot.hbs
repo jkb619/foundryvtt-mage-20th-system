@@ -1,65 +1,65 @@
 <div class="mta-tarot-wrap">
   {{#unless hasDeck}}
   <div class="mta-panel">
-    <h3 class="mta-panel-title">The Mage Tarot deck isn't installed</h3>
-    <p>The card art and meanings come with the <b>Mage: The Ascension Compendium</b> module (in <code>{{deckDir}}</code>). Install and enable it in this world, then open this window again.</p>
+    <h3 class="mta-panel-title">{{localize "MTA20.Tarot.NoDeck.Title"}}</h3>
+    <p>{{{localize "MTA20.Tarot.NoDeck.Text" dir=deckDir}}}</p>
   </div>
   {{else}}
   <div class="mta-tarot-controls">
-    <label>Reading <select data-opt="reading">{{selectOptions readings selected=opts.reading}}</select></label>
-    <label>Lay <select data-opt="lay">{{selectOptions lays selected=opts.lay}}</select></label>
-    <label>Deck <select data-opt="subset">{{selectOptions subsets selected=opts.subset}}</select></label>
-    {{#if lay.querent}}<label>Querent <select data-opt="querent">{{selectOptions querents selected=opts.querent}}</select></label>{{/if}}
-    <label class="mta-check"><input type="checkbox" data-opt="reversals" {{checked opts.reversals}}/><span>Reversed cards</span></label>
+    <label>{{localize "MTA20.Tarot.Label.Reading"}} <select data-opt="reading">{{selectOptions readings selected=opts.reading}}</select></label>
+    <label>{{localize "MTA20.Tarot.Label.Lay"}} <select data-opt="lay">{{selectOptions lays selected=opts.lay}}</select></label>
+    <label>{{localize "MTA20.Tarot.Label.Deck"}} <select data-opt="subset">{{selectOptions subsets selected=opts.subset}}</select></label>
+    {{#if lay.querent}}<label>{{localize "MTA20.Tarot.Label.Querent"}} <select data-opt="querent">{{selectOptions querents selected=opts.querent}}</select></label>{{/if}}
+    <label class="mta-check"><input type="checkbox" data-opt="reversals" {{checked opts.reversals}}/><span>{{localize "MTA20.Tarot.Label.Reversals"}}</span></label>
   </div>
   <div class="mta-tarot-main">
     <div class="mta-tarot-side">
-      <div class="mta-tarot-deck" data-action="shuffle" data-tooltip="Shuffle">
+      <div class="mta-tarot-deck" data-action="shuffle" data-tooltip="{{localize 'MTA20.Tarot.Shuffle'}}">
         {{#each (mtaRange stackDepth)}}<img src="{{@root.backSrc}}" alt="" style="--i:{{this}}"/>{{/each}}
         <img class="top" src="{{backSrc}}" alt=""/>
       </div>
-      <div class="mta-tarot-count">{{remaining}} cards in the deck</div>
-      <button type="button" class="mta-btn" data-action="shuffle"><i class="fa-solid fa-shuffle"></i> Shuffle</button>
-      <button type="button" class="mta-btn active" data-action="deal"><i class="fa-solid fa-hand-sparkles"></i> {{#if dealtAny}}Deal again{{else}}Deal{{/if}}</button>
-      {{#if dealtAny}}{{#unless allRevealed}}<button type="button" class="mta-btn" data-action="revealAll"><i class="fa-solid fa-eye"></i> Turn all</button>{{/unless}}{{/if}}
-      <p class="mta-hint">{{lay.hint}}</p>
+      <div class="mta-tarot-count">{{localize "MTA20.Tarot.CardsInDeck" n=remaining}}</div>
+      <button type="button" class="mta-btn" data-action="shuffle"><i class="fa-solid fa-shuffle"></i> {{localize "MTA20.Tarot.Shuffle"}}</button>
+      <button type="button" class="mta-btn active" data-action="deal"><i class="fa-solid fa-hand-sparkles"></i> {{#if dealtAny}}{{localize "MTA20.Tarot.DealAgain"}}{{else}}{{localize "MTA20.Tarot.Deal"}}{{/if}}</button>
+      {{#if dealtAny}}{{#unless allRevealed}}<button type="button" class="mta-btn" data-action="revealAll"><i class="fa-solid fa-eye"></i> {{localize "MTA20.Tarot.TurnAll"}}</button>{{/unless}}{{/if}}
+      <p class="mta-hint">{{layHint}}</p>
     </div>
     <div class="mta-tarot-table">
       <div class="mta-tarot-felt" style="width:{{tableW}}px;height:{{tableH}}px">
-        {{#if querent}}<div class="mta-tarot-querent" style="left:{{querent.left}}px;top:{{querent.top}}px" data-mta-zoom="{{querent.src}}" data-mta-zoom-caption="Querent: {{querent.card.name}}"><img src="{{querent.src}}" alt=""/></div>{{/if}}
+        {{#if querent}}<div class="mta-tarot-querent" style="left:{{querent.left}}px;top:{{querent.top}}px" data-mta-zoom="{{querent.src}}" data-mta-zoom-caption="{{querent.caption}}"><img src="{{querent.src}}" alt=""/></div>{{/if}}
         {{#each slots}}
         <div class="mta-tarot-slot {{#if revealed}}flipped{{/if}} {{#if reversed}}rev{{/if}} {{#if selected}}sel{{/if}}" data-index="{{i}}" data-action="flip"
              style="left:{{left}}px;top:{{top}}px;z-index:{{z}};--rot:{{rot}}deg"
-             {{#if revealed}}data-mta-zoom="{{src}}" data-mta-zoom-caption="{{label}}: {{card.name}}{{#if reversed}} (reversed){{/if}}" {{#if reversed}}data-mta-zoom-rev="1"{{/if}}{{else}}data-tooltip="{{label}}"{{/if}}>
+             {{#if revealed}}data-mta-zoom="{{src}}" data-mta-zoom-caption="{{caption}}" {{#if reversed}}data-mta-zoom-rev="1"{{/if}}{{else}}data-tooltip="{{label}}"{{/if}}>
           <div class="mta-tarot-card">
             <img class="back" src="{{@root.backSrc}}" alt=""/>
             <img class="front" src="{{src}}" alt="{{card.name}}"/>
           </div>
         </div>
         {{/each}}
-        {{#unless dealtAny}}<div class="mta-tarot-empty">Shuffle, choose a reading and a lay, then deal.</div>{{/unless}}
+        {{#unless dealtAny}}<div class="mta-tarot-empty">{{localize "MTA20.Tarot.Empty"}}</div>{{/unless}}
       </div>
     </div>
     <div class="mta-tarot-reading">
-      <h3 class="mta-panel-title">{{reading.label}}</h3>
+      <h3 class="mta-panel-title">{{readingLabel}}</h3>
       {{#if dealtAny}}
       <div class="mta-form-row">
-        <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> Post to chat</button>
-        {{#if aiReady}}<button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}Reading…{{else}}Interpret with AI{{/if}}</button>{{/if}}
-        <button type="button" class="mta-btn" data-action="table" {{#if busy}}disabled{{/if}} data-tooltip="Show the spread to everyone: the cards turn one by one with a sound, then the interpretation appears and is read aloud (with Voice set up)"><i class="fa-solid fa-users"></i> Reveal to the table</button>
-        {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> Set up the AI</a>{{/unless}}
+        <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> {{localize "MTA20.Tarot.PostToChat"}}</button>
+        {{#if aiReady}}<button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Tarot.ReadingBusy"}}{{else}}{{localize "MTA20.Tarot.InterpretAi"}}{{/if}}</button>{{/if}}
+        <button type="button" class="mta-btn" data-action="table" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.Tarot.RevealHint'}}"><i class="fa-solid fa-users"></i> {{localize "MTA20.Tarot.Reveal"}}</button>
+        {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Tarot.SetUpAi"}}</a>{{/unless}}
       </div>
       {{#if aiReady}}<div class="mta-tarot-create">
-        <label>Create <select data-opt="create">{{selectOptions createKinds selected=opts.create}}</select></label>
-        {{#if isActor}}<label>As <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>
-        {{#if canPaint}}<label class="mta-check" data-tooltip="The picture model paints a portrait for the sheet and token."><input type="checkbox" data-opt="portrait" {{checked opts.portrait}}/><span>Portrait</span></label>{{/if}}{{/if}}
-        <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-hat-wizard"></i> Create with AI</button>
+        <label>{{localize "MTA20.Tarot.Label.Create"}} <select data-opt="create">{{selectOptions createKinds selected=opts.create}}</select></label>
+        {{#if isActor}}<label>{{localize "MTA20.Tarot.Label.As"}} <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>
+        {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.Tarot.PortraitHint'}}"><input type="checkbox" data-opt="portrait" {{checked opts.portrait}}/><span>{{localize "MTA20.Tarot.Portrait"}}</span></label>{{/if}}{{/if}}
+        <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-hat-wizard"></i> {{localize "MTA20.Tarot.CreateAi"}}</button>
       </div>{{/if}}
-      {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{created.kind}} created: <a data-action="openCreated">{{created.name}}</a>{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
+      {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{{createdHtml}}}{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
       {{/if}}
-      {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+      {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
       {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
-      <div class="mta-tarot-text">{{#if dealtAny}}{{{readingHtml}}}{{else}}<p class="mta-hint">{{reading.intro}}</p>{{/if}}</div>
+      <div class="mta-tarot-text">{{#if dealtAny}}{{{readingHtml}}}{{else}}<p class="mta-hint">{{readingIntro}}</p>{{/if}}</div>
     </div>
   </div>
   {{/unless}}

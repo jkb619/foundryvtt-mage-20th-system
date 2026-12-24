@@ -16,6 +16,7 @@ import { fromGM, localSrc } from "../socket-guard.mjs";
 import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
 import { storeImage } from "../ai/images.mjs";
 import { exchangeOf, actorsIn, cardText } from "./narrate.mjs";
+import { t } from "../i18n.mjs";
 
 const SOCKET = "system.mta20";
 const DIR = "mta20-videos";
@@ -61,12 +62,12 @@ function decorate(message, html) {
   if (!game.user.isGM) return;
   const row = document.createElement("div");
   row.className = "mta-prose-video-buttons";
-  if (video?.src) row.append(button("fa-tv", "Play on table", "Show the video over the map for everyone", () => shareVideo(video.src)));
+  if (video?.src) row.append(button("fa-tv", t("MTA20.NarrateVideo.PlayOnTable"), t("MTA20.NarrateVideo.PlayOnTableTooltip"), () => shareVideo(video.src)));
   if (videoReady() && aiReady()) {
     const status = busy.get(message.id);
-    const b = button("fa-film", status ?? (video?.src ? "New video" : "Generate video"),
-      video?.src ? "Make another video of this passage (replaces this one on the card)" : "Make a short video of this passage, using the characters' portraits and the scene",
-      () => makeVideo(message).catch(err => { busy.delete(message.id); rerender(message); ui.notifications.error(`Video failed: ${err.message}`); }));
+    const b = button("fa-film", status ?? t(video?.src ? "MTA20.NarrateVideo.NewVideo" : "MTA20.NarrateVideo.GenerateVideo"),
+      t(video?.src ? "MTA20.NarrateVideo.NewVideoTooltip" : "MTA20.NarrateVideo.GenerateVideoTooltip"),
+      () => makeVideo(message).catch(err => { busy.delete(message.id); rerender(message); ui.notifications.error(t("MTA20.NarrateVideo.Failed", { message: err.message })); }));
     if (status) { b.disabled = true; b.classList.add("busy"); }
     b.classList.add("mta-ai");
     row.append(b);
@@ -153,10 +154,10 @@ async function plan(message) {
   for (const a of main) {
     if (refs.length >= 2) break;
     const src = portraitOf(a);
-    if (src) refs.push({ src, label: `${a.name} (portrait)`, who: a.name });
+    if (src) refs.push({ src, label: t("MTA20.NarrateVideo.RefPortrait", { name: a.name }), who: a.name });
   }
   const place = placeImage(scene);
-  if (place) refs.push({ src: place.src, label: place.map ? "The place (map seen from above)" : "The place (mood picture)", place: true, map: place.map });
+  if (place) refs.push({ src: place.src, label: t(place.map ? "MTA20.NarrateVideo.RefPlaceMap" : "MTA20.NarrateVideo.RefPlaceMood"), place: true, map: place.map });
   const b = scene?.getFlag("mta20", "builder") ?? {};
   const dark = scene?.environment?.darknessLevel ?? 0;
   const cfg = videoConfig();
@@ -172,7 +173,7 @@ async function plan(message) {
   const res = await generateStructured({ system: [INSTRUCTIONS], name: "video_prompt", schema: SCHEMA, maxTokens: 1500, light: true,
     context, prompt: `Write the video prompt for this passage:\n${prose}` });
   const prompt = String(res.data?.prompt ?? "").trim();
-  if (!prompt) throw new AiError("The AI wrote no video prompt.", { kind: "request" });
+  if (!prompt) throw new AiError(t("MTA20.NarrateVideo.Error.NoPrompt"), { kind: "request" });
   return { prompt, refs, cfg };
 }
 
@@ -181,7 +182,7 @@ async function plan(message) {
 /* -------------------------------------------- */
 
 async function makeVideo(message) {
-  busy.set(message.id, "Writing the shot…"); rerender(message);
+  busy.set(message.id, t("MTA20.NarrateVideo.Status.Writing")); rerender(message);
   let p;
   try { p = await plan(message); }
   finally { busy.delete(message.id); rerender(message); }
@@ -193,17 +194,18 @@ async function makeVideo(message) {
     catch (err) { console.warn("mta20 | video reference", err); }
   }
   const status = s => { busy.set(message.id, s); rerender(message); };
-  status("Sending…");
-  ui.notifications.info("Making the video. This can take a few minutes; the card shows its progress.");
+  status(t("MTA20.NarrateVideo.Status.Sending"));
+  ui.notifications.info(t("MTA20.NarrateVideo.Making"));
   try {
     const { blob, url } = await generateVideoOrRetry({ prompt: ok.prompt, images, onStatus: status });
-    status("Saving…");
-    const name = `${(message.speaker?.alias || "narration").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}-${Date.now().toString(36)}.mp4`;
+    status(t("MTA20.NarrateVideo.Status.Saving"));
+    const slug = (message.speaker?.alias || "narration").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24);
+    const name = `${slug.replace(/-/g, "") ? slug : "narration"}-${Date.now().toString(36)}.mp4`;
     const src = blob ? await storeImage(blob, DIR, name) : url;
-    if (!blob) ui.notifications.warn("The video could not be saved into Foundry, so the card plays it from the provider's temporary link. It will stop working after a while.", { permanent: true });
+    if (!blob) ui.notifications.warn(t("MTA20.NarrateVideo.TemporaryLink"), { permanent: true });
     busy.delete(message.id);
     await message.setFlag("mta20", "video", { src, prompt: ok.prompt, made: Date.now() });
-    ui.notifications.info("The video is ready on the narration card. Press Play on table to show it to everyone.");
+    ui.notifications.info(t("MTA20.NarrateVideo.Ready"));
   } finally {
     busy.delete(message.id); rerender(message);
   }
@@ -214,14 +216,14 @@ async function confirm({ prompt, refs, cfg }) {
   const { DialogV2 } = foundry.applications.api;
   const thumbs = refs.map((r, i) => `<figure><img src="${esc(r.src)}" alt=""/><figcaption>${i + 1}. ${esc(r.label)}</figcaption></figure>`).join("");
   return DialogV2.wait({
-    window: { title: "Generate video", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog", "mta-video-confirm"],
+    window: { title: "MTA20.NarrateVideo.GenerateVideo", icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog", "mta-video-confirm"],
     position: { width: 640 },
-    content: `<p class="mta-hint">${esc(cfg.def?.short ?? "The video model")} (${esc(cfg.model)}) will make a ${cfg.seconds}-second ${esc(cfg.resolution)} clip from this prompt and these pictures. Estimated cost <b>$${videoCost(cfg).toFixed(2)}</b>. It can take a few minutes.</p>
-      ${thumbs ? `<div class="mta-video-refs">${thumbs}</div>` : `<p class="mta-hint">No portraits or scene picture were found, so the clip is made from the words alone.</p>`}
-      <label class="mta-video-prompt">Prompt (edit freely)<textarea name="prompt" rows="9">${esc(prompt)}</textarea></label>`,
+    content: `<p class="mta-hint">${t("MTA20.NarrateVideo.Confirm.Intro", { name: esc(cfg.def?.short ?? t("MTA20.NarrateVideo.Confirm.ModelFallback")), model: esc(cfg.model), seconds: cfg.seconds, resolution: esc(cfg.resolution), cost: videoCost(cfg).toFixed(2) })}</p>
+      ${thumbs ? `<div class="mta-video-refs">${thumbs}</div>` : `<p class="mta-hint">${t("MTA20.NarrateVideo.Confirm.NoPictures")}</p>`}
+      <label class="mta-video-prompt">${t("MTA20.NarrateVideo.Confirm.PromptLabel")}<textarea name="prompt" rows="9">${esc(prompt)}</textarea></label>`,
     buttons: [
-      { action: "make", label: "Generate", icon: "fa-solid fa-film", default: true, callback: (ev, btn) => ({ prompt: btn.form.elements.prompt.value.trim() || prompt }) },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }
+      { action: "make", label: "MTA20.Common.Generate", icon: "fa-solid fa-film", default: true, callback: (ev, btn) => ({ prompt: btn.form.elements.prompt.value.trim() || prompt }) },
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }
     ],
     rejectClose: false
   });
@@ -241,7 +243,7 @@ export function playOnTable(src) {
   document.getElementById("mta-video-overlay")?.remove();
   const el = document.createElement("div");
   el.id = "mta-video-overlay"; el.className = "mta20";
-  el.innerHTML = `<video src="${esc(src)}" autoplay playsinline></video><div class="mta-mood-hint">Click to close</div>`;
+  el.innerHTML = `<video src="${esc(src)}" autoplay playsinline></video><div class="mta-mood-hint">${t("MTA20.NarrateVideo.ClickToClose")}</div>`;
   const v = el.querySelector("video");
   try { v.volume = Math.min(1, Math.max(0, game.settings.get("core", "globalInterfaceVolume") ?? 0.8)); } catch { v.volume = 0.8; }
   const close = () => { el.remove(); document.removeEventListener("keydown", onKey, true); };

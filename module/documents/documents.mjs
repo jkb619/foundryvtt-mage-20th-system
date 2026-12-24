@@ -1,5 +1,6 @@
 import { MTA } from "../config.mjs";
 import * as XP from "../rules/experience.mjs";
+import { t } from "../i18n.mjs";
 
 export class MtaActor extends Actor {
   /** The Create Actor dialog: Sorcerers only with M20 Sorcerer in the PDF library. */
@@ -49,7 +50,7 @@ export class MtaActor extends Actor {
     }
   }
 
-  /** Compute the update for taking damage, including bashing rolling over into lethal (M20 p. 407). */
+  /** Compute the update for taking damage, including bashing rolling over into lethal (M20 p. 406). */
   _damageChanges(amount, type) {
     const h = this.system.health;
     let { bashing, lethal, aggravated } = h;
@@ -88,7 +89,7 @@ export class MtaActor extends Actor {
       const e = this.system.essence;
       await this.update({ "system.essence.value": Math.max(0, e.value - amount) });
     } else await this.update(this._damageChanges(amount, type), { mtaHealth: true });
-    return this._postHealthNote(`takes ${amount} ${type} damage${foundry.utils.escapeHTML(detail)}`, { exchange });
+    return this._postHealthNote(t(`MTA20.Actor.HealthNote.Takes.${["bashing", "lethal", "aggravated"].includes(type) ? type : "other"}`, { n: amount, type, detail: foundry.utils.escapeHTML(detail) }), { exchange });
   }
 
   async healDamage(amount, type = null) {
@@ -96,16 +97,18 @@ export class MtaActor extends Actor {
       const e = this.system.essence;
       await this.update({ "system.essence.value": Math.min(e.max, e.value + amount) });
     } else await this.update(this._healChanges(amount, type), { mtaHealth: true });
-    this._postHealthNote(`heals ${amount}${type ? " " + type : ""}`);
+    this._postHealthNote(t(`MTA20.Actor.HealthNote.Heals.${!type ? "any" : ["bashing", "lethal", "aggravated"].includes(type) ? type : "other"}`, { n: amount, type }));
   }
 
   _postHealthNote(text, { exchange = "" } = {}) {
     const s = this.system;
-    const status = this.type === "spirit" ? `${s.essence.value} / ${s.essence.max} Essence` : s.health.status;
+    const status = this.type === "spirit" ? t("MTA20.Actor.HealthNote.Essence", { value: s.essence.value, max: s.essence.max }) : s.health.status;
+    const now = !s.health?.penalty || this.type === "spirit" ? t("MTA20.Actor.HealthNote.Now", { status })
+      : s.health.penalty <= -99 ? t("MTA20.Actor.HealthNote.NowOut", { status }) : t("MTA20.Actor.HealthNote.NowPenalty", { status, n: s.health.penalty });
     return ChatMessage.implementation.create({
       speaker: ChatMessage.implementation.getSpeaker({ actor: this }),
       flags: { mta20: { kind: "health", ...(exchange ? { exchange } : {}) } },
-      content: `<div class="mta-card mta-health-note"><img src="${this.img}" alt=""/><p><b>${this.name}</b> ${text}.<br><span>Now: ${status}${s.health?.penalty && this.type !== "spirit" ? ` (${s.health.penalty <= -99 ? "out of action" : s.health.penalty + " dice"})` : ""}</span></p></div>`,
+      content: `<div class="mta-card mta-health-note"><img src="${this.img}" alt=""/><p>${t("MTA20.Actor.HealthNote.Line", { name: `<b>${this.name}</b>`, text })}<br><span>${now}</span></p></div>`,
       whisper: game.settings.get("mta20", "whisperHealth") ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id).concat([game.user.id]) : []
     });
   }
@@ -128,7 +131,7 @@ export class MtaActor extends Actor {
 
   async spendWillpower(n = 1) {
     const wp = this.system.willpower;
-    if (wp.value < n) { ui.notifications.warn(`${this.name} has no Willpower to spend.`); return false; }
+    if (wp.value < n) { ui.notifications.warn(t("MTA20.Actor.Warn.NoWillpower", { name: this.name })); return false; }
     await this.update({ "system.willpower.value": wp.value - n });
     return true;
   }
@@ -154,7 +157,7 @@ export class MtaItem extends Item {
   _onCreate(data, options, userId) {
     super._onCreate(data, options, userId);
     const cost = options.mtaXpCost?.[this.name];
-    if (userId === game.user.id && cost && this.parent) XP.payForItem(this.parent, cost, `${this.name}${this.type === "rote" ? " (rote)" : ""}`);
+    if (userId === game.user.id && cost && this.parent) XP.payForItem(this.parent, cost, this.type === "rote" ? t("MTA20.Item.XpRote", { name: this.name }) : this.name);
   }
   async _preUpdate(changed, options, user) {
     if ((await super._preUpdate(changed, options, user)) === false) return false;
@@ -212,7 +215,7 @@ export class MtaItem extends Item {
   }
 }
 
-/** Initiative ties go to the higher rating, then Wits, then Dexterity (M20 p. 399). */
+/** Initiative ties go to the higher rating, then Wits, then Dexterity (M20 p. 400). */
 export class MtaCombat extends Combat {
   _sortCombatants(a, b) {
     const ia = Number.isNumeric(a.initiative) ? a.initiative : -Infinity;

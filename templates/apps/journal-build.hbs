@@ -2,75 +2,75 @@
   {{#if aiReady}}
   <section class="mta-panel mta-jbuild-all">
     <div class="mta-form-row">
-      <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}>{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> Building…{{else}}<i class="fa-solid fa-wand-magic-sparkles"></i> Build everything{{/if}}</button>
-      <span class="mta-hint">Makes every ticked NPC and item and a map for every place without one, then stages the NPCs on their maps (hidden) and links it all. You confirm the cost first.</span>
+      <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}>{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.JournalBuild.Sheet.Building"}}{{else}}<i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.JournalBuild.Confirm.Title"}}{{/if}}</button>
+      <span class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.BuildAllHint"}}</span>
     </div>
-    {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> Give each new map a soundscape (music, ambience, effects)</label>{{/if}}
+    {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> {{localize "MTA20.JournalBuild.Sheet.Soundscapes"}}</label>{{/if}}
   </section>
   {{/if}}
-  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>{{/if}}
+  {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
   {{#if note}}<p class="mta-good">{{note}}</p>{{/if}}
   <section class="mta-panel">
-    <h3 class="mta-panel-title">NPCs</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.JournalBuild.Cast.Npcs"}}</h3>
     {{#if rows.length}}
     <table class="mta-jbuild-npcs">
       {{#each rows}}
       <tr data-row="{{i}}">
         <td>{{#if done}}<i class="fa-solid fa-circle-check mta-good"></i>{{else}}<input type="checkbox" data-pick {{checked pick}} {{#if ../busy}}disabled{{/if}}/>{{/if}}</td>
         <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{role}}{{#if at}} · {{at}}{{/if}}</span></td>
-        <td>{{#if done}}<span class="mta-hint">Made</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../types selected=type}}</select>{{/if}}</td>
+        <td>{{#if done}}<span class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.Made"}}</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../types selected=type}}</select>{{/if}}</td>
       </tr>
       {{/each}}
     </table>
     <div class="mta-form-row">
-      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> Make ticked NPCs</button>{{/if}}
-      {{#if canPaint}}<label class="mta-check"><input type="checkbox" data-field="portrait" {{checked portrait}}/> With portraits</label>{{/if}}
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> {{localize "MTA20.JournalBuild.Sheet.MakeNpcs"}}</button>{{/if}}
+      {{#if canPaint}}<label class="mta-check"><input type="checkbox" data-field="portrait" {{checked portrait}}/> {{localize "MTA20.JournalBuild.Sheet.WithPortraits"}}</label>{{/if}}
     </div>
-    <p class="mta-hint">Each NPC is a full character made by the AI (one to three minutes each), in an Actors folder named after this entry.</p>
-    {{else}}<p class="mta-hint">This entry names no NPCs.</p>{{/if}}
+    <p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NpcsHint"}}</p>
+    {{else}}<p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NoNpcs"}}</p>{{/if}}
   </section>
   <section class="mta-panel">
-    <h3 class="mta-panel-title">Items</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.JournalBuild.Cast.Items"}}</h3>
     {{#if items.length}}
     <table class="mta-jbuild-npcs">
       {{#each items}}
       <tr data-item="{{i}}">
         <td>{{#if done}}<i class="fa-solid fa-circle-check mta-good"></i>{{else}}<input type="checkbox" data-pick {{checked pick}} {{#if ../busy}}disabled{{/if}}/>{{/if}}</td>
-        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{brief}}{{#if owner}} · held by {{owner}}{{/if}}</span></td>
-        <td>{{#if done}}<span class="mta-hint">Made</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../itemKinds selected=type}}</select>{{/if}}</td>
+        <td><b>{{#if done}}<a data-action="open" data-uuid="{{uuid}}">{{name}}</a>{{else}}{{name}}{{/if}}</b><br><span class="mta-hint">{{brief}}{{#if owner}} · {{localize "MTA20.JournalBuild.Sheet.HeldBy" name=owner}}{{/if}}</span></td>
+        <td>{{#if done}}<span class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.Made"}}</span>{{else}}<select data-type {{#if ../busy}}disabled{{/if}}>{{selectOptions ../itemKinds selected=type}}</select>{{/if}}</td>
       </tr>
       {{/each}}
     </table>
     <div class="mta-form-row">
-      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> Make ticked items</button>{{/if}}
-      {{#if canPaintItems}}<label class="mta-check"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> With pictures</label>{{/if}}
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> {{localize "MTA20.JournalBuild.Sheet.MakeItems"}}</button>{{/if}}
+      {{#if canPaintItems}}<label class="mta-check"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> {{localize "MTA20.JournalBuild.Sheet.WithPictures"}}</label>{{/if}}
     </div>
-    <p class="mta-hint">The AI chooses what each is (weapon, Wonder, gear, rote…) and builds its rules, in an Items folder named after this entry. An item whose owner has been made is also given to them.</p>
-    {{else}}<p class="mta-hint">No items recorded for this entry{{#if aiReady}}: <i>Find places and items with AI</i> can look for them{{/if}}.</p>{{/if}}
+    <p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.ItemsHint"}}</p>
+    {{else}}<p class="mta-hint">{{#if aiReady}}{{{localize "MTA20.JournalBuild.Sheet.NoItemsAi"}}}{{else}}{{localize "MTA20.JournalBuild.Sheet.NoItems"}}{{/if}}</p>{{/if}}
   </section>
   <section class="mta-panel">
-    <h3 class="mta-panel-title">Places and maps</h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.JournalBuild.Sheet.Places"}}</h3>
     {{#each places}}
     <div class="mta-jbuild-place" data-place="{{i}}">
       <div class="mta-form-row">
-        <input type="text" data-pname value="{{name}}" placeholder="Name of the place" {{#if ../busy}}disabled{{/if}}/>
+        <input type="text" data-pname value="{{name}}" placeholder="{{localize 'MTA20.JournalBuild.Sheet.PlaceNamePlaceholder'}}" {{#if ../busy}}disabled{{/if}}/>
         {{#if scene}}<span class="mta-good"><i class="fa-solid fa-circle-check"></i> <a data-action="open" data-uuid="{{scene.uuid}}">{{scene.name}}</a></span>{{/if}}
       </div>
-      <textarea data-pdesc rows="2" placeholder="What it looks like from above: kind, size, layout, main areas, mood" {{#if ../busy}}disabled{{/if}}>{{description}}</textarea>
+      <textarea data-pdesc rows="2" placeholder="{{localize 'MTA20.JournalBuild.Sheet.PlaceDescPlaceholder'}}" {{#if ../busy}}disabled{{/if}}>{{description}}</textarea>
       <div class="mta-form-row">
-        {{#if @root.canMap}}<button type="button" class="mta-btn small mta-ai" data-action="map" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}Map it again{{else}}Map it{{/if}}</button>{{/if}}
-        {{#if scene}}{{#if npcs}}<button type="button" class="mta-btn small" data-action="tokens" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> Place its NPC tokens</button>{{/if}}{{/if}}
+        {{#if @root.canMap}}<button type="button" class="mta-btn small mta-ai" data-action="map" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-map"></i> {{#if scene}}{{localize "MTA20.JournalBuild.Sheet.MapAgain"}}{{else}}{{localize "MTA20.JournalBuild.Sheet.MapIt"}}{{/if}}</button>{{/if}}
+        {{#if scene}}{{#if npcs}}<button type="button" class="mta-btn small" data-action="tokens" {{#if ../busy}}disabled{{/if}}><i class="fa-solid fa-chess-pawn"></i> {{localize "MTA20.JournalBuild.Sheet.PlaceTokens"}}</button>{{/if}}{{/if}}
       </div>
     </div>
-    {{else}}<p class="mta-hint">No places recorded for this entry yet.</p>{{/each}}
+    {{else}}<p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NoPlaces"}}</p>{{/each}}
     <div class="mta-form-row">
-      <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> Add a place</button>
-      {{#if aiReady}}<button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} data-tooltip="Ask the AI to read this entry and list every place the players could visit, where each NPC is found, and the notable items."><i class="fa-solid fa-magnifying-glass-location"></i> Find places and items with AI</button>{{/if}}
-      <label class="mta-check" data-tooltip="When a place's scene is built (or NPCs are made later), the NPCs found there get tokens in the zones they belong in, hidden until you reveal them."><input type="checkbox" data-field="tokens" {{checked tokens}}/> Place NPC tokens on the maps</label>
+      <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> {{localize "MTA20.JournalBuild.Sheet.AddPlace"}}</button>
+      {{#if aiReady}}<button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.FindPlacesTooltip'}}"><i class="fa-solid fa-magnifying-glass-location"></i> {{localize "MTA20.JournalBuild.Sheet.FindPlaces"}}</button>{{/if}}
+      <label class="mta-check" data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.TokensTooltip'}}"><input type="checkbox" data-field="tokens" {{checked tokens}}/> {{localize "MTA20.JournalBuild.Sheet.Tokens"}}</label>
     </div>
   </section>
   <div class="mta-form-row">
-    <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="Turn the names of the NPCs, items and places made so far into links in the entry's text, and update its Cast page. Done automatically after each NPC or map."><i class="fa-solid fa-link"></i> Link names in the entry</button>
+    <button type="button" class="mta-btn small" data-action="link" {{#if busy}}disabled{{/if}} {{#unless anyMade}}disabled{{/unless}} data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.LinkTooltip'}}"><i class="fa-solid fa-link"></i> {{localize "MTA20.JournalBuild.Sheet.Link"}}</button>
   </div>
 </div>

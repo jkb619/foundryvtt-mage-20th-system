@@ -19,15 +19,19 @@
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { fmt, fmtDay, isoAt, timeOf, advance, setDate, parseSpan, DAY, tripNow } from "./clock.mjs";
+import { adv, countWord, span, withHouseStyle } from "../advanced.mjs";
+import { t, tEn } from "../i18n.mjs";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const id = () => foundry.utils.randomID(8);
 const cut = (t, n) => { t = String(t ?? ""); return t.length > n ? `${t.slice(0, n)}…` : t; };
-const WHEN = { next: "In the next adventure", later: "Later on", condition: "When something happens", date: "On a date" };
+/** When a consequence lands: the choices, in the interface's language (or English, tr = tEn, for the AI). */
+const WHEN_IDS = ["next", "later", "condition", "date"];
+const whenLabels = (tr = t) => Object.fromEntries(WHEN_IDS.map(k => [k, tr(`MTA20.Chronicle.When.${k}`)]));
 /** When a consequence lands, in words. */
-const whenText = x => x.when === "condition" ? `when ${x.condition}` : x.when === "date" && x.due != null ? `on ${fmtDay(x.due)}` : WHEN[x.when] ?? x.when;
-const STATUS = { pending: "Waiting", landed: "Landed", dropped: "Dropped" };
+const whenText = (x, tr = t) => x.when === "condition" ? tr("MTA20.Chronicle.WhenCondition", { condition: x.condition }) : x.when === "date" && x.due != null ? tr("MTA20.Chronicle.WhenDate", { date: fmtDay(x.due) }) : WHEN_IDS.includes(x.when) ? tr(`MTA20.Chronicle.When.${x.when}`) : x.when;
+const statusLabels = () => ({ pending: t("MTA20.Chronicle.Status.pending"), landed: t("MTA20.Chronicle.Status.landed"), dropped: t("MTA20.Chronicle.Status.dropped") });
 
 /* ---------------- the data ---------------- */
 
@@ -41,7 +45,7 @@ export function chronicle() {
 /** Save the chronicle: the flag (one atomic write) and its readable pages. */
 export async function saveChronicle(c) {
   let j = chronicleJournal();
-  if (!j) j = await JournalEntry.implementation.create({ name: "Chronicle", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { chronicle: c } } });
+  if (!j) j = await JournalEntry.implementation.create({ name: t("MTA20.Chronicle.JournalName"), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { chronicle: c } } });
   else { await j.unsetFlag("mta20", "chronicle"); await j.setFlag("mta20", "chronicle", c); }
   const pages = chroniclePages(c);
   const updates = [], creates = [];
@@ -52,22 +56,31 @@ export async function saveChronicle(c) {
   return j;
 }
 
-const li = a => a.length ? `<ul>${a.join("")}</ul>` : "<p><em>Nothing yet.</em></p>";
+const li = a => a.length ? `<ul>${a.join("")}</ul>` : `<p><em>${t("MTA20.Chronicle.Page.NothingYet")}</em></p>`;
+/** The journal's pages. Their names stay English: saveChronicle finds each page again by its name. */
 function chroniclePages(c) {
-  const note = `<p class="mta-hint"><em>Edit in the Chronicle window (Storyteller tools → Chronicle, or /chronicle): this page is rewritten from it.</em></p>`;
-  const tl = timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.2}em"><b>${esc(t.name)}</b>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"}: ${esc(cut(t.summary, 400))}</li>`);
+  const note = `<p class="mta-hint"><em>${t("MTA20.Chronicle.Page.Note")}</em></p>`;
+  const STATUS = statusLabels();
+  const tl = timelineTree(c).map(({ t: e, depth }) => `<li style="margin-left:${depth * 1.2}em"><b>${esc(e.name)}</b>${e.on != null ? ` <small>${esc(spanText(e))}</small>` : ""}${e.follows ? "" : ` <small>${t("MTA20.Chronicle.NewSeed")}</small>`}: ${esc(cut(e.summary, 400))}</li>`);
   return [
     { name: "The world now", type: "text", text: { content: `${note}${li(c.factions.map(f => `<li><b>${esc(f.name)}</b>: ${esc(f.now)}</li>`))}` } },
-    { name: "Recurring cast", type: "text", text: { content: `${note}${li(c.cast.map(p => `<li><b>${p.actorUuid ? `@UUID[${p.actorUuid}]{${esc(p.name)}}` : esc(p.name)}</b> (${esc(p.fate)}): ${esc(p.now)}${p.attitude ? ` <em>${esc(p.attitude)}</em>` : ""} <small>${esc((p.appearances ?? []).join(", "))}</small></li>`))}` } },
+    { name: "Recurring cast", type: "text", text: { content: `${note}${li(c.cast.map(p => `<li><b>${p.actorUuid ? `@UUID[${p.actorUuid}]{${esc(p.name)}}` : esc(p.name)}</b> (${esc(fateLabel(p.fate))}): ${esc(p.now)}${p.attitude ? ` <em>${esc(p.attitude)}</em>` : ""} <small>${esc((p.appearances ?? []).join(", "))}</small></li>`))}` } },
     { name: "Places", type: "text", text: { content: `${note}${li(c.places.map(p => `<li><b>${esc(p.name)}</b>: ${esc(p.now)}</li>`))}` } },
-    { name: "Consequences", type: "text", text: { content: `${note}${li(c.consequences.map(x => `<li>[${esc(STATUS[x.status] ?? x.status)}] ${esc(x.effect)} <small>(${esc(x.from || "")}; ${esc(whenText(x))}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""})</small></li>`))}` } },
-    { name: "Schemes", type: "text", text: { content: `${note}${li(c.schemes.map(s => `<li><b>${esc(s.name)}</b> (${esc(s.status)}, stage ${s.stage + 1} of ${s.stages.length}${s.every > 0 ? `; a stage every ${s.every} days, next ${esc(fmtDay(s.next))}` : ""}): ${esc(s.goal)}<ol>${s.stages.map((st, i) => `<li${i === s.stage ? ' style="font-weight:bold"' : ""}>${esc(st)}</li>`).join("")}</ol></li>`))}` } },
-    { name: "Timeline", type: "text", text: { content: `${note}${li(tl)}${c.trips?.length ? `<h2>Trips through time</h2>${li(c.trips.map(t => `<li>${esc(tripText(t))}</li>`))}` : ""}` } }
+    { name: "Consequences", type: "text", text: { content: `${note}${li(c.consequences.map(x => `<li>[${esc(STATUS[x.status] ?? x.status)}] ${esc(x.effect)} <small>(${esc(x.from || "")}; ${esc(whenText(x))}${x.landedIn ? `; ${t("MTA20.Chronicle.LandedIn", { name: esc(x.landedIn) })}` : ""})</small></li>`))}` } },
+    { name: "Schemes", type: "text", text: { content: `${note}${li(c.schemes.map(s => `<li><b>${esc(s.name)}</b> (${t(s.every > 0 ? "MTA20.Chronicle.Page.SchemeStatePaced" : "MTA20.Chronicle.Page.SchemeState", { status: esc(schemeStatus(s.status)), n: s.stage + 1, total: s.stages.length, every: s.every, next: s.every > 0 ? esc(fmtDay(s.next)) : "" })}): ${esc(s.goal)}<ol>${s.stages.map((st, i) => `<li${i === s.stage ? ' style="font-weight:bold"' : ""}>${esc(st)}</li>`).join("")}</ol></li>`))}` } },
+    { name: "Timeline", type: "text", text: { content: `${note}${li(tl)}${c.trips?.length ? `<h2>${t("MTA20.Chronicle.Trips")}</h2>${li(c.trips.map(x => `<li>${esc(tripText(x))}</li>`))}` : ""}` } }
   ];
 }
 
-/** "23–24 Dec 2026" for a timeline entry. */
-export const spanText = t => t.on == null ? "" : t.off != null && fmtDay(t.off) !== fmtDay(t.on) ? `${fmtDay(t.on)} to ${fmtDay(t.off)}` : fmtDay(t.on);
+/** A scheme's status ("active", "foiled", "done") in words; the value stays as stored. */
+const SCHEME_STATUS = ["active", "foiled", "done"];
+const schemeStatus = v => SCHEME_STATUS.includes(v) ? t(`MTA20.Chronicle.SchemeStatus.${v}`) : v;
+/** A recurring character's fate ("alive", "dead"…) in words; the value stays as stored. */
+const FATES = ["alive", "dead", "escaped", "captured", "changed", "unknown"];
+const fateLabel = v => FATES.includes(v) ? t(`MTA20.Chronicle.Fate.${v}`) : v;
+
+/** "23–24 Dec 2026" for a timeline entry (tr = tEn: in English, for the AI). */
+export const spanText = (e, tr = t) => e.on == null ? "" : e.off != null && fmtDay(e.off) !== fmtDay(e.on) ? tr("MTA20.Chronicle.SpanTo", { from: fmtDay(e.on), to: fmtDay(e.off) }) : fmtDay(e.on);
 /** The timeline as a tree: each adventure under the one it follows. */
 const order = (a, b) => (a.on ?? Infinity) - (b.on ?? Infinity) || a.playedAt - b.playedAt;
 export function timelineTree(c = chronicle()) {
@@ -125,7 +138,7 @@ const UPDATE_SCHEMA = {
 /** Nothing in it yet (no factions, schemes, consequences, cast, places or adventures). */
 export const chronicleEmpty = (c = chronicle()) => !["factions", "schemes", "consequences", "cast", "places", "timeline", "trips"].some(k => c[k]?.length);
 /** "Sera and Pip spent 3 days in Fri 12 Oct 1888 (back)". */
-const tripText = t => `${t.travellers.join(", ")}: ${t.back ? "back" : "forward"} to ${fmtDay(t.dest)}, ${Math.max(1, Math.round(t.spent / DAY))} day(s) there; home ${fmtDay(t.arrival)}`;
+const tripText = (x, tr = t) => tr(x.back ? "MTA20.Chronicle.TripBack" : "MTA20.Chronicle.TripForward", { names: x.travellers.join(", "), dest: fmtDay(x.dest), n: Math.max(1, Math.round(x.spent / DAY)), home: fmtDay(x.arrival) });
 /** The chronicle as text for the AI. `due` limits consequences to those waiting. */
 export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {}) {
   const parts = [`Today, in the story: ${fmt()}.`];
@@ -133,19 +146,19 @@ export function chronicleText(c = chronicle(), { cast = true, max = 9000 } = {})
   const sch = c.schemes.filter(s => s.status === "active");
   if (sch.length) parts.push(`Schemes in motion:\n${sch.map(s => `- ${s.name} (${s.goal}): now at stage ${s.stage + 1} of ${s.stages.length}: ${s.stages[s.stage] ?? ""}; next: ${s.stages[s.stage + 1] ?? "the endgame"}${s.every > 0 ? ` (it moves a stage every ${s.every} days unless foiled; next around ${fmtDay(s.next)})` : ""}`).join("\n")}`);
   const wait = c.consequences.filter(x => x.status === "pending");
-  if (wait.length) parts.push(`Consequences waiting to land:\n${wait.map(x => `- [${x.id}] ${x.effect} (from ${x.from || "earlier"}; ${whenText(x)})`).join("\n")}`);
+  if (wait.length) parts.push(`Consequences waiting to land:\n${wait.map(x => `- [${x.id}] ${x.effect} (from ${x.from || "earlier"}; ${whenText(x, tEn)})`).join("\n")}`);
   if (cast && c.cast.length) parts.push(`Recurring cast:\n${c.cast.map(p => `- ${p.name} (${p.fate}): ${p.now}${p.attitude ? ` ${p.attitude}` : ""}`).join("\n")}`);
   if (c.places.length) parts.push(`Places:\n${c.places.map(p => `- ${p.name}: ${p.now}`).join("\n")}`);
-  if (c.trips?.length) parts.push(`Trips through time:\n${c.trips.map(t => `- ${tripText(t)}`).join("\n")}`);
+  if (c.trips?.length) parts.push(`Trips through time:\n${c.trips.map(x => `- ${tripText(x, tEn)}`).join("\n")}`);
   const trip = tripNow();
   if (trip) parts.push(`Right now some of the characters are away in time: it is ${fmt()} where they are; home is held at ${fmt(trip.home)}.`);
-  if (c.timeline.length) parts.push(`Adventures played: ${timelineTree(c).map(({ t }) => `"${t.name}"${t.on != null ? ` (${spanText(t)})` : ""}`).join(", ")}.`);
+  if (c.timeline.length) parts.push(`Adventures played: ${timelineTree(c).map(({ t: e }) => `"${e.name}"${e.on != null ? ` (${spanText(e, tEn)})` : ""}`).join(", ")}.`);
   return cut(parts.join("\n\n"), max);
 }
 
 /** Ask the AI what the closed adventure did to the world. */
 export async function proposeUpdate(folder, outcome, c = chronicle()) {
-  if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
+  if (!aiReady()) throw new AiError(t("MTA20.Chronicle.Warn.NeedAI"), { kind: "config" });
   const res = await generateStructured({ system: [UPDATE_TASK], name: "chronicle_update", schema: UPDATE_SCHEMA, maxTokens: 3000,
     context: `<chronicle>\n${chronicleEmpty(c) ? "(empty: this is the first adventure in it)" : chronicleText(c)}\n</chronicle>\n\n<outcome adventure="${esc(folder.name)}">\n${JSON.stringify(outcome)}\n</outcome>`,
     prompt: `The adventure "${folder.name}" has been played. Propose the chronicle changes.` });
@@ -161,19 +174,19 @@ export async function reviewUpdate(folder, u, c = chronicle()) {
     ...u.factions.map((f, i) => `<tr><td>${box(`f${i}`)}</td><td><b>${esc(f.name)}</b><input type="hidden" name="f${i}name" value="${esc(f.name)}"></td><td><input type="text" name="f${i}now" value="${esc(f.now)}"></td></tr>`),
   ];
   const schemes = u.schemes.filter(s => s.move !== "none" && c.schemes.some(x => x.name === s.name))
-    .map((s, i) => `<tr><td>${box(`s${i}`)}</td><td><b>${esc(s.name)}</b><input type="hidden" name="s${i}name" value="${esc(s.name)}"><input type="hidden" name="s${i}move" value="${s.move}"></td><td>${s.move === "advance" ? "Advances" : "Falls back"} a stage: ${esc(s.why)}</td></tr>`);
-  const news = u.new_schemes.map((s, i) => `<tr><td>${box(`ns${i}`, false)}</td><td><b>New scheme:</b> <input type="text" name="ns${i}name" value="${esc(s.name)}"><label>A stage every <input type="number" name="ns${i}every" value="${Number(s.every_days) || 0}" min="0" style="width:4em"> days <small>(0: only adventures move it)</small></label></td><td><input type="text" name="ns${i}goal" value="${esc(s.goal)}"><textarea name="ns${i}stages" rows="3">${esc(s.stages.join("\n"))}</textarea></td></tr>`);
-  const cons = u.new_consequences.map((x, i) => `<tr><td>${box(`c${i}`)}</td><td>${sel(`c${i}when`, WHEN, x.when)}<input type="text" name="c${i}cond" value="${esc(x.condition)}" placeholder="the condition"><label>in <input type="number" name="c${i}days" value="${Number(x.in_days) || 0}" min="0" style="width:4em"> days <small>(On a date)</small></label></td><td><input type="text" name="c${i}effect" value="${esc(x.effect)}"></td></tr>`);
-  const old = waiting.map(x => `<tr><td>${sel(`o_${x.id}`, { keep: "Keep waiting", landed: "Landed", dropped: "Drop" }, u.landed.includes(x.id) ? "landed" : u.dropped.includes(x.id) ? "dropped" : "keep")}</td><td colspan="2">${esc(x.effect)}</td></tr>`);
+    .map((s, i) => `<tr><td>${box(`s${i}`)}</td><td><b>${esc(s.name)}</b><input type="hidden" name="s${i}name" value="${esc(s.name)}"><input type="hidden" name="s${i}move" value="${s.move}"></td><td>${t(s.move === "advance" ? "MTA20.Chronicle.Review.Advances" : "MTA20.Chronicle.Review.FallsBack", { why: esc(s.why) })}</td></tr>`);
+  const news = u.new_schemes.map((s, i) => `<tr><td>${box(`ns${i}`, false)}</td><td><b>${t("MTA20.Chronicle.Review.NewScheme")}</b> <input type="text" name="ns${i}name" value="${esc(s.name)}"><label>${t("MTA20.Chronicle.EveryDays", { input: `<input type="number" name="ns${i}every" value="${Number(s.every_days) || 0}" min="0" style="width:4em">` })} <small>${t("MTA20.Chronicle.OnlyAdventures")}</small></label></td><td><input type="text" name="ns${i}goal" value="${esc(s.goal)}"><textarea name="ns${i}stages" rows="3">${esc(s.stages.join("\n"))}</textarea></td></tr>`);
+  const cons = u.new_consequences.map((x, i) => `<tr><td>${box(`c${i}`)}</td><td>${sel(`c${i}when`, whenLabels(), x.when)}<input type="text" name="c${i}cond" value="${esc(x.condition)}" placeholder="${esc(t("MTA20.Chronicle.ConditionPlaceholder"))}"><label>${t("MTA20.Chronicle.Review.InDays", { input: `<input type="number" name="c${i}days" value="${Number(x.in_days) || 0}" min="0" style="width:4em">` })} <small>${t("MTA20.Chronicle.Review.OnADateNote")}</small></label></td><td><input type="text" name="c${i}effect" value="${esc(x.effect)}"></td></tr>`);
+  const old = waiting.map(x => `<tr><td>${sel(`o_${x.id}`, { keep: t("MTA20.Chronicle.Review.KeepWaiting"), landed: t("MTA20.Chronicle.Status.landed"), dropped: t("MTA20.Chronicle.Review.Drop") }, u.landed.includes(x.id) ? "landed" : u.dropped.includes(x.id) ? "dropped" : "keep")}</td><td colspan="2">${esc(x.effect)}</td></tr>`);
   return DialogV2.prompt({
-    window: { title: `The chronicle after ${folder.name}`, icon: "fa-solid fa-timeline", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 760 },
-    content: `<p class="mta-hint">What this adventure did to the wider world. Untick what you don't want; edit the rest. The cast, places and timeline are already updated from the outcome.</p>
-      <label class="mta-stack"><span>Timeline</span><input type="text" name="timeline" value="${esc(u.timeline)}"></label>
-      ${rows.length ? `<h3>Factions</h3><table class="mta-outcome-cast">${rows.join("")}</table>` : ""}
-      ${schemes.length || news.length ? `<h3>Schemes</h3><table class="mta-outcome-cast">${schemes.join("")}${news.join("")}</table>` : ""}
-      ${cons.length ? `<h3>New consequences</h3><table class="mta-outcome-cast">${cons.join("")}</table>` : ""}
-      ${old.length ? `<h3>Consequences that were waiting</h3><table class="mta-outcome-cast">${old.join("")}</table>` : ""}`,
-    ok: { label: "Update the chronicle", icon: "fa-solid fa-check", callback: (ev, btn) => {
+    window: { title: t("MTA20.Chronicle.Review.Title", { name: folder.name }), icon: "fa-solid fa-timeline", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 760 },
+    content: `<p class="mta-hint">${t("MTA20.Chronicle.Review.Hint")}</p>
+      <label class="mta-stack"><span>${t("MTA20.Chronicle.Tab.timeline")}</span><input type="text" name="timeline" value="${esc(u.timeline)}"></label>
+      ${rows.length ? `<h3>${t("MTA20.Chronicle.Review.Factions")}</h3><table class="mta-outcome-cast">${rows.join("")}</table>` : ""}
+      ${schemes.length || news.length ? `<h3>${t("MTA20.Chronicle.Tab.schemes")}</h3><table class="mta-outcome-cast">${schemes.join("")}${news.join("")}</table>` : ""}
+      ${cons.length ? `<h3>${t("MTA20.Chronicle.Review.NewConsequences")}</h3><table class="mta-outcome-cast">${cons.join("")}</table>` : ""}
+      ${old.length ? `<h3>${t("MTA20.Chronicle.Review.Waiting")}</h3><table class="mta-outcome-cast">${old.join("")}</table>` : ""}`,
+    ok: { label: "MTA20.Chronicle.Review.Button", icon: "fa-solid fa-check", callback: (ev, btn) => {
       const f = btn.form.elements, on = n => !!f[n]?.checked;
       return {
         timeline: f.timeline.value.trim(),
@@ -219,42 +232,46 @@ export async function chronicleAfterClose(folder, outcome, { follows = null, rev
   await saveChronicle(c);
   if (!review || !aiReady()) return c;
   let u;
-  try { ui.notifications.info("Working out what it did to the wider world…"); u = await proposeUpdate(folder, outcome, c); }
-  catch (err) { ui.notifications.warn(`The chronicle got the outcome, but the wider changes couldn't be proposed: ${err.message}`); return c; }
+  try { ui.notifications.info(t("MTA20.Chronicle.Notify.Working")); u = await proposeUpdate(folder, outcome, c); }
+  catch (err) { ui.notifications.warn(t("MTA20.Chronicle.Warn.ProposeFailed", { error: err.message })); return c; }
   const a = await reviewUpdate(folder, u, c);
   if (!a) return c;
   await saveChronicle(applyUpdate(c, folder, a));
-  ui.notifications.info("The chronicle is updated.");
+  ui.notifications.info(t("MTA20.Chronicle.Notify.Updated"));
   return c;
 }
 
 /* ---------------- Word on the street ---------------- */
 
-const RUMOUR_TASK = `# Task: Word on the street (Mage: The Ascension)
-Write rumours the player characters could pick up between adventures: from the consequences about to land, the factions' changes and the schemes' visible signs. Three to six, each one or two sentences, in the voice of the street, the Umbra, the Chantry gossip or the news. Hints, not answers: never reveal a secret plan, a hidden identity or a scheme's later stages. Some can be half wrong. No real-world politics. Original prose.`;
+/** How many rumours a batch has, as the instructions say it ("Three to six" by default: Advanced settings). */
+const rumourCount = () => { const t = span(adv("advRumours"), countWord); return t[0].toUpperCase() + t.slice(1); };
+const RUMOUR_TASK = () => `# Task: Word on the street (Mage: The Ascension)
+Write rumours the player characters could pick up between adventures: from the consequences about to land, the factions' changes and the schemes' visible signs. ${rumourCount()}, each one or two sentences, in the voice of the street, the Umbra, the Chantry gossip or the news. Hints, not answers: never reveal a secret plan, a hidden identity or a scheme's later stages. Some can be half wrong. No real-world politics. Original prose.`;
+/** The rumour writer's instructions: the task, then the Storyteller's house style (which never lifts the secret-keeping). */
+export const rumourSystem = () => withHouseStyle([RUMOUR_TASK()], "rumours");
 export async function wordOnTheStreet() {
   const c = chronicle();
-  if (!aiReady()) throw new AiError("Set up the AI Assistant first.", { kind: "config" });
-  if (chronicleEmpty(c)) throw new Error("The chronicle is empty: close an adventure first.");
+  if (!aiReady()) throw new AiError(t("MTA20.Chronicle.Warn.NeedAI"), { kind: "config" });
+  if (chronicleEmpty(c)) throw new Error(t("MTA20.Rumours.Warn.Empty"));
   const ctx = chronicleText(c, { cast: true });
-  const res = await generateStructured({ system: [RUMOUR_TASK], name: "rumours", maxTokens: 1500, context: `<chronicle>\n${ctx}\n</chronicle>`, prompt: "Write this week's rumours.",
+  const res = await generateStructured({ system: rumourSystem(), name: "rumours", maxTokens: Math.max(1500, adv("advRumours").hi * 250), context: `<chronicle>\n${ctx}\n</chronicle>`, prompt: "Write this week's rumours.",
     schema: { type: "object", additionalProperties: false, required: ["title", "rumours"], properties: { title: { type: "string" }, rumours: { type: "array", items: { type: "string" } } } } });
   const d = res.data;
   // A draft first, in a journal only the Storyteller can see: the AI could let a secret slip. Publishing moves it to
   // the players' journal (reviewRumours, publishRumours).
   const html = `<ul>${(d.rumours ?? []).map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
   let j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"));
-  if (!j) j = await JournalEntry.implementation.create({ name: "Word on the street (drafts)", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { wordOnTheStreetDraft: true } } });
-  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: `${fmtDay()}: ${d.title || "Rumours"}`, type: "text", text: { content: html }, sort: -Date.now() }]);
-  return { journal: j, page, rumours: d.rumours ?? [], title: d.title || "Rumours", draft: true };
+  if (!j) j = await JournalEntry.implementation.create({ name: t("MTA20.Rumours.DraftJournal"), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { wordOnTheStreetDraft: true } } });
+  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: t("MTA20.Rumours.PageName", { date: fmtDay(), title: d.title || t("MTA20.Rumours.DefaultTitle") }), type: "text", text: { content: html }, sort: -Date.now() }]);
+  return { journal: j, page, rumours: d.rumours ?? [], title: d.title || t("MTA20.Rumours.DefaultTitle"), draft: true };
 }
 
 /** Publish a draft of rumours (edited or as written): a page in "Word on the street", which the players can read. */
 export async function publishRumours(draft, rumours = draft.rumours) {
   let j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"));
-  if (!j) j = await JournalEntry.implementation.create({ name: "Word on the street", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }, flags: { mta20: { wordOnTheStreet: true } } });
+  if (!j) j = await JournalEntry.implementation.create({ name: t("MTA20.Rumours.Journal"), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }, flags: { mta20: { wordOnTheStreet: true } } });
   const list = rumours.map(r => String(r).trim()).filter(Boolean);
-  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: draft.page?.name ?? `${fmtDay()}: ${draft.title ?? "Rumours"}`, type: "text", text: { content: `<ul>${list.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` }, sort: -Date.now() }]);
+  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: draft.page?.name ?? t("MTA20.Rumours.PageName", { date: fmtDay(), title: draft.title ?? t("MTA20.Rumours.DefaultTitle") }), type: "text", text: { content: `<ul>${list.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` }, sort: -Date.now() }]);
   await draft.page?.delete().catch(() => {});
   return { journal: j, page, rumours: list };
 }
@@ -263,10 +280,10 @@ export async function publishRumours(draft, rumours = draft.rumours) {
 export async function reviewRumours(draft) {
   const rows = draft.rumours.map((r, i) => `<textarea name="r${i}" rows="2">${esc(r)}</textarea>`).join("");
   const out = await DialogV2.wait({
-    window: { title: "Word on the street: check before the players see it", icon: "fa-solid fa-newspaper" }, classes: ["mta20", "mta-dialog"], position: { width: 640 },
-    content: `<p>The AI wrote these from the chronicle. Make sure none gives away a secret; edit or clear any (an empty one is left out). The players see them only when you publish.</p><div class="mta-stack">${rows}</div>`,
-    buttons: [{ action: "publish", label: "Publish to players", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => draft.rumours.map((r, i) => btn.form.elements[`r${i}`]?.value ?? r) },
-      { action: "keep", label: "Keep as a draft", icon: "fa-solid fa-floppy-disk" }],
+    window: { title: "MTA20.Rumours.Review.Title", icon: "fa-solid fa-newspaper" }, classes: ["mta20", "mta-dialog"], position: { width: 640 },
+    content: `<p>${t("MTA20.Rumours.Review.Hint")}</p><div class="mta-stack">${rows}</div>`,
+    buttons: [{ action: "publish", label: "MTA20.Rumours.Review.Publish", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => draft.rumours.map((r, i) => btn.form.elements[`r${i}`]?.value ?? r) },
+      { action: "keep", label: "MTA20.Rumours.Review.Keep", icon: "fa-solid fa-floppy-disk" }],
     rejectClose: false
   });
   if (Array.isArray(out)) return { ...(await publishRumours(draft, out)), published: true };
@@ -276,7 +293,7 @@ export async function reviewRumours(draft) {
 /** Write rumours, then check them before the players see them. */
 export async function rumoursWithReview() {
   const r = await reviewRumours(await wordOnTheStreet());
-  ui.notifications.info(r.published ? `${r.rumours.length} rumours in "Word on the street" (players can read it).` : `The rumours are kept as a draft in "Word on the street (drafts)", which only you can see.`);
+  ui.notifications.info(r.published ? t("MTA20.Rumours.Notify.Published", { n: r.rumours.length, journal: r.journal.name }) : t("MTA20.Rumours.Notify.Draft", { journal: r.journal.name }));
   r.journal.sheet?.render(true, { pageId: r.page.id });
   return r;
 }
@@ -287,7 +304,7 @@ export class ChronicleApp extends ApplicationV2 {
   static instance = null;
   static DEFAULT_OPTIONS = {
     id: "mta20-chronicle", classes: ["mta20", "mta-chronicle"],
-    window: { title: "Chronicle", icon: "fa-solid fa-timeline", resizable: true },
+    window: { title: "MTA20.Chronicle.Title", icon: "fa-solid fa-timeline", resizable: true },
     position: { width: 760, height: 720 },
     actions: { add: ChronicleApp.#onAdd, remove: ChronicleApp.#onRemove, stage: ChronicleApp.#onStage, rumours: ChronicleApp.#onRumours,
       tick: (ev, el) => advance(Number(el.dataset.s)), advanceBy: ChronicleApp.#onAdvanceBy, setDate: ChronicleApp.#onSetDate,
@@ -305,45 +322,46 @@ export class ChronicleApp extends ApplicationV2 {
     const c = chronicle();
     const div = document.createElement("div");
     div.className = "mta-chron";
-    const tabs = { world: "The world now", schemes: "Schemes", consequences: "Consequences", cast: "Cast and places", timeline: "Timeline" };
+    const tabs = Object.fromEntries(["world", "schemes", "consequences", "cast", "timeline"].map(k => [k, t(`MTA20.Chronicle.Tab.${k}`)]));
+    const WHEN = whenLabels(), STATUS = statusLabels();
     const inp = (path, v, ph = "") => `<input type="text" data-path="${path}" value="${esc(v)}" placeholder="${esc(ph)}">`;
-    const rm = (list, i) => `<a data-action="remove" data-list="${list}" data-i="${i}" data-tooltip="Remove"><i class="fa-solid fa-trash"></i></a>`;
+    const rm = (list, i) => `<a data-action="remove" data-list="${list}" data-i="${i}" data-tooltip="${esc(t("MTA20.Common.Remove"))}"><i class="fa-solid fa-trash"></i></a>`;
     const body = {
-      world: `<table class="mta-chron-table">${c.factions.map((f, i) => `<tr><td>${inp(`factions.${i}.name`, f.name, "Faction")}</td><td>${inp(`factions.${i}.now`, f.now, "How it stands now")}</td><td>${rm("factions", i)}</td></tr>`).join("")}</table>
-        <a class="mta-btn" data-action="add" data-list="factions"><i class="fa-solid fa-plus"></i> Add a faction</a>`,
-      schemes: c.schemes.map((s, i) => `<fieldset class="mta-fieldset"><legend>${inp(`schemes.${i}.name`, s.name, "Scheme")} ${rm("schemes", i)}</legend>
-        <label>Goal ${inp(`schemes.${i}.goal`, s.goal)}</label>
-        <label class="mta-stack"><span>Stages <small>(one per line, first signs to endgame)</small></span><textarea data-path="schemes.${i}.stages" rows="4">${esc(s.stages.join("\n"))}</textarea></label>
-        <div class="mta-form-row"><label>A stage every <input type="number" min="0" data-path="schemes.${i}.every" data-kind="days" value="${s.every ?? 0}" style="width:4em"> days</label>
-          ${s.every > 0 ? `<label>next on <input type="date" data-path="schemes.${i}.next" data-kind="day" value="${s.next != null ? isoAt(s.next).slice(0, 10) : ""}"></label>` : `<span class="mta-hint">0: only adventures move it</span>`}</div>
-        <div class="mta-form-row"><span>Now at stage <b>${s.stage + 1}</b> of ${s.stages.length}: ${esc(s.stages[s.stage] ?? "")}</span>
-          <a class="mta-btn small" data-action="stage" data-i="${i}" data-d="-1"><i class="fa-solid fa-backward-step"></i> Falls back</a><a class="mta-btn small" data-action="stage" data-i="${i}" data-d="1"><i class="fa-solid fa-forward-step"></i> Advances</a>
-          <select data-path="schemes.${i}.status">${["active", "foiled", "done"].map(v => `<option ${v === s.status ? "selected" : ""}>${v}</option>`).join("")}</select></div></fieldset>`).join("")
-        + `<a class="mta-btn" data-action="add" data-list="schemes"><i class="fa-solid fa-plus"></i> Add a scheme</a>`,
-      consequences: `<table class="mta-chron-table">${c.consequences.map((x, i) => `<tr><td>${inp(`consequences.${i}.effect`, x.effect, "What happens")}<small>${esc(x.from ? `from ${x.from}` : "")}${x.landedIn ? `; landed in ${esc(x.landedIn)}` : ""}</small></td>
-          <td><select data-path="consequences.${i}.when">${Object.entries(WHEN).map(([v, l]) => `<option value="${v}" ${v === x.when ? "selected" : ""}>${l}</option>`).join("")}</select>${x.when === "condition" ? inp(`consequences.${i}.condition`, x.condition, "the condition") : ""}${x.when === "date" ? `<input type="date" data-path="consequences.${i}.due" data-kind="day" value="${x.due != null ? isoAt(x.due).slice(0, 10) : ""}">` : ""}</td>
+      world: `<table class="mta-chron-table">${c.factions.map((f, i) => `<tr><td>${inp(`factions.${i}.name`, f.name, t("MTA20.Chronicle.Ph.Faction"))}</td><td>${inp(`factions.${i}.now`, f.now, t("MTA20.Chronicle.Ph.FactionNow"))}</td><td>${rm("factions", i)}</td></tr>`).join("")}</table>
+        <a class="mta-btn" data-action="add" data-list="factions"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chronicle.AddFaction")}</a>`,
+      schemes: c.schemes.map((s, i) => `<fieldset class="mta-fieldset"><legend>${inp(`schemes.${i}.name`, s.name, t("MTA20.Chronicle.Ph.Scheme"))} ${rm("schemes", i)}</legend>
+        <label>${t("MTA20.Chronicle.Goal")} ${inp(`schemes.${i}.goal`, s.goal)}</label>
+        <label class="mta-stack"><span>${t("MTA20.Chronicle.StagesLabel")}</span><textarea data-path="schemes.${i}.stages" rows="4">${esc(s.stages.join("\n"))}</textarea></label>
+        <div class="mta-form-row"><label>${t("MTA20.Chronicle.EveryDays", { input: `<input type="number" min="0" data-path="schemes.${i}.every" data-kind="days" value="${s.every ?? 0}" style="width:4em">` })}</label>
+          ${s.every > 0 ? `<label>${t("MTA20.Chronicle.NextOn")} <input type="date" data-path="schemes.${i}.next" data-kind="day" value="${s.next != null ? isoAt(s.next).slice(0, 10) : ""}"></label>` : `<span class="mta-hint">${t("MTA20.Chronicle.OnlyAdventuresHint")}</span>`}</div>
+        <div class="mta-form-row"><span>${t("MTA20.Chronicle.NowAtStage", { n: s.stage + 1, total: s.stages.length, stage: esc(s.stages[s.stage] ?? "") })}</span>
+          <a class="mta-btn small" data-action="stage" data-i="${i}" data-d="-1"><i class="fa-solid fa-backward-step"></i> ${t("MTA20.Chronicle.FallsBack")}</a><a class="mta-btn small" data-action="stage" data-i="${i}" data-d="1"><i class="fa-solid fa-forward-step"></i> ${t("MTA20.Chronicle.AdvancesButton")}</a>
+          <select data-path="schemes.${i}.status">${SCHEME_STATUS.map(v => `<option value="${v}" ${v === s.status ? "selected" : ""}>${schemeStatus(v)}</option>`).join("")}</select></div></fieldset>`).join("")
+        + `<a class="mta-btn" data-action="add" data-list="schemes"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chronicle.AddScheme")}</a>`,
+      consequences: `<table class="mta-chron-table">${c.consequences.map((x, i) => `<tr><td>${inp(`consequences.${i}.effect`, x.effect, t("MTA20.Chronicle.Ph.Effect"))}<small>${esc(x.from ? t("MTA20.Chronicle.From", { name: x.from }) : "")}${x.landedIn ? `; ${t("MTA20.Chronicle.LandedIn", { name: esc(x.landedIn) })}` : ""}</small></td>
+          <td><select data-path="consequences.${i}.when">${Object.entries(WHEN).map(([v, l]) => `<option value="${v}" ${v === x.when ? "selected" : ""}>${l}</option>`).join("")}</select>${x.when === "condition" ? inp(`consequences.${i}.condition`, x.condition, t("MTA20.Chronicle.ConditionPlaceholder")) : ""}${x.when === "date" ? `<input type="date" data-path="consequences.${i}.due" data-kind="day" value="${x.due != null ? isoAt(x.due).slice(0, 10) : ""}">` : ""}</td>
           <td><select data-path="consequences.${i}.status">${Object.entries(STATUS).map(([v, l]) => `<option value="${v}" ${v === x.status ? "selected" : ""}>${l}</option>`).join("")}</select></td><td>${rm("consequences", i)}</td></tr>`).join("")}</table>
-        <a class="mta-btn" data-action="add" data-list="consequences"><i class="fa-solid fa-plus"></i> Add a consequence</a>`,
-      cast: `<h3>Recurring cast</h3><table class="mta-chron-table">${c.cast.map((p, i) => `<tr><td><b>${esc(p.name)}</b><br><small>${esc((p.appearances ?? []).join(", "))}</small></td>
-          <td><select data-path="cast.${i}.fate">${["alive", "dead", "escaped", "captured", "changed", "unknown"].map(v => `<option ${v === p.fate ? "selected" : ""}>${v}</option>`).join("")}</select></td>
-          <td>${inp(`cast.${i}.now`, p.now, "Where they are, what they want")}${inp(`cast.${i}.attitude`, p.attitude, "How they feel about the characters")}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
-        <h3>Places</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, "Its state now")}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
-        <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> Add a place</a>`,
-      timeline: (timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${t.folderId}"><b>${esc(t.name)}</b></a>${t.on != null ? ` <small>${esc(spanText(t))}</small>` : ""}${t.follows ? "" : " <small>(a new seed)</small>"} <a data-action="book" data-folder="${t.folderId}" data-tooltip="Write it as a book: this adventure and those before it, a chapter each"><i class="fa-solid fa-book"></i></a> <a data-action="film" data-folder="${t.folderId}" data-tooltip="A film kit: a trailer or an episode, for your AI video maker"><i class="fa-solid fa-film"></i></a><br><small>${esc(t.line || cut(t.summary, 300))}</small></li>`).join("")}</ul>`
-        : `<p class="mta-hint">No adventures played yet. Right-click an adventure's folder in the Journal sidebar → Close the adventure.</p>`)
-        + (c.trips?.length ? `<h3>Trips through time</h3><ul class="mta-chron-tree">${c.trips.map(t => `<li><i class="fa-solid fa-hourglass-half"></i> ${esc(tripText(t))}</li>`).join("")}</ul>` : "")
+        <a class="mta-btn" data-action="add" data-list="consequences"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chronicle.AddConsequence")}</a>`,
+      cast: `<h3>${t("MTA20.Chronicle.RecurringCast")}</h3><table class="mta-chron-table">${c.cast.map((p, i) => `<tr><td><b>${esc(p.name)}</b><br><small>${esc((p.appearances ?? []).join(", "))}</small></td>
+          <td><select data-path="cast.${i}.fate">${FATES.map(v => `<option value="${v}" ${v === p.fate ? "selected" : ""}>${t(`MTA20.Chronicle.Fate.${v}`)}</option>`).join("")}</select></td>
+          <td>${inp(`cast.${i}.now`, p.now, t("MTA20.Chronicle.Ph.CastNow"))}${inp(`cast.${i}.attitude`, p.attitude, t("MTA20.Chronicle.Ph.Attitude"))}</td><td>${rm("cast", i)}</td></tr>`).join("")}</table>
+        <h3>${t("MTA20.Chronicle.Places")}</h3><table class="mta-chron-table">${c.places.map((p, i) => `<tr><td>${inp(`places.${i}.name`, p.name)}</td><td>${inp(`places.${i}.now`, p.now, t("MTA20.Chronicle.Ph.PlaceNow"))}</td><td>${rm("places", i)}</td></tr>`).join("")}</table>
+        <a class="mta-btn" data-action="add" data-list="places"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chronicle.AddPlace")}</a>`,
+      timeline: (timelineTree(c).length ? `<ul class="mta-chron-tree">${timelineTree(c).map(({ t: e, depth }) => `<li style="margin-left:${depth * 1.4}em">${depth ? "↳ " : ""}<a data-action="open" data-folder="${e.folderId}"><b>${esc(e.name)}</b></a>${e.on != null ? ` <small>${esc(spanText(e))}</small>` : ""}${e.follows ? "" : ` <small>${t("MTA20.Chronicle.NewSeed")}</small>`} <a data-action="book" data-folder="${e.folderId}" data-tooltip="${esc(t("MTA20.Chronicle.Tip.Book"))}"><i class="fa-solid fa-book"></i></a> <a data-action="film" data-folder="${e.folderId}" data-tooltip="${esc(t("MTA20.Chronicle.Tip.Film"))}"><i class="fa-solid fa-film"></i></a><br><small>${esc(e.line || cut(e.summary, 300))}</small></li>`).join("")}</ul>`
+        : `<p class="mta-hint">${t("MTA20.Chronicle.NoAdventures")}</p>`)
+        + (c.trips?.length ? `<h3>${t("MTA20.Chronicle.Trips")}</h3><ul class="mta-chron-tree">${c.trips.map(x => `<li><i class="fa-solid fa-hourglass-half"></i> ${esc(tripText(x))}</li>`).join("")}</ul>` : "")
     };
     const trip = tripNow();
-    const clock = `<div class="mta-chron-clock"><i class="fa-solid fa-clock"></i> ${trip ? `<span>Here:</span> <b>${esc(fmt())}</b> <span class="mta-chron-home">Home: ${esc(fmt(trip.home))} <small>(held)</small></span>` : `<b>${esc(fmt())}</b>`}
-      <a class="mta-btn small" data-action="tick" data-s="3600">+1 hour</a><a class="mta-btn small" data-action="tick" data-s="${DAY}">+1 day</a><a class="mta-btn small" data-action="tick" data-s="${7 * DAY}">+1 week</a>
-      <a class="mta-btn small" data-action="advanceBy"><i class="fa-solid fa-forward"></i> Advance…</a><a class="mta-btn small" data-action="setDate"><i class="fa-solid fa-calendar-day"></i> Set date…</a>
-      ${trip ? `<a class="mta-btn small active" data-action="home"><i class="fa-solid fa-house"></i> Return home…</a>` : `<a class="mta-btn small" data-action="travel"><i class="fa-solid fa-hourglass-half"></i> Travel in time…</a>`}</div>`;
+    const clock = `<div class="mta-chron-clock"><i class="fa-solid fa-clock"></i> ${trip ? `<span>${t("MTA20.Chronicle.Clock.Here")}</span> <b>${esc(fmt())}</b> <span class="mta-chron-home">${t("MTA20.Chronicle.Clock.Home", { date: esc(fmt(trip.home)) })}</span>` : `<b>${esc(fmt())}</b>`}
+      <a class="mta-btn small" data-action="tick" data-s="3600">${t("MTA20.Chronicle.Clock.PlusHour")}</a><a class="mta-btn small" data-action="tick" data-s="${DAY}">${t("MTA20.Chronicle.Clock.PlusDay")}</a><a class="mta-btn small" data-action="tick" data-s="${7 * DAY}">${t("MTA20.Chronicle.Clock.PlusWeek")}</a>
+      <a class="mta-btn small" data-action="advanceBy"><i class="fa-solid fa-forward"></i> ${t("MTA20.Chronicle.Clock.Advance")}</a><a class="mta-btn small" data-action="setDate"><i class="fa-solid fa-calendar-day"></i> ${t("MTA20.Chronicle.Clock.SetDate")}</a>
+      ${trip ? `<a class="mta-btn small active" data-action="home"><i class="fa-solid fa-house"></i> ${t("MTA20.Chronicle.Clock.ReturnHome")}</a>` : `<a class="mta-btn small" data-action="travel"><i class="fa-solid fa-hourglass-half"></i> ${t("MTA20.Chronicle.Clock.Travel")}</a>`}</div>`;
     div.innerHTML = `${clock}<nav class="mta-chron-tabs">${Object.entries(tabs).map(([k, l]) => `<a data-tab="${k}" class="${k === this.tab ? "active" : ""}">${l}</a>`).join("")}</nav>
       <section class="mta-chron-body">${body[this.tab]}</section>
-      <footer class="mta-form-row"><button type="button" class="mta-btn" data-action="rumours" ${aiReady() ? "" : "disabled"}><i class="fa-solid fa-comments"></i> Word on the street</button>
-        <a class="mta-btn" data-action="street"><i class="fa-solid fa-newspaper"></i> Open the players' journal</a>
-        <a class="mta-btn" data-action="journal"><i class="fa-solid fa-book"></i> Open the Chronicle journal</a>
-        <span class="mta-hint">Changes save as you make them.</span></footer>`;
+      <footer class="mta-form-row"><button type="button" class="mta-btn" data-action="rumours" ${aiReady() ? "" : "disabled"}><i class="fa-solid fa-comments"></i> ${t("MTA20.Rumours.Button")}</button>
+        <a class="mta-btn" data-action="street"><i class="fa-solid fa-newspaper"></i> ${t("MTA20.Chronicle.OpenStreet")}</a>
+        <a class="mta-btn" data-action="journal"><i class="fa-solid fa-book"></i> ${t("MTA20.Chronicle.OpenJournal")}</a>
+        <span class="mta-hint">${t("MTA20.Chronicle.SavesAsYouGo")}</span></footer>`;
     return div;
   }
   _replaceHTML(result, content) {
@@ -365,21 +383,22 @@ export class ChronicleApp extends ApplicationV2 {
   }
   static async #onAdd(ev, el) {
     const c = chronicle(), list = el.dataset.list;
-    const blankOf = { factions: { id: id(), name: "", now: "", history: [] }, schemes: { id: id(), name: "", goal: "", stages: ["First signs", "It grows", "The endgame"], stage: 0, status: "active", log: [] },
+    const blankOf = { factions: { id: id(), name: "", now: "", history: [] }, schemes: { id: id(), name: "", goal: "", stages: [t("MTA20.Chronicle.BlankStage.First"), t("MTA20.Chronicle.BlankStage.Grows"), t("MTA20.Chronicle.BlankStage.Endgame")], stage: 0, status: "active", log: [] },
       consequences: { id: id(), effect: "", from: "", when: "later", condition: "", status: "pending" }, places: { name: "", now: "" } };
     c[list].push(blankOf[list]); await saveChronicle(c);
   }
   static async #onAdvanceBy() {
-    const t = await DialogV2.prompt({ window: { title: "Advance the clock" }, content: `<p>How much story time passes? e.g. <code>3d</code>, <code>2 weeks</code>, <code>6h</code>, <code>1 month</code>.</p><input type="text" name="span" value="1 week" autofocus>`,
-      ok: { label: "Advance", callback: (ev, btn) => btn.form.elements.span.value }, rejectClose: false });
-    if (!t) return;
-    const s = parseSpan(t); if (s == null) return ui.notifications.warn(`"${t}" isn't an amount of time.`);
+    // The amount stays in English units ("1 week"): that's what parseSpan reads.
+    const v = await DialogV2.prompt({ window: { title: "MTA20.Clock.AdvanceDialog.Title" }, content: `<p>${t("MTA20.Clock.AdvanceDialog.Content")}</p><input type="text" name="span" value="1 week" autofocus>`,
+      ok: { label: "MTA20.Clock.AdvanceDialog.Button", callback: (ev, btn) => btn.form.elements.span.value }, rejectClose: false });
+    if (!v) return;
+    const s = parseSpan(v); if (s == null) return ui.notifications.warn(t("MTA20.Clock.Warn.BadSpan", { text: v }));
     await advance(s);
   }
   static async #onSetDate() {
-    const t = await DialogV2.prompt({ window: { title: "Set the date" }, content: `<p>The story's date and time now.</p><input type="datetime-local" name="d" value="${isoAt()}">`,
-      ok: { label: "Set", callback: (ev, btn) => btn.form.elements.d.value }, rejectClose: false });
-    if (t) await setDate(t);
+    const v = await DialogV2.prompt({ window: { title: "MTA20.Clock.SetDateDialog.Title" }, content: `<p>${t("MTA20.Clock.SetDateDialog.Content")}</p><input type="datetime-local" name="d" value="${isoAt()}">`,
+      ok: { label: "MTA20.Clock.SetDateDialog.Button", callback: (ev, btn) => btn.form.elements.d.value }, rejectClose: false });
+    if (v) await setDate(v);
   }
   static async #onRemove(ev, el) { const c = chronicle(); c[el.dataset.list].splice(Number(el.dataset.i), 1); await saveChronicle(c); }
   static async #onStage(ev, el) {
@@ -387,15 +406,15 @@ export class ChronicleApp extends ApplicationV2 {
     s.stage = Math.max(0, Math.min(s.stages.length - 1, s.stage + Number(el.dataset.d))); await saveChronicle(c);
   }
   static async #onRumours(ev, el) {
-    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Writing…`;
+    el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.Rumours.Writing")}`;
     try { await rumoursWithReview(); }
-    catch (err) { ui.notifications.error(`No rumours: ${err.message}`); }
+    catch (err) { ui.notifications.error(t("MTA20.Rumours.NoRumours", { error: err.message })); }
     this.render();
   }
 }
 
 export function openChronicle() {
-  if (!game.user.isGM) return ui.notifications.warn("The chronicle is the Storyteller's.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.Chronicle.Warn.GMOnly"));
   return (ChronicleApp.instance ?? new ChronicleApp()).render({ force: true });
 }
 

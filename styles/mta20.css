@@ -208,6 +208,10 @@
 }
 .mta-trait { display: grid; grid-template-columns: 1fr 76px auto; align-items: center; gap: 4px; min-height: 22px; }
 .mta-trait-name { font-family: var(--mta-font-body); font-size: 15.5px; color: var(--mta-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* On the sheet a name too long for its column ("Connaissance de la rue") wraps at a space instead of being cut off, and the
+   specialty field gives up some width so a long single word ("Commandement") stays whole */
+.mta-tab-body .mta-trait:has(> .mta-spec-wrap) { grid-template-columns: minmax(min-content, 1fr) minmax(40px, 76px) auto; }
+.mta-tab-body .mta-trait > .mta-trait-name { white-space: normal; line-height: 1.1; text-overflow: clip; }
 .mta20 input.mta-spec { height: 18px; font-size: 12px; font-style: italic; background: transparent; border-bottom: 1px dotted rgba(155, 106, 214, 0.3); color: var(--mta-dim); padding: 0 2px; }
 .mta-spec-static { font-size: 12px; font-style: italic; color: var(--mta-dim); overflow: hidden; }
 .mta-secondary { grid-template-columns: 1fr 54px auto 30px; }
@@ -223,6 +227,7 @@
   box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.6);
 }
 .mta-panel-title {
+  column-gap: 0.4em;
   font-family: var(--mta-font-head); font-weight: 700; font-size: 14px; letter-spacing: 0.22em; text-transform: uppercase;
   color: var(--mta-silver); margin: 0 0 6px; border-bottom: 1px solid var(--mta-line); padding-bottom: 3px; display: flex; align-items: center;
 }
@@ -363,10 +368,12 @@
 .mta-fieldset legend { font-family: var(--mta-font-head); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--mta-violet-bright); padding: 0 6px; }
 .mta-fieldset legend small { text-transform: none; letter-spacing: 0; color: var(--mta-faint); }
 .mta-sphere-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; }
-.mta-sphere-inputs label { display: grid; grid-template-columns: 20px 1fr 44px; align-items: center; gap: 4px; font-size: 13px; opacity: 0.55; }
+.mta-sphere-inputs label { display: grid; grid-template-columns: 20px minmax(0, 1fr) 44px; align-items: center; gap: 4px; font-size: 13px; opacity: 0.55; }
 .mta-sphere-inputs label.known { opacity: 1; }
 .mta-sphere-inputs .mta-glyph { width: 18px; height: 18px; border: none; }
-.mta-sphere-inputs em { color: var(--mta-faint); }
+.mta-sphere-inputs em { color: var(--mta-faint); white-space: nowrap; }
+/* Longer languages: a long Sphere name wraps (its rating goes under it) instead of running under the number box. */
+.mta-sphere-inputs label > span { min-width: 0; line-height: 1.15; overflow-wrap: break-word; }
 .mta-mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; margin-bottom: 4px; }
 .mta-magick-summary { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 4px;
   border: 1px solid var(--mta-line); background: rgba(10, 5, 18, 0.6); padding: 6px; border-radius: 3px; text-align: center; }
@@ -436,6 +443,11 @@
   color: var(--mta-silver); background: linear-gradient(180deg, #3a1d5e, #22113a); border: 1px solid #7a52ad; border-radius: 3px; cursor: var(--cursor-pointer, pointer);
 }
 .mta-card .mta-chat-btn i { flex: 0 0 auto; }
+/* A wrapped label splits into even lines, not a long line and one stray word or character */
+.mta-card .mta-chat-btn, .mta-cogm .cg-quick button, .mta20 .mta-hub-tool { text-wrap: balance; }
+/* Foundry's chat text breaks inside words (word-break: break-word); a button whose longest word ("ENCAISSEMENT)") doesn't fit
+   half the card takes a line of its own instead */
+.mta-card .mta-chat-btn { word-break: normal; overflow-wrap: break-word; }
 .mta-card .mta-chat-btn:hover { background: linear-gradient(180deg, #5a2f8f, #34195a); color: #fff; box-shadow: 0 0 10px rgba(155, 106, 214, 0.7); }
 .mta-health-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mta-health-note p { flex: 1 1 0; min-width: 0; }
@@ -483,6 +495,8 @@
 .mta-wound { font-size: 10px; color: #ff8fa3; border: 1px solid #a8384f; border-radius: 2px; padding: 0 3px; margin-left: 4px; }
 
 .mta-cast-ref { margin-top: 10px; text-align: left; font-size: 14px; }
+/* The labels keep their width; a long value ("0 (1 Quintessence per turn)") wraps instead of squeezing the label onto two lines */
+.mta-stats.mta-cast-ref { grid-template-columns: minmax(max-content, 1fr) auto; }
 .mta-ref-table { width: 100%; border-collapse: collapse; background: transparent; border: none; margin-top: 6px; font-size: 13px; }
 .mta-ref-table th { text-align: left; font-family: var(--mta-font-head); font-weight: 400; font-size: 11px; letter-spacing: 0.08em; color: var(--mta-violet-bright); background: none; padding: 2px 4px; }
 .mta-ref-table td { color: var(--mta-dim); padding: 2px 4px; border-bottom: 1px dotted rgba(155, 106, 214, 0.25); }
@@ -1222,7 +1236,7 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 /* Storyteller tools hub */
 .mta20.mta-st-hub .mta-hub-sec h3 { margin: .6em 0 .3em; border-bottom: 1px solid rgba(201, 179, 234, .3); color: #e3c46d; }
 .mta20.mta-st-hub .mta-hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .4em; }
-.mta20.mta-st-hub .mta-hub-tool { display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .6em .3em; min-height: 4.2em;
+.mta20.mta-st-hub .mta-hub-tool { display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .6em .3em; min-height: 4.2em; height: auto; white-space: normal; line-height: 1.2;
   background: rgba(40, 20, 62, .6); border: 1px solid rgba(201, 179, 234, .35); border-radius: 8px; color: #f3ebff; cursor: pointer; }
 .mta20.mta-st-hub .mta-hub-tool:hover { border-color: #e3c46d; background: rgba(70, 36, 108, .75); }
 .mta20.mta-st-hub .mta-hub-tool i { font-size: 1.4em; color: #e3c46d; }
@@ -1334,3 +1348,49 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 
 /* Without the Mage compendium module there is no Mage Reference: hide the links to it. */
 body.mta20-no-reference .mta-ref-links, body.mta20-no-reference .mta-ref-inline, body.mta20-no-reference .mta-ref-link { display: none !important; }
+
+/* Setup wizard and Feature tier window */
+.mta20.mta-setup-wizard .window-content { padding: 10px 16px; }
+.mta20.mta-setup-wizard h2 { font-size: 1.5em; margin: .2em 0 .4em; border-bottom: 1px solid rgba(201, 179, 234, .3); color: #e3c46d; }
+.mta20.mta-setup-wizard .mta-kicker { margin: 0; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.mta20.mta-setup-wizard .mta-tier-cards { display: grid; gap: .45em; margin: .5em 0; }
+.mta20.mta-setup-wizard .mta-tier-card { display: flex; flex-direction: column; align-items: flex-start; gap: .2em; padding: .55em .8em; height: auto; text-align: left; line-height: 1.3;
+  background: rgba(40, 20, 62, .6); border: 1px solid rgba(201, 179, 234, .35); border-radius: 8px; color: #f3ebff; cursor: pointer; white-space: normal; }
+.mta20.mta-setup-wizard .mta-tier-card:hover { border-color: #e3c46d; }
+.mta20.mta-setup-wizard .mta-tier-card.active { border-color: #e3c46d; background: rgba(90, 48, 130, .75); box-shadow: 0 0 0 1px #e3c46d inset; }
+.mta20.mta-setup-wizard .mta-tier-name { font-weight: 700; color: #e3c46d; font-size: 1.05em; }
+.mta20.mta-setup-wizard .mta-tier-costs { font-size: .88em; opacity: .85; font-style: italic; }
+.mta20.mta-setup-wizard .mta-wizard-try { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .4em; margin: .5em 0; }
+.mta20.mta-setup-wizard .mta-hub-tool { display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .6em .3em; min-height: 4.2em; height: auto;
+  background: rgba(40, 20, 62, .6); border: 1px solid rgba(201, 179, 234, .35); border-radius: 8px; color: #f3ebff; cursor: pointer; white-space: normal; }
+.mta20.mta-setup-wizard .mta-hub-tool i { font-size: 1.4em; color: #e3c46d; }
+.mta20.mta-setup-wizard .mta-wizard-footer { display: flex; justify-content: flex-end; gap: .5em; margin-top: .8em; }
+.mta20.mta-setup-wizard .mta-wizard-footer .mta-btn { flex: 0 0 auto; }
+.mta20.mta-setup-wizard .mta-off, .mta20.mta-st-hub .mta-off { opacity: .55; }
+
+/* Storyteller tools: What players can see */
+.mta20.mta-st-hub .mta-hub-privacy { margin-top: .6em; border: 1px solid rgba(201, 179, 234, .3); border-radius: 8px; padding: .3em .7em; }
+.mta20.mta-st-hub .mta-hub-privacy summary { cursor: pointer; color: #e3c46d; font-weight: 700; }
+.mta20.mta-st-hub .mta-hub-privacy dl { margin: .4em 0; }
+.mta20.mta-st-hub .mta-hub-privacy dt { font-weight: 700; margin-top: .4em; }
+.mta20.mta-st-hub .mta-hub-privacy dd { margin: .1em 0 0 1em; }
+.mta20.mta-st-hub .mta-hub-privacy h4 { margin: .6em 0 .2em; border: none; }
+.mta20.mta-st-hub .mta-hub-checks { margin: 0; padding-left: 1.2em; list-style: none; }
+.mta20.mta-st-hub .mta-hub-checks li { font-style: normal; }
+
+/* Advanced settings: a closed fold in a feature's window, and the Advanced settings window */
+.mta20 .mta-adv-field { margin: .35em 0 .6em; }
+.mta20 .mta-adv-field > label { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+.mta20 .mta-adv-field.style > label { flex-direction: column; align-items: stretch; }
+.mta20 .mta-adv-field textarea { width: 100%; resize: vertical; }
+.mta20 .mta-adv-range { display: inline-flex; align-items: center; gap: .35em; white-space: nowrap; }
+.mta20 .mta-adv-range input[type=number] { width: 5.5em; }
+.mta20 .mta-adv-meta { display: flex; align-items: center; justify-content: space-between; gap: .5em; margin-top: .15em; }
+.mta20 .mta-adv-meta .mta-btn.small { padding: 0 .5em; line-height: 1.6; font-size: .85em; flex: 0 0 auto; }
+.mta20 .mta-adv-field > p.mta-hint { margin: .1em 0 0; }
+.mta20.mta-advanced-settings .window-content { overflow-y: auto; }
+
+/* Japanese has no spaces. Break at phrase boundaries where the browser can (word-break: auto-phrase); a phrase wider than its box
+   still breaks (overflow-wrap: anywhere) rather than widening a grid column. The letter-spacing of the Latin small caps only widens Japanese labels. */
+:lang(ja) :is(.mta20, .mta-card) :is(button, label, dt, th, h3, h4, legend, .mta-trait-name, .mta-hint, .mta-note) { word-break: auto-phrase; overflow-wrap: anywhere; }
+:lang(ja) .mta-card .mta-chat-btn, :lang(ja) .mta20 .mta-btn, :lang(ja) .mta20 button { letter-spacing: 0; }

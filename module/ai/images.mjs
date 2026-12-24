@@ -9,11 +9,13 @@
 import { aiConfig, AiError, PROVIDERS, creditError, offerProviderSwitch } from "./providers.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 export const IMAGE_PROVIDERS = {
-  grok: { label: "xAI (Grok)", url: PROVIDERS.grok.url, model: "grok-imagine-image" },
-  openai: { label: "OpenAI (ChatGPT)", url: "https://api.openai.com/v1", model: "gpt-image-1" },
-  gemini: { label: "Google (Gemini)", url: "https://generativelanguage.googleapis.com/v1beta", model: "imagen-4.0-generate-001" }
+  grok: { get label() { return t("MTA20.Images.Provider.Grok"); }, url: PROVIDERS.grok.url, model: "grok-imagine-image" },
+  openai: { get label() { return t("MTA20.Images.Provider.OpenAI"); }, url: "https://api.openai.com/v1", model: "gpt-image-1" },
+  gemini: { get label() { return t("MTA20.Images.Provider.Gemini"); }, url: "https://generativelanguage.googleapis.com/v1beta", model: "imagen-4.0-generate-001" }
 };
 export const DEFAULT_IMAGE_MODEL = IMAGE_PROVIDERS.grok.model;
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
@@ -31,6 +33,7 @@ export function imageConfig() {
 
 /** True when pictures can be painted: a picture provider chosen and a key for it. */
 export function imagesReady() {
+  if (!tierAllows("ai")) return false;
   const c = imageConfig();
   return !!(c.def && c.apiKey);
 }
@@ -42,23 +45,23 @@ export function imageModel() { return imageConfig().model || DEFAULT_IMAGE_MODEL
 async function call(cfg, path, { method = "GET", body = null, signal = null } = {}) {
   const gemini = cfg.provider === "gemini";
   const url = `${cfg.url}${path}${gemini ? `${path.includes("?") ? "&" : "?"}key=${encodeURIComponent(cfg.apiKey)}` : ""}`;
-  const name = cfg.def?.label ?? "The picture service";
+  const name = cfg.def?.label ?? t("MTA20.Images.ServiceFallback");
   let res;
   try {
     res = await fetch(url, { method, signal,
       headers: { ...(gemini ? {} : { Authorization: `Bearer ${cfg.apiKey}` }), ...(body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}) },
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined });
   } catch (err) {
-    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError(`Could not reach ${name} (network, or the browser blocked it).`, { kind: "network" });
+    if (signal?.aborted) throw new AiError(t("MTA20.Images.Error.Cancelled"), { kind: "cancelled" });
+    throw new AiError(t("MTA20.Images.Error.Network", { name }), { kind: "network" });
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const m = data?.error?.message ?? data?.error ?? res.statusText;
     { const c = creditError(name, res.status, data); if (c) throw c; }
-    if (res.status === 401 || res.status === 403) throw new AiError(`${name} rejected the picture key (${res.status}).`, { kind: "auth" });
-    if (res.status === 429) throw new AiError(`Rate limited by ${name} (429). Wait a moment and try again.`, { kind: "rate" });
-    const e = new AiError(`${name} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status >= 500 ? "server" : "request", detail: data });
+    if (res.status === 401 || res.status === 403) throw new AiError(t("MTA20.Images.Error.Auth", { name, status: res.status }), { kind: "auth" });
+    if (res.status === 429) throw new AiError(t("MTA20.Images.Error.Rate", { name }), { kind: "rate" });
+    const e = new AiError(t("MTA20.Images.Error.Http", { name, status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: res.status >= 500 ? "server" : "request", detail: data });
     e.status = res.status;
     throw e;
   }
@@ -70,12 +73,12 @@ export function xai(path, opts) { return call(imageConfig(), path, opts); }
 
 /** The picture models this key can use, for the chosen provider. */
 export async function imageModels(cfg = imageConfig()) {
-  if (!cfg.def) throw new AiError("Choose a picture provider in the AI Assistant settings.", { kind: "config" });
-  if (!cfg.apiKey) throw new AiError("Enter a key for pictures in the AI Assistant settings.", { kind: "config" });
+  if (!cfg.def) throw new AiError(t("MTA20.Images.Error.NoProvider"), { kind: "config" });
+  if (!cfg.apiKey) throw new AiError(t("MTA20.Images.Error.NoKey"), { kind: "config" });
   if (cfg.provider === "grok") {
     try {
       const d = await call(cfg, "/image-generation-models");
-      if (d?.models?.length) return d.models.map(m => ({ id: m.id, label: m.id + (m.aliases?.length ? ` (also ${m.aliases.join(", ")})` : ""), price: m.image_price ?? null }));
+      if (d?.models?.length) return d.models.map(m => ({ id: m.id, label: m.aliases?.length ? t("MTA20.Images.ModelAlso", { id: m.id, aliases: m.aliases.join(", ") }) : m.id, price: m.image_price ?? null }));
     } catch (err) { if (err.kind === "auth" || err.kind === "network") throw err; }
     const all = await call(cfg, "/models");
     return (all?.data ?? []).filter(m => /image|imagine/i.test(m.id) && !/video/i.test(m.id)).map(m => ({ id: m.id, label: m.id, price: null }));
@@ -119,7 +122,7 @@ async function offerImageProvider(err, cfg) {
   const { voiceKey } = await import("./voice.mjs");
   const alts = Object.keys(IMAGE_PROVIDERS).filter(p => p !== cfg.provider).map(p => ({ p, key: voiceKey(p) })).filter(x => x.key)
     .map(({ p, key }) => ({ provider: p, def: IMAGE_PROVIDERS[p], apiKey: key, url: IMAGE_PROVIDERS[p].url, model: IMAGE_PROVIDERS[p].model }));
-  const choice = await offerProviderSwitch({ section: "pictures", what: "the picture", err, current: cfg.def?.label ?? cfg.provider,
+  const choice = await offerProviderSwitch({ section: "pictures", what: t("MTA20.Images.SwitchWhat"), err, current: cfg.def?.label ?? cfg.provider,
     alts: alts.map(a => ({ id: a.provider, label: a.def.label, detail: a.model })) });
   if (!choice) return null;
   const alt = alts.find(a => a.provider === choice.id);
@@ -128,7 +131,7 @@ async function offerImageProvider(err, cfg) {
 }
 
 async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null, feature = "Other", reference = null }) {
-  if (!cfg.def || !cfg.apiKey) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
+  if (!cfg.def || !cfg.apiKey) throw new AiError(t("MTA20.Images.Error.NotConfigured"), { kind: "config" });
   let images = [], cost = null;
   // From a reference picture (a data URL): the same person, place or thing, drawn again (xAI and OpenAI edits; Gemini
   // with the picture attached). Imagen has no reference input: it paints from the words alone.
@@ -184,7 +187,7 @@ async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null
       }
     }
   }
-  if (!images.length) throw new AiError(`${cfg.def.label} returned no pictures.`, { kind: "request" });
+  if (!images.length) throw new AiError(t("MTA20.Images.Error.NoPictures", { name: cfg.def.label }), { kind: "request" });
   addUsage({ provider: cfg.provider, feature, cost, images: images.length });
   return { images, cost };
 }
@@ -196,7 +199,7 @@ async function paint(cfg, { model, prompt, n = 1, aspect = "16:9", signal = null
 export async function shrinkImage(src, { square = 0, maxSide = 1280, quality = 0.88, type = "image/webp" } = {}) {
   const img = await new Promise((resolve, reject) => {
     const i = new Image(); i.crossOrigin = "anonymous";
-    i.onload = () => resolve(i); i.onerror = () => reject(new Error("Could not load the picture."));
+    i.onload = () => resolve(i); i.onerror = () => reject(new Error(t("MTA20.Images.Error.LoadPicture")));
     i.src = src;
   });
   const W = img.naturalWidth, H = img.naturalHeight;

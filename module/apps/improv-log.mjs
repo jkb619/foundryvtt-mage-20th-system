@@ -4,15 +4,17 @@
  * reveal), with its Spheres, style, summary, successes and how often it was cast. Each line
  * has a "Cast again" link for the caster's owners, so nothing needs another trip to the AI.
  *
- * Each mage keeps its own list (flags.mta20.improvised, see rolls.mjs); the Storyteller's client copies every change
+ * Each mage keeps its own list (flags.mta20.improvised, see dice/cast.mjs); the Storyteller's client copies every change
  * into the journal's own record (flags.mta20.improvLog), which keeps entries even after a player removes them from the
  * character, so the adventure's history stays whole. The Storyteller may delete lines from the journal by hand.
  */
 import { MTA } from "../config.mjs";
 import { onEveryDocument } from "../detached.mjs";
+import { t } from "../i18n.mjs";
 
 const FLAG = "improvLog";
-const NAME = "Improvised Effects";
+/** The journal's (and its page's) name when it is made; it is found by its flag, not its name. */
+const NAME = () => t("MTA20.Improv.JournalName");
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 let chain = Promise.resolve();
 
@@ -36,13 +38,13 @@ export function registerImprovLog() {
     if (!a) return;
     ev.preventDefault();
     const actor = await fromUuid(a.dataset.actor);
-    if (!actor) return ui.notifications.warn("That character is no longer in this world.");
-    if (!actor.isOwner) return ui.notifications.warn(`Only ${actor.name}'s owner can cast this.`);
+    if (!actor) return ui.notifications.warn(t("MTA20.Improv.Warn.Gone"));
+    if (!actor.isOwner) return ui.notifications.warn(t("MTA20.Improv.Warn.OnlyOwner", { name: actor.name }));
     const e = (actor.getFlag("mta20", "improvised") ?? []).find(x => x.id === a.dataset.imp);
     if (e) return game.mta20.rolls.castImprovised(actor, e.id, { queue: ev.shiftKey });
     // Removed from the character's own list: cast it from the journal's record.
     const rec = Object.values(improvJournal()?.getFlag("mta20", FLAG) ?? {}).find(r => r.actorUuid === actor.uuid && r.id === a.dataset.imp);
-    if (!rec) return ui.notifications.warn("That improvised Effect is no longer recorded.");
+    if (!rec) return ui.notifications.warn(t("MTA20.Improv.Warn.NotRecorded"));
     return game.mta20.rolls.castMagick(actor, { queue: ev.shiftKey, effect: rec.effect || rec.title,
       preset: { spheres: rec.spheres, style: rec.style, title: rec.title !== rec.effect ? rec.title : "", summary: rec.summary, successes: rec.successes } });
   });
@@ -55,7 +57,7 @@ export async function openImprovLog() {
     await syncActors(game.actors.filter(a => (a.getFlag("mta20", "improvised") ?? []).length), { quiet: true, force: true });
     j = improvJournal();
   }
-  if (!j) return ui.notifications.info("No improvised Effects have been cast in this adventure yet.");
+  if (!j) return ui.notifications.info(t("MTA20.Improv.Info.NoneYet"));
   return j.sheet.render(true);
 }
 
@@ -90,11 +92,11 @@ async function syncActors(actors, { quiet = false, force = false } = {}) {
   if (!j && !Object.keys(log).length) return;
   if (!j) {
     j = await JournalEntry.create({
-      name: NAME, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
+      name: NAME(), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
       flags: { mta20: { [FLAG]: log } },
-      pages: [{ name: NAME, type: "text", text: { content } }]
+      pages: [{ name: NAME(), type: "text", text: { content } }]
     });
-    if (!quiet) ui.notifications.info(`The adventure's improvised Effects are now listed in the journal "${NAME}".`);
+    if (!quiet) ui.notifications.info(t("MTA20.Improv.Info.Listed", { name: j.name }));
     return;
   }
   // Entries are only ever added or updated, so a merge keeps the record whole (after a purge, it's written anew).
@@ -102,7 +104,7 @@ async function syncActors(actors, { quiet = false, force = false } = {}) {
   await j.update({ [`flags.mta20.${FLAG}`]: log });
   const page = j.pages.contents.find(p => p.type === "text") ?? null;
   if (page) await page.update({ "text.content": content });
-  else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: NAME, type: "text", text: { content } }]);
+  else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: NAME(), type: "text", text: { content } }]);
 }
 
 function render(log) {
@@ -113,9 +115,7 @@ function render(log) {
   }
   const casters = [...byCaster.values()].sort((a, b) => a.name.localeCompare(b.name));
   const total = Object.keys(log).length;
-  const head = `<p><em>Every improvised Effect cast in this adventure, so it can be looked up or cast again without asking the AI. `
-    + `Click a name to cast it again (its caster's owners only; Shift adds it to the turn). This page rewrites itself as mages cast, `
-    + `so notes belong on another page.</em></p><p>${total} Effect${total === 1 ? "" : "s"}.</p>`;
+  const head = `<p><em>${t("MTA20.Improv.Head")}</em></p><p>${t(total === 1 ? "MTA20.Improv.CountOne" : "MTA20.Improv.CountOther", { n: total })}</p>`;
   const sections = casters.map(c => {
     c.list.sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
     const rows = c.list.map(r => {
@@ -123,11 +123,11 @@ function render(log) {
       const style = MTA.castingStyles[r.style]?.label ?? r.style ?? "";
       const when = r.last ? new Date(r.last).toLocaleDateString() : "";
       const desc = r.effect && r.effect !== r.title ? `<br><small>${esc(r.effect)}</small>` : "";
-      return `<tr><td><a class="mta-improv-cast" data-actor="${esc(r.actorUuid)}" data-imp="${esc(r.id)}" data-tooltip="Cast again"><i class="fa-solid fa-rotate-right"></i> <b>${esc(r.title)}</b></a>${desc}`
-        + `${r.summary ? `<br>${esc(r.summary)}` : ""}${r.successes ? `<br><small><b>Successes:</b> ${esc(r.successes)}</small>` : ""}</td>`
+      return `<tr><td><a class="mta-improv-cast" data-actor="${esc(r.actorUuid)}" data-imp="${esc(r.id)}" data-tooltip="${esc(t("MTA20.Improv.CastAgain"))}"><i class="fa-solid fa-rotate-right"></i> <b>${esc(r.title)}</b></a>${desc}`
+        + `${r.summary ? `<br>${esc(r.summary)}` : ""}${r.successes ? `<br><small><b>${t("MTA20.Improv.Successes")}</b> ${esc(r.successes)}</small>` : ""}</td>`
         + `<td>${esc(spheres)}</td><td>${esc(style)}</td><td>${r.uses ?? 1}×${when ? `<br><small>${esc(when)}</small>` : ""}</td></tr>`;
     }).join("");
-    return `<h2>${esc(c.name)}</h2><table class="mta-improv-table"><thead><tr><th>Effect</th><th>Spheres</th><th>Style</th><th>Cast</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<h2>${esc(c.name)}</h2><table class="mta-improv-table"><thead><tr><th>${t("MTA20.Improv.Col.Effect")}</th><th>${t("MTA20.Improv.Col.Spheres")}</th><th>${t("MTA20.Improv.Col.Style")}</th><th>${t("MTA20.Improv.Col.Cast")}</th></tr></thead><tbody>${rows}</tbody></table>`;
   }).join("");
   return head + sections;
 }

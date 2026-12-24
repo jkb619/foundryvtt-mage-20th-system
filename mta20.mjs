@@ -17,7 +17,8 @@ import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, c
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
-import { MTA } from "./module/config.mjs";
+import { MTA, localizeConfig } from "./module/config.mjs";
+import { t } from "./module/i18n.mjs";
 import { MageData, MortalData, SpiritData, CreatureData, SorcererData } from "./module/data/actor-models.mjs";
 import * as ItemModels from "./module/data/item-models.mjs";
 import { MtaActor, MtaItem, MtaCombat } from "./module/documents/documents.mjs";
@@ -78,6 +79,9 @@ import { registerPaintArt } from "./module/apps/paint-art.mjs";
 import { registerImprovLog, openImprovLog } from "./module/apps/improv-log.mjs";
 import { registerCogmBridge } from "./module/apps/cogm-bridge.mjs";
 import { registerCogm, openCogm, askCogm } from "./module/apps/cogm.mjs";
+import { registerTiers, featureTier, applyTier } from "./module/tiers.mjs";
+import { registerAdvanced, openAdvanced } from "./module/advanced.mjs";
+import { registerSetupWizard, openSetupWizard } from "./module/apps/setup-wizard.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -120,14 +124,17 @@ Hooks.once("init", () => {
   };
 
   const DSC = foundry.applications.apps.DocumentSheetConfig;
-  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature", "sorcerer"], makeDefault: true, label: "Mage: The Ascension Sheet" });
-  DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "Mage: The Ascension Item" });
-  DSC.registerSheet(Item, "mta20", CueSheet, { types: ["cue"], makeDefault: true, label: "Mage: Cue" });
+  DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature", "sorcerer"], makeDefault: true, label: "MTA20.Core.Sheet.Actor" });
+  DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "MTA20.Core.Sheet.Item" });
+  DSC.registerSheet(Item, "mta20", CueSheet, { types: ["cue"], makeDefault: true, label: "MTA20.Core.Sheet.Cue" });
 
   registerSettings();
+  registerTiers();
+  registerAdvanced();
   registerEra();
   registerTokenRingSettings();
   registerHub();
+  registerSetupWizard();
   registerAiSettings();
   document.body.classList.toggle("mta20-ui", game.settings.get("mta20", "uiTheme"));
   themeTextureVars();
@@ -221,18 +228,21 @@ Hooks.once("init", () => {
     fitScene: () => fitSceneToWindow(),
     zones,
     aiSettings: () => new AiSettingsApp().render(true),
+    advanced: () => openAdvanced(),
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
     chase: () => openChase(),
     cues: { open: openCues, play: playCue, stop: stopCue, make: makeCue, makeAll, create: createCue, narration: playNarration, narrationCue },
     hub: () => openHub(),
+    setup: () => openSetupWizard(),
+    tier: { get: featureTier, set: tier => applyTier(tier) },
     /** Hotbar and macro entry point: use an owned item by UUID. */
     useItem: async uuid => (await fromUuid(uuid))?.use(),
     /** Macro helper: cast magick with the selected token's actor. */
     cast: (actor = canvas.tokens?.controlled[0]?.actor ?? game.user.character) =>
-      actor ? rolls.castMagick(actor) : ui.notifications.warn("Select a mage's token first."),
+      actor ? rolls.castMagick(actor) : ui.notifications.warn(t("MTA20.Core.Warn.SelectMageToken")),
     roll: (first, second, actor = canvas.tokens?.controlled[0]?.actor ?? game.user.character) =>
-      actor ? rolls.rollTrait(actor, { first, second }) : ui.notifications.warn("Select a token first.")
+      actor ? rolls.rollTrait(actor, { first, second }) : ui.notifications.warn(t("MTA20.Core.Warn.SelectToken"))
   };
 });
 
@@ -260,60 +270,63 @@ function applyCursors(on, { apply = true } = {}) {
 function registerSettings() {
   registerExperience();
   game.settings.register("mta20", "paradoxRule", {
-    name: "Paradox for successful vulgar magick",
-    hint: "M20: one point per successful vulgar Effect. Revised option (M20 p. 550): one point per dot of the highest Sphere, plus one with witnesses.",
+    name: "MTA20.Settings.paradoxRule.Name",
+    hint: "MTA20.Settings.paradoxRule.Hint",
     scope: "world", config: false, type: String, default: "m20",
-    choices: { m20: "M20 standard (1 point)", revised: "Revised option (highest Sphere)" }
+    choices: { m20: "MTA20.Settings.paradoxRule.Choices.m20", revised: "MTA20.Settings.paradoxRule.Choices.revised" }
   });
   game.settings.register("mta20", "dividingSuccesses", {
-    name: "Optional rule: Dividing successes",
-    hint: "M20 p. 538: successes beyond the Effect's base buy extra targets (1 each), damage (2 health levels each) or duration (one step each); with this rule an Effect does no damage and lasts only a turn unless successes are spent. Damage with duration repeats (time-release). Cast Magick gets a planner and the roll card a Divide successes button.",
+    name: "MTA20.Settings.dividingSuccesses.Name",
+    hint: "MTA20.Settings.dividingSuccesses.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "sorcSimplifiedAspects", {
-    name: "Sorcerers: Simplified Aspects",
-    hint: "Optional rule (M20 Sorcerer p. 14): each Aspect of a spell costs a single success and works at the sorcerer's Path rating, so the difficulty is the main cost.",
+    name: "MTA20.Settings.sorcSimplifiedAspects.Name",
+    hint: "MTA20.Settings.sorcSimplifiedAspects.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "autoParadox", {
-    name: "Apply Paradox automatically",
-    hint: "Add Paradox to the caster's wheel when a casting earns it.",
+    name: "MTA20.Settings.autoParadox.Name",
+    hint: "MTA20.Settings.autoParadox.Hint",
     scope: "world", config: true, type: Boolean, default: true
   });
   game.settings.register("mta20", "initiativeEachTurn", {
-    name: "Roll initiative every turn",
-    hint: "M20 offers two options (p. 399): one initiative for the whole scene, or a fresh roll each turn.",
+    name: "MTA20.Settings.initiativeEachTurn.Name",
+    hint: "MTA20.Settings.initiativeEachTurn.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "uiTheme", {
-    name: "Mage interface theme",
-    hint: "Give all of Foundry's interface (sidebar, chat, tool bars, hotbar, menus and windows) the Mage grimoire look. Stored per player on this computer; turn it off for Foundry's normal look.",
+    name: "MTA20.Settings.uiTheme.Name",
+    hint: "MTA20.Settings.uiTheme.Hint",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => document.body.classList.toggle("mta20-ui", !!v)
   });
   registerCardZoomSetting();
   game.settings.register("mta20", "sceneColor", {
-    name: "Default scene background colour",
-    hint: "The colour around and behind the map, set when a scene gets its map image (Foundry's default is grey). Blank scenes stay grey so their grid shows. A colour you chose yourself is never changed.",
+    name: "MTA20.Settings.sceneColor.Name",
+    hint: "MTA20.Settings.sceneColor.Hint",
     scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: "#000000" }), default: "#000000"
   });
   game.settings.register("mta20", "mapMinSquares", {
-    name: "Minimum map size (squares)",
-    hint: "Maps built with the Scene Builder cover at least this many 5-foot squares on the short side (and about 16:9 across), so a whole party has room to fight. A small place (a sewer, a corridor, one room) keeps its true scale and is shown with its surroundings. 0 turns the minimum off.",
+    name: "MTA20.Settings.mapMinSquares.Name",
+    hint: "MTA20.Settings.mapMinSquares.Hint",
     scope: "world", config: true, type: Number, range: { min: 0, max: 40, step: 1 }, default: 12
   });
   game.settings.register("mta20", "mageCursor", {
-    name: "Mage cursor",
-    hint: "Use an ornate gold arrow instead of the normal mouse pointer. Stored per player on this computer.",
+    name: "MTA20.Settings.mageCursor.Name",
+    hint: "MTA20.Settings.mageCursor.Hint",
     scope: "client", config: true, type: Boolean, default: true,
     onChange: v => applyCursors(v)
   });
   game.settings.register("mta20", "whisperHealth", {
-    name: "Whisper damage reports to the Storyteller",
-    hint: "Send health change notes only to GMs and the player who made the change.",
+    name: "MTA20.Settings.whisperHealth.Name",
+    hint: "MTA20.Settings.whisperHealth.Hint",
     scope: "world", config: true, type: Boolean, default: false
   });
 }
+
+/** The rules tables' labels (CONFIG.MTA is the same object) in Foundry's language, once its translations are loaded. */
+Hooks.once("i18nInit", () => localizeConfig());
 
 Hooks.once("ready", () => {
   // Make the system's own glyph font and look available to every sheet.
@@ -374,13 +387,14 @@ Hooks.on("preUpdateScene", (scene, changes) => {
 
 /** Storyteller: Scene Builder button at the top of the Scenes sidebar (needs a text or picture AI key). */
 Hooks.on("renderSceneDirectory", (app, html) => {
-  if (!game.user.isGM || !(aiReady() || imagesReady())) return;
   const root = html?.nodeType === 1 ? html : html[0];
+  // Gone again when the keys or the feature tier no longer allow it.
+  if (!game.user.isGM || !(aiReady() || imagesReady())) return root?.querySelector(".mta-maptest-btn")?.remove();
   if (root.querySelector(".mta-maptest-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "mta-maptest-btn mta-ai";
-  btn.innerHTML = `<i class="fa-solid fa-map"></i> Scene Builder`;
+  btn.innerHTML = `<i class="fa-solid fa-map"></i> ${t("MTA20.Core.Button.SceneBuilder")}`;
   btn.addEventListener("click", () => game.mta20.sceneBuilder());
   const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
   target?.after(btn);
@@ -393,7 +407,7 @@ Hooks.on("renderActorDirectory", (app, html) => {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "mta-ledger-btn";
-  btn.innerHTML = `<i class="fa-solid fa-scale-balanced"></i> Reality Ledger`;
+  btn.innerHTML = `<i class="fa-solid fa-scale-balanced"></i> ${t("MTA20.Core.Button.RealityLedger")}`;
   btn.addEventListener("click", () => game.mta20.ledger());
   const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
   target?.after(btn);
@@ -401,13 +415,13 @@ Hooks.on("renderActorDirectory", (app, html) => {
 
 /** Journal Generator button in the Journal sidebar, for anyone who may create journal entries. */
 Hooks.on("renderJournalDirectory", (app, html) => {
-  if (!game.user.can("JOURNAL_CREATE") || !aiReady()) return;
   const root = html?.nodeType === 1 ? html : html[0];
+  if (!game.user.can("JOURNAL_CREATE") || !aiReady()) return root?.querySelector(".mta-journalgen-btn")?.remove();
   if (root.querySelector(".mta-journalgen-btn")) return;
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "mta-journalgen-btn";
-  btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Generate with AI`;
+  btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> ${t("MTA20.Core.Button.GenerateWithAI")}`;
   btn.addEventListener("click", () => game.mta20.journal());
   const target = root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
   target?.after(btn);
@@ -421,10 +435,10 @@ Hooks.on("hotbarDrop", (bar, data, slot) => {
     if (item?.type === "cue") {
       const command = `game.mta20.cues.play("${item.uuid}");`;
       let macro = game.macros.find(m => m.command === command);
-      macro ??= await Macro.implementation.create({ name: `Cue: ${item.name}`, type: "script", img: item.img, command });
+      macro ??= await Macro.implementation.create({ name: t("MTA20.Core.Macro.CueName", { name: item.name }), type: "script", img: item.img, command });
       return game.user.assignHotbarMacro(macro, slot);
     }
-    if (!item?.actor) return ui.notifications.warn("Only items on a character can go on the hotbar.");
+    if (!item?.actor) return ui.notifications.warn(t("MTA20.Core.Warn.HotbarOwnedOnly"));
     const command = `game.mta20.useItem("${item.uuid}");`;
     let macro = game.macros.find(m => m.command === command);
     macro ??= await Macro.implementation.create({ name: `${item.actor.name}: ${item.name}`, type: "script", img: item.img, command });

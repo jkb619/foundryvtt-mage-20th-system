@@ -10,7 +10,9 @@
  *   clicked once the damage is resolved.
  */
 import { generateStructured, aiReady } from "../ai/providers.mjs";
+import { withHouseStyle } from "../advanced.mjs";
 import { tokenZone } from "../zones/zones.mjs";
+import { t } from "../i18n.mjs";
 
 const S = k => game.settings.get("mta20", k);
 
@@ -38,8 +40,9 @@ export function registerNarrate() {
 /* -------------------------------------------- */
 
 function addSwitches(root) {
-  if (!game.user.isGM || !root || !aiReady()) return;
+  if (!game.user.isGM || !root) return;
   root.querySelector(".mta-prose-bar")?.remove();
+  if (!aiReady()) return;   // no AI, or the feature tier hides it
   const anchor = root.querySelector(".chat-form, #chat-form, form.chat-form") ?? root.querySelector("textarea")?.closest("form, div");
   if (!anchor) return;
   const bar = document.createElement("div");
@@ -47,10 +50,10 @@ function addSwitches(root) {
   // The switch redraws only itself: Recap and Previously (session-recap.mjs) share the bar.
   const sw = document.createElement("button");
   sw.type = "button"; sw.className = "mta-prose-audience";
-  sw.dataset.tooltip = "Who sees the prose from Narrate (click to switch). Whispered and blind rolls, and hidden tokens, are always GM only";
+  sw.dataset.tooltip = t("MTA20.Narrate.AudienceTooltip");
   const render = () => {
     const table = S("proseAudience") === "table";
-    sw.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Narration shown to: <i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> <b>${table ? "the table" : "GM only"}</b>`;
+    sw.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> ${t("MTA20.Narrate.AudienceShownTo", { audience: `<i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> <b>${t(table ? "MTA20.Narrate.AudienceTable" : "MTA20.Narrate.AudienceGm")}</b>` })}`;
   };
   sw.onclick = async () => { await game.settings.set("mta20", "proseAudience", S("proseAudience") === "table" ? "gm" : "table"); render(); };
   render();
@@ -72,11 +75,11 @@ function addButton(message, html) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "mta-narrate mta-ai";
-  btn.dataset.tooltip = combat ? "Tell this whole exchange as a passage of story (best once the damage is resolved)" : "Tell this roll as a few lines of story";
-  btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> Narrate${combat ? " exchange" : ""}`;
+  btn.dataset.tooltip = t(combat ? "MTA20.Narrate.ExchangeTooltip" : "MTA20.Narrate.RollTooltip");
+  btn.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> ${t(combat ? "MTA20.Narrate.ExchangeButton" : "MTA20.Narrate.Button")}`;
   btn.addEventListener("click", ev => {
     ev.preventDefault(); ev.stopPropagation();
-    narrate(message).catch(err => ui.notifications.error(`Narration failed: ${err.message}`));
+    narrate(message).catch(err => ui.notifications.error(t("MTA20.Narrate.Failed", { message: err.message })));
   });
   card.append(btn);
 }
@@ -110,7 +113,7 @@ export function cardText(message) {
 }
 
 /**
- * What the roll's conditions did (M20 p. 387), as a line for the narrator. A difficulty change can be judged exactly from
+ * What the roll's conditions did (M20 p. 386), as a line for the narrator. A difficulty change can be judged exactly from
  * the dice that were rolled; lost dice only by the odds (each die at the old difficulty).
  */
 export function conditionNote(message) {
@@ -193,7 +196,7 @@ function secret(messages, actors) {
 
 /** Narrate a roll card, or the whole exchange it belongs to (Storyteller only). */
 export async function narrate(message) {
-  if (!aiReady()) throw new Error("No AI is set up in this browser: Game Settings → Mage: The Ascension → AI Assistant.");
+  if (!aiReady()) throw new Error(t("MTA20.Narrate.Error.NoAi"));
   const ex = exchangeOf(message);
   const messages = ex
     ? game.messages.contents.filter(m => m.id === ex || m.flags?.mta20?.exchange === ex).sort((a, b) => a.timestamp - b.timestamp)
@@ -202,19 +205,19 @@ export async function narrate(message) {
   const gmOnly = S("proseAudience") !== "table" || secret(messages, actors);
   const record = messages.map(m => [cardText(m), conditionNote(m)].filter(Boolean).join("\n  ")).join("\n");
   const placeholder = await ChatMessage.implementation.create({
-    speaker: { alias: "Narrator" },
+    speaker: { alias: t("MTA20.Narrate.Speaker") },
     content: `<div class="mta-card mta-prose pending"><p><em>…</em></p></div>`,
     whisper: gmOnly ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id) : [],
     flags: { mta20: { kind: "prose", proseFor: ex ?? message.id } }
   });
   try {
     const res = await generateStructured({
-      system: [INSTRUCTIONS], name: "narration", schema: SCHEMA, maxTokens: 1500, light: true,
+      system: withHouseStyle([INSTRUCTIONS], "narration"), name: "narration", schema: SCHEMA, maxTokens: 1500, light: true,
       context: `Characters:\n${characterText(actors) || "- unknown"}\n\n${sceneText(actors)}`,
       prompt: `${ex ? "Narrate this combat exchange as one passage." : "Narrate this roll."}\n\nRecord, in order:\n${record}`
     });
     const prose = String(res.data?.prose ?? "").trim();
-    if (!prose) throw new Error("The AI returned no text.");
+    if (!prose) throw new Error(t("MTA20.Narrate.Error.NoText"));
     const paras = prose.split(/\n{2,}/).map(p => `<p><em>${foundry.utils.escapeHTML(p.trim())}</em></p>`).join("");
     await placeholder.update({ content: `<div class="mta-card mta-prose">${paras}</div>` });
     return placeholder;

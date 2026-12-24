@@ -244,13 +244,15 @@ try {
       const cj = C.chronicleJournal();
       window.PTkeep = {
         activeScene: game.scenes.active?.id ?? null, time: game.time.worldTime,
-        settings: Object.fromEntries(["sttEnabled", "downtimeRecovery"].map(k => [k, game.settings.get("mta20", k)])),
+        settings: Object.fromEntries(["featureTier", "sttEnabled", "downtimeRecovery"].map(k => [k, game.settings.get("mta20", k)])),
         ids: Object.fromEntries(["journal", "folders", "items", "actors", "scenes", "combats", "messages", "users"].map(k => [k, game[k].map(d => d.id)])),
         chronicle: cj ? { id: cj.id, flag: foundry.utils.deepClone(cj.getFlag("mta20", "chronicle") ?? null), pages: cj.pages.map(p => ({ _id: p.id, "text.content": p.text?.content ?? "" })) } : null,
         gmStore: G.gmJournal()?.id ?? null,
         street: game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"))?.id ?? null,
         draft: game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"))?.id ?? null
       };
+      // The play test uses the AI, the co-GM and speech to chat: Custom hides nothing and changes no setting (put back afterwards).
+      await game.settings.set("mta20", "featureTier", "custom");
       // This Storyteller browser's AI points at the mock (client settings, in a fresh browser profile).
       for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
         aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`,
@@ -404,8 +406,8 @@ try {
       return { id: m.id, before, after: ada.system.wheel.paradox, note: `Paradox ${before} → ${ada.system.wheel.paradox}` };
     }, S);
     for (const who of ["GM", "P2"]) await check(who, "sees the cast card with its Paradox; the Sphere effect arrives from P1", async ({ id, t0, p1, ada, before, gm }) => {
-      const m = await PT.until(() => game.messages.get(id), "the cast card");
-      PT.must(/Paradox gained/.test(PT.text(m.content)), "no Paradox line");
+      // The Paradox line is added to the card just after it is posted: wait for it rather than read it at once.
+      const m = await PT.until(() => { const x = game.messages.get(id); return x && /Paradox gained/.test(PT.text(x.content)) ? x : null; }, "the cast card with its Paradox line");
       await PT.until(() => PT.chatHas(id), "the card in chat");
       await PT.until(() => PT.log.sys.some(e => e.at >= t0 && e.sender === p1 && /^sphere-(fx|sound)$/.test(e.action)), "the Sphere effect from P1");
       if (gm) PT.must(game.actors.get(ada).system.wheel.paradox > before, "the Storyteller doesn't see Ada's Paradox");

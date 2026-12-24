@@ -1,126 +1,126 @@
 <div class="mta-ai-body">
-  <p class="mta-hint">These settings are saved in <b>this browser only</b>. Your API key never goes into the world database, so players can't see it. <a data-action="guide">Read the guide</a>.</p>
+  <p class="mta-hint">{{{localize "MTA20.AI.Settings.Intro"}}} <a data-action="guide">{{localize "MTA20.AI.Settings.ReadGuide"}}</a>.</p>
   <fieldset class="mta-fieldset">
-    <legend>Text &amp; rules</legend>
-    <p class="mta-hint">The model that writes characters, creatures, items, journals, Effects and narration.</p>
+    <legend>{{localize "MTA20.AI.Settings.TextRules"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.TextHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Text provider <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.TextProvider"}} <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
     </div>
     {{#if provider}}
     <div class="mta-form-row">
-      <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
+        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
-      <label class="grow">Model
+      <label class="grow">{{localize "MTA20.AI.Settings.Model"}}
         <select name="aiModelSelect">
           {{#each modelList}}<option value="{{id}}" {{#if (mtaEq id ../model)}}selected{{/if}}>{{label}}</option>{{/each}}
-          <option value="__other" {{#if modelIsCustom}}selected{{/if}}>Other (type the model ID)…</option>
+          <option value="__other" {{#if modelIsCustom}}selected{{/if}}>{{localize "MTA20.AI.Settings.OtherModel"}}</option>
         </select>
       </label>
-      <button type="button" class="mta-btn" data-action="models" data-tooltip="Ask the provider which models this key can use"><i class="fa-solid fa-rotate"></i> Load models</button>
-      <label data-tooltip="How hard the model thinks before answering. Low is fastest and cheapest.">Effort <select name="aiEffort">{{selectOptions efforts selected=effort}}</select></label>
+      <button type="button" class="mta-btn" data-action="models" data-tooltip="{{localize "MTA20.AI.Settings.LoadModelsTip"}}"><i class="fa-solid fa-rotate"></i> {{localize "MTA20.AI.Settings.LoadModels"}}</button>
+      <label data-tooltip="{{localize "MTA20.AI.Settings.EffortTip"}}">{{localize "MTA20.AI.Settings.EffortLabel"}} <select name="aiEffort">{{selectOptions efforts selected=effort}}</select></label>
     </div>
     <div class="mta-form-row">
-      <label class="grow" data-tooltip="A cheaper model for small jobs: narration, a map's width, finding places in a journal, an Effect's first look. Characters, creatures, items, journals and Effects stay on the main model.">Light tasks model
+      <label class="grow" data-tooltip="{{localize "MTA20.AI.Settings.LightTip"}}">{{localize "MTA20.AI.Settings.LightModel"}}
         <select name="aiLightModel">
-          <option value="" {{#unless lightModel}}selected{{/unless}}>Same as the main model</option>
+          <option value="" {{#unless lightModel}}selected{{/unless}}>{{localize "MTA20.AI.Settings.SameAsMain"}}</option>
           {{#each modelList}}<option value="{{id}}" {{#if (mtaEq id ../lightModel)}}selected{{/if}}>{{label}}</option>{{/each}}
         </select>
       </label>
     </div>
     <div class="mta-form-row" data-custom-model {{#unless modelIsCustom}}hidden{{/unless}}>
-      <label class="grow">Model ID <input type="text" name="aiModelCustom" value="{{customModel}}" placeholder="exact model ID from your provider"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.ModelId"}} <input type="text" name="aiModelCustom" value="{{customModel}}" placeholder="{{localize "MTA20.AI.Settings.ModelIdPlaceholder"}}"/></label>
     </div>
-    <p class="mta-hint" data-models-result>{{#if modelsLoaded}}Models loaded from your account {{modelLoadedAt}}.{{else}}Showing built-in suggestions. Press Load models to list the models your key can use.{{/if}}</p>
+    <p class="mta-hint" data-models-result>{{#if modelsLoaded}}{{localize "MTA20.AI.Settings.ModelsLoaded" when=modelLoadedAt}}{{else}}{{localize "MTA20.AI.Settings.BuiltInModels"}}{{/if}}</p>
     <div class="mta-form-row">
-      <label class="grow">API URL <input type="text" name="aiBaseUrl" value="{{baseUrl}}" placeholder="{{urlPlaceholder}}"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.ApiUrl"}} <input type="text" name="aiBaseUrl" value="{{baseUrl}}" placeholder="{{urlPlaceholder}}"/></label>
     </div>
-    <p class="mta-hint">{{providerHint}} Leave the URL blank for the provider's default.</p>
+    <p class="mta-hint">{{providerHint}} {{localize "MTA20.AI.Settings.UrlBlank"}}</p>
     <div class="mta-usage-totals">
-      <b>Usage in this browser{{#if totals}} since {{totals.since}}{{/if}}:</b>
-      {{#if totals}}{{totals.requests}} request(s) · {{totals.input}} input tokens ({{totals.cached}} from cache) · {{totals.output}} output tokens ({{totals.reasoning}} reasoning) · estimated <b>{{totals.cost}}</b>{{#if totals.unpriced}} plus {{totals.unpriced}} request(s) without a price{{/if}}
-      <a data-action="resetUsage" data-tooltip="Start counting again"><i class="fa-solid fa-rotate-left"></i> Reset</a>
-      {{else}}no AI requests yet.{{/if}}
-      <a data-action="costWindow" data-tooltip="Costs by provider and feature (also: type /cost in chat)"><i class="fa-solid fa-coins"></i> Cost window</a>
+      <b>{{#if totals}}{{localize "MTA20.AI.Settings.UsageSince" since=totals.since}}{{else}}{{localize "MTA20.AI.Settings.Usage"}}{{/if}}</b>
+      {{#if totals}}{{#if totals.unpriced}}{{{localize "MTA20.AI.Settings.UsageLineUnpriced" requests=totals.requests input=totals.input cached=totals.cached output=totals.output reasoning=totals.reasoning cost=totals.cost unpriced=totals.unpriced}}}{{else}}{{{localize "MTA20.AI.Settings.UsageLine" requests=totals.requests input=totals.input cached=totals.cached output=totals.output reasoning=totals.reasoning cost=totals.cost}}}{{/if}}
+      <a data-action="resetUsage" data-tooltip="{{localize "MTA20.AI.Settings.ResetTip"}}"><i class="fa-solid fa-rotate-left"></i> {{localize "MTA20.Common.Reset"}}</a>
+      {{else}}{{localize "MTA20.AI.Settings.NoRequests"}}{{/if}}
+      <a data-action="costWindow" data-tooltip="{{localize "MTA20.AI.Settings.CostWindowTip"}}"><i class="fa-solid fa-coins"></i> {{localize "MTA20.AI.Settings.CostWindow"}}</a>
     </div>
-    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> Test connection</button><span data-test-result class="mta-test-result"></span></div>
+    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestConnection"}}</button><span data-test-result class="mta-test-result"></span></div>
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Pictures</legend>
-    <p class="mta-hint">The model that paints maps, portraits, item pictures, journal illustrations and mood pictures. It can be a different company from the text model.</p>
+    <legend>{{localize "MTA20.AI.Settings.Pictures"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.PicturesHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Picture provider <select name="aiImageProvider">{{selectOptions imageProviders selected=imageProvider}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.PictureProvider"}} <select name="aiImageProvider">{{selectOptions imageProviders selected=imageProvider}}</select></label>
     </div>
     {{#if imageProvider}}
     <div class="mta-form-row">
-      <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}Leave empty to use the text key{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
+        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}{{localize "MTA20.AI.Settings.UseTextKey"}}{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
-      <label class="grow">Picture model
+      <label class="grow">{{localize "MTA20.AI.Settings.PictureModel"}}
         <select name="aiImageModelSelect">
           {{#each imageModelList}}<option value="{{id}}" {{#if (mtaEq id ../imageModel)}}selected{{/if}}>{{label}}</option>{{/each}}
-          <option value="__other" {{#if imageModelIsCustom}}selected{{/if}}>Other (type the model ID)…</option>
+          <option value="__other" {{#if imageModelIsCustom}}selected{{/if}}>{{localize "MTA20.AI.Settings.OtherModel"}}</option>
         </select>
       </label>
-      <button type="button" class="mta-btn" data-action="imageModels" data-tooltip="Ask the provider which picture models this key can use"><i class="fa-solid fa-rotate"></i> Load models</button>
+      <button type="button" class="mta-btn" data-action="imageModels" data-tooltip="{{localize "MTA20.AI.Settings.LoadImageModelsTip"}}"><i class="fa-solid fa-rotate"></i> {{localize "MTA20.AI.Settings.LoadModels"}}</button>
     </div>
     <div class="mta-form-row" data-custom-image-model {{#unless imageModelIsCustom}}hidden{{/unless}}>
-      <label class="grow">Model ID <input type="text" name="aiImageModelCustom" value="{{imageCustomModel}}" placeholder="exact picture model ID"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.ModelId"}} <input type="text" name="aiImageModelCustom" value="{{imageCustomModel}}" placeholder="{{localize "MTA20.AI.Settings.ImageModelIdPlaceholder"}}"/></label>
     </div>
-    <p class="mta-hint" data-image-models-result>{{#if imageModelsMsg}}{{imageModelsMsg}}{{else if imageModelsLoaded}}Picture models loaded from your account {{imageModelLoadedAt}}.{{else}}Showing the default picture model. Press Load models to list the ones your key can use.{{/if}}</p>
+    <p class="mta-hint" data-image-models-result>{{#if imageModelsMsg}}{{imageModelsMsg}}{{else if imageModelsLoaded}}{{localize "MTA20.AI.Settings.ImageModelsLoaded" when=imageModelLoadedAt}}{{else}}{{localize "MTA20.AI.Settings.DefaultImageModel"}}{{/if}}</p>
     <div class="mta-form-row">
-      <label class="grow">API URL <input type="text" name="aiImageBaseUrl" value="{{imageBaseUrl}}" placeholder="{{imageUrlPlaceholder}}"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.ApiUrl"}} <input type="text" name="aiImageBaseUrl" value="{{imageBaseUrl}}" placeholder="{{imageUrlPlaceholder}}"/></label>
     </div>
     {{/if}}
-    {{#if isGM}}<label class="mta-check" data-tooltip="A built scene gets a handout of its mood picture; a written adventure gets two or three handouts (painted) in its folder. Players see them only when you show them."><input type="checkbox" name="aiAutoHandouts" {{#if autoHandouts}}checked{{/if}}/><span>Make player handouts when the AI builds a scene or writes an adventure</span></label>{{/if}}
-    <p class="mta-hint">Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.</p>
+    {{#if isGM}}<label class="mta-check" data-tooltip="{{localize "MTA20.AI.Settings.AutoHandoutsTip"}}"><input type="checkbox" name="aiAutoHandouts" {{#if autoHandouts}}checked{{/if}}/><span>{{localize "MTA20.AI.Settings.AutoHandouts"}}</span></label>{{/if}}
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.Midjourney"}}</p>
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Voice</legend>
-    <p class="mta-hint">Reads narration aloud and gives characters their own voices. Enter a key for each company you want to use: the narrator uses one of them, and each character's voice can come from any of them. OpenAI and Google act out delivery notes (accent, mood, pace); ElevenLabs voices come with their own accents; xAI sets the tone through the voice and speed.</p>
+    <legend>{{localize "MTA20.AI.Settings.Voice"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.VoiceHint"}}</p>
     <table class="mta-voice-keys">
-      <thead><tr><th>Company</th><th>API key</th><th>Model</th><th></th></tr></thead>
+      <thead><tr><th>{{localize "MTA20.AI.Settings.Company"}}</th><th>{{localize "MTA20.AI.Settings.ApiKey"}}</th><th>{{localize "MTA20.AI.Settings.Model"}}</th><th></th></tr></thead>
       <tbody>
       {{#each voiceKeys}}
       <tr>
-        <td>{{label}}{{#if ready}} <i class="fa-solid fa-check" data-tooltip="Ready"></i>{{/if}}</td>
-        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}Uses your key above{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span></td>
+        <td>{{label}}{{#if ready}} <i class="fa-solid fa-check" data-tooltip="{{localize "MTA20.AI.Settings.Ready"}}"></i>{{/if}}</td>
+        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}{{localize "MTA20.AI.Settings.UsesKeyAbove"}}{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></td>
         <td>{{#if hasModel}}<input type="text" name="aiVoiceModel_{{id}}" value="{{model}}" placeholder="{{modelPlaceholder}}"/>{{/if}}</td>
-        <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="Load this company's voices"><i class="fa-solid fa-rotate"></i></button></td>
+        <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}"><i class="fa-solid fa-rotate"></i></button></td>
       </tr>
       {{/each}}
       </tbody>
     </table>
     <div class="mta-form-row">
-      <label class="grow">Narrator <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.Narrator"}} <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
     </div>
     {{#if voiceProvider}}
     <div class="mta-form-row">
-      <label class="grow">Narrator voice
+      <label class="grow">{{localize "MTA20.AI.Settings.NarratorVoice"}}
         <select name="aiVoiceNarrator">{{#each voiceList}}<option value="{{id}}" {{#if (mtaEq id ../voiceNarrator)}}selected{{/if}}>{{label}}</option>{{/each}}</select>
       </label>
-      <button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="Hear a sample line (only you)"><i class="fa-solid fa-volume-high"></i> Preview</button>
+      <button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="{{localize "MTA20.AI.Settings.PreviewTip"}}"><i class="fa-solid fa-volume-high"></i> {{localize "MTA20.AI.Settings.Preview"}}</button>
     </div>
     <div class="mta-form-row">
-      <label>Speed <input type="number" name="aiVoiceSpeed" value="{{voiceSpeed}}" min="0.5" max="2" step="0.05"/></label>
+      <label>{{localize "MTA20.AI.Settings.Speed"}} <input type="number" name="aiVoiceSpeed" value="{{voiceSpeed}}" min="0.5" max="2" step="0.05"/></label>
     </div>
     {{#if voiceTakesNotes}}
     <div class="mta-form-row">
-      <label class="grow">Delivery notes <input type="text" name="aiVoiceNotes" value="{{voiceNotes}}" placeholder="e.g. a calm, low storyteller's voice; measured pace; a little ominous"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.DeliveryNotes"}} <input type="text" name="aiVoiceNotes" value="{{voiceNotes}}" placeholder="{{localize "MTA20.AI.Settings.DeliveryNotesPlaceholder"}}"/></label>
     </div>
     {{/if}}
-    {{#if isGM}}<label class="mta-check"><input type="checkbox" name="aiVoiceAuto" {{#if voiceAuto}}checked{{/if}}/><span>Read new narrations aloud automatically</span></label>
+    {{#if isGM}}<label class="mta-check"><input type="checkbox" name="aiVoiceAuto" {{#if voiceAuto}}checked{{/if}}/><span>{{localize "MTA20.AI.Settings.VoiceAuto"}}</span></label>
     <div class="mta-form-row">
-      <label class="grow">Characters the AI creates
+      <label class="grow">{{localize "MTA20.AI.Settings.VoiceForNew.Label"}}
         <select name="aiVoiceForNew">
-          <option value="pick" {{#if (eq voiceForNew "pick")}}selected{{/if}}>Pick a voice and write delivery notes (accent, pace, attitude)</option>
-          <option value="design" {{#if (eq voiceForNew "design")}}selected{{/if}}>Design a new ElevenLabs voice for each (uses credits and voice slots)</option>
-          <option value="off" {{#if (eq voiceForNew "off")}}selected{{/if}}>No voice until I choose one</option>
+          <option value="pick" {{#if (eq voiceForNew "pick")}}selected{{/if}}>{{localize "MTA20.AI.Settings.VoiceForNew.pick"}}</option>
+          <option value="design" {{#if (eq voiceForNew "design")}}selected{{/if}}>{{localize "MTA20.AI.Settings.VoiceForNew.design"}}</option>
+          <option value="off" {{#if (eq voiceForNew "off")}}selected{{/if}}>{{localize "MTA20.AI.Settings.VoiceForNew.off"}}</option>
         </select>
       </label>
     </div>{{/if}}
@@ -128,84 +128,85 @@
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Music</legend>
-    <p class="mta-hint">Background and combat music for scene soundscapes (Ambient Sound tools → Soundscape). Made once per scene and saved. Suno has no official API, so it isn't offered.</p>
+    <legend>{{localize "MTA20.AI.Settings.Music"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.MusicHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Music provider <select name="aiMusicProvider">{{selectOptions musicProviders selected=musicProvider}}</select></label>
-      {{#if musicProvider}}<label class="grow">Model <select name="aiMusicModel">{{selectOptions musicModels selected=musicModel}}</select></label>{{/if}}
+      <label class="grow">{{localize "MTA20.AI.Settings.MusicProvider"}} <select name="aiMusicProvider">{{selectOptions musicProviders selected=musicProvider}}</select></label>
+      {{#if musicProvider}}<label class="grow">{{localize "MTA20.AI.Settings.Model"}} <select name="aiMusicModel">{{selectOptions musicModels selected=musicModel}}</select></label>{{/if}}
     </div>
-    {{#if musicProvider}}<p class="mta-hint">{{#if musicKeyOk}}<i class="fa-solid fa-check mta-good"></i> Uses {{musicKeyNote}}.{{else}}<span class="mta-warn">Needs {{musicKeyNote}}.</span>{{/if}}</p>{{/if}}
+    {{#if musicProvider}}<p class="mta-hint">{{#if musicKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=musicKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=musicKeyNote}}</span>{{/if}}</p>{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Sound effects</legend>
-    <p class="mta-hint">An ambience loop and a palette of effects for each scene's soundscape, played from the Soundboard.</p>
+    <legend>{{localize "MTA20.AI.Settings.SoundEffects"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.SfxHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Sound effects provider <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.SfxProvider"}} <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
     </div>
-    {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> Uses {{sfxKeyNote}}.{{else}}<span class="mta-warn">Needs {{sfxKeyNote}}.</span>{{/if}}</p>{{/if}}
+    {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sfxKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sfxKeyNote}}</span>{{/if}}</p>{{/if}}
     <h4 class="mta-subhead">Syrinscape</h4>
-    {{#if syrinscape}}<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> The Syrinscape Controller module is active, so soundscapes use it.</p>
+    {{#if syrinscape}}<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.SyrinscapeModule"}}</p>
     {{else}}{{#if isGM}}
     <div class="mta-form-row">
-      <label class="grow">Syrinscape token
-        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="from syrinscape.com/account/auth-token/"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      <label class="grow">{{localize "MTA20.AI.Settings.SyrinscapeToken"}}
+        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="{{localize "MTA20.AI.Settings.SyrinscapeTokenPlaceholder"}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
-      <button type="button" class="mta-btn" data-action="syrinscapeTest"><i class="fa-solid fa-plug"></i> Test</button>
+      <button type="button" class="mta-btn" data-action="syrinscapeTest"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestButton"}}</button>
     </div>
-    <p class="mta-hint">Plays your Syrinscape library (moods, music and effects) in every player's browser; no extra module needed. The token stays on this computer (enter it again on another one); players join your Syrinscape session as anonymous listeners and never see it. Foundry reloads after it changes. <span data-syr-result></span></p>
-    {{else}}<p class="mta-hint">The Storyteller can connect Syrinscape here.</p>{{/if}}{{/if}}
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.SyrinscapeHint"}} <span data-syr-result></span></p>
+    {{else}}<p class="mta-hint">{{localize "MTA20.AI.Settings.SyrinscapeGmOnly"}}</p>{{/if}}{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset" data-stt>
-    <legend>Speech to text</legend>
-    <p class="mta-hint">Turns what a player says into words, so they can talk to the table and the co-GM instead of typing. The Storyteller's browser does the transcribing, with this key. Claude doesn't take audio, so it isn't offered.</p>
+    <legend>{{localize "MTA20.AI.Settings.SpeechToText"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.SttHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Provider <select name="aiSttProvider">{{selectOptions sttProviders selected=sttProvider}}</select></label>
-      {{#if sttProvider}}<label class="grow">Model <input type="text" name="aiSttModel" value="{{sttModel}}" placeholder="{{sttModelPlaceholder}}"/></label>
-      <label>Language <input type="text" name="aiSttLanguage" value="{{sttLanguage}}" placeholder="auto" size="4" data-tooltip="en, de, fr… Empty: the provider works it out."/></label>{{/if}}
+      <label class="grow">{{localize "MTA20.AI.Settings.Provider"}} <select name="aiSttProvider">{{selectOptions sttProviders selected=sttProvider}}</select></label>
+      {{#if sttProvider}}<label class="grow">{{localize "MTA20.AI.Settings.Model"}} <input type="text" name="aiSttModel" value="{{sttModel}}" placeholder="{{sttModelPlaceholder}}"/></label>
+      <label>{{localize "MTA20.AI.Settings.Language"}} <input type="text" name="aiSttLanguage" value="{{sttLanguage}}" placeholder="{{localize "MTA20.AI.Settings.LanguageAuto"}}" size="4" data-tooltip="{{localize "MTA20.AI.Settings.LanguageTip"}}"/></label>{{/if}}
     </div>
     {{#if sttProvider}}
-    <p class="mta-hint">{{#if sttKeyOk}}<i class="fa-solid fa-check mta-good"></i> Uses {{sttKeyNote}}.{{else}}<span class="mta-warn">Needs {{sttKeyNote}}.</span>{{/if}}{{#if sttPrice}} Costs {{sttPrice}}.{{/if}}</p>
+    <p class="mta-hint">{{#if sttKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sttKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sttKeyNote}}</span>{{/if}}{{#if sttPrice}} {{localize "MTA20.AI.Settings.Costs" price=sttPrice}}{{/if}}</p>
     {{#if micProblem}}<p class="mta-warn">{{micProblem}}</p>{{/if}}
     <div class="mta-form-row">
-      <button type="button" class="mta-btn" data-action="micTest" {{#unless sttKeyOk}}disabled{{/unless}}><i class="fa-solid fa-microphone"></i> Test the microphone</button>
+      <button type="button" class="mta-btn" data-action="micTest" {{#unless sttKeyOk}}disabled{{/unless}}><i class="fa-solid fa-microphone"></i> {{localize "MTA20.AI.Settings.TestMic"}}</button>
       <span class="mta-hint" data-stt-result></span>
     </div>
-    <h4 class="mta-subhead">Learn who's speaking (one shared computer)</h4>
-    <p class="mta-hint">Off by default. At a computer several players talk into, it learns each character's voice from lines whose speaker is known (the name said first, or a selected token), then gives an unnamed "I…" to the matching character once it has {{voiceMinLines}}+ examples and is sure; otherwise it only suggests. Right-click a spoken line → <b>Spoken by…</b> to correct it. Runs a {{voiceModelSize}} speech model in this browser (its code checked against pinned checksums). Voiceprints are biometric data: they stay only in this browser, are never sent anywhere or saved in the world, and learning stays off until you turn it on.</p>
+    <h4 class="mta-subhead">{{localize "MTA20.AI.Settings.LearnWho"}}</h4>
+    <p class="mta-hint">{{{localize "MTA20.AI.Settings.LearnWhoHint" min=voiceMinLines size=voiceModelSize}}}</p>
     <div class="mta-form-row" data-voice-learn>
-      <button type="button" class="mta-btn{{#if voiceLearn}} active{{/if}}" data-action="voiceLearn"><i class="fa-solid fa-wave-square"></i> {{#if voiceLearn}}Voice learning is on (turn off){{else}}Turn on voice learning{{/if}}</button>
-      {{#if voicesKnown}}<button type="button" class="mta-btn mta-danger" data-action="forgetVoices"><i class="fa-solid fa-eraser"></i> Forget all voices</button>{{/if}}
-      <span class="mta-hint" data-voice-learn-result>{{#if voicesKnown}}Knows: {{voicesKnown}}{{/if}}</span>
+      <button type="button" class="mta-btn{{#if voiceLearn}} active{{/if}}" data-action="voiceLearn"><i class="fa-solid fa-wave-square"></i> {{#if voiceLearn}}{{localize "MTA20.AI.Settings.VoiceLearnOn"}}{{else}}{{localize "MTA20.AI.Settings.VoiceLearnTurnOn"}}{{/if}}</button>
+      {{#if voicesKnown}}<button type="button" class="mta-btn mta-danger" data-action="forgetVoices"><i class="fa-solid fa-eraser"></i> {{localize "MTA20.AI.Settings.ForgetAll"}}</button>{{/if}}
+      <span class="mta-hint" data-voice-learn-result>{{#if voicesKnown}}{{localize "MTA20.AI.Settings.Knows" names=voicesKnown}}{{/if}}</span>
     </div>
     {{/if}}
+    {{{sttAdvanced}}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>Video</legend>
-    <p class="mta-hint">Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni).</p>
+    <legend>{{localize "MTA20.AI.Settings.Video"}}</legend>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.VideoHint"}}</p>
     <div class="mta-form-row">
-      <label class="grow">Video provider <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.VideoProvider"}} <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
     </div>
     {{#if videoProvider}}
     <div class="mta-form-row">
-      <label class="grow">API key
-        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}Leave empty to use the same company's key above{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="Show or hide"><i class="fa-solid fa-eye"></i></a></span>
+      <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
+        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}{{localize "MTA20.AI.Settings.UseSameCompanyKey"}}{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
-      <label class="grow">Video model <input type="text" name="aiVideoModel" value="{{videoModel}}" placeholder="{{videoModelPlaceholder}}"/></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.VideoModel"}} <input type="text" name="aiVideoModel" value="{{videoModel}}" placeholder="{{videoModelPlaceholder}}"/></label>
     </div>
-    <p class="mta-hint">Models: {{videoModelHint}} Leave empty for the default.</p>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.VideoModels" hint=videoModelHint}}</p>
     <div class="mta-form-row">
-      <label class="grow">Quality <select name="aiVideoResolution">{{selectOptions videoResolutions selected=videoResolution}}</select></label>
-      <label class="grow">Length <select name="aiVideoSeconds">{{selectOptions videoLengths selected=videoSeconds}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.Quality"}} <select name="aiVideoResolution">{{selectOptions videoResolutions selected=videoResolution}}</select></label>
+      <label class="grow">{{localize "MTA20.AI.Settings.Length"}} <select name="aiVideoSeconds">{{selectOptions videoLengths selected=videoSeconds}}</select></label>
     </div>
-    <p class="mta-hint">With these choices: {{videoEstimate}}, at the provider's published prices. Each video is confirmed before it is made.</p>
+    <p class="mta-hint">{{localize "MTA20.AI.Settings.VideoCostLine" estimate=videoEstimate}}</p>
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
-    <legend>PDF library</legend>
-    <p class="mta-hint">Your Mage PDFs have their own window now, since they do more than feed the AI (rule lookups, and which supplements' optional rules appear): Game Settings → System Settings → <b>PDF library</b>.</p>
-    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="library"><i class="fa-solid fa-book"></i> Open the PDF library</button></div>
+    <legend>{{localize "MTA20.AI.Settings.PdfLibrary"}}</legend>
+    <p class="mta-hint">{{{localize "MTA20.AI.Settings.PdfMoved"}}}</p>
+    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="library"><i class="fa-solid fa-book"></i> {{localize "MTA20.AI.Settings.OpenPdfLibrary"}}</button></div>
   </fieldset>
-  <footer class="mta-form-footer"><button type="submit" class="mta-btn active"><i class="fa-solid fa-floppy-disk"></i> Save</button></footer>
+  <footer class="mta-form-footer"><button type="submit" class="mta-btn active"><i class="fa-solid fa-floppy-disk"></i> {{localize "MTA20.Common.Save"}}</button></footer>
 </div>

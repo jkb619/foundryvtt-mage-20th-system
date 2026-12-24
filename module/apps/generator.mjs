@@ -10,17 +10,18 @@ import { CharacterBuilder } from "./builder.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
 import { withoutSorcerer } from "../rules/books.mjs";
+import { withHouseStyle } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
-const TYPES = {
-  mage: "Mage (Traditions or Disparates)", technocrat: "Technocrat", sleeper: "Sleeper (mortal)", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster"
-};
+/** The character types offered (label keys under MTA20.Generator.Type). */
+const TYPES = ["mage", "technocrat", "sleeper", "sorcerer", "spirit", "creature"];
 
 export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-generator"],
-    window: { title: "Character Generator", icon: "fa-solid fa-dice-d20", resizable: true },
+    window: { title: "MTA20.Generator.Title", icon: "fa-solid fa-dice-d20", resizable: true },
     position: { width: 820, height: 780 },
     actions: { cancel: CharacterGenerator.#onCancel, ai: CharacterGenerator.#onAi, random: CharacterGenerator.#onRandom, create: CharacterGenerator.#onCreate, portrait: CharacterGenerator.#onPortrait, builder: CharacterGenerator.#onBuilder, settings: () => new AiSettingsApp().render(true) }
   };
@@ -41,24 +42,24 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       const s = r.spec;
       view = {
         name: s.name, concept: s.concept, kind: s.kind, isSpirit: s.kind === "spirit", isMage: s.kind === "mage",
-        line1: s.kind === "spirit" ? "" : [s.affiliation, s.sect, s.essence && `${s.essence} Essence`, s.nature && `Nature ${s.nature}`, s.demeanor && `Demeanor ${s.demeanor}`].filter(Boolean).join(" · "),
-        attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g, list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
+        line1: s.kind === "spirit" ? "" : [s.affiliation, s.sect, s.essence && t("MTA20.Generator.View.Essence", { name: s.essence }), s.nature && t("MTA20.Generator.View.Nature", { name: s.nature }), s.demeanor && t("MTA20.Generator.View.Demeanor", { name: s.demeanor })].filter(Boolean).join(" · "),
+        attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g: t(`MTA20.Creation.Group.${g}`), list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
         abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}${s.specs[k] ? ` (${s.specs[k]})` : ""}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", "),
         bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", "),
         spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${(s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]} ${s.spheres[k]}${k === s.affinity ? "★" : ""}`).join(", "),
         arete: s.arete, willpower: s.willpower, quintessence: s.quintessence, paths: [...s.paths, ...(s.phenomena ?? [])].map(p => `${p.name} ${p.value}${p.name === s.casting?.affinity ? "★" : ""}${p.detail ? ` (${p.detail})` : ""}`).join("; ")
-          + ((s.rituals ?? []).length ? ` · Rituals: ${s.rituals.map(r => `${r.name} (${r.level})`).join(", ")}` : ""),
+          + ((s.rituals ?? []).length ? ` · ${t("MTA20.Generator.View.Rituals", { list: s.rituals.map(r => `${r.name} (${r.level})`).join(", ") })}` : ""),
         merits: s.merits.map(m => `${m.name} (${m.value})`).join(", "), flaws: s.flaws.map(m => `${m.name} (${m.value})`).join(", "),
-        rotes: s.rotes.map(x => x.name + (x.uuid ? "" : " (new)")).join(", "),
+        rotes: s.rotes.map(x => x.uuid ? x.name : t("MTA20.Generator.View.NewRote", { name: x.name })).join(", "),
         bgList: s.backgrounds.map(b => ({ name: `${b.name} ${b.value}`, detail: b.detail })),
-        mfList: [...s.merits.map(m => ({ name: `${m.name} (Merit, ${m.value})`, detail: m.detail })), ...s.flaws.map(f => ({ name: `${f.name} (Flaw, ${f.value})`, detail: f.detail }))],
+        mfList: [...s.merits.map(m => ({ name: t("MTA20.Generator.View.Merit", { name: m.name, n: m.value }), detail: m.detail })), ...s.flaws.map(f => ({ name: t("MTA20.Generator.View.Flaw", { name: f.name, n: f.value }), detail: f.detail }))],
         gearList: s.gear.map(g => ({ name: g.type ? `${g.name} (${g.type})` : g.name, detail: g.detail })),
         focus: s.focus, bio: s.biography, notes: s.notes, spirit: s.spirit,
         charms: s.spirit.charms.map(c => c.name).join(", ")
       };
     }
     return {
-      form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", "Let it choose"], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
+      form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", t("MTA20.Generator.LetItChoose")], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
       aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
       busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step
@@ -77,7 +78,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
   static async #onRandom() {
     const kind = this.#kind();
-    if (kind === "creature") { this.error = "Creatures are made by the AI: describe one and press Generate with AI."; return this.render(); }
+    if (kind === "creature") { this.error = t("MTA20.Generator.Error.CreatureNeedsAi"); return this.render(); }
     let aff = this.inputs.affiliation;
     let affinityList = null, technocratic = undefined;
     if (isVictorian() && ["mage", "technocrat"].includes(this.inputs.type)) {
@@ -90,7 +91,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     if (!aff && this.inputs.type === "mage") { const l = Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a)); aff = l[Math.floor(Math.random() * l.length)]; }
     const spec = randomSpec(kind, { affiliation: aff, affinityList, technocratic });
     if (kind === "sorcerer") { await fillSorcerer(spec); if (this.inputs.affiliation) spec.affiliation = this.inputs.affiliation; }
-    spec.name ||= "Unnamed";
+    spec.name ||= t("MTA20.Generator.Unnamed");
     this.error = "";
     this.result = { spec, analysis: analyze(spec), fixes: [], usage: null };
     this.render();
@@ -99,22 +100,22 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   static async #onAi() {
     const desc = this.element.querySelector("[data-field=description]")?.value?.trim() ?? "";
     this.inputs.description = desc;
-    if (!desc) { this.error = "Write a short description first."; return this.render(); }
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant), or press Roll Randomly."; return this.render(); }
+    if (!desc) { this.error = t("MTA20.Generator.Error.NoDescription"); return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.Generator.Error.NoAi"); return this.render(); }
     this.busy = true; this.error = "";
     const P = this.progress;
-    P.start("Gathering compendium lists…");
+    P.start(t("MTA20.Generator.Step.Lists"));
     await this.render();
     try {
       const { spec, fixes, res } = await aiCharacter({ type: this.inputs.type, affiliation: this.inputs.affiliation, description: desc, signal: P.signal, onStep: t => P.set(t) });
       this.result = { spec, analysis: checkSpec(spec), fixes, usage: { ...usageInfo(res), seconds: P.elapsed } };
       if (this.inputs.portrait && portraitsReady()) {
-        P.set("Painting a portrait…");
+        P.set(t("MTA20.Generator.Step.Portrait"));
         await this.#paint(P.signal);
       }
     } catch (err) {
       console.error("mta20 | generator", err);
-      this.error = err instanceof AiError ? err.message : `Generation failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.Generator.Error.Failed", { message: err.message });
     }
     P.stop();
     this.busy = false;
@@ -132,7 +133,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     catch (err) {
       if (err?.kind === "cancelled") throw err;
       console.error("mta20 | portrait", err);
-      r.portraitError = `Portrait failed: ${err.message}`;
+      r.portraitError = t("MTA20.Generator.Error.PortraitFailed", { message: err.message });
     }
   }
 
@@ -147,10 +148,10 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     if (!this.result) return;
     const actor = await createActorFromSpec(this.result.spec);
     if (!actor) return;
-    ui.notifications.info(`${actor.name} created.`);
+    ui.notifications.info(t("MTA20.Generator.Info.Created", { name: actor.name }));
     if (this.result.portrait) {
-      try { if (!await applyPortrait(actor, this.result.portrait)) ui.notifications.info("Portrait sent to the Storyteller to save."); }
-      catch (err) { ui.notifications.warn(`The portrait was not saved: ${err.message}`); }
+      try { if (!await applyPortrait(actor, this.result.portrait)) ui.notifications.info(t("MTA20.Generator.Info.PortraitSent")); }
+      catch (err) { ui.notifications.warn(t("MTA20.Generator.Warn.PortraitNotSaved", { message: err.message })); }
     }
   }
 
@@ -162,7 +163,8 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
 /** The type labels, in the world's era (a Victorian Technocrat is an Order of Reason Luminary). */
 function typeLabels() {
-  return isVictorian() ? { ...TYPES, mage: "Mage (Traditions or Crafts)", technocrat: "Order of Reason Luminary" } : TYPES;
+  const v = isVictorian();
+  return Object.fromEntries(TYPES.map(k => [k, t(v && (k === "mage" || k === "technocrat") ? `MTA20.Generator.TypeVictorian.${k}` : `MTA20.Generator.Type.${k}`)]));
 }
 
 /** The Victorian factions for the generator: Traditions and Crafts for mages, the Order of Reason's Guilds for Luminaries. */
@@ -185,50 +187,50 @@ const TYPE_LINE = new Proxy(TYPE_LINE_MODERN, { get: (t, k) => !isVictorian() ? 
 export async function aiCharacter({ type = "mage", affiliation = "", description, signal = null, onStep = () => {} }) {
   if (type === "creature") return aiCreature({ description, signal, onStep });
   const kind = KIND_OF[type] ?? "mage";
-  onStep("Gathering compendium lists…");
+  onStep(t("MTA20.Generator.Step.Lists"));
   const lists = await gatherLists();
   const listsBlock = listsText(lists, kind);
-  onStep("Searching rotes…");
+  onStep(t("MTA20.Generator.Step.Rotes"));
   const roteHits = kind === "mage" ? (await roteIndex()).search(description, 12) : [];
-  onStep("Searching your PDF library…");
+  onStep(t("MTA20.Generator.Step.Library"));
   const lib = await characterPassages({ type, kind, affiliation, description, lists });
   const context = [
     roteHits.length ? `<rote_candidates>\n${roteHits.map(r => `- ${r.name} [${Object.entries(r.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; ${r.style}]: ${r.summary.slice(0, 160)}`).join("\n")}\n</rote_candidates>` : "",
     lib
   ].filter(Boolean).join("\n\n");
   const prompt = `Create ${TYPE_LINE[type] ?? TYPE_LINE.mage}.${affiliation ? ` Affiliation: ${affiliation}.` : ""}\n\nDescription from the Storyteller:\n${description}`;
-  onStep(`Waiting for ${aiConfig().model}… a full character often takes one to three minutes.`);
-  const res = await generateStructured({ system: [SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], context, prompt, schema: generateSchema(namesOf(lists, kind)), name: "character", maxTokens: 16000, signal });
-  onStep("Checking the rules…");
+  onStep(t("MTA20.Generator.Step.WaitingCharacter", { model: aiConfig().model }));
+  const res = await generateStructured({ system: withHouseStyle([SHARED_RULES, GENERATE_INSTRUCTIONS, listsBlock], "generators"), context, prompt, schema: generateSchema(namesOf(lists, kind)), name: "character", maxTokens: 16000, signal });
+  onStep(t("MTA20.Generator.Step.Checking"));
   const raw = aiToSpec(res.data, kind, { type, affiliation }, [...roteHits, ...lists.rotes], lists);
   const { spec, fixes } = repair(raw);
   const dropped = pruneRotes(spec);
-  if (dropped) fixes.push(`Removed ${dropped} rote(s) needing Spheres above the character's ratings.`);
+  if (dropped) fixes.push(t("MTA20.Generator.Fix.RotesPruned", { n: dropped }));
   return { spec, fixes, res };
 }
 
 /** Creatures have no point budget, so the rules check only says so. */
 function checkSpec(spec) {
-  return spec.kind === "creature" ? { ok: true, creature: true, template: { label: "Creature" }, errors: [], warnings: [] } : analyze(spec);
+  return spec.kind === "creature" ? { ok: true, creature: true, template: { label: t("MTA20.Creation.Template.Creature") }, errors: [], warnings: [] } : analyze(spec);
 }
 
-const SCALE_LABEL = { minion: "Minion", threat: "Threat", horror: "Horror" };
+const SCALE_LABEL = { minion: "MTA20.Generator.Scale.minion", threat: "MTA20.Generator.Scale.threat", horror: "MTA20.Generator.Scale.horror" };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 
 /** Generate a creature or monster with the AI: no point budget, scaled to the threat asked for. */
 export async function aiCreature({ description, signal = null, onStep = () => {} }) {
-  onStep("Gathering compendium lists…");
+  onStep(t("MTA20.Generator.Step.Lists"));
   const lists = await gatherLists();
   const names = l => l.map(x => x.name).sort().join("; ") || "(none installed)";
   const listsBlock = `# Lists available in this world (compendium names; use them exactly)\nMerits and Special Advantages: ${names(lists.merits)}\nFlaws: ${names(lists.flaws)}`;
-  onStep("Searching the bestiary…");
+  onStep(t("MTA20.Generator.Step.Bestiary"));
   const refs = await bestiary(description, 3);
-  onStep("Searching your PDF library…");
+  onStep(t("MTA20.Generator.Step.Library"));
   const n = game.settings.get("mta20", "aiLibraryChunks");
   const lib = n ? formatPassages(await libraryPassages(description.slice(0, 600), { k: n })) : "";
   const context = [refs.length ? `<reference_creatures>\n${refs.join("\n\n")}\n</reference_creatures>` : "", lib].filter(Boolean).join("\n\n");
-  onStep(`Waiting for ${aiConfig().model}…`);
-  const res = await generateStructured({ system: [SHARED_RULES, CREATURE_INSTRUCTIONS, listsBlock], context, prompt: `Create this creature.\n\nDescription from the Storyteller:\n${description}`,
+  onStep(t("MTA20.Generator.Step.Waiting", { model: aiConfig().model }));
+  const res = await generateStructured({ system: withHouseStyle([SHARED_RULES, CREATURE_INSTRUCTIONS, listsBlock], "generators"), context, prompt: `Create this creature.\n\nDescription from the Storyteller:\n${description}`,
     schema: creatureSchema({ merits: lists.merits.map(x => x.name), flaws: lists.flaws.map(x => x.name) }), name: "creature", maxTokens: 8000, signal });
   return { spec: creatureToSpec(res.data), fixes: [], res };
 }
@@ -262,8 +264,8 @@ export async function bestiary(description, k = 3) {
     const lines = [`## ${a.name}${s.identity?.concept ? ` (${s.identity.concept})` : ""}`];
     if (a.type === "spirit") lines.push(`Spirit: Willpower ${s.willpower.max}, Rage ${s.rage.max}, Gnosis ${s.gnosis.max}, Essence ${s.essence.max}`);
     else {
-      lines.push(`Attributes: ${Object.values(MTA.attributes).flat().map(x => `${MTA.attributeLabels[x]} ${s.attributes[x].value}`).join(", ")}`);
-      lines.push(`Abilities: ${Object.values(MTA.abilities).flat().filter(x => s.abilities[x].value > 0).map(x => `${MTA.abilityLabels[x]} ${s.abilities[x].value}`).join(", ") || "none"}`);
+      lines.push(`Attributes: ${Object.values(MTA.attributes).flat().map(x => `${(MTA.en ?? MTA).attributeLabels[x]} ${s.attributes[x].value}`).join(", ")}`);
+      lines.push(`Abilities: ${Object.values(MTA.abilities).flat().filter(x => s.abilities[x].value > 0).map(x => `${(MTA.en ?? MTA).abilityLabels[x]} ${s.abilities[x].value}`).join(", ") || "none"}`);
       lines.push(`Willpower ${s.willpower.max}; extra health levels ${s.health.extra}`);
     }
     for (const i of a.items) if (["power", "merit", "flaw", "weapon", "armor"].includes(i.type)) lines.push(`- ${i.name} (${i.type}): ${plain(i.system.description).slice(0, 220)}`);
@@ -300,19 +302,20 @@ export function creatureToSpec(d) {
 
 function creatureView(s) {
   const c = s.creature;
-  const dmg = a => `${a.strength ? `Str${a.bonus ? ` + ${a.bonus}` : ""}` : a.bonus} ${a.type}`;
+  const dmgType = ty => ["bashing", "lethal", "aggravated"].includes(ty) ? t(`MTA20.Generator.Damage.${ty}`) : ty;
+  const dmg = a => t("MTA20.Generator.View.Damage", { amount: a.strength ? (a.bonus ? t("MTA20.Generator.View.StrPlus", { n: a.bonus }) : t("MTA20.Generator.View.Str")) : a.bonus, type: dmgType(a.type) });
   return {
     isCreature: true, name: s.name, concept: s.concept,
-    line1: [SCALE_LABEL[c.scale], s.affiliation].filter(Boolean).join(" · "),
-    attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g, list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
+    line1: [SCALE_LABEL[c.scale] && t(SCALE_LABEL[c.scale]), s.affiliation].filter(Boolean).join(" · "),
+    attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g: t(`MTA20.Creation.Group.${g}`), list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
     abils: Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}${s.specs[k] ? ` (${s.specs[k]})` : ""}`).join(", "),
     willpower: s.willpower,
-    health: `${7 + c.extraHealth} levels${c.extraHealth ? ` (${c.extraHealth} extra)` : ""}`,
-    soak: ["bashing", c.soak.lethal && "lethal", c.soak.aggravated && "aggravated"].filter(Boolean).join(", ") + (c.soak.bonus ? `, +${c.soak.bonus} dice` : ""),
-    attackList: c.attacks.map(a => ({ name: `${a.name} (${MTA.attributeLabels[a.attribute]} + ${MTA.abilityLabels[a.ability] ?? a.ability}, diff ${a.difficulty}; ${dmg(a)})`, detail: a.detail })),
-    powerList: c.powers.map(p => ({ name: `${p.name} (${p.dice} dice, diff ${p.difficulty}${p.cost && !/^none$/i.test(p.cost) ? `, ${p.cost}` : ""})`, detail: p.description })),
+    health: c.extraHealth ? t("MTA20.Generator.View.HealthExtra", { n: 7 + c.extraHealth, extra: c.extraHealth }) : t("MTA20.Generator.View.Health", { n: 7 + c.extraHealth }),
+    soak: ["bashing", c.soak.lethal && "lethal", c.soak.aggravated && "aggravated"].filter(Boolean).map(dmgType).join(", ") + (c.soak.bonus ? `, ${t("MTA20.Generator.View.SoakDice", { n: c.soak.bonus })}` : ""),
+    attackList: c.attacks.map(a => ({ name: t("MTA20.Generator.View.Attack", { name: a.name, attribute: MTA.attributeLabels[a.attribute], ability: MTA.abilityLabels[a.ability] ?? a.ability, difficulty: a.difficulty, damage: dmg(a) }), detail: a.detail })),
+    powerList: c.powers.map(p => ({ name: p.cost && !/^none$/i.test(p.cost) ? t("MTA20.Generator.View.PowerCost", { name: p.name, n: p.dice, difficulty: p.difficulty, cost: p.cost }) : t("MTA20.Generator.View.Power", { name: p.name, n: p.dice, difficulty: p.difficulty }), detail: p.description })),
     weakList: c.weaknesses.map(w => ({ name: w.name, detail: w.effect })),
-    mfList: [...s.merits.map(m => ({ name: `${m.name} (${m.value})`, detail: m.detail })), ...s.flaws.map(f => ({ name: `${f.name} (Flaw, ${f.value})`, detail: f.detail }))],
+    mfList: [...s.merits.map(m => ({ name: `${m.name} (${m.value})`, detail: m.detail })), ...s.flaws.map(f => ({ name: t("MTA20.Generator.View.Flaw", { name: f.name, n: f.value }), detail: f.detail }))],
     bio: s.biography, notes: s.notes
   };
 }
@@ -460,7 +463,7 @@ export function pruneRotes(spec) {
   return before - spec.rotes.length;
 }
 
-const looks = a => a ? `<p><b>Appearance:</b> ${foundry.utils.escapeHTML(a)}</p>` : "";
+const looks = a => a ? `<p><b>${t("MTA20.Generator.Appearance")}</b> ${foundry.utils.escapeHTML(a)}</p>` : "";
 
 function toHtml(t) {
   const txt = String(t ?? "").trim();

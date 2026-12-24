@@ -3,13 +3,15 @@
  * the inputs a made cue came from (to tell when it's out of date), and file types.
  */
 
+import { t } from "../i18n.mjs";
+
 /** The kinds of cue. needs = the AI kind that makes it (see ai/caps.mjs); picker = Foundry's file picker type. */
 export const CUE_KINDS = {
-  voice: { label: "Voice", icon: "fa-microphone-lines", needs: "voice", picker: "audio", hint: "Narration or a character's lines, spoken" },
-  sound: { label: "Sound effect", icon: "fa-volume-high", needs: "sfx", picker: "audio", hint: "A door, a gunshot, a scream in the distance" },
-  music: { label: "Music", icon: "fa-music", needs: "music", picker: "audio", hint: "A track for a moment or a place" },
-  video: { label: "Video", icon: "fa-film", needs: "video", picker: "video", hint: "A short clip shown over the map" },
-  image: { label: "Picture", icon: "fa-image", needs: "images", picker: "image", hint: "A handout or a view, shown to the table" }
+  voice: { get label() { return t("MTA20.Cue.Kind.voice.Label"); }, icon: "fa-microphone-lines", needs: "voice", picker: "audio", get hint() { return t("MTA20.Cue.Kind.voice.Hint"); } },
+  sound: { get label() { return t("MTA20.Cue.Kind.sound.Label"); }, icon: "fa-volume-high", needs: "sfx", picker: "audio", get hint() { return t("MTA20.Cue.Kind.sound.Hint"); } },
+  music: { get label() { return t("MTA20.Cue.Kind.music.Label"); }, icon: "fa-music", needs: "music", picker: "audio", get hint() { return t("MTA20.Cue.Kind.music.Hint"); } },
+  video: { get label() { return t("MTA20.Cue.Kind.video.Label"); }, icon: "fa-film", needs: "video", picker: "video", get hint() { return t("MTA20.Cue.Kind.video.Hint"); } },
+  image: { get label() { return t("MTA20.Cue.Kind.image.Label"); }, icon: "fa-image", needs: "images", picker: "image", get hint() { return t("MTA20.Cue.Kind.image.Hint"); } }
 };
 
 export const isAudioKind = kind => ["voice", "sound", "music"].includes(kind);
@@ -46,8 +48,8 @@ export function cueNeeds(sys = {}) {
 /** Can this cue be made by AI as it stands? Returns null when it can, else why not. */
 export function cueCantMake(sys = {}) {
   const words = String(sys.text ?? "").trim(), about = String(sys.prompt ?? "").trim();
-  if (sys.kind === "voice") return words || about ? null : "Write the words to speak, or describe what should be said.";
-  return about ? null : "Describe what to make first.";
+  if (sys.kind === "voice") return words || about ? null : t("MTA20.CuePlan.CantMake.Voice");
+  return about ? null : t("MTA20.CuePlan.CantMake.Other");
 }
 
 /** A file name for a made cue: "The Laundromat" + mp3 → "the-laundromat-<time>.mp3". */

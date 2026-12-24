@@ -15,11 +15,13 @@ import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { videoConfig } from "./video.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 export const VOICE_PROVIDERS = {
-  grok: { label: "xAI (Grok TTS)", short: "xAI", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false, keyHint: "xai-…" },
+  grok: { get label() { return t("MTA20.Voice.Provider.Grok"); }, short: "xAI", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false, keyHint: "xai-…" },
   openai: { label: "OpenAI", short: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini-tts", voice: "onyx", instructions: true, keyHint: "sk-…" },
-  gemini: { label: "Google (Gemini TTS)", short: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash-preview-tts", voice: "Charon", instructions: true, keyHint: "AIza…" },
+  gemini: { get label() { return t("MTA20.Voice.Provider.Gemini"); }, short: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash-preview-tts", voice: "Charon", instructions: true, keyHint: "AIza…" },
   elevenlabs: { label: "ElevenLabs", short: "ElevenLabs", url: "https://api.elevenlabs.io/v1", model: "eleven_multilingual_v2", voice: "", instructions: false, keyHint: "sk_…" }
 };
 /** Voices offered before a provider's list is loaded (OpenAI and Google publish fixed sets). Labels help the AI choose. */
@@ -77,12 +79,13 @@ export function voiceConfig(provider = S("aiVoiceProvider")) {
 
 /** Providers that have a key, narrator's first. */
 export function voiceProviders() {
+  if (!tierAllows("ai")) return [];
   const n = S("aiVoiceProvider");
   return Object.keys(VOICE_PROVIDERS).filter(p => voiceKey(p)).sort((a, b) => (b === n) - (a === n));
 }
 
 /** True when the narrator can speak. */
-export function voiceReady() { const c = voiceConfig(); return !!(c.def && c.apiKey); }
+export function voiceReady() { if (!tierAllows("ai")) return false; const c = voiceConfig(); return !!(c.def && c.apiKey); }
 /** True when any provider can speak (for character voices). */
 export function anyVoiceReady() { return voiceProviders().length > 0; }
 
@@ -94,15 +97,15 @@ async function post(cfg, path, body, signal) {
   try {
     res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...auth }, body: JSON.stringify(body) });
   } catch {
-    if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" });
-    throw new AiError(`Could not reach ${cfg.def.label} (network, or the browser blocked it).`, { kind: "network" });
+    if (signal?.aborted) throw new AiError(t("MTA20.Voice.Error.Cancelled"), { kind: "cancelled" });
+    throw new AiError(t("MTA20.Voice.Error.Unreachable", { provider: cfg.def.label }), { kind: "network" });
   }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const m = data?.error?.message ?? data?.detail?.message ?? data?.detail ?? data?.error ?? res.statusText;
     { const c = creditError(cfg.def.label, res.status, data); if (c) throw c; }
-    if (res.status === 401 || res.status === 403) throw new AiError(`${cfg.def.label} rejected the voice key (${res.status}): ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: "auth" });
-    throw new AiError(`${cfg.def.label} voice error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 429 ? "rate" : "request", detail: data });
+    if (res.status === 401 || res.status === 403) throw new AiError(t("MTA20.Voice.Error.KeyRejected", { provider: cfg.def.label, status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: "auth" });
+    throw new AiError(t("MTA20.Voice.Error.Request", { provider: cfg.def.label, status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: res.status === 429 ? "rate" : "request", detail: data });
   }
   return res;
 }
@@ -126,11 +129,11 @@ function pcmToWav(b64, rate = 24000) {
 export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null, feature = null } = {}) {
   feature ||= featureFromStack();
   const cfg = voiceConfig(provider || S("aiVoiceProvider"));
-  if (!cfg.def || !cfg.apiKey) throw new AiError(`Speaking needs a ${cfg.def?.label ?? "voice provider"} key: Game Settings → Configure AI Assistant → Voice.`, { kind: "config" });
+  if (!cfg.def || !cfg.apiKey) throw new AiError(cfg.def ? t("MTA20.Voice.Error.NeedsKey", { provider: cfg.def.label }) : t("MTA20.Voice.Error.NeedsProviderKey"), { kind: "config" });
   const v = voice || cfg.voice, sp = speed ?? cfg.speed, how = String(notes ?? cfg.notes ?? "").trim();
-  if (!v) throw new AiError(`Choose a ${cfg.def.label} voice first (Load voices in the Voice settings).`, { kind: "config" });
+  if (!v) throw new AiError(t("MTA20.Voice.Error.ChooseVoice", { provider: cfg.def.label }), { kind: "config" });
   const input = String(text ?? "").trim().slice(0, 4000);
-  if (!input) throw new AiError("Nothing to read.", { kind: "request" });
+  if (!input) throw new AiError(t("MTA20.Voice.Error.NothingToRead"), { kind: "request" });
   let blob, ext = "mp3";
   if (cfg.provider === "grok") {
     const res = await post(cfg, "/tts", { text: input, voice_id: v, language: "en", speed: sp, output_format: { codec: "mp3", sample_rate: 44100, bit_rate: 128000 } }, signal);
@@ -151,7 +154,7 @@ export async function speak(text, { provider = null, voice = null, notes = null,
     const data = await res.json();
     const part = (data?.candidates?.[0]?.content?.parts ?? []).find(p => p.inlineData?.data || p.inline_data?.data);
     const d = part?.inlineData ?? part?.inline_data;
-    if (!d?.data) throw new AiError("Google returned no audio.", { kind: "request", detail: data });
+    if (!d?.data) throw new AiError(t("MTA20.Voice.Error.GoogleNoAudio"), { kind: "request", detail: data });
     const mime = d.mimeType ?? d.mime_type ?? "";
     const rate = Number(mime.match(/rate=(\d+)/)?.[1]) || 24000;
     blob = /wav|mpeg|mp3/.test(mime) ? new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: mime }) : pcmToWav(d.data, rate);
@@ -171,7 +174,7 @@ export async function loadVoices(provider = S("aiVoiceProvider")) {
     if (data?.voices?.length) list = data.voices.map(v => ({ id: v.voice_id, label: `${v.name ?? v.voice_id}${v.gender ? ` (${v.gender})` : ""}` }));
   } else if (provider === "elevenlabs" && cfg.apiKey) {
     const res = await fetch(`${cfg.url}/voices`, { headers: { "xi-api-key": cfg.apiKey } }).catch(() => null);
-    if (res && !res.ok) throw new AiError(`ElevenLabs didn't list voices (${res.status}). Check the key.`, { kind: res.status === 401 ? "auth" : "request" });
+    if (res && !res.ok) throw new AiError(t("MTA20.Voice.Error.ElevenLabsNoList", { status: res.status }), { kind: res.status === 401 ? "auth" : "request" });
     const data = res?.ok ? await res.json() : null;
     list = (data?.voices ?? []).map(v => {
       const l = v.labels ?? {};
@@ -205,12 +208,12 @@ export function voiceOptions(provider) {
 export async function designVoices(description, { text = "", signal = null } = {}) {
   const feature = featureFromStack();
   const cfg = voiceConfig("elevenlabs");
-  if (!cfg.apiKey) throw new AiError("Designing a voice needs an ElevenLabs key: Configure AI Assistant → Voice.", { kind: "config" });
+  if (!cfg.apiKey) throw new AiError(t("MTA20.Voice.Error.DesignNeedsKey"), { kind: "config" });
   const desc = String(description ?? "").trim().slice(0, 1000);
-  if (desc.length < 20) throw new AiError("Describe the voice in a little more detail (at least 20 characters).", { kind: "request" });
-  const t = String(text ?? "").trim();
+  if (desc.length < 20) throw new AiError(t("MTA20.Voice.Error.DescribeMore"), { kind: "request" });
+  const say = String(text ?? "").trim();
   const body = { voice_description: desc, model_id: "eleven_multilingual_ttv_v2",
-    ...(t.length >= 100 ? { text: t.slice(0, 1000) } : { auto_generate_text: true }) };
+    ...(say.length >= 100 ? { text: say.slice(0, 1000) } : { auto_generate_text: true }) };
   const res = await post(cfg, "/text-to-voice/design?output_format=mp3_44100_128", body, signal);
   const data = await res.json();
   const previews = (data?.previews ?? []).filter(p => p.audio_base_64 && p.generated_voice_id).map(p => {
@@ -219,9 +222,9 @@ export async function designVoices(description, { text = "", signal = null } = {
     const blob = new Blob([bytes], { type: p.media_type || "audio/mpeg" });
     return { id: p.generated_voice_id, blob, url: URL.createObjectURL(blob) };
   });
-  if (!previews.length) throw new AiError("ElevenLabs returned no voices for that description. Try wording it differently.", { kind: "request" });
+  if (!previews.length) throw new AiError(t("MTA20.Voice.Error.DesignNoVoices"), { kind: "request" });
   addUsage({ provider: "elevenlabs", feature, cost: null, speech: previews.length });
-  return { text: data.text ?? t, previews };
+  return { text: data.text ?? say, previews };
 }
 
 /**
@@ -233,10 +236,10 @@ export async function saveDesignedVoice({ name, description, id, rejected = [] }
   const res = await post(cfg, "/text-to-voice", { voice_name: String(name).slice(0, 100), voice_description: String(description).trim().slice(0, 1000),
     generated_voice_id: id, labels: { source: "mta20" }, ...(rejected.length ? { played_not_selected_voice_ids: rejected } : {}) });
   const v = await res.json();
-  if (!v?.voice_id) throw new AiError("ElevenLabs didn't return the new voice.", { kind: "request" });
+  if (!v?.voice_id) throw new AiError(t("MTA20.Voice.Error.DesignNotSaved"), { kind: "request" });
   const cache = foundry.utils.deepClone(S("aiVoiceList") ?? {});
   const list = cache.elevenlabs?.length ? cache.elevenlabs : voiceOptions("elevenlabs");
-  cache.elevenlabs = [{ id: v.voice_id, label: `${v.name ?? name} (designed)` }, ...list.filter(o => o.id !== v.voice_id)];
+  cache.elevenlabs = [{ id: v.voice_id, label: t("MTA20.Voice.DesignedLabel", { name: v.name ?? name }) }, ...list.filter(o => o.id !== v.voice_id)];
   await game.settings.set("mta20", "aiVoiceList", cache);
   return v.voice_id;
 }

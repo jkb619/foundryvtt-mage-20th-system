@@ -1,32 +1,32 @@
 <div class="mta-ledger-body">
   <div class="mta-ledger-bar">
-    <a class="mta-btn {{#if (mtaEq scope 'players')}}active{{/if}}" data-action="scope" data-scope="players">Player characters</a>
-    <a class="mta-btn {{#if (mtaEq scope 'scene')}}active{{/if}}" data-action="scope" data-scope="scene">Tokens in this scene</a>
-    <a class="mta-btn" data-action="refreshAll"><i class="fa-solid fa-rotate"></i> Refresh all Willpower</a>
+    <a class="mta-btn {{#if (mtaEq scope 'players')}}active{{/if}}" data-action="scope" data-scope="players">{{localize "MTA20.Ledger.ScopePlayers"}}</a>
+    <a class="mta-btn {{#if (mtaEq scope 'scene')}}active{{/if}}" data-action="scope" data-scope="scene">{{localize "MTA20.Ledger.ScopeScene"}}</a>
+    <a class="mta-btn" data-action="refreshAll"><i class="fa-solid fa-rotate"></i> {{localize "MTA20.Ledger.RefreshAll"}}</a>
   </div>
-  {{#if empty}}<p class="mta-empty">No characters to show. Give players ownership of their characters, or switch to the scene view.</p>{{/if}}
+  {{#if empty}}<p class="mta-empty">{{localize "MTA20.Ledger.Empty"}}</p>{{/if}}
   <table class="mta-ledger-table">
-    <thead><tr><th></th><th>Character</th><th>Willpower</th><th>Health</th><th>Quint.</th><th>Paradox</th><th></th></tr></thead>
+    <thead><tr><th></th><th>{{localize "MTA20.Ledger.Col.Character"}}</th><th>{{localize "MTA20.Ledger.Col.Willpower"}}</th><th>{{localize "MTA20.Ledger.Col.Health"}}</th><th>{{localize "MTA20.Ledger.Col.Quintessence"}}</th><th>{{localize "MTA20.Ledger.Col.Paradox"}}</th><th></th></tr></thead>
     <tbody>
     {{#each rows}}
     <tr data-actor-id="{{id}}" class="{{danger}}">
       <td><img src="{{img}}" alt=""/></td>
-      <td><a data-action="open">{{name}}</a>{{#if isMage}}<small>Arete {{arete}}</small>{{/if}}</td>
+      <td><a data-action="open">{{name}}</a>{{#if isMage}}<small>{{localize "MTA20.Ledger.Arete" n=arete}}</small>{{/if}}</td>
       <td class="nowrap"><a data-action="willpower" data-op="-"><i class="fa-solid fa-minus"></i></a> <b>{{wp.value}}</b>/{{wp.max}} <a data-action="willpower" data-op="+"><i class="fa-solid fa-plus"></i></a></td>
       <td>{{health.status}}</td>
       <td>{{#if isMage}}{{q}}{{else}}—{{/if}}</td>
-      <td class="nowrap">{{#if isMage}}<a data-action="paradox" data-op="-"><i class="fa-solid fa-minus"></i></a> <b class="mta-p">{{p}}</b>{{#if perm}} <small>({{perm}}p)</small>{{/if}} <a data-action="paradox" data-op="+"><i class="fa-solid fa-plus"></i></a>{{else}}—{{/if}}</td>
-      <td>{{#if isMage}}<a class="mta-btn mta-danger small" data-action="backlash"><i class="fa-solid fa-burst"></i> Backlash</a>{{/if}}</td>
+      <td class="nowrap">{{#if isMage}}<a data-action="paradox" data-op="-"><i class="fa-solid fa-minus"></i></a> <b class="mta-p">{{p}}</b>{{#if perm}} <small>{{localize "MTA20.Ledger.Permanent" n=perm}}</small>{{/if}} <a data-action="paradox" data-op="+"><i class="fa-solid fa-plus"></i></a>{{else}}—{{/if}}</td>
+      <td>{{#if isMage}}<a class="mta-btn mta-danger small" data-action="backlash"><i class="fa-solid fa-burst"></i> {{localize "MTA20.Ledger.Backlash"}}</a>{{/if}}</td>
     </tr>
     {{/each}}
     </tbody>
   </table>
-  <p class="mta-hint">Paradox of 5+ glows amber; 10+ glows red (risk of Quiet, M20 p. 551).</p>
-  <h3 class="mta-panel-title">Consensus watch <small>{{notices.length}} witnessed vulgar casting{{#unless (mtaEq notices.length 1)}}s{{/unless}}</small></h3>
+  <p class="mta-hint">{{localize "MTA20.Ledger.ParadoxHint"}}</p>
+  <h3 class="mta-panel-title">{{localize "MTA20.Ledger.ConsensusWatch"}} <small>{{#if (mtaEq notices.length 1)}}{{localize "MTA20.Ledger.NoticesOne" n=notices.length}}{{else}}{{localize "MTA20.Ledger.NoticesOther" n=notices.length}}{{/if}}</small></h3>
   {{#if notices.length}}
   <ul class="mta-notices">
-    {{#each notices}}<li><span class="when">{{when}}</span> <b>{{actor}}</b>: {{effect}} <small>({{spheres}})</small>{{#if botch}} <span class="mta-paradox">botched</span>{{/if}} — seen by {{witnesses}}{{#if scene}} at {{scene}}{{/if}} <a data-action="forget" data-t="{{t}}" data-tooltip="Forget this (handled, or covered up)"><i class="fa-solid fa-xmark"></i></a></li>{{/each}}
+    {{#each notices}}<li><span class="when">{{when}}</span> <b>{{actor}}</b>: {{effect}} <small>({{spheres}})</small>{{#if botch}} <span class="mta-paradox">{{localize "MTA20.Ledger.Botched"}}</span>{{/if}} {{#if scene}}{{localize "MTA20.Ledger.SeenByAt" witnesses=witnesses scene=scene}}{{else}}{{localize "MTA20.Ledger.SeenBy" witnesses=witnesses}}{{/if}} <a data-action="forget" data-t="{{t}}" data-tooltip="{{localize 'MTA20.Ledger.Forget'}}"><i class="fa-solid fa-xmark"></i></a></li>{{/each}}
   </ul>
-  <p class="mta-hint">Vulgar magick seen by Sleepers draws attention. Use these as hooks: a Technocratic sweep, a news story, a Hunter's file.</p>
-  {{else}}<p class="mta-hint">No vulgar magick has been witnessed by Sleepers.</p>{{/if}}
+  <p class="mta-hint">{{localize "MTA20.Ledger.NoticesHint"}}</p>
+  {{else}}<p class="mta-hint">{{localize "MTA20.Ledger.NoNotices"}}</p>{{/if}}
 </div>

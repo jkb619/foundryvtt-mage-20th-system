@@ -24,6 +24,7 @@
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, designVoices, saveDesignedVoice, VOICE_PROVIDERS } from "../ai/voice.mjs";
 import { storeImage } from "../ai/images.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const DIR = "mta20-audio";
@@ -97,15 +98,15 @@ export function voicesInUse(actor) {
 
 /** Let the AI choose a voice, notes and speed from the character's description (one nobody else in the story uses). */
 export async function pickProfile(actor, { slot = "voice" } = {}) {
-  if (!aiReady()) throw new AiError("Picking a voice needs the AI text model: Configure AI Assistant.", { kind: "config" });
+  if (!aiReady()) throw new AiError(t("MTA20.NpcVoice.Error.NeedsAi"), { kind: "config" });
   const providers = voiceProviders();
-  if (!providers.length) throw new AiError("No voice keys yet: Configure AI Assistant → Voice.", { kind: "config" });
+  if (!providers.length) throw new AiError(t("MTA20.NpcVoice.Error.NoKeys"), { kind: "config" });
   // xAI and ElevenLabs list their voices (with gender, and for ElevenLabs accents); load them once.
   for (const p of providers) {
     if ((p === "grok" && !voiceOptions(p).some(v => /\((male|female)\)/i.test(v.label))) || (p === "elevenlabs" && !voiceOptions(p).length)) await loadVoices(p).catch(() => null);
   }
   const list = allVoices();
-  if (!list.length) throw new AiError("No voices are loaded yet: press the reload button next to a key in the Voice settings.", { kind: "config" });
+  if (!list.length) throw new AiError(t("MTA20.NpcVoice.Error.NoVoicesLoaded"), { kind: "config" });
   const acts = providers.filter(p => VOICE_PROVIDERS[p].instructions).map(PL);
   const taken = slot === "voice" ? voicesInUse(actor) : new Set();
   const free = list.filter(v => !taken.has(v.key));
@@ -139,7 +140,7 @@ const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 /** A short label for a profile: "luna · 0.95". */
 export function profileLabel(actor, slot = "voice") {
   const p = voiceProfile(actor, slot);
-  if (!p?.voice) return "not chosen";
+  if (!p?.voice) return t("MTA20.NpcVoice.NotChosen");
   const v = voiceOptions(p.provider).find(o => o.id === p.voice);
   return `${PL(p.provider)} · ${v?.label ?? p.voice}${p.speed && p.speed !== 1 ? ` · ${p.speed}` : ""}`;
 }
@@ -151,27 +152,27 @@ export function profileLabel(actor, slot = "voice") {
 export function mountVoiceEditor(actor, container, { compact = false, onChange = null, slot = "voice" } = {}) {
   const draw = () => {
     const providers = voiceProviders();
-    if (!providers.length) { container.innerHTML = `<p class="mta-hint">Add a voice key in Configure AI Assistant → Voice to give characters voices.</p>`; return; }
+    if (!providers.length) { container.innerHTML = `<p class="mta-hint">${t("MTA20.NpcVoice.Editor.NoKeyHint")}</p>`; return; }
     const p = voiceProfile(actor, slot) ?? {};
     const cur = p.voice ? `${p.provider}:${p.voice}` : "";
     const groups = providers.map(pr => {
       const list = voiceOptions(pr);
       const items = (cur.startsWith(`${pr}:`) && !list.some(v => v.id === p.voice) ? [{ id: p.voice, label: p.voice }, ...list] : list)
         .map(v => `<option value="${esc(`${pr}:${v.id}`)}" ${`${pr}:${v.id}` === cur ? "selected" : ""}>${esc(v.label)}</option>`).join("");
-      return `<optgroup label="${esc(VOICE_PROVIDERS[pr].label)}">${items || `<option disabled>(press the reload button in Voice settings)</option>`}</optgroup>`;
+      return `<optgroup label="${esc(VOICE_PROVIDERS[pr].label)}">${items || `<option disabled>${t("MTA20.NpcVoice.Editor.ReloadOption")}</option>`}</optgroup>`;
     }).join("");
     const cfg = { def: VOICE_PROVIDERS[p.provider] ?? VOICE_PROVIDERS[providers[0]] };
     const opts = groups;
     container.innerHTML = `<div class="mta-voice-editor ${compact ? "compact" : ""}">
       <div class="mta-voice-row">
-        <select data-v="voice" data-tooltip="Voice">${p.voice ? "" : `<option value="">(no voice yet)</option>`}${opts}</select>
-        <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="Speed"/>
-        <a class="mta-voice-act" data-v="preview" data-tooltip="Preview (only you hear it)"><i class="fa-solid fa-volume-high"></i></a>
-        ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="Pick a voice from the ${slot === "avatar" ? "mage's Essence and description" : "description"} (AI)"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
-        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="Design a new voice for ${slot === "avatar" ? "the Avatar" : "this character"} (ElevenLabs AI)"><i class="fa-solid fa-user-pen"></i></a>` : ""}
+        <select data-v="voice" data-tooltip="${t("MTA20.NpcVoice.Editor.Voice")}">${p.voice ? "" : `<option value="">${t("MTA20.NpcVoice.Editor.NoVoiceOption")}</option>`}${opts}</select>
+        <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="${t("MTA20.NpcVoice.Editor.Speed")}"/>
+        <a class="mta-voice-act" data-v="preview" data-tooltip="${t("MTA20.NpcVoice.Editor.Preview")}"><i class="fa-solid fa-volume-high"></i></a>
+        ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.PickAvatar" : "MTA20.NpcVoice.Editor.Pick")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
+        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.DesignAvatar" : "MTA20.NpcVoice.Editor.Design")}"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
-      ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="${slot === "avatar" ? "How the Avatar speaks, e.g. a child's voice, very calm, as if from underwater" : "Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly"}">${esc(p.notes ?? "")}</textarea>
-      ${cfg.def.instructions ? "" : `<p class="mta-hint">${esc(cfg.def.label)} doesn't act out these notes${slot === "avatar" ? "" : "; they shape the suggested lines"}.</p>`}`}
+      ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.NotesPlaceholderAvatar" : "MTA20.NpcVoice.Editor.NotesPlaceholder")}">${esc(p.notes ?? "")}</textarea>
+      ${cfg.def.instructions ? "" : `<p class="mta-hint">${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.NotActedAvatar" : "MTA20.NpcVoice.Editor.NotActed", { provider: esc(cfg.def.label) })}</p>`}`}
     </div>`;
     const q = s => container.querySelector(`[data-v=${s}]`);
     const save = async () => {
@@ -188,7 +189,7 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
       const icon = ev.currentTarget.querySelector("i"); icon.className = "fa-solid fa-spinner fa-spin";
       try {
         const pr = voiceProfile(actor, slot)?.voice ? voiceProfile(actor, slot) : slot === "avatar" ? await pickProfile(actor, { slot }) : await profileFor(actor);
-        const { blob } = await speak(pr.sample || (slot === "avatar" ? `You know me. You have always known me. Close your eyes, ${actor.name}.` : `I'm ${actor.name}. You wanted a word?`), { provider: pr.provider, voice: pr.voice, notes: pr.notes, speed: pr.speed });
+        const { blob } = await speak(pr.sample || t(slot === "avatar" ? "MTA20.NpcVoice.SampleAvatar" : "MTA20.NpcVoice.Sample", { name: actor.name }), { provider: pr.provider, voice: pr.voice, notes: pr.notes, speed: pr.speed });
         const url = URL.createObjectURL(blob); const a = new Audio(url); a.onended = () => URL.revokeObjectURL(url); await a.play();
       } catch (err) { ui.notifications.error(err.message); }
       draw(); onChange?.();
@@ -214,7 +215,7 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
 export class VoiceCastApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "mta20-voice-cast", classes: ["mta20", "mta-voice-cast"],
-    window: { title: "Cast voices", icon: "fa-solid fa-microphone-lines", resizable: true },
+    window: { title: "MTA20.NpcVoice.Cast.Title", icon: "fa-solid fa-microphone-lines", resizable: true },
     position: { width: 640, height: 620 }
   };
   constructor(options = {}) { super(options); this.filter = canvas?.scene?.tokens?.size ? "scene" : "npcs"; this.working = ""; }
@@ -235,16 +236,16 @@ export class VoiceCastApp extends ApplicationV2 {
     const el = document.createElement("div");
     el.className = "mta-voice-cast-body";
     el.innerHTML = `<div class="mta-form-row">
-        <label class="grow">Show <select data-filter>
-          <option value="scene" ${this.filter === "scene" ? "selected" : ""}>Characters on this scene</option>
-          <option value="npcs" ${this.filter === "npcs" ? "selected" : ""}>All non-player characters</option>
-          <option value="all" ${this.filter === "all" ? "selected" : ""}>Everyone</option>
-          ${folders.map(f => `<option value="${f.id}" ${this.filter === f.id ? "selected" : ""}>Folder: ${esc(f.name)}</option>`).join("")}
+        <label class="grow">${t("MTA20.NpcVoice.Cast.Show")} <select data-filter>
+          <option value="scene" ${this.filter === "scene" ? "selected" : ""}>${t("MTA20.NpcVoice.Cast.FilterScene")}</option>
+          <option value="npcs" ${this.filter === "npcs" ? "selected" : ""}>${t("MTA20.NpcVoice.Cast.FilterNpcs")}</option>
+          <option value="all" ${this.filter === "all" ? "selected" : ""}>${t("MTA20.NpcVoice.Cast.FilterAll")}</option>
+          ${folders.map(f => `<option value="${f.id}" ${this.filter === f.id ? "selected" : ""}>${t("MTA20.NpcVoice.Cast.FilterFolder", { name: esc(f.name) })}</option>`).join("")}
         </select></label>
-        ${aiReady() ? `<button type="button" class="mta-btn mta-ai" data-all ${missing && !this.working ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> Pick for everyone without a voice (${missing})</button>` : ""}
+        ${aiReady() ? `<button type="button" class="mta-btn mta-ai" data-all ${missing && !this.working ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.NpcVoice.Cast.PickAll", { n: missing })}</button>` : ""}
       </div>
-      <p class="mta-hint">${this.working || "Choose voices while you prepare, so they're ready at the table. Preview plays only for you."}</p>
-      <ol class="mta-voice-cast-list">${actors.map(a => `<li data-actor="${a.id}"><img src="${esc(a.img)}" alt=""/><span class="name">${esc(a.name)}<small>${esc(a.system?.identity?.concept ?? a.type)}</small></span><div class="ed"></div></li>`).join("") || `<li class="empty">No characters here.</li>`}</ol>`;
+      <p class="mta-hint">${this.working || t("MTA20.NpcVoice.Cast.Hint")}</p>
+      <ol class="mta-voice-cast-list">${actors.map(a => `<li data-actor="${a.id}"><img src="${esc(a.img)}" alt=""/><span class="name">${esc(a.name)}<small>${esc(a.system?.identity?.concept ?? a.type)}</small></span><div class="ed"></div></li>`).join("") || `<li class="empty">${t("MTA20.NpcVoice.Cast.Empty")}</li>`}</ol>`;
     return el;
   }
   _replaceHTML(result, content) {
@@ -259,13 +260,13 @@ export class VoiceCastApp extends ApplicationV2 {
   async #pickAll() {
     const todo = this.#actors().filter(a => !voiceProfile(a)?.voice);
     for (const [i, a] of todo.entries()) {
-      this.working = `Choosing voices… ${i + 1} of ${todo.length} (${a.name})`; await this.render();
+      this.working = t("MTA20.NpcVoice.Cast.Working", { i: i + 1, n: todo.length, name: a.name }); await this.render();
       try { await pickProfile(a); } catch (err) { ui.notifications.error(`${a.name}: ${err.message}`); break; }
     }
     this.working = ""; this.render();
   }
 }
-export const voiceCast = () => game.user.isGM ? new VoiceCastApp().render({ force: true }) : ui.notifications.warn("Only the Storyteller can cast voices.");
+export const voiceCast = () => game.user.isGM ? new VoiceCastApp().render({ force: true }) : ui.notifications.warn(t("MTA20.NpcVoice.Warn.GmCast"));
 
 /* -------------------------------------------- */
 /*  Speaking                                    */
@@ -358,7 +359,7 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
     this.actor = actor; this.token = token; this.lines = []; this.status = ""; this.working = ""; this.heard = ""; this.aim = ""; this.typed = "";
     this.table = !(token?.hidden);
   }
-  get title() { return `Talk as ${this.actor.name}`; }
+  get title() { return t("MTA20.NpcVoice.Talk.Title", { name: this.actor.name }); }
 
   async _prepareContext() {
     const cfg = voiceConfig();
@@ -396,7 +397,7 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.heard = this.element.querySelector("[name=heard]").value.trim();
       this.aim = this.element.querySelector("[name=aim]").value.trim();
       if (this.working) return;
-      await this.#busy(`${this.actor.name} is thinking of what to say…`, "suggest");
+      await this.#busy(t("MTA20.NpcVoice.Talk.Thinking", { name: this.actor.name }), "suggest");
       this.lines = await suggestLines(this.actor, { heard: this.heard, aim: this.aim });
       this.#done();
     } catch (err) { this.#fail(err); }
@@ -405,26 +406,26 @@ export class NpcTalkApp extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       if (this.working) return;
       this.table = this.element.querySelector("[name=table]").checked;
-      await this.#busy(voiceProfile(this.actor)?.voice ? "Speaking…" : "Choosing a voice and speaking…", "say");
+      await this.#busy(t(voiceProfile(this.actor)?.voice ? "MTA20.NpcVoice.Talk.Speaking" : "MTA20.NpcVoice.Talk.ChoosingAndSpeaking"), "say");
       await speakAs(this.actor, text, { token: this.token, table: this.table });
       this.#done();
     } catch (err) { this.#fail(err); }
   }
   static #onSay(event, target) { return this.#say(this.lines[Number(target.dataset.index)]); }
   static async #onSayTyped() {
-    const t = this.element.querySelector("[name=typed]").value.trim();
-    if (!t) return;
+    const line = this.element.querySelector("[name=typed]").value.trim();
+    if (!line) return;
     this.typed = "";
-    return this.#say(t);
+    return this.#say(line);
   }
 }
 
 /** Open the Talk window for an actor or token (Storyteller only). */
 export function npcTalk(target) {
-  if (!game.user.isGM) return ui.notifications.warn("Only the Storyteller can talk as a character.");
+  if (!game.user.isGM) return ui.notifications.warn(t("MTA20.NpcVoice.Warn.GmTalk"));
   const token = target?.documentName === "Token" ? target : target?.document?.documentName === "Token" ? target.document : null;
   const actor = token?.actor ?? target;
-  if (!actor?.documentName) return ui.notifications.warn("Select a token first.");
+  if (!actor?.documentName) return ui.notifications.warn(t("MTA20.NpcVoice.Warn.SelectToken"));
   const id = `mta20-npc-talk-${actor.id}`;
   const open = foundry.applications.instances.get(id);
   if (open) return open.render({ force: true });
@@ -438,12 +439,12 @@ export function npcTalk(target) {
 export function registerNpcVoice() {
   // Cast voices button in the Actors sidebar (Storyteller, with a voice provider set up).
   Hooks.on("renderActorDirectory", (app, html) => {
-    if (!game.user.isGM || !anyVoiceReady()) return;
     const root = html?.nodeType === 1 ? html : html[0];
+    if (!game.user.isGM || !anyVoiceReady()) return root?.querySelector(".mta-voicecast-btn")?.remove();
     if (root.querySelector(".mta-voicecast-btn")) return;
     const btn = document.createElement("button");
     btn.type = "button"; btn.className = "mta-voicecast-btn mta-ai";
-    btn.innerHTML = `<i class="fa-solid fa-microphone-lines"></i> Cast voices`;
+    btn.innerHTML = `<i class="fa-solid fa-microphone-lines"></i> ${t("MTA20.NpcVoice.Cast.Button")}`;
     btn.addEventListener("click", () => voiceCast());
     (root.querySelector(".mta-ledger-btn") ?? root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);
   });
@@ -454,7 +455,7 @@ export function registerNpcVoice() {
     const col = root.querySelector(".col.right") ?? root.querySelector(".right");
     if (!col || col.querySelector(".mta-talk-btn")) return;
     const b = document.createElement("button");
-    b.type = "button"; b.className = "control-icon mta-talk-btn"; b.dataset.tooltip = "Talk as this character (suggested lines, spoken in their voice)";
+    b.type = "button"; b.className = "control-icon mta-talk-btn"; b.dataset.tooltip = t("MTA20.NpcVoice.Talk.HudTooltip");
     b.innerHTML = `<i class="fa-solid fa-comment-dots"></i>`;
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); npcTalk(doc); });
     col.append(b);
@@ -466,7 +467,7 @@ export function registerNpcVoice() {
     const content = html.querySelector(".message-content");
     if (!content || content.querySelector(".mta-line-play")) return;
     const a = document.createElement("a");
-    a.className = "mta-line-play"; a.dataset.tooltip = "Play this line again";
+    a.className = "mta-line-play"; a.dataset.tooltip = t("MTA20.NpcVoice.PlayAgain");
     a.innerHTML = `<i class="fa-solid fa-volume-high"></i>`;
     a.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); play(src, false); });
     content.querySelector("p")?.append(a);
@@ -492,7 +493,7 @@ const DESIGN_SCHEMA = { type: "object", additionalProperties: false, required: [
 export class VoiceDesignApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-voice-design"],
-    window: { title: "Design a voice", icon: "fa-solid fa-user-pen", resizable: true },
+    window: { title: "MTA20.NpcVoice.Design.Title", icon: "fa-solid fa-user-pen", resizable: true },
     position: { width: 520, height: "auto" }
   };
   constructor(actor, { onDone = null, slot = "voice", ...options } = {}) {
@@ -502,27 +503,27 @@ export class VoiceDesignApp extends ApplicationV2 {
     this.description = d.description ?? ""; this.sample = d.sample ?? "";
     this.previews = []; this.working = ""; this.error = "";
   }
-  get title() { return `Design a voice: ${this.who}`; }
-  get who() { return this.slot === "avatar" ? `${this.actor.name}'s Avatar` : this.actor.name; }
+  get title() { return t("MTA20.NpcVoice.Design.TitleFor", { who: this.who }); }
+  get who() { return this.slot === "avatar" ? t("MTA20.NpcVoice.Design.Avatar", { name: this.actor.name }) : this.actor.name; }
 
   async _renderHTML() {
     const el = document.createElement("div");
     el.className = "mta-voice-design-body";
     const busy = this.working ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.working)}</p>` : "";
     el.innerHTML = `
-      <p class="mta-hint">ElevenLabs makes new voices from this description. Listen, then keep the one that fits: it is saved in your ElevenLabs voice library (each design uses credits, and saved voices count toward your plan's voice limit).</p>
-      <label>How ${esc(this.who)} sounds
-        <textarea data-d="description" rows="4" placeholder="e.g. A woman in her sixties with a soft Louisiana drawl; low, smoky and unhurried, amused, never quite telling you everything.">${esc(this.description)}</textarea></label>
-      <label>What the samples say <span class="mta-hint">(optional; at least 100 characters, otherwise ElevenLabs writes its own)</span>
+      <p class="mta-hint">${t("MTA20.NpcVoice.Design.Hint")}</p>
+      <label>${t("MTA20.NpcVoice.Design.HowSounds", { who: esc(this.who) })}
+        <textarea data-d="description" rows="4" placeholder="${t("MTA20.NpcVoice.Design.DescriptionPlaceholder")}">${esc(this.description)}</textarea></label>
+      <label>${t("MTA20.NpcVoice.Design.SampleLabel")} <span class="mta-hint">${t("MTA20.NpcVoice.Design.SampleHint")}</span>
         <textarea data-d="sample" rows="3">${esc(this.sample)}</textarea></label>
       <div class="mta-voice-design-btns">
-        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> Write from the ${this.slot === "avatar" ? "mage's Avatar" : "character"}</button>` : ""}
-        <button type="button" class="mta-btn active" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${this.previews.length ? "Make new voices" : "Make voices"}</button>
+        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${t(this.slot === "avatar" ? "MTA20.NpcVoice.Design.WriteAvatar" : "MTA20.NpcVoice.Design.Write")}</button>` : ""}
+        <button type="button" class="mta-btn active" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${t(this.previews.length ? "MTA20.NpcVoice.Design.MakeNew" : "MTA20.NpcVoice.Design.Make")}</button>
       </div>
       ${busy}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
       ${this.previews.length ? `<ol class="mta-voice-previews">${this.previews.map((p, i) => `
-        <li><span>Voice ${i + 1}</span><audio controls preload="auto" src="${p.url}"></audio>
-          <button type="button" data-a="keep" data-i="${i}" ${this.working ? "disabled" : ""}><i class="fa-solid fa-check"></i> Keep</button></li>`).join("")}</ol>` : ""}`;
+        <li><span>${t("MTA20.NpcVoice.Design.VoiceN", { n: i + 1 })}</span><audio controls preload="auto" src="${p.url}"></audio>
+          <button type="button" data-a="keep" data-i="${i}" ${this.working ? "disabled" : ""}><i class="fa-solid fa-check"></i> ${t("MTA20.NpcVoice.Design.Keep")}</button></li>`).join("")}</ol>` : ""}`;
     return el;
   }
   _replaceHTML(result, content) {
@@ -538,11 +539,11 @@ export class VoiceDesignApp extends ApplicationV2 {
     try { await fn(); } catch (err) { this.error = err.message; }
     this.working = ""; this.render();
   }
-  #write() { return this.#run("Writing a description…", () => this.#writeNow()); }
+  #write() { return this.#run(t("MTA20.NpcVoice.Design.Writing"), () => this.#writeNow()); }
   async #writeNow() { Object.assign(this, await writeDesign(this.actor, this.slot)); }
   #design() {
-    return this.#run("ElevenLabs is making voices (about 10 to 30 seconds)…", async () => {
-      if (!this.description.trim() && aiReady()) { this.working = "Writing a description, then making voices…"; this.render(); await this.#writeNow(); }
+    return this.#run(t("MTA20.NpcVoice.Design.Making"), async () => {
+      if (!this.description.trim() && aiReady()) { this.working = t("MTA20.NpcVoice.Design.WritingThenMaking"); this.render(); await this.#writeNow(); }
       this.#forget();
       const { text, previews } = await designVoices(this.description, { text: this.sample });
       this.previews = previews;
@@ -552,12 +553,12 @@ export class VoiceDesignApp extends ApplicationV2 {
   #keep(i) {
     const pick = this.previews[i];
     if (!pick) return;
-    return this.#run("Saving the voice in your ElevenLabs library…", async () => {
+    return this.#run(t("MTA20.NpcVoice.Design.Saving"), async () => {
       const voice = await saveDesignedVoice({ name: this.who, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id) });
       const prev = voiceProfile(this.actor, this.slot) ?? {};
       await saveProfile(this.actor, { ...prev, provider: "elevenlabs", voice, speed: prev.speed ?? 1, notes: prev.notes ?? "",
         sample: prev.sample || this.sample.split(/(?<=[.!?])\s/)[0], designed: { description: this.description, sample: this.sample } }, this.slot);
-      ui.notifications.info(`${this.who} now speaks with the designed voice.`);
+      ui.notifications.info(t("MTA20.NpcVoice.Design.Saved", { who: this.who }));
       this.onDone?.();
       this.close();
     });

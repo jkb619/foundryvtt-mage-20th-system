@@ -3,6 +3,8 @@
  * Sources: rotes from installed compendia, and an optional PDF library inside Foundry's Data folder.
  * Only the top few passages are sent with a request, which keeps prompts (and bills) small.
  */
+import { t } from "../i18n.mjs";
+
 const INDEX_FILE = "mta20-library-index.json";
 const STOP = new Set("a an and are as at be but by for from has have he her his i if in into is it its of on or she so that the their them then there these they this to was were what when which who will with you your can may one two three per each any all not no do does".split(" "));
 
@@ -143,12 +145,12 @@ export async function libraryStatus() {
  */
 export async function buildLibraryIndex(progress = () => {}) {
   const folder = libraryFolder();
-  if (!folder) throw new Error("Set the PDF library folder first.");
-  if (!game.user.isGM) throw new Error("Only the Storyteller can build the library index (it writes a file).");
+  if (!folder) throw new Error(t("MTA20.Retrieval.Error.NoFolder"));
+  if (!game.user.isGM) throw new Error(t("MTA20.Retrieval.Error.BuildGMOnly"));
   const pdfjs = await import("../../vendor/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = "systems/mta20/vendor/pdf.worker.min.mjs";
   const files = (await browse(folder)).files.filter(f => /\.pdf$/i.test(f));
-  if (!files.length) throw new Error(`No PDF files found in ${folder}.`);
+  if (!files.length) throw new Error(t("MTA20.Retrieval.Error.NoPdfs", { folder }));
   const chunks = [];
   for (const [fi, path] of files.entries()) {
     const book = decodeURIComponent(path.split("/").pop()).replace(/\.pdf$/i, "");
@@ -156,7 +158,7 @@ export async function buildLibraryIndex(progress = () => {}) {
     const pdf = await task.promise;
     let buf = "", startPage = 1;
     for (let p = 1; p <= pdf.numPages; p++) {
-      if (p % 10 === 0) progress(`${book}: page ${p} of ${pdf.numPages} (book ${fi + 1} of ${files.length})`);
+      if (p % 10 === 0) progress(t("MTA20.Retrieval.Progress", { book, page: p, pages: pdf.numPages, index: fi + 1, count: files.length }));
       const page = await pdf.getPage(p);
       const tc = await page.getTextContent();
       const text = tc.items.map(i => i.str).join(" ").replace(/\s+/g, " ").trim();
@@ -263,7 +265,7 @@ export async function libraryContext(query, k = null, opts = {}) {
  * Storyteller only. Returns the list of uploaded file names.
  */
 export async function uploadPdfs(files, onProgress = () => {}) {
-  if (!game.user.isGM) throw new Error("Only the Storyteller can add PDFs to the library.");
+  if (!game.user.isGM) throw new Error(t("MTA20.Retrieval.Error.UploadGMOnly"));
   await ensureLibraryFolder();
   const folder = libraryFolder();
   const FP = foundry.applications.apps.FilePicker.implementation;
@@ -279,11 +281,11 @@ export async function uploadPdfs(files, onProgress = () => {}) {
       xhr.onload = () => {
         let body = {};
         try { body = JSON.parse(xhr.responseText); } catch { /* not JSON */ }
-        if (xhr.status === 413) return reject(new Error(`${file.name} is too large for the server's upload limit.`));
-        if (xhr.status >= 400 || body.error) return reject(new Error(body.error || `Upload of ${file.name} failed (${xhr.status}).`));
+        if (xhr.status === 413) return reject(new Error(t("MTA20.Retrieval.Error.TooLarge", { name: file.name })));
+        if (xhr.status >= 400 || body.error) return reject(new Error(body.error || t("MTA20.Retrieval.Error.UploadFailed", { name: file.name, status: xhr.status })));
         done.push(file.name); resolve();
       };
-      xhr.onerror = () => reject(new Error(`Upload of ${file.name} failed (network).`));
+      xhr.onerror = () => reject(new Error(t("MTA20.Retrieval.Error.UploadNetwork", { name: file.name })));
       xhr.send(fd);
     });
   }

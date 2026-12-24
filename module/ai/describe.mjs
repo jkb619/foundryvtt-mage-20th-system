@@ -4,10 +4,12 @@
  * the Storyteller to keep or edit, never sent to the table by itself.
  */
 import { generateStructured, aiReady, AiError } from "./providers.mjs";
+import { withHouseStyle } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
 const plain = html => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
-const need = () => { if (!aiReady()) throw new AiError("Writing this needs the AI text model: Configure AI Assistant.", { kind: "config" }); };
+const need = () => { if (!aiReady()) throw new AiError(t("MTA20.Describe.Error.NoAi"), { kind: "config" }); };
 
 const STYLE = `- Original prose only, in your own words: never quote or closely paraphrase a sourcebook.
 - No real-world politics, real public figures or current events.
@@ -39,11 +41,11 @@ function itemFacts(item) {
 export async function writeItemDescription(item, { guidance = "", signal = null } = {}) {
   need();
   const type = game.i18n.localize(CONFIG.Item.typeLabels?.[item.type] ?? item.type);
-  const res = await generateStructured({ system: [ITEM_TASK], name: "item_description", schema: PARA_SCHEMA, maxTokens: 1200, light: true, signal, feature: "Descriptions and narration",
+  const res = await generateStructured({ system: withHouseStyle([ITEM_TASK], "narration"), name: "item_description", schema: PARA_SCHEMA, maxTokens: 1200, light: true, signal, feature: "Descriptions and narration",
     context: `Era: ${game.settings.get("mta20", "era") ?? "modern"}.`,
     prompt: `Item: ${item.name} (${type}).\nGame facts: ${itemFacts(item) || "none given"}.${item.actor ? `\nIt belongs to ${item.actor.name}.` : ""}${plain(item.system?.description) ? `\nThe current description (improve on it, keep its facts): ${plain(item.system.description).slice(0, 1500)}` : ""}${guidance ? `\nThe Storyteller wants: ${guidance}` : ""}` });
   const paras = (res.data?.paragraphs ?? []).map(p => String(p).trim()).filter(Boolean);
-  if (!paras.length) throw new AiError("The AI returned no description.", { kind: "request" });
+  if (!paras.length) throw new AiError(t("MTA20.Describe.Error.NoDescription"), { kind: "request" });
   return paras.map(p => `<p>${esc(p)}</p>`).join("");
 }
 
@@ -51,13 +53,13 @@ export async function writeItemDescription(item, { guidance = "", signal = null 
 export async function describeItem(item) {
   const had = !!plain(item.system?.description);
   const guidance = await foundry.applications.api.DialogV2.prompt({
-    window: { title: `Write a description: ${item.name}`, icon: "fa-solid fa-feather" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
-    content: `<p>The AI writes a short description from the item's name and traits${had ? ", building on the current text. It <b>replaces</b> the description (Undo with Ctrl+Z in the editor won't bring it back)" : ""}.</p>
-      <label class="mta-wide"><span>Anything it should include (optional)</span><textarea name="guidance" rows="3" placeholder="e.g. it once belonged to a Technocrat; it hums near ghosts"></textarea></label>`,
-    ok: { label: "Write it", icon: "fa-solid fa-feather", callback: (ev, btn) => btn.form.elements.guidance.value.trim() || " " }
+    window: { title: t("MTA20.Describe.Dialog.Title", { name: item.name }), icon: "fa-solid fa-feather" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
+    content: `<p>${t(had ? "MTA20.Describe.Dialog.IntroReplace" : "MTA20.Describe.Dialog.Intro")}</p>
+      <label class="mta-wide"><span>${t("MTA20.Describe.Dialog.GuidanceLabel")}</span><textarea name="guidance" rows="3" placeholder="${esc(t("MTA20.Describe.Dialog.GuidancePlaceholder"))}"></textarea></label>`,
+    ok: { label: "MTA20.Describe.Dialog.WriteButton", icon: "fa-solid fa-feather", callback: (ev, btn) => btn.form.elements.guidance.value.trim() || " " }
   });
   if (guidance == null) return null;
-  ui.notifications.info(`Writing a description for ${item.name}…`);
+  ui.notifications.info(t("MTA20.Describe.Writing", { name: item.name }));
   try {
     const html = await writeItemDescription(item, { guidance: guidance.trim() });
     await item.update({ "system.description": html });
@@ -96,11 +98,11 @@ export async function writeSceneNarration(scene, { guidance = "", picture = true
     try { const { referenceImage } = await import("./video.mjs"); const r = await referenceImage(bg, 768); images = [`data:${r.mime};base64,${r.data}`]; }
     catch (err) { console.warn("mta20 | narration: no map picture", err); }
   }
-  const res = await generateStructured({ system: [SCENE_TASK], name: "scene_narration", schema: NARR_SCHEMA, maxTokens: 1000, light: true, signal, images, feature: "Descriptions and narration",
+  const res = await generateStructured({ system: withHouseStyle([SCENE_TASK], "narration"), name: "scene_narration", schema: NARR_SCHEMA, maxTokens: 1000, light: true, signal, images, feature: "Descriptions and narration",
     context: `Era: ${game.settings.get("mta20", "era") ?? "modern"}.${images.length ? " The picture is the scene's map, seen from above: use it for what's there, not for the viewpoint." : ""}`,
     prompt: `${await sceneFacts(scene)}${guidance ? `\nThe Storyteller wants: ${guidance}` : ""}` });
   const text = String(res.data?.narration ?? "").trim();
-  if (!text) throw new AiError("The AI returned no narration.", { kind: "request" });
+  if (!text) throw new AiError(t("MTA20.Describe.Error.NoNarration"), { kind: "request" });
   return text;
 }
 
@@ -123,6 +125,6 @@ export async function writeCueWords(prompt, { speaker = null, signal = null } = 
   const res = await generateStructured({ system: [WORDS_TASK], name: "cue_words", schema: WORDS_SCHEMA, maxTokens: 800, light: true, signal, feature: "Cues",
     context: `Era: ${game.settings.get("mta20", "era") ?? "modern"}.`, prompt: `Speaker: ${who}\nWhat to say: ${prompt}` });
   const text = String(res.data?.spoken ?? "").trim();
-  if (!text) throw new AiError("The AI returned no words.", { kind: "request" });
+  if (!text) throw new AiError(t("MTA20.Describe.Error.NoWords"), { kind: "request" });
   return text;
 }

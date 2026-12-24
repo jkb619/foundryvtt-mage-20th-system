@@ -10,6 +10,7 @@
  * to the experience log. An update that sets experience spent itself (raising Arete after a Seeking) is left alone.
  */
 import { MTA } from "../config.mjs";
+import { t, isEnglish } from "../i18n.mjs";
 
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
 const xpOf = a => a.system?.experience ?? null;
@@ -17,15 +18,15 @@ export const xpLeft = a => { const e = xpOf(a); return e ? (e.total ?? 0) - (e.s
 
 export function registerExperience() {
   game.settings.register("mta20", "xpBackgrounds", {
-    name: "Backgrounds can be bought with experience",
-    hint: "On: raising a Background costs current rating × 3 (M20 p. 336). Off: only the Storyteller raises Backgrounds, and they cost nothing.",
+    name: "MTA20.Settings.xpBackgrounds.Name",
+    hint: "MTA20.Settings.xpBackgrounds.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   game.settings.register("mta20", "xpRoteCost", {
-    name: "Experience cost of a new rote",
-    hint: "M20 gives rotes no experience price. Choose what adding a rote to a character who pays with experience costs.",
+    name: "MTA20.Settings.xpRoteCost.Name",
+    hint: "MTA20.Settings.xpRoteCost.Hint",
     scope: "world", config: true, type: String, default: "highest",
-    choices: { free: "Free", highest: "Its highest Sphere rank", total: "All its Sphere dots added up" }
+    choices: { free: "MTA20.Settings.xpRoteCost.Choices.free", highest: "MTA20.Settings.xpRoteCost.Choices.highest", total: "MTA20.Settings.xpRoteCost.Choices.total" }
   });
 }
 
@@ -56,10 +57,11 @@ export function costBetween(kind, from, to, opts) {
 }
 
 const cap = k => k.charAt(0).toUpperCase() + k.slice(1).replace(/([A-Z])/g, " $1");
-const label = (actor, kind, key) => kind === "attribute" ? cap(key)
+// Attributes and Abilities: by key in English (as the log has always read), the localized label in other languages.
+const label = (actor, kind, key) => kind === "attribute" ? MTA.attributeLabels[key] ?? cap(key)
   : kind === "sphere" ? actor.sphereLabel?.(key) ?? MTA.sphereLabels[key]
-  : kind === "ability" ? cap(key)
-  : kind === "arete" ? (actor.system.technocratic ? "Enlightenment" : "Arete") : kind === "willpower" ? "Willpower" : key;
+  : kind === "ability" ? (isEnglish() ? cap(key) : MTA.abilityLabels[key] ?? cap(key))
+  : kind === "arete" ? t(actor.system.technocratic ? "MTA20.Experience.Enlightenment" : "MTA20.Experience.Arete") : kind === "willpower" ? t("MTA20.Experience.Willpower") : key;
 
 /** The trait changes in an actor update: [{ kind, key, path, from, to }]. */
 function traitChanges(actor, changed) {
@@ -96,14 +98,14 @@ export function chargeActorUpdate(actor, changed, options) {
   }
   const left = xpLeft(actor);
   if (net > left) {
-    ui.notifications.warn(`${actor.name} needs ${net} experience for that (${lines.join(", ")}) but has ${left} unspent.`);
+    ui.notifications.warn(t("MTA20.Experience.Warn.NeedsForThat", { name: actor.name, n: net, list: lines.join(", "), left }));
     return false;
   }
   const e = xpOf(actor);
   foundry.utils.setProperty(changed, "system.experience.spent", Math.max(0, (e.spent ?? 0) + net));
   foundry.utils.setProperty(changed, "system.experience.log", addLog(e, lines));
-  if (net > 0) ui.notifications.info(`${actor.name} spent ${net} experience: ${lines.join(", ")}. ${left - net} left.`);
-  else if (net < 0) ui.notifications.info(`${actor.name} got ${-net} experience back: ${lines.join(", ")}.`);
+  if (net > 0) ui.notifications.info(t("MTA20.Experience.Info.Spent", { name: actor.name, n: net, list: lines.join(", "), left: left - net }));
+  else if (net < 0) ui.notifications.info(t("MTA20.Experience.Info.GotBack", { name: actor.name, n: -net, list: lines.join(", ") }));
   return true;
 }
 
@@ -142,12 +144,13 @@ export function payForItem(actor, cost, what) {
 async function pay(actor, cost, what) {
   const e = xpOf(actor);
   await actor.update({ "system.experience.spent": Math.max(0, (e.spent ?? 0) + cost), "system.experience.log": addLog(e, [`${what} (${cost >= 0 ? "−" : "+"}${Math.abs(cost)})`]) });
-  ui.notifications.info(cost > 0 ? `${actor.name} spent ${cost} experience on ${what}. ${xpLeft(actor)} left.` : `${actor.name} got ${-cost} experience back: ${what}.`);
+  ui.notifications.info(cost > 0 ? t("MTA20.Experience.Info.SpentOn", { name: actor.name, n: cost, what, left: xpLeft(actor) })
+    : t("MTA20.Experience.Info.GotBack", { name: actor.name, n: -cost, list: what }));
 }
 
 /** Refuse an item change the character can't afford. Returns false to refuse. */
 export function canAfford(actor, cost, what) {
   if (cost <= 0 || cost <= xpLeft(actor)) return true;
-  ui.notifications.warn(`${actor.name} needs ${cost} experience for ${what} but has ${xpLeft(actor)} unspent.`);
+  ui.notifications.warn(t("MTA20.Experience.Warn.NeedsFor", { name: actor.name, n: cost, what, left: xpLeft(actor) }));
   return false;
 }

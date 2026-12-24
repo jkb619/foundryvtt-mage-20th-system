@@ -8,6 +8,7 @@ import { MTA } from "../config.mjs";
 import { rollPool } from "./pool.mjs";
 import { aiReady, generateStructured, usageText } from "../ai/providers.mjs";
 import { isVictorian } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -21,13 +22,17 @@ export function pathAbility(actor, path) {
   if (actor.system.abilities?.[k]) return { key: `ability.${k}`, label: MTA.abilityLabels[k] ?? want, value: actor.system.abilities[k].value };
   const sec = actor.items.find(i => i.type === "ability" && i.name.toLowerCase().replace(/\s+/g, "") === k);
   if (sec) return { key: `item.${sec.id}`, label: sec.name, value: sec.system.value };
-  return { key: null, label: want || "no Ability", value: 0 };
+  return { key: null, label: want || t("MTA20.Sorcery.NoAbility"), value: 0 };
 }
 
 /** The Path rating that can actually be used: capped by its Ability. */
 export const usableRating = (actor, path) => Math.min(path.system.value, pathAbility(actor, path).value);
 
-const witnessOptions = () => S().witnesses.map((w, i) => `<option value="${i}">${esc(w.label)}${w.loss ? ` (−${w.loss} success${w.loss > 1 ? "es" : ""})` : ""}</option>`).join("");
+const witnessOptions = () => S().witnesses.map((w, i) => `<option value="${i}">${w.loss ? t(w.loss > 1 ? "MTA20.Sorcery.WitnessLossOther" : "MTA20.Sorcery.WitnessLossOne", { label: esc(w.label), n: w.loss }) : esc(w.label)}</option>`).join("");
+/** The "Sorcerer" badge at the head of the sorcery windows and cards. */
+const badge = () => `<span class="mta-sorc-badge">${t("MTA20.Sorcery.Badge")}</span>`;
+/** "1 success" / "3 successes". */
+const successesText = n => t(n === 1 ? "MTA20.Sorcery.Ritual.SuccessesOne" : "MTA20.Sorcery.Ritual.SuccessesOther", { n });
 const hasQuintPath = actor => actor.items.some(i => i.type === "path" && /quintessence/i.test(i.name) && i.system.value > 0);
 
 /** The Aspects a Path uses: its general Aspects (or all of them) and its own. */
@@ -42,7 +47,7 @@ function aspectsOf(path) {
 /** The Path's dots for the Cast window's hover, known ones marked. */
 function pathTip(path, rating) {
   const levels = path.system.levels ?? [];
-  return `<div class="mta-sphere-tip"><b>${esc(path.name)}</b><ol>${levels.map((t, i) => `<li class="${i < rating ? "known" : ""}"><b>${"\u25CF".repeat(i + 1)}</b> ${esc(t)}</li>`).join("")}</ol>${path.system.failure ? `<p><b>Price of Failure:</b> ${esc(path.system.failure)}</p>` : ""}</div>`;
+  return `<div class="mta-sphere-tip"><b>${esc(path.name)}</b><ol>${levels.map((t, i) => `<li class="${i < rating ? "known" : ""}"><b>${"\u25CF".repeat(i + 1)}</b> ${esc(t)}</li>`).join("")}</ol>${path.system.failure ? `<p>${t("MTA20.Sorcery.PriceOfFailure", { text: esc(path.system.failure) })}</p>` : ""}</div>`;
 }
 
 /** An Aspect's whole scale, for its hover. */
@@ -69,7 +74,12 @@ const SUGGEST_SCHEMA = { type: "object", additionalProperties: false, required: 
     key: { type: "string" }, dots: { type: "integer" }, why: { type: "string" } } } } } };
 
 async function suggestAspects({ actor, path, ritual, aspects, rating, cap, simple, intent, pool }) {
-  const lines = aspects.map(a => `- ${a.key} (${a.label}): ${a.scale.map((t, i) => `${i + 1}=${t}`).join("; ")}${a.note ? ` [${a.note}]` : ""}`);
+  // The AI side stays English: the general Aspects' English labels, scales and notes where there are any.
+  const lines = aspects.map(a => {
+    const en = MTA.en?.sorcerer?.aspects?.[a.key];
+    const label = en?.label ?? a.label, scale = en?.scale ?? a.scale, note = en ? (en.note ?? "") : a.note;
+    return `- ${a.key} (${label}): ${scale.map((s, i) => `${i + 1}=${s}`).join("; ")}${note ? ` [${note}]` : ""}`;
+  });
   const prompt = [`Path: ${path.name} (usable rating ${rating}; Aspects can go up to ${cap})`,
     path.system.levels?.length ? `What each level of ${path.name} can do: ${path.system.levels.map((t, i) => `${i + 1}: ${t}`).join(" | ")}` : "",
     ritual ? `Ritual: ${ritual.name} (level ${ritual.system.level}): ${ritual.system.effect ?? ""}` : "",
@@ -84,10 +94,10 @@ async function suggestAspects({ actor, path, ritual, aspects, rating, cap, simpl
 }
 
 function suggestionHtml(s, path, cap) {
-  const rows = s.picks.map(p => `<li><b>${esc(p.label)} ${Math.min(cap, p.dots)}</b>${p.dots > cap ? ` <em>(wanted ${p.dots})</em>` : ""}: ${esc(p.why)}</li>`).join("");
-  const over = s.wanted > cap ? `<p class="mta-warn"><b>Too strong:</b> this needs level ${s.wanted}; ${esc(path.name)} goes to ${cap} here, so it's set to ${cap}. A ritual or more dots in ${esc(path.name)} would reach it.</p>` : "";
-  const wrong = !s.fits ? `<p class="mta-warn"><b>Not this Path:</b> ${esc(path.name)} can't really do this.${s.other ? ` Try ${esc(s.other)}.` : ""}</p>` : "";
-  return `${wrong}${over}${rows ? `<ul class="mta-sorc-why">${rows}</ul>` : ""}${s.note ? `<p class="mta-hint">${esc(s.note)}</p>` : ""}<p class="mta-hint">Change any of it before casting.${s.usage ? ` <small>${esc(s.usage)}</small>` : ""}</p>`;
+  const rows = s.picks.map(p => `<li><b>${esc(p.label)} ${Math.min(cap, p.dots)}</b>${p.dots > cap ? ` <em>${t("MTA20.Sorcery.Suggest.Wanted", { n: p.dots })}</em>` : ""}: ${esc(p.why)}</li>`).join("");
+  const over = s.wanted > cap ? `<p class="mta-warn">${t("MTA20.Sorcery.Suggest.TooStrong", { wanted: s.wanted, path: esc(path.name), cap })}</p>` : "";
+  const wrong = !s.fits ? `<p class="mta-warn">${s.other ? t("MTA20.Sorcery.Suggest.WrongPathTry", { path: esc(path.name), other: esc(s.other) }) : t("MTA20.Sorcery.Suggest.WrongPath", { path: esc(path.name) })}</p>` : "";
+  return `${wrong}${over}${rows ? `<ul class="mta-sorc-why">${rows}</ul>` : ""}${s.note ? `<p class="mta-hint">${esc(s.note)}</p>` : ""}<p class="mta-hint">${t("MTA20.Sorcery.Suggest.ChangeIt")}${s.usage ? ` <small>${esc(s.usage)}</small>` : ""}</p>`;
 }
 
 /**
@@ -104,31 +114,32 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
   const aspects = boost === "unique" ? [] : aspectsOf(path);
   const hung = actor.system.hung?.length ?? 0;
   const quint = actor.system.quintessence ?? 0;
-  const title = ritual ? `${ritual.name} (${path.name} ritual, level ${ritual.system.level})` : store ? `${path.name}: a spell to store in ${store.object}` : `${path.name}: cast a spell`;
+  const title = ritual ? t("MTA20.Sorcery.Cast.TitleRitual", { ritual: ritual.name, path: path.name, level: ritual.system.level })
+    : store ? t("MTA20.Sorcery.Cast.TitleStore", { path: path.name, object: store.object }) : t("MTA20.Sorcery.Cast.TitleSpell", { path: path.name });
   const content = `<form class="mta-roll-form mta-sorc-cast">
-    <p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> <b>${esc(attr.label)} (${attr.value}) + ${esc(ab.label)} (${ab.value})</b> · <span data-tooltip-html="${esc(pathTip(path, rating))}" data-tooltip-direction="UP" class="mta-sorc-tip">${esc(path.name)} ${rating}</span>${rating < path.system.value ? ` <em>(capped by ${esc(ab.label)})</em>` : ""}</p>
+    <p class="mta-dialog-lead">${badge()} <b>${esc(attr.label)} (${attr.value}) + ${esc(ab.label)} (${ab.value})</b> · <span data-tooltip-html="${esc(pathTip(path, rating))}" data-tooltip-direction="UP" class="mta-sorc-tip">${esc(path.name)} ${rating}</span>${rating < path.system.value ? ` <em>${t("MTA20.Sorcery.Cast.CappedBy", { ability: esc(ab.label) })}</em>` : ""}</p>
     ${ritual ? `<p class="mta-hint">${esc(ritual.system.effect || "")}${ritual.system.time ? ` · ${esc(ritual.system.time)}` : ""} · ${esc(S().ritualBoosts[boost] ?? "")}</p>` : ""}
-    ${aspects.length ? `<fieldset class="mta-fieldset mta-sorc-describe"><legend>Describe the spell</legend>
-      <textarea name="intent" rows="2" placeholder="What should it do? e.g. set the thug's jacket on fire from across the alley">${esc(preset?.intent ?? "")}</textarea>
-      ${aiReady() ? `<button type="button" data-suggest><i class="fa-solid fa-wand-magic-sparkles"></i> Suggest Aspects</button>`
-        : `<p class="mta-hint">Set up the AI Assistant to have the Aspects suggested from this. The description goes on the chat card either way.</p>`}
-      ${ritual ? "" : `<button type="button" data-save-spell data-tooltip="Keep these Aspects and this description under the Path, to cast again with one click"><i class="fa-solid fa-bookmark"></i> ${preset ? "Update this known spell" : "Save as a known spell"}</button>`}
+    ${aspects.length ? `<fieldset class="mta-fieldset mta-sorc-describe"><legend>${t("MTA20.Sorcery.Cast.Describe")}</legend>
+      <textarea name="intent" rows="2" placeholder="${esc(t("MTA20.Sorcery.Cast.DescribePlaceholder"))}">${esc(preset?.intent ?? "")}</textarea>
+      ${aiReady() ? `<button type="button" data-suggest><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Sorcery.Cast.SuggestButton")}</button>`
+        : `<p class="mta-hint">${t("MTA20.Sorcery.Cast.NoAi")}</p>`}
+      ${ritual ? "" : `<button type="button" data-save-spell data-tooltip="${esc(t("MTA20.Sorcery.Cast.SaveSpellTip"))}"><i class="fa-solid fa-bookmark"></i> ${t(preset ? "MTA20.Sorcery.Cast.UpdateSpell" : "MTA20.Sorcery.Cast.SaveSpell")}</button>`}
       <div data-suggestion></div></fieldset>` : ""}
-    ${aspects.length ? `<fieldset class="mta-fieldset"><legend>Aspects${simple ? " (Simplified: 1 success each, at your Path rating)" : ": 1 success per dot"}</legend><div class="mta-aspect-grid">${aspectRows(aspects, cap, simple)}</div></fieldset>` : ""}
+    ${aspects.length ? `<fieldset class="mta-fieldset"><legend>${t(simple ? "MTA20.Sorcery.Cast.AspectsSimple" : "MTA20.Sorcery.Cast.AspectsDots")}</legend><div class="mta-aspect-grid">${aspectRows(aspects, cap, simple)}</div></fieldset>` : ""}
     <div class="mta-form-row">
-      ${ritual ? "" : `<label data-tooltip="+1 difficulty per turn saved (M20 Sorcerer p. 15)">Turns saved <input type="number" name="fast" value="0" min="0" max="4"/></label>`}
-      <label data-tooltip="Sleeper witnesses take successes away (p. 15)">Sleeper witnesses <select name="witnesses">${witnessOptions()}</select></label>
-      <label data-tooltip="Other difficulty changes (tools, Merits, circumstances)">Difficulty ± <input type="number" name="mod" value="0" min="-5" max="5"/></label>
-      <label data-tooltip="Bonus or penalty dice">Dice ± <input type="number" name="dice" value="0" min="-10" max="10"/></label>
+      ${ritual ? "" : `<label data-tooltip="${esc(t("MTA20.Sorcery.Cast.TurnsSavedTip"))}">${t("MTA20.Sorcery.Cast.TurnsSaved")} <input type="number" name="fast" value="0" min="0" max="4"/></label>`}
+      <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.WitnessesTip"))}">${t("MTA20.Sorcery.Cast.Witnesses")} <select name="witnesses">${witnessOptions()}</select></label>
+      <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.DifficultyTip"))}">${t("MTA20.Sorcery.Cast.DifficultyMod")} <input type="number" name="mod" value="0" min="-5" max="5"/></label>
+      <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.DiceTip"))}">${t("MTA20.Sorcery.Cast.DiceMod")} <input type="number" name="dice" value="0" min="-10" max="10"/></label>
     </div>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="${hasQuintPath(actor) ? "With Quintessence Manipulation" : "Only resonant Tass, unless you have Quintessence Manipulation"}"><span>Quintessence or Tass</span><input type="number" name="quint" value="0" min="0" max="${quint || 20}" style="width:4em"/><em>(2 per −1)</em></label>
-      <label class="mta-check"><input type="checkbox" name="wounds" ${actor.system.woundPenalty ? "checked" : ""}/><span>Wound penalty (${actor.system.woundPenalty ?? 0})</span></label>
-      <label class="mta-check"><input type="checkbox" name="extraWp"/><span>Spend another Willpower: 1 automatic success</span></label>
-      ${ritual || store ? "" : `<label class="mta-check" data-tooltip="Prepare it now, release it later in one turn: 1 more Willpower and 1 Quintessence or Tass (p. 15)"><input type="checkbox" name="hang"/><span>Hang it for later</span></label>`}
+      <label class="mta-check" data-tooltip="${esc(t(hasQuintPath(actor) ? "MTA20.Sorcery.Cast.QuintTipPath" : "MTA20.Sorcery.Cast.QuintTipTass"))}"><span>${t("MTA20.Sorcery.Cast.Quint")}</span><input type="number" name="quint" value="0" min="0" max="${quint || 20}" style="width:4em"/><em>${t("MTA20.Sorcery.Cast.QuintRate")}</em></label>
+      <label class="mta-check"><input type="checkbox" name="wounds" ${actor.system.woundPenalty ? "checked" : ""}/><span>${t("MTA20.Sorcery.Cast.Wounds", { n: actor.system.woundPenalty ?? 0 })}</span></label>
+      <label class="mta-check"><input type="checkbox" name="extraWp"/><span>${t("MTA20.Sorcery.Cast.ExtraWp")}</span></label>
+      ${ritual || store ? "" : `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.HangTip"))}"><input type="checkbox" name="hang"/><span>${t("MTA20.Sorcery.Cast.Hang")}</span></label>`}
     </div>
     <div class="mta-sorc-summary" data-summary></div>
-    <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> <a data-reference="sorcerer aspects">Aspect scales</a> · <a data-reference="sorcerer complications">witnesses, hanging, fast casting</a></p>
+    <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> <a data-reference="sorcerer aspects">${t("MTA20.Sorcery.Cast.RefAspects")}</a> · <a data-reference="sorcerer complications">${t("MTA20.Sorcery.Cast.RefComplications")}</a></p>
   </form>`;
   const compute = f => {
     const chosen = aspects.map(a => ({ ...a, v: simple ? (f[`aspect.${a.key}`] ? rating : 0) : num(f[`aspect.${a.key}`]) })).filter(a => a.v > 0);
@@ -153,9 +164,9 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
   const fitWarning = c => {
     if (!c.level || ritual) return "";
     const maxRoll = c.pool + (c.extraWp ? 1 : 0);
-    const fixes = `Drop an Aspect a dot, cut the witnesses, add Quintessence or Tass, or perform a ritual of ${esc(path.name)} instead.`;
-    if (c.needed > maxRoll) return `<p class="mta-warn"><b>Out of reach:</b> ${c.needed} successes from ${maxRoll} dice can't happen. ${fixes}</p>`;
-    if (c.needed > c.expected + 0.5) return `<p class="mta-warn"><b>Long shot:</b> about ${c.expected.toFixed(1)} successes expected for ${c.needed} needed. ${fixes}</p>`;
+    const fixes = t("MTA20.Sorcery.Cast.Fixes", { path: esc(path.name) });
+    if (c.needed > maxRoll) return `<p class="mta-warn">${t("MTA20.Sorcery.Cast.OutOfReach", { n: c.needed, dice: maxRoll, fixes })}</p>`;
+    if (c.needed > c.expected + 0.5) return `<p class="mta-warn">${t("MTA20.Sorcery.Cast.LongShot", { expected: c.expected.toFixed(1), n: c.needed, fixes })}</p>`;
     return "";
   };
   const { DialogV2 } = foundry.applications.api;
@@ -165,11 +176,15 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
       const el = dialog.element, form = el.querySelector("form");
       const update = () => {
         const c = compute(new foundry.applications.ux.FormDataExtended(form).object);
-        el.querySelector("[data-summary]").innerHTML = `<p><b>Level ${c.level || "—"}</b> · <b>${c.needed}</b> success${c.needed === 1 ? "" : "es"} needed${c.witnessLoss ? ` (${c.cost} + ${c.witnessLoss} for witnesses)` : ""}
-          · difficulty <b>${c.diff}</b>${c.diff !== c.base ? ` <em>(${c.base} base)</em>` : ""} · <b>${c.pool}</b> dice · <b>${c.wp}</b> Willpower
-          · ${ritual ? esc(ritual.system.time || `${ritual.system.level * 10} minutes`) : `${c.turns} turn${c.turns === 1 ? "" : "s"}`}</p>
-          ${c.diff > 10 ? `<p class="mta-warn">Above difficulty 10: each step beyond costs one more success.</p>` : ""}
-          ${!ritual && c.level === 0 ? `<p class="mta-warn">Choose at least one Aspect.</p>` : ""}${fitWarning(c)}`;
+        const one = c.needed === 1;
+        const needed = c.witnessLoss ? t(one ? "MTA20.Sorcery.Cast.NeededWitnessesOne" : "MTA20.Sorcery.Cast.NeededWitnessesOther", { n: c.needed, cost: c.cost, loss: c.witnessLoss })
+          : t(one ? "MTA20.Sorcery.Cast.NeededOne" : "MTA20.Sorcery.Cast.NeededOther", { n: c.needed });
+        const diffText = c.diff !== c.base ? t("MTA20.Sorcery.Cast.DifficultyBase", { diff: c.diff, base: c.base }) : t("MTA20.Sorcery.Cast.Difficulty", { diff: c.diff });
+        el.querySelector("[data-summary]").innerHTML = `<p>${t("MTA20.Sorcery.Cast.Level", { level: c.level || "—" })} · ${needed}
+          · ${diffText} · ${t("MTA20.Sorcery.Cast.Dice", { n: c.pool })} · ${t("MTA20.Sorcery.Cast.Willpower", { n: c.wp })}
+          · ${ritual ? esc(ritual.system.time || t("MTA20.Sorcery.Cast.Minutes", { n: ritual.system.level * 10 })) : t(c.turns === 1 ? "MTA20.Sorcery.Cast.TurnOne" : "MTA20.Sorcery.Cast.TurnOther", { n: c.turns })}</p>
+          ${c.diff > 10 ? `<p class="mta-warn">${t(c.diff - 10 > 1 ? "MTA20.Sorcery.Cast.Above10Other" : "MTA20.Sorcery.Cast.Above10One", { n: Math.max(1, c.diff - 10) })}</p>` : ""}
+          ${!ritual && c.level === 0 ? `<p class="mta-warn">${t("MTA20.Sorcery.Cast.ChooseAspect")}</p>` : ""}${fitWarning(c)}`;
       };
       let suggestedName = preset?.name ?? "";
       if (preset?.dots) for (const a of aspects) {
@@ -180,21 +195,21 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
       el.querySelector("[data-save-spell]")?.addEventListener("click", async () => {
         const f = new foundry.applications.ux.FormDataExtended(form).object;
         const dots = Object.fromEntries(aspects.map(a => [a.key, simple ? (f[`aspect.${a.key}`] ? rating : 0) : num(f[`aspect.${a.key}`])]).filter(([, v]) => v > 0));
-        if (!Object.keys(dots).length) return ui.notifications.warn("Choose at least one Aspect to save.");
+        if (!Object.keys(dots).length) return ui.notifications.warn(t("MTA20.Sorcery.Cast.ChooseAspectToSave"));
         const intent = String(f.intent ?? "").trim();
-        const name = await foundry.applications.api.DialogV2.prompt({ window: { title: "Name this spell" }, classes: ["mta20", "mta-dialog"],
-          content: `<label>Name <input type="text" name="name" value="${esc(suggestedName || intent.split(/[.,;]/)[0].slice(0, 40) || `${path.name} spell`)}" autofocus/></label>`,
-          ok: { label: "Save", callback: (e, b) => b.form.elements.name.value.trim() }, rejectClose: false });
+        const name = await foundry.applications.api.DialogV2.prompt({ window: { title: "MTA20.Sorcery.Cast.NameTitle" }, classes: ["mta20", "mta-dialog"],
+          content: `<label>${t("MTA20.Common.Name")} <input type="text" name="name" value="${esc(suggestedName || intent.split(/[.,;]/)[0].slice(0, 40) || t("MTA20.Sorcery.Cast.DefaultSpellName", { path: path.name }))}" autofocus/></label>`,
+          ok: { label: "MTA20.Common.Save", callback: (e, b) => b.form.elements.name.value.trim() }, rejectClose: false });
         if (!name) return;
         await saveKnownSpell(path, { id: preset?.id, name, intent, dots });
         suggestedName = name;
-        ui.notifications.info(`${name} saved under ${path.name}.`);
+        ui.notifications.info(t("MTA20.Sorcery.Cast.Saved", { name, path: path.name }));
       });
       el.querySelector("[data-suggest]")?.addEventListener("click", async ev => {
         const btn = ev.currentTarget, out = el.querySelector("[data-suggestion]");
         const intent = form.elements.intent.value.trim();
-        if (!intent) { out.innerHTML = `<p class="mta-warn">Describe what the spell should do first.</p>`; return; }
-        btn.disabled = true; out.innerHTML = `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> Working out the Aspects…</p>`;
+        if (!intent) { out.innerHTML = `<p class="mta-warn">${t("MTA20.Sorcery.Suggest.DescribeFirst")}</p>`; return; }
+        btn.disabled = true; out.innerHTML = `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.Sorcery.Suggest.Working")}</p>`;
         try {
           const s = await suggestAspects({ actor, path, ritual, aspects, rating, cap, simple, intent, pool: attr.value + ab.value });
           for (const a of aspects) {
@@ -207,31 +222,31 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
           out.innerHTML = suggestionHtml(s, path, cap);
         } catch (err) {
           console.warn("mta20 | sorcery suggest", err);
-          out.innerHTML = `<p class="mta-warn">The AI couldn't suggest Aspects: ${esc(err.message ?? err)}</p>`;
+          out.innerHTML = `<p class="mta-warn">${t("MTA20.Sorcery.Suggest.Failed", { error: esc(err.message ?? err) })}</p>`;
         } finally { btn.disabled = false; }
       });
     },
-    buttons: [{ action: "cast", label: ritual ? "Perform" : "Cast", icon: "fa-solid fa-hand-sparkles", default: true,
+    buttons: [{ action: "cast", label: ritual ? "MTA20.Sorcery.Cast.Perform" : "MTA20.Sorcery.Cast.Cast", icon: "fa-solid fa-hand-sparkles", default: true,
       callback: (event, button) => compute(new foundry.applications.ux.FormDataExtended(button.form).object) },
-    { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
+    { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   return r && typeof r === "object" ? { ...r, attr, ab, rating } : null;
 }
 
 async function payWillpower(actor, n) {
   const wp = actor.system.willpower;
-  if (wp.value < n) { ui.notifications.warn(`${actor.name} needs ${n} Willpower for this and has ${wp.value}.`); return false; }
+  if (wp.value < n) { ui.notifications.warn(t("MTA20.Sorcery.Warn.NeedWillpower", { name: actor.name, n, have: wp.value })); return false; }
   await actor.update({ "system.willpower.value": wp.value - n });
   return true;
 }
 
 /** Cast a spell of a Path (or hang it). */
 export async function castPath(actor, path, opts = {}) {
-  if (!path.system.spells) return ui.notifications.info(`${path.name} works through rituals: perform one of its rituals.`);
-  if (usableRating(actor, path) < 1) return ui.notifications.warn(`${actor.name} can't use ${path.name}: it needs at least one dot, and its Ability (${pathAbility(actor, path).label}) at least as high.`);
+  if (!path.system.spells) return ui.notifications.info(t("MTA20.Sorcery.Warn.RitualsOnly", { path: path.name }));
+  if (usableRating(actor, path) < 1) return ui.notifications.warn(t("MTA20.Sorcery.Warn.CantUse", { name: actor.name, path: path.name, ability: pathAbility(actor, path).label }));
   const c = await castDialog(actor, path, opts);
   if (!c) return null;
-  if (c.level === 0) return ui.notifications.warn("Choose at least one Aspect.");
+  if (c.level === 0) return ui.notifications.warn(t("MTA20.Sorcery.Cast.ChooseAspect"));
   if (opts.preset?.name) c.spellName = opts.preset.name;
   if (opts.store) c.store = opts.store;
   return resolveCast(actor, path, c, null);
@@ -260,43 +275,43 @@ export function forgetKnown(path, id) {
 /** Perform a ritual. */
 export async function castRitual(actor, ritual) {
   const path = actor.items.find(i => i.type === "path" && i.name.toLowerCase() === ritual.system.path.toLowerCase());
-  if (!path) return ui.notifications.warn(`${actor.name} doesn't have the ${ritual.system.path || "matching"} Path for this ritual.`);
+  if (!path) return ui.notifications.warn(ritual.system.path ? t("MTA20.Sorcery.Warn.NoPath", { name: actor.name, path: ritual.system.path }) : t("MTA20.Sorcery.Warn.NoMatchingPath", { name: actor.name }));
   const rating = usableRating(actor, path);
-  if (ritual.system.level > rating && ritual.system.boost !== "rank") return ui.notifications.warn(`${ritual.name} is level ${ritual.system.level}; ${actor.name}'s ${path.name} is ${rating}.`);
+  if (ritual.system.level > rating && ritual.system.boost !== "rank") return ui.notifications.warn(t("MTA20.Sorcery.Warn.RitualTooHigh", { ritual: ritual.name, level: ritual.system.level, name: actor.name, path: path.name, rating }));
   const c = await castDialog(actor, path, { ritual });
   if (!c) return null;
   return resolveCast(actor, path, c, ritual);
 }
 
 async function resolveCast(actor, path, c, ritual) {
-  if (c.q > 0 && !hasQuintPath(actor) && !c.hang) ui.notifications.info("Quintessence spent as resonant Tass (without Quintessence Manipulation, raw Quintessence can't be used).");
-  if (c.hang && (actor.system.quintessence ?? 0) < Math.max(1, c.q) + 1 && c.q === 0) ui.notifications.info("Hanging a spell also needs 1 Quintessence or a dram of suitable Tass: noted on the card.");
+  if (c.q > 0 && !hasQuintPath(actor) && !c.hang) ui.notifications.info(t("MTA20.Sorcery.Warn.TassInstead"));
+  if (c.hang && (actor.system.quintessence ?? 0) < Math.max(1, c.q) + 1 && c.q === 0) ui.notifications.info(t("MTA20.Sorcery.Warn.HangNeedsQuint"));
   // Willpower first (the extra point for an automatic success is spent by the roll).
   if (!(await payWillpower(actor, c.wp - (c.extraWp ? 1 : 0)))) return null;
   if (c.q) await actor.update({ "system.quintessence": Math.max(0, (actor.system.quintessence ?? 0) - c.q) });
-  const name = ritual?.name ?? (c.spellName ? `${c.spellName} (${path.name})` : path.name);
+  const name = ritual?.name ?? (c.spellName ? t("MTA20.Sorcery.Roll.SpellName", { spell: c.spellName, path: path.name }) : path.name);
   const aspectText = c.chosen.map(a => `${a.label} ${a.v}`).join(", ");
-  const notes = [aspectText, c.fast ? `fast cast (−${c.fast} turn${c.fast > 1 ? "s" : ""})` : "", c.witnessLoss ? `witnesses −${c.witnessLoss}` : "",
-    c.q ? `${c.q} Quintessence` : "", c.mod ? `difficulty ${c.mod > 0 ? "+" : ""}${c.mod}` : ""].filter(Boolean);
+  const notes = [aspectText, c.fast ? t(c.fast > 1 ? "MTA20.Sorcery.Roll.FastCastOther" : "MTA20.Sorcery.Roll.FastCastOne", { n: c.fast }) : "", c.witnessLoss ? t("MTA20.Sorcery.Roll.WitnessLoss", { n: c.witnessLoss }) : "",
+    c.q ? t("MTA20.Sorcery.Roll.Quintessence", { n: c.q }) : "", c.mod ? t("MTA20.Sorcery.Roll.DifficultyMod", { mod: `${c.mod > 0 ? "+" : ""}${c.mod}` }) : ""].filter(Boolean);
   const r = await rollPool({
-    actor, title: c.hang ? `${name} (hung)` : c.store ? `${name} (stored in ${c.store.object})` : name, kind: "sorcery",
-    subtitle: `${ritual ? `Ritual, level ${ritual.system.level}` : `Spell, level ${c.level}`} · ${notes.join(" · ")}`,
+    actor, title: c.hang ? t("MTA20.Sorcery.Roll.Hung", { name }) : c.store ? t("MTA20.Sorcery.Roll.Stored", { name, object: c.store.object }) : name, kind: "sorcery",
+    subtitle: `${ritual ? t("MTA20.Sorcery.Roll.RitualLevel", { level: ritual.system.level }) : t("MTA20.Sorcery.Roll.SpellLevel", { level: c.level })} · ${notes.join(" · ")}`,
     pool: c.pool, difficulty: c.diff, needed: c.needed, willpower: c.extraWp,
     parts: [{ label: c.attr.label, value: c.attr.value }, { label: c.ab.label, value: c.ab.value }],
     flags: { sorcery: { path: path.name, ritual: ritual?.name ?? null, level: c.level, aspects: Object.fromEntries(c.chosen.map(a => [a.label, a.v])) } }
   });
   const extra = [];
   if (c.intent) extra.push(`<p class="mta-hint"><i>${esc(c.intent)}</i></p>`);
-  if (r.outcome === "botch" && path.system.failure) extra.push(`<p class="mta-paradox"><b>Price of Failure:</b> ${esc(path.system.failure)}</p>`);
-  if (r.outcome === "success" && c.chosen.length) extra.push(`<p class="mta-note"><b>Takes effect:</b> ${esc(aspectText)}</p>`);
+  if (r.outcome === "botch" && path.system.failure) extra.push(`<p class="mta-paradox">${t("MTA20.Sorcery.PriceOfFailure", { text: esc(path.system.failure) })}</p>`);
+  if (r.outcome === "success" && c.chosen.length) extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Roll.TakesEffect", { text: esc(aspectText) })}</p>`);
   if (r.outcome === "success" && c.hang) {
     const hung = [...(actor.system.hung ?? []), { id: foundry.utils.randomID(), name, path: path.name, level: c.level, successes: r.successes, note: [aspectText, c.intent].filter(Boolean).join(" · ") }];
     await actor.update({ "system.hung": hung });
-    extra.push(`<p class="mta-note">Hung, ready to release in one turn from the Numina tab. Every two hung spells add +1 difficulty to all rolls.</p>`);
+    extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Roll.HungNote")}</p>`);
   }
   if (r.outcome === "success" && c.store) {
     const item = await storeInObject(actor, path, c, r, name, aspectText);
-    extra.push(`<p class="mta-note">Stored in <b>${esc(item.name)}</b>. Trigger: ${esc(c.store.trigger || "—")}. Anyone who performs it releases the spell; it doesn't count as a hung spell.</p>`);
+    extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Roll.StoredNote", { name: esc(item.name), trigger: esc(c.store.trigger || "—") })}</p>`);
   }
   if (extra.length) await appendHtml(r.message, extra.join(""));
   if (!c.hang && !c.store) playLook(actor, path.name, Math.max(1, c.level), r.outcome, r.successes, ritual ? "ritual" : "path");
@@ -338,7 +353,7 @@ export async function releaseHung(actor, id) {
   await actor.update({ "system.hung": actor.system.hung.filter(x => x.id !== id) });
   playLook(actor, h.path, Math.max(1, h.level), "success", h.successes);
   return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor }),
-    content: `<div class="mta-card"><h3><span class="mta-sorc-badge">Sorcerer</span> ${esc(h.name)} is released</h3><p>${esc(h.path)}, level ${h.level}: ${esc(h.note)} (${h.successes} success${h.successes === 1 ? "" : "es"}). It takes effect this turn.</p></div>`,
+    content: `<div class="mta-card"><h3>${badge()} ${t("MTA20.Sorcery.Release.Released", { name: esc(h.name) })}</h3><p>${t(h.successes === 1 ? "MTA20.Sorcery.Release.TextOne" : "MTA20.Sorcery.Release.TextOther", { path: esc(h.path), level: h.level, note: esc(h.note), n: h.successes })}</p></div>`,
     flags: { mta20: { kind: "sorcery-release" } } });
 }
 
@@ -346,30 +361,30 @@ export async function releaseHung(actor, id) {
 export async function usePhenomenon(actor, phen) {
   const wpMax = actor.system.willpower?.max ?? 0;
   const cap = Math.min(phen.system.value, Math.floor(wpMax / 2));
-  if (cap < 1) return ui.notifications.warn(`${actor.name} can't use ${phen.name}: phenomena are capped at half Willpower (${Math.floor(wpMax / 2)}).`);
+  if (cap < 1) return ui.notifications.warn(t("MTA20.Sorcery.Warn.PhenomenonCap", { name: actor.name, phen: phen.name, n: Math.floor(wpMax / 2) }));
   const levels = (phen.system.levels ?? []);
   const content = `<form class="mta-roll-form mta-sorc-cast">
-    <p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> <b>Willpower (${wpMax})</b> · ${esc(phen.name)} ${phen.system.value}${cap < phen.system.value ? ` <em>(usable at ${cap})</em>` : ""}</p>
+    <p class="mta-dialog-lead">${badge()} <b>${t("MTA20.Sorcery.Phenomenon.Willpower", { n: wpMax })}</b> · ${esc(phen.name)} ${phen.system.value}${cap < phen.system.value ? ` <em>${t("MTA20.Sorcery.Phenomenon.UsableAt", { n: cap })}</em>` : ""}</p>
     <div class="mta-form-row">
-      <label>Level <select name="level">${Array.from({ length: cap }, (_, i) => `<option value="${i + 1}" ${i + 1 === cap ? "selected" : ""}>${i + 1}${levels[i] ? `: ${esc(levels[i]).slice(0, 80)}` : ""}</option>`).join("")}</select></label>
-      <label>Successes needed <input type="number" name="needed" value="1" min="1" max="20"/></label>
-      <label>Difficulty ± <input type="number" name="mod" value="0" min="-5" max="5"/></label>
+      <label>${t("MTA20.Sorcery.Phenomenon.Level")} <select name="level">${Array.from({ length: cap }, (_, i) => `<option value="${i + 1}" ${i + 1 === cap ? "selected" : ""}>${i + 1}${levels[i] ? `: ${esc(levels[i]).slice(0, 80)}` : ""}</option>`).join("")}</select></label>
+      <label>${t("MTA20.Sorcery.Phenomenon.SuccessesNeeded")} <input type="number" name="needed" value="1" min="1" max="20"/></label>
+      <label>${t("MTA20.Sorcery.Cast.DifficultyMod")} <input type="number" name="mod" value="0" min="-5" max="5"/></label>
     </div>
-    <p class="mta-hint">Costs 1 Willpower (${actor.system.willpower.value} left); difficulty = level + 3, never below 3.</p>
+    <p class="mta-hint">${t("MTA20.Sorcery.Phenomenon.Hint", { n: actor.system.willpower.value })}</p>
   </form>`;
   const { DialogV2 } = foundry.applications.api;
   const f = await DialogV2.wait({ window: { title: `${actor.name}: ${phen.name}`, icon: "fa-solid fa-eye" }, classes: ["mta20", "mta-dialog"], position: { width: 520 }, content, rejectClose: false,
-    buttons: [{ action: "use", label: "Use", icon: "fa-solid fa-eye", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
-      { action: "cancel", label: "Cancel", callback: () => false }] });
+    buttons: [{ action: "use", label: "MTA20.Sorcery.Phenomenon.Use", icon: "fa-solid fa-eye", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
+      { action: "cancel", label: "MTA20.Common.Cancel", callback: () => false }] });
   if (!f || typeof f !== "object") return null;
   if (!(await payWillpower(actor, 1))) return null;
   const level = num(f.level, 1);
   const diff = Math.max(S().floor, level + S().psychicDifficulty + num(f.mod));
-  const r = await rollPool({ actor, title: phen.name, kind: "sorcery", subtitle: `Psychic phenomenon, level ${level}`, pool: wpMax, difficulty: diff, needed: num(f.needed, 1),
-    parts: [{ label: "Willpower", value: wpMax }], flags: { sorcery: { phenomenon: phen.name, level } } });
+  const r = await rollPool({ actor, title: phen.name, kind: "sorcery", subtitle: t("MTA20.Sorcery.Phenomenon.Subtitle", { level }), pool: wpMax, difficulty: diff, needed: num(f.needed, 1),
+    parts: [{ label: t("MTA20.Sorcery.Phenomenon.WillpowerPart"), value: wpMax }], flags: { sorcery: { phenomenon: phen.name, level } } });
   const extra = [];
-  if (r.outcome === "success" && levels[level - 1]) extra.push(`<p class="mta-note"><b>Level ${level}:</b> ${esc(levels[level - 1])}</p>`);
-  if (r.outcome === "botch") extra.push(`<p class="mta-paradox"><b>Botch:</b> ${esc(phen.system.botch || "Something goes wrong")}. And a headache that lasts for days.</p>`);
+  if (r.outcome === "success" && levels[level - 1]) extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Phenomenon.LevelText", { level, text: esc(levels[level - 1]) })}</p>`);
+  if (r.outcome === "botch") extra.push(`<p class="mta-paradox">${t("MTA20.Sorcery.Phenomenon.Botch", { text: esc(phen.system.botch || t("MTA20.Sorcery.Phenomenon.SomethingWrong")) })}</p>`);
   if (extra.length) await appendHtml(r.message, extra.join(""));
   playLook(actor, phen.name, level, r.outcome, r.successes, "psychic");
   return r;
@@ -413,18 +428,18 @@ async function sampleRituals(actor, path) {
 /** Ask for a ritual, show it, and add it to the sorcerer (and optionally the world's Items). */
 export async function createRitual(actor, path) {
   const { DialogV2 } = foundry.applications.api;
-  if (!aiReady()) return ui.notifications.warn("Set up the AI Assistant first (Game Settings → Mage: The Ascension → AI Assistant).");
+  if (!aiReady()) return ui.notifications.warn(t("MTA20.Sorcery.Ritual.NoAi"));
   const rating = usableRating(actor, path);
-  const levels = [`<option value="0">Let the AI choose (up to ${Math.max(1, rating)})</option>`, ...[1, 2, 3, 4, 5].map(l => `<option value="${l}">${l}${l > rating ? " (above your rating)" : ""}</option>`)].join("");
-  const boosts = `<option value="">Let the AI choose</option>${Object.entries(S().ritualBoosts).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}`;
+  const levels = [`<option value="0">${t("MTA20.Sorcery.Ritual.LetAiLevel", { n: Math.max(1, rating) })}</option>`, ...[1, 2, 3, 4, 5].map(l => `<option value="${l}">${l > rating ? t("MTA20.Sorcery.Ritual.AboveRating", { n: l }) : l}</option>`)].join("");
+  const boosts = `<option value="">${t("MTA20.Sorcery.Ritual.LetAi")}</option>${Object.entries(S().ritualBoosts).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}`;
   const ask = await DialogV2.wait({
-    window: { title: `${path.name}: create a ritual`, icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog", "mta-sorc-ai"], position: { width: 560 }, rejectClose: false,
-    content: `<form class="mta-roll-form"><p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> <b>${esc(path.name)} ${rating}</b> · a new ritual from a description</p>
-      <label>What should the ritual do?<textarea name="desc" rows="4" placeholder="e.g. ${isVictorian() ? "a slow-burning curse on a rival's carriage that makes it fail at the worst moment" : "a slow-burning curse on a rival's car that makes it fail at the worst moment"}"></textarea></label>
-      <div class="mta-form-row"><label>Level <select name="level">${levels}</select></label><label>Stronger than a spell by <select name="boost">${boosts}</select></label></div>
-      <p class="mta-hint">The AI writes it to the M20 Sorcerer ritual rules, using this Path's levels and sample rituals. You can edit it before adding it.</p></form>`,
-    buttons: [{ action: "make", label: "Create", icon: "fa-solid fa-wand-magic-sparkles", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
+    window: { title: t("MTA20.Sorcery.Ritual.CreateTitle", { path: path.name }), icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog", "mta-sorc-ai"], position: { width: 560 }, rejectClose: false,
+    content: `<form class="mta-roll-form"><p class="mta-dialog-lead">${badge()} <b>${esc(path.name)} ${rating}</b> · ${t("MTA20.Sorcery.Ritual.FromDescription")}</p>
+      <label>${t("MTA20.Sorcery.Ritual.WhatDo")}<textarea name="desc" rows="4" placeholder="${esc(t(isVictorian() ? "MTA20.Sorcery.Ritual.PlaceholderVictorian" : "MTA20.Sorcery.Ritual.Placeholder"))}"></textarea></label>
+      <div class="mta-form-row"><label>${t("MTA20.Sorcery.Ritual.Level")} <select name="level">${levels}</select></label><label>${t("MTA20.Sorcery.Ritual.Boost")} <select name="boost">${boosts}</select></label></div>
+      <p class="mta-hint">${t("MTA20.Sorcery.Ritual.CreateHint")}</p></form>`,
+    buttons: [{ action: "make", label: "MTA20.Common.Create", icon: "fa-solid fa-wand-magic-sparkles", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!ask || !String(ask.desc ?? "").trim()) return null;
   const samples = await sampleRituals(actor, path);
@@ -435,32 +450,34 @@ export async function createRitual(actor, path) {
     num(ask.level) ? `Make it level ${num(ask.level)}.` : `Choose the level; prefer one the sorcerer can learn (at most ${Math.max(1, rating)}).`,
     ask.boost ? `Its boost must be "${ask.boost}".` : "",
     `The player wants: ${String(ask.desc).trim().slice(0, 1500)}`].filter(Boolean).join("\n\n");
-  const note = ui.notifications.info(`Writing a ${path.name} ritual…`, { permanent: true });
+  const note = ui.notifications.info(t("MTA20.Sorcery.Ritual.Writing", { path: path.name }), { permanent: true });
   let d, usage = "";
   try {
     const res = await generateStructured({ system: [RITUAL_TASK], name: "sorcerer_ritual", schema: RITUAL_SCHEMA, maxTokens: 2000, prompt });
     d = res.data ?? {}; usage = usageText(res);
   } catch (err) {
     console.warn("mta20 | create ritual", err);
-    return ui.notifications.error(`The AI couldn't write the ritual: ${err.message ?? err}`);
+    return ui.notifications.error(t("MTA20.Sorcery.Ritual.Failed", { error: err.message ?? err }));
   } finally { note?.remove?.(); }
   const level = Math.max(1, Math.min(5, num(d.level, 1)));
-  const data = { name: String(d.name || `${path.name} ritual`).slice(0, 80), type: "ritual", img: "systems/mta20/assets/icons/ritual.svg",
-    system: { path: path.name, level, time: d.time || `${level * 10} minutes`, boost: ["rank", "successes", "unique"].includes(d.boost) ? d.boost : "unique",
+  const data = { name: String(d.name || t("MTA20.Sorcery.Ritual.DefaultName", { path: path.name })).slice(0, 80), type: "ritual", img: "systems/mta20/assets/icons/ritual.svg",
+    system: { path: path.name, level, time: d.time || t("MTA20.Sorcery.Cast.Minutes", { n: level * 10 }), boost: ["rank", "successes", "unique"].includes(d.boost) ? d.boost : "unique",
       successes: Math.max(1, Math.min(10, num(d.successes, 1))), difficulty: Math.max(0, Math.min(10, num(d.difficulty, 0))), effect: d.effect ?? "",
-      description: `${d.html ?? ""}<p class="mta-hint"><em>Created with the AI from: ${esc(String(ask.desc).trim())}</em></p>` } };
+      description: `${d.html ?? ""}<p class="mta-hint"><em>${t("MTA20.Sorcery.Ritual.CreatedFrom", { text: esc(String(ask.desc).trim()) })}</em></p>` } };
   const fb = S().freebies;
-  const preview = `<div class="mta-sorc-ritual-preview"><h3>${esc(data.name)} <small>(${esc(path.name)} ritual, level ${level})</small></h3>
+  const learn = { freebies: fb.ritual, level, path: esc(path.name), name: esc(actor.name), rating,
+    attr: esc(MTA.attributeLabels[actor.system.casting?.attribute] ?? t("MTA20.Sorcery.Ritual.CastingAttribute")), ability: esc(pathAbility(actor, path).label) };
+  const preview = `<div class="mta-sorc-ritual-preview"><h3>${esc(data.name)} <small>${t("MTA20.Sorcery.Ritual.PreviewSub", { path: esc(path.name), level })}</small></h3>
     <p><b>${esc(data.system.effect)}</b></p>${d.html ?? ""}
-    <p class="mta-hint">${esc(data.system.time)} · ${esc(S().ritualBoosts[data.system.boost] ?? "")}${data.system.boost === "unique" ? ` · ${data.system.successes} success${data.system.successes === 1 ? "" : "es"}` : ""}${data.system.difficulty ? ` · difficulty ${data.system.difficulty}` : ""}</p>
-    ${level > rating ? `<p class="mta-warn">Level ${level} is above ${esc(actor.name)}'s ${esc(path.name)} (${rating}): it can't be performed yet.</p>` : ""}
+    <p class="mta-hint">${esc(data.system.time)} · ${esc(S().ritualBoosts[data.system.boost] ?? "")}${data.system.boost === "unique" ? ` · ${successesText(data.system.successes)}` : ""}${data.system.difficulty ? ` · ${t("MTA20.Sorcery.Ritual.Difficulty", { n: data.system.difficulty })}` : ""}</p>
+    ${level > rating ? `<p class="mta-warn">${t("MTA20.Sorcery.Ritual.TooHigh", { level, name: esc(actor.name), path: esc(path.name), rating })}</p>` : ""}
     ${d.note ? `<p class="mta-hint">${esc(d.note)}</p>` : ""}
-    <p class="mta-hint"><b>Learning it</b> from a teacher or a text: ${fb.ritual} freebie points at creation, or ${level} XP in play (p. 105). <b>Inventing it</b> in the story (p. 17): ${esc(path.name)} above ${level}${rating > level ? "" : ` <em>(${esc(actor.name)} has ${rating})</em>`}, a month of research per level, then one ${esc(MTA.attributeLabels[actor.system.casting?.attribute] ?? "casting Attribute")} + ${esc(pathAbility(actor, path).label)} roll at difficulty 9 needing 3 successes. ${usage ? `<small>${esc(usage)}</small>` : ""}</p></div>`;
+    <p class="mta-hint">${t(rating > level ? "MTA20.Sorcery.Ritual.Learn" : "MTA20.Sorcery.Ritual.LearnHas", learn)} ${usage ? `<small>${esc(usage)}</small>` : ""}</p></div>`;
   const choice = await DialogV2.wait({
-    window: { title: `New ritual: ${data.name}`, icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 600 }, rejectClose: false, content: preview,
-    buttons: [{ action: "actor", label: `Add to ${actor.name}`, icon: "fa-solid fa-user-plus", default: true },
-      ...(game.user.isGM || game.user.can("ITEM_CREATE") ? [{ action: "both", label: "Add, and save to Items", icon: "fa-solid fa-box-archive" }] : []),
-      { action: "cancel", label: "Discard", icon: "fa-solid fa-xmark", callback: () => false }]
+    window: { title: t("MTA20.Sorcery.Ritual.NewTitle", { name: data.name }), icon: "fa-solid fa-scroll" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 600 }, rejectClose: false, content: preview,
+    buttons: [{ action: "actor", label: t("MTA20.Sorcery.Ritual.AddTo", { name: actor.name }), icon: "fa-solid fa-user-plus", default: true },
+      ...(game.user.isGM || game.user.can("ITEM_CREATE") ? [{ action: "both", label: "MTA20.Sorcery.Ritual.AddAndSave", icon: "fa-solid fa-box-archive" }] : []),
+      { action: "cancel", label: "MTA20.Sorcery.Ritual.Discard", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!choice || choice === "cancel") return null;
   const [made] = await actor.createEmbeddedDocuments("Item", [data]);
@@ -469,7 +486,7 @@ export async function createRitual(actor, path) {
     folder ??= await Folder.implementation.create({ name: "Sorcerer Rituals", type: "Item", color: "#2f7f78" });
     await Item.implementation.create({ ...data, folder: folder.id });
   }
-  ui.notifications.info(`${data.name} added to ${actor.name}${choice === "both" ? " and to the Items sidebar (Sorcerer Rituals)" : ""}.`);
+  ui.notifications.info(t(choice === "both" ? "MTA20.Sorcery.Ritual.AddedAndSaved" : "MTA20.Sorcery.Ritual.Added", { ritual: data.name, name: actor.name }));
   return made;
 }
 
@@ -483,19 +500,19 @@ const productKind = path => PRODUCT[Object.keys(PRODUCT).find(k => path.name.toL
 /** After a successful Store Spell: choose the object, the trigger and the spell, then cast the spell into it. */
 async function storeSpellFollowUp(actor, path) {
   const { DialogV2 } = foundry.applications.api;
-  if (!path.system.spells) return ui.notifications.info(`${path.name} has no spells to store.`);
+  if (!path.system.spells) return ui.notifications.info(t("MTA20.Sorcery.Store.NoSpells", { path: path.name }));
   const known = path.system.known ?? [];
   const objects = actor.items.filter(i => i.type === "tool" && i.system.kind === "stored");
   const r = await DialogV2.wait({
-    window: { title: `Store a ${path.name} spell`, icon: "fa-solid fa-gem" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 520 }, rejectClose: false,
-    content: `<form class="mta-roll-form"><p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> The Store Spell ritual worked. Now cast the spell into the object (M20 Sorcerer p. 14).</p>
-      <label>Object <input type="text" name="object" list="mta-store-objects" placeholder="e.g. a silver ring" value="${esc(objects[0]?.name ?? "")}"/></label>
+    window: { title: t("MTA20.Sorcery.Store.Title", { path: path.name }), icon: "fa-solid fa-gem" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 520 }, rejectClose: false,
+    content: `<form class="mta-roll-form"><p class="mta-dialog-lead">${badge()} ${t("MTA20.Sorcery.Store.Lead")}</p>
+      <label>${t("MTA20.Sorcery.Store.Object")} <input type="text" name="object" list="mta-store-objects" placeholder="${esc(t("MTA20.Sorcery.Store.ObjectPlaceholder"))}" value="${esc(objects[0]?.name ?? "")}"/></label>
       <datalist id="mta-store-objects">${objects.map(o => `<option value="${esc(o.name)}">`).join("")}</datalist>
-      <label>Trigger <input type="text" name="trigger" placeholder="a word, a gesture, three taps on the stone"/></label>
-      <label>Spell <select name="spell"><option value="">Choose the Aspects now</option>${known.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join("")}</select></label>
-      <p class="mta-hint">An object holds one spell: storing another in it loses the old one. The spell is rolled now as usual; it takes effect when released.</p></form>`,
-    buttons: [{ action: "ok", label: "Choose the spell", icon: "fa-solid fa-wand-sparkles", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
-      { action: "cancel", label: "Not now", icon: "fa-solid fa-xmark", callback: () => false }]
+      <label>${t("MTA20.Sorcery.Store.Trigger")} <input type="text" name="trigger" placeholder="${esc(t("MTA20.Sorcery.Store.TriggerPlaceholder"))}"/></label>
+      <label>${t("MTA20.Sorcery.Store.Spell")} <select name="spell"><option value="">${t("MTA20.Sorcery.Store.ChooseNow")}</option>${known.map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join("")}</select></label>
+      <p class="mta-hint">${t("MTA20.Sorcery.Store.Hint")}</p></form>`,
+    buttons: [{ action: "ok", label: "MTA20.Sorcery.Store.ChooseSpell", icon: "fa-solid fa-wand-sparkles", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
+      { action: "cancel", label: "MTA20.Sorcery.Store.NotNow", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!r || !String(r.object ?? "").trim()) return null;
   const preset = known.find(k => k.id === r.spell) ?? null;
@@ -505,26 +522,27 @@ async function storeSpellFollowUp(actor, path) {
 async function storeInObject(actor, path, c, roll, name, aspectText) {
   const stored = { path: path.name, name: c.spellName || path.name, level: c.level, successes: roll.successes,
     note: [aspectText, c.intent].filter(Boolean).join(" · "), trigger: c.store.trigger, by: actor.name };
-  const effect = `Holds ${stored.name} (${path.name} level ${c.level}, ${roll.successes} successes): ${aspectText}`;
+  const effect = t("MTA20.Sorcery.Store.Holds", { name: stored.name, path: path.name, level: c.level, n: roll.successes, aspects: aspectText });
   const have = actor.items.find(i => i.type === "tool" && i.system.kind === "stored" && i.name.toLowerCase() === c.store.object.toLowerCase());
   if (have) {
-    if (have.system.stored?.path) ui.notifications.info(`The spell already in ${have.name} (${have.system.stored.name}) is lost.`);
+    if (have.system.stored?.path) ui.notifications.info(t("MTA20.Sorcery.Store.Lost", { item: have.name, spell: have.system.stored.name }));
     await have.update({ "system.stored": stored, "system.effect": effect, "system.rating": c.level });
     return have;
   }
   const [made] = await actor.createEmbeddedDocuments("Item", [{ name: c.store.object, type: "tool", img: "systems/mta20/assets/icons/tool.svg",
-    system: { kind: "stored", rating: c.level, effect, stored, description: `<p>An object holding a stored spell (Store Spell, M20 Sorcerer p. 14). Whoever performs the trigger releases it.</p>` } }]);
+    system: { kind: "stored", rating: c.level, effect, stored, description: t("MTA20.Sorcery.Store.Description") } }]);
   return made;
 }
 
 /** Release the spell stored in an object: it takes effect now. Anyone holding the object can do it. */
 export async function releaseStored(actor, item) {
   const st = item?.system.stored;
-  if (!st?.path) return ui.notifications.info(`${item?.name ?? "That object"} holds no spell.`);
-  await item.update({ "system.stored": { path: "", name: "", level: 0, successes: 0, note: "", trigger: st.trigger, by: "" }, "system.effect": "Empty: Store Spell can fill it again." });
+  if (!st?.path) return ui.notifications.info(item ? t("MTA20.Sorcery.Release.NoSpell", { name: item.name }) : t("MTA20.Sorcery.Release.ThatObjectNoSpell"));
+  await item.update({ "system.stored": { path: "", name: "", level: 0, successes: 0, note: "", trigger: st.trigger, by: "" }, "system.effect": t("MTA20.Sorcery.Release.Empty") });
   playLook(actor, st.path, Math.max(1, st.level), "success", st.successes);
+  const told = t(st.successes === 1 ? "MTA20.Sorcery.Release.StoredOne" : "MTA20.Sorcery.Release.StoredOther", { path: esc(st.path), level: st.level, note: esc(st.note), n: st.successes });
   return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor }),
-    content: `<div class="mta-card"><h3><span class="mta-sorc-badge">Sorcerer</span> ${esc(st.name)} bursts from ${esc(item.name)}</h3><p>${esc(st.path)}, level ${st.level}: ${esc(st.note)} (${st.successes} success${st.successes === 1 ? "" : "es"}).${st.trigger ? ` Trigger: ${esc(st.trigger)}.` : ""}${st.by && st.by !== actor.name ? ` Stored by ${esc(st.by)}.` : ""}</p></div>`,
+    content: `<div class="mta-card"><h3>${badge()} ${t("MTA20.Sorcery.Release.Bursts", { name: esc(st.name), item: esc(item.name) })}</h3><p>${told}${st.trigger ? ` ${t("MTA20.Sorcery.Release.Trigger", { trigger: esc(st.trigger) })}` : ""}${st.by && st.by !== actor.name ? ` ${t("MTA20.Sorcery.Release.StoredBy", { name: esc(st.by) })}` : ""}</p></div>`,
     flags: { mta20: { kind: "sorcery-release" } } });
 }
 
@@ -534,29 +552,29 @@ async function makeProduct(actor, path, ritual, roll) {
   const kind = productKind(path);
   const potion = kind === "potion";
   const r = await DialogV2.wait({
-    window: { title: potion ? "Bottle the preparation" : "Finish the creation", icon: potion ? "fa-solid fa-flask" : "fa-solid fa-ring" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 480 }, rejectClose: false,
-    content: `<form class="mta-roll-form"><p class="mta-dialog-lead"><span class="mta-sorc-badge">Sorcerer</span> ${esc(ritual.name)} worked (${roll.successes} success${roll.successes === 1 ? "" : "es"}).</p>
+    window: { title: potion ? "MTA20.Sorcery.Product.BottleTitle" : "MTA20.Sorcery.Product.FinishTitle", icon: potion ? "fa-solid fa-flask" : "fa-solid fa-ring" }, classes: ["mta20", "mta-dialog", "mta-sorc-dialog"], position: { width: 480 }, rejectClose: false,
+    content: `<form class="mta-roll-form"><p class="mta-dialog-lead">${badge()} ${t(roll.successes === 1 ? "MTA20.Sorcery.Product.WorkedOne" : "MTA20.Sorcery.Product.WorkedOther", { ritual: esc(ritual.name), n: roll.successes })}</p>
       <p class="mta-hint">${esc(ritual.system.effect)}</p>
-      <label>Name <input type="text" name="name" value="${esc(ritual.name)}"/></label>
-      ${potion ? `<label>Doses <input type="number" name="uses" value="1" min="1" max="99"/></label>` : ""}
-      <p class="mta-hint">It goes on ${esc(actor.name)}'s sheet${potion ? " and can be dragged to whoever will drink or use it" : ", ready to give to its owner"}.</p></form>`,
-    buttons: [{ action: "ok", label: "Create the item", icon: "fa-solid fa-plus", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
-      { action: "cancel", label: "Not now", icon: "fa-solid fa-xmark", callback: () => false }]
+      <label>${t("MTA20.Common.Name")} <input type="text" name="name" value="${esc(ritual.name)}"/></label>
+      ${potion ? `<label>${t("MTA20.Sorcery.Product.Doses")} <input type="number" name="uses" value="1" min="1" max="99"/></label>` : ""}
+      <p class="mta-hint">${t(potion ? "MTA20.Sorcery.Product.HintPotion" : "MTA20.Sorcery.Product.HintCreation", { name: esc(actor.name) })}</p></form>`,
+    buttons: [{ action: "ok", label: "MTA20.Sorcery.Product.CreateItem", icon: "fa-solid fa-plus", default: true, callback: (e, b) => new foundry.applications.ux.FormDataExtended(b.form).object },
+      { action: "cancel", label: "MTA20.Sorcery.Store.NotNow", icon: "fa-solid fa-xmark", callback: () => false }]
   });
   if (!r) return null;
   const [made] = await actor.createEmbeddedDocuments("Item", [{ name: String(r.name || ritual.name).slice(0, 80), type: "tool", img: "systems/mta20/assets/icons/tool.svg",
     system: { kind, rating: ritual.system.level, effect: ritual.system.effect, uses: potion ? Math.max(1, num(r.uses, 1)) : 0,
-      description: `${ritual.system.description ?? ""}<p class="mta-hint"><em>Made by ${esc(actor.name)} with ${esc(ritual.name)} (${esc(path.name)} ${ritual.system.level}), ${roll.successes} success${roll.successes === 1 ? "" : "es"}.</em></p>` } }]);
-  ui.notifications.info(`${made.name} is on ${actor.name}'s sheet.`);
+      description: `${ritual.system.description ?? ""}<p class="mta-hint"><em>${t(roll.successes === 1 ? "MTA20.Sorcery.Product.MadeByOne" : "MTA20.Sorcery.Product.MadeByOther", { name: esc(actor.name), ritual: esc(ritual.name), path: esc(path.name), level: ritual.system.level, n: roll.successes })}</em></p>` } }]);
+  ui.notifications.info(t("MTA20.Sorcery.Product.OnSheet", { item: made.name, name: actor.name }));
   return made;
 }
 
 /** Use one dose of a potion or powder; the bottle stays at 0 until it's thrown away. */
 export async function useDose(actor, item) {
-  if (!item || item.system.uses < 1) return ui.notifications.info(`${item?.name ?? "It"} is used up.`);
+  if (!item || item.system.uses < 1) return ui.notifications.info(item ? t("MTA20.Sorcery.Dose.UsedUp", { name: item.name }) : t("MTA20.Sorcery.Dose.ItUsedUp"));
   const left = item.system.uses - 1;
   await item.update({ "system.uses": left });
   return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor }),
-    content: `<div class="mta-card"><h3><span class="mta-sorc-badge">Sorcerer</span> ${esc(item.name)} is used</h3><p>${esc(item.system.effect)}</p><p class="mta-hint">${left} dose${left === 1 ? "" : "s"} left.</p></div>`,
+    content: `<div class="mta-card"><h3>${badge()} ${t("MTA20.Sorcery.Dose.Used", { name: esc(item.name) })}</h3><p>${esc(item.system.effect)}</p><p class="mta-hint">${t(left === 1 ? "MTA20.Sorcery.Dose.LeftOne" : "MTA20.Sorcery.Dose.LeftOther", { n: left })}</p></div>`,
     flags: { mta20: { kind: "sorcery-dose" } } });
 }

@@ -8,18 +8,19 @@
  * token and pings it for everyone.
  */
 import { crossfadeLoop } from "./living-portrait.mjs";
+import { t } from "../i18n.mjs";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
 
 export function registerCameraFrames() {
   game.settings.register("mta20", "cameraMarkers", {
-    name: "Mage details on webcam frames",
-    hint: "Under each player's webcam: their character's health (everyone sees it), Willpower and a glow when Paradox runs high (only the Storyteller and the character's owner).",
+    name: "MTA20.Settings.cameraMarkers.Name",
+    hint: "MTA20.Settings.cameraMarkers.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => decorate()
   });
   game.settings.register("mta20", "cameraPortraits", {
-    name: "Character portraits when the camera is off",
-    hint: "When a player has no camera on, their webcam frame shows their character: the living portrait if it has one (a still picture if you prefer reduced motion), otherwise the character's picture.",
+    name: "MTA20.Settings.cameraPortraits.Name",
+    hint: "MTA20.Settings.cameraPortraits.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => decorate()
   });
   for (const h of ["renderCameraViews", "renderCameraPopout"]) Hooks.on(h, () => queue());
@@ -90,7 +91,7 @@ async function popOut(userId) {
 /** One camera in its own browser window, which can be dragged to another monitor. */
 async function detachCamera(userId) {
   const app = await popOut(userId);
-  if (!app) return ui.notifications.warn("That camera couldn't be popped out.");
+  if (!app) return ui.notifications.warn(t("MTA20.CameraFrames.Warn.NoPopout"));
   if (app.window?.windowId) return app.window?.host?.focus?.();
   const set = ours(); set.add(userId); saveOurs(set);
   await app.detachWindow();
@@ -114,10 +115,10 @@ function addButtons(view) {
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); fn(); });
     bar.append(b);
   };
-  mk("fa-location-crosshairs", "Find this character on the map (or double-click the frame)", () => pingCharacter(userId), "find");
-  mk("fa-up-right-from-square", "Open this camera in its own window (drag it to another monitor)", () => detachCamera(userId), "one");
+  mk("fa-location-crosshairs", t("MTA20.CameraFrames.Find"), () => pingCharacter(userId), "find");
+  mk("fa-up-right-from-square", t("MTA20.CameraFrames.DetachOne"), () => detachCamera(userId), "one");
   view.addEventListener("dblclick", ev => { if (ev.target.closest?.(".control-bar, button, input")) return; ev.preventDefault(); pingCharacter(userId); });
-  if (userId === game.user.id) mk("fa-table-cells-large", "Every webcam in its own window (drag them to another monitor)", () => detachAll(), "all");
+  if (userId === game.user.id) mk("fa-table-cells-large", t("MTA20.CameraFrames.DetachAll"), () => detachAll(), "all");
 }
 
 /**
@@ -127,9 +128,9 @@ function addButtons(view) {
 export function pingCharacter(userId) {
   const user = game.users.get(userId);
   const actor = user?.character;
-  if (!actor) return ui.notifications.info(`${user?.name ?? "That player"} has no character assigned.`);
+  if (!actor) return ui.notifications.info(user?.name ? t("MTA20.CameraFrames.NoCharacter", { name: user.name }) : t("MTA20.CameraFrames.NoCharacterUnknown"));
   const tok = canvas?.ready ? canvas.tokens.placeables.find(t => t.actor?.id === actor.id && (game.user.isGM || !t.document.hidden)) : null;
-  if (!tok) return ui.notifications.info(`${actor.name} isn't on this map.`);
+  if (!tok) return ui.notifications.info(t("MTA20.CameraFrames.NotOnMap", { name: actor.name }));
   const { x, y } = tok.center;
   canvas.animatePan({ x, y, duration: 500 });
   if (!tok.document.hidden) canvas.ping({ x, y }, { style: CONFIG.Canvas.pings.types?.PULSE ?? "pulse" });
@@ -168,9 +169,9 @@ function decorate() {
     const h = s.health;
     if (h?.status) {
       const out = h.penalty <= -99;
-      bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="Health"><i class="fa-solid fa-heart-pulse"></i> ${esc(out ? "Out" : h.status)}${h.penalty < 0 && !out ? ` ${h.penalty}` : ""}</span>`);
+      bits.push(`<span class="hp ${h.penalty < 0 ? "hurt" : ""}" data-tooltip="${esc(t("MTA20.CameraFrames.Health"))}"><i class="fa-solid fa-heart-pulse"></i> ${esc(out ? t("MTA20.CameraFrames.Out") : h.status)}${h.penalty < 0 && !out ? ` ${h.penalty}` : ""}</span>`);
     }
-    if (mine && s.willpower) bits.push(`<span data-tooltip="Willpower"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
+    if (mine && s.willpower) bits.push(`<span data-tooltip="${esc(t("MTA20.CameraFrames.Willpower"))}"><i class="fa-solid fa-fire-flame-curved"></i> ${s.willpower.value}</span>`);
     const p = s.wheel?.paradox ?? 0;
     if (mine && actor.type === "mage" && p >= 5) view.classList.add(p >= 10 ? "mta-cam-paradox-high" : "mta-cam-paradox");
     if (!bits.length) continue;

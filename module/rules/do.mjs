@@ -6,9 +6,11 @@
  *  - Precision: general combat maneuvers (Brawl strikes) are at -1 difficulty.
  *  - Unarmed blows deal lethal damage, or bashing if the Akashic chooses (declared before the roll).
  *  - Hardened defence: an unarmed Do practitioner can block lethal Brawl and Melee attacks (not bullets).
- *  - Do is a martial-arts focus: no fast-casting penalty in a fight (M20 p. 414).
+ *  - Do is a martial-arts focus: no fast-casting penalty in a fight (M20 p. 415).
  *  - The sheet owner is warned when Do outruns the eight limbs (two dots of limb Abilities per dot of Do).
  */
+import { t } from "../i18n.mjs";
+
 const isDo = i => i.type === "ability" && /^do$/i.test(i.name.trim());
 
 /** The actor's Do rating (0 without it). */
@@ -35,8 +37,8 @@ export function doWarnings(actor) {
   if (!d) return [];
   const out = [];
   const limbs = limbDots(actor);
-  if (limbs < d * 2) out.push(`Do ${d} needs at least ${d * 2} dots in the eight limbs' Abilities (has ${limbs}; M20 p. 428).`);
-  if (d > 2 && !game.settings.get("mta20", "doMasters")) out.push("Starting characters may have at most 2 dots of Do, and only Akashics may start with any; more must be earned with experience (M20 p. 292).");
+  if (limbs < d * 2) out.push(t("MTA20.Rules.Do.Warn.Limbs", { n: d, need: d * 2, has: limbs }));
+  if (d > 2 && !game.settings.get("mta20", "doMasters")) out.push(t("MTA20.Rules.Do.Warn.Starting"));
   return out;
 }
 
@@ -57,15 +59,15 @@ export function doAttack(actor, weapon, abilValue) {
 
 export function registerDo() {
   game.settings.register("mta20", "doMasters", {
-    name: "Do: masters-level chronicle",
-    hint: "M20 p. 292: lift the limit of 2 dots of Do for starting characters (and the Akashic-only start).",
+    name: "MTA20.Settings.doMasters.Name",
+    hint: "MTA20.Settings.doMasters.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
   // Warn the owner when Do is raised past what the limbs and the starting limit allow.
   const check = (item, changed) => {
     const actor = item.parent;
     if (!actor || !isDo(item) || !actor.isOwner || (changed && !("system" in changed) && !("name" in changed))) return;
-    for (const w of doWarnings(actor)) ui.notifications.warn(`${actor.name}: ${w}`);
+    for (const w of doWarnings(actor)) ui.notifications.warn(t("MTA20.Rules.Do.Warn.Named", { name: actor.name, warning: w }));
   };
   Hooks.on("createItem", (item, _o, userId) => { if (userId === game.user.id) check(item); });
   Hooks.on("updateItem", (item, changed, _o, userId) => { if (userId === game.user.id) check(item, changed); });

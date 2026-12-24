@@ -23,6 +23,8 @@ import { eraArt } from "../era.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { browseWarning } from "../gm-store.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "Handouts";
@@ -41,7 +43,7 @@ export const handoutFlag = doc => doc?.getFlag?.("mta20", "handout") ?? null;
 /** Every handout in the world. */
 export const handouts = () => game.journal.filter(j => handoutFlag(j));
 /** Make handouts when the AI builds a scene or writes an adventure (a world setting, off by default). */
-export const autoHandouts = () => { try { return !!game.settings.get("mta20", "aiAutoHandouts"); } catch { return false; } };
+export const autoHandouts = () => { try { return tierAllows("autoHandouts") && !!game.settings.get("mta20", "aiAutoHandouts"); } catch { return false; } };
 
 /** The paid steps, replaceable by the smoke test. */
 export const makers = { video: o => generateVideo(o) };
@@ -59,11 +61,11 @@ export async function handoutFolder(parent = null) {
 export function handoutPages({ title = "", media = [], text = "" } = {}) {
   const pages = [];
   for (const src of media.filter(Boolean)) {
-    if (isVideo(src)) pages.push({ name: pages.some(p => p.type === "video") ? `${title || "Clip"} (2)` : title || "Clip", type: "video", src, video: { controls: true, autoplay: false, loop: false, volume: 0.5 } });
-    else pages.push({ name: title || "Picture", type: "image", src, image: { caption: "" } });
+    if (isVideo(src)) pages.push({ name: pages.some(p => p.type === "video") ? t("MTA20.Handouts.Page.SecondClip", { name: title || t("MTA20.Handouts.Page.Clip") }) : title || t("MTA20.Handouts.Page.Clip"), type: "video", src, video: { controls: true, autoplay: false, loop: false, volume: 0.5 } });
+    else pages.push({ name: title || t("MTA20.Handouts.Page.Picture"), type: "image", src, image: { caption: "" } });
   }
   const html = /<[a-z][\s\S]*>/i.test(String(text)) ? String(text) : paras(text);
-  if (String(text ?? "").trim()) pages.push({ name: "Text", type: "text", text: { content: html } });
+  if (String(text ?? "").trim()) pages.push({ name: t("MTA20.Handouts.Page.Text"), type: "text", text: { content: html } });
   return pages;
 }
 
@@ -73,9 +75,9 @@ export function handoutPages({ title = "", media = [], text = "" } = {}) {
  * @returns {Promise<JournalEntry>}
  */
 export async function createHandout({ title, media = [], text = "", folder = null, source = "hand", prompt = "", sceneId = null, adventure = null, journal = null } = {}) {
-  const name = String(title ?? "").trim() || "Handout";
+  const name = String(title ?? "").trim() || t("MTA20.Handouts.DefaultName");
   const pages = handoutPages({ title: name, media, text });
-  if (!pages.length) throw new Error("A handout needs a picture, a clip or some text.");
+  if (!pages.length) throw new Error(t("MTA20.Handouts.Error.NeedsContent"));
   const f = folder ?? await handoutFolder();
   return JournalEntry.implementation.create({ name, folder: f.id, pages, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
     flags: { mta20: { handout: { source, prompt: prompt || "", sceneId, adventure, journal, createdAt: Date.now() } } } });
@@ -104,16 +106,16 @@ export const ADVENTURE_HANDOUT_FIELD = { type: "array", items: HANDOUT_SCHEMA };
 
 /** Paint a handout's picture and save it in the world's folder. Returns its path. */
 export async function paintHandout(imagePrompt, { title = "handout", aspect = "16:9", signal = null } = {}) {
-  if (!imagesReady()) throw new AiError("Pictures need a provider and key: Game Settings → Configure AI Assistant → Pictures.", { kind: "config" });
-  if (!canUpload()) throw new AiError("You may not upload files in this world, so the picture can't be saved.", { kind: "config" });
+  if (!imagesReady()) throw new AiError(t("MTA20.Handouts.Error.PicturesNeedProvider"), { kind: "config" });
+  if (!canUpload()) throw new AiError(t("MTA20.Handouts.Error.NoUpload"), { kind: "config" });
   const { images } = await generateImages({ prompt: `A player handout for a ${eraArt()}. ${imagePrompt}`, n: 1, aspect, signal, feature: "Handouts" });
-  if (!images[0]) throw new AiError("No picture came back.");
+  if (!images[0]) throw new AiError(t("MTA20.Handouts.Error.NoPicture"));
   return storeImage(await shrinkImage(images[0].src, { maxSide: 1600 }), handoutDir(), imageFileName(title));
 }
 
 /** Turn a handout picture into a short clip (the Video settings). Returns its path. */
 export async function animateHandout(src, motion, { title = "handout", signal = null, onStatus = () => {} } = {}) {
-  if (!videoReady()) throw new AiError("Clips need a Video provider and key: Game Settings → Configure AI Assistant → Video.", { kind: "config" });
+  if (!videoReady()) throw new AiError(t("MTA20.Handouts.Error.ClipsNeedProvider"), { kind: "config" });
   const startImage = await referenceImage(src, 1280);
   const { blob } = await makers.video({ prompt: `Bring this still to life as a short, quiet clip: ${motion}. Subtle movement only, the camera nearly still; keep it looking exactly like the picture. No text.`,
     startImage, seconds: 6, signal, onStatus, feature: "Handouts" });
@@ -132,19 +134,19 @@ export async function animateHandout(src, motion, { title = "handout", signal = 
  */
 export async function draftHandout({ description, aspect = "16:9", video = false, signal = null, onStep = () => {} } = {}) {
   const desc = String(description ?? "").trim();
-  if (!desc) throw new Error("Describe the handout first.");
+  if (!desc) throw new Error(t("MTA20.Handouts.Error.DescribeFirst"));
   let title = desc.replace(/\s+/g, " ").slice(0, 60), text = "", prompt = desc, usage = "";
   if (aiReady()) {
-    onStep("Writing the handout…");
+    onStep(t("MTA20.Handouts.Progress.Writing"));
     const res = await generateStructured({ system: [HANDOUT_TASK], prompt: `The Storyteller's description:\n${desc}`, schema: HANDOUT_SCHEMA, name: "player_handout", maxTokens: 1200, signal });
     title = res.data.title || title; text = res.data.player_text ?? ""; prompt = res.data.image_prompt || desc; usage = usageText(res);
   }
   const media = [];
   if (imagesReady() && canUpload()) {
-    onStep("Painting the picture…");
+    onStep(t("MTA20.Handouts.Progress.Painting"));
     media.push(await paintHandout(prompt, { title, aspect, signal }));
-    if (video) { onStep("Making the clip… this can take a few minutes."); media.push(await animateHandout(media[0], prompt, { title, signal, onStatus: onStep })); }
-  } else if (!aiReady()) throw new AiError("Set up the AI Assistant (text or pictures) first.", { kind: "config" });
+    if (video) { onStep(t("MTA20.Handouts.Progress.Clip")); media.push(await animateHandout(media[0], prompt, { title, signal, onStatus: onStep })); }
+  } else if (!aiReady()) throw new AiError(t("MTA20.Handouts.Error.SetupAi"), { kind: "config" });
   return { title, text, media, prompt, usage };
 }
 
@@ -180,7 +182,7 @@ export async function handoutsForAdventure(journal, list, { folder = null, signa
   for (const [i, h] of items.entries()) {
     let media = [];
     if (h.image_prompt && imagesReady() && canUpload()) {
-      onStep(`Painting handout ${i + 1} of ${items.length}…`);
+      onStep(t("MTA20.Handouts.Progress.PaintingN", { i: i + 1, n: items.length }));
       try { media = [await paintHandout(h.image_prompt, { title: h.title, signal })]; }
       catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | handout picture", err); }
     }
@@ -188,7 +190,7 @@ export async function handoutsForAdventure(journal, list, { folder = null, signa
     made.push(await createHandout({ title: h.title, media, text: h.player_text, folder: dir, source: "adventure", prompt: h.image_prompt ?? "", adventure: folder?.id ?? null, journal: journal.uuid }));
   }
   const page = journal.pages.contents.find(p => p.type === "text");
-  if (made.length && page) await page.update({ "text.content": `${page.text.content ?? ""}<h2>Handouts</h2><ul>${made.map(d => `<li>@UUID[${d.uuid}]{${esc(d.name)}}</li>`).join("")}</ul>` });
+  if (made.length && page) await page.update({ "text.content": `${page.text.content ?? ""}<h2>${t("MTA20.Handouts.Heading")}</h2><ul>${made.map(d => `<li>@UUID[${d.uuid}]{${esc(d.name)}}</li>`).join("")}</ul>` });
   return made;
 }
 
@@ -197,7 +199,7 @@ export async function handoutsForAdventure(journal, list, { folder = null, signa
 export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-handout-maker"],
-    window: { title: "Player handout", icon: "fa-solid fa-envelope-open-text", resizable: true },
+    window: { title: "MTA20.Handouts.WindowTitle", icon: "fa-solid fa-envelope-open-text", resizable: true },
     position: { width: 640, height: "auto" },
     actions: { browse: HandoutMaker.#onBrowse, clear: HandoutMaker.#onClear, paint: HandoutMaker.#onPaint, cancel: HandoutMaker.#onCancel,
       create: HandoutMaker.#onCreate, createShow: HandoutMaker.#onCreateShow, open: HandoutMaker.#onOpen, show: HandoutMaker.#onShow, settings: () => new AiSettingsApp().render(true) }
@@ -210,9 +212,10 @@ export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     return {
-      inputs: this.inputs, media: this.media.map((src, i) => ({ src, i, video: isVideo(src) })), aspects: { "16:9": "Wide (16:9)", "1:1": "Square", "9:16": "Tall (9:16)" },
-      canPaint: imagesReady() && canUpload(), canWrite: aiReady(), canVideo: videoReady() && imagesReady() && canUpload(), canUpload: canUpload(), auto: autoHandouts(), isGM: game.user.isGM, browse: game.user.isGM ? browseWarning("Handout pictures and clips") : "",
-      busy: this.busy, step: this.progress.step, error: this.error, usage: this.usage, created: this.created
+      inputs: this.inputs, media: this.media.map((src, i) => ({ src, i, video: isVideo(src) })), aspects: { "16:9": t("MTA20.Handouts.Aspect.Wide"), "1:1": t("MTA20.Handouts.Aspect.Square"), "9:16": t("MTA20.Handouts.Aspect.Tall") },
+      canPaint: imagesReady() && canUpload(), canWrite: aiReady(), canVideo: videoReady() && imagesReady() && canUpload(), canUpload: canUpload(), auto: autoHandouts(), isGM: game.user.isGM, browse: game.user.isGM ? browseWarning(t("MTA20.Handouts.BrowseWhat")) : "",
+      busy: this.busy, step: this.progress.step, error: this.error, usage: this.usage, created: this.created,
+      noPaint: t("MTA20.Handouts.Sheet.NoPaint", { link: `<a data-action="settings">${t("MTA20.Handouts.Sheet.NoPaintLink")}</a>` })
     };
   }
 
@@ -240,16 +243,16 @@ export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onPaint() {
     this.#read();
-    if (!this.inputs.description.trim()) { this.error = "Describe the handout first."; return this.render(); }
+    if (!this.inputs.description.trim()) { this.error = t("MTA20.Handouts.Error.DescribeFirst"); return this.render(); }
     this.busy = true; this.error = ""; this.usage = "";
-    const P = this.progress; P.start("Starting…"); await this.render();
+    const P = this.progress; P.start(t("MTA20.JournalBuild.Progress.Starting")); await this.render();
     try {
-      const d = await draftHandout({ description: this.inputs.description, aspect: this.inputs.aspect, video: this.inputs.video && videoReady(), signal: P.signal, onStep: t => P.set(t) });
+      const d = await draftHandout({ description: this.inputs.description, aspect: this.inputs.aspect, video: this.inputs.video && videoReady(), signal: P.signal, onStep: step => P.set(step) });
       this.inputs.title = d.title; if (d.text) this.inputs.text = d.text;
       this.media = [...d.media, ...this.media]; this.prompt = d.prompt; this.usage = d.usage;
     } catch (err) {
       console.error("mta20 | handout", err);
-      this.error = err instanceof AiError ? err.message : `The handout couldn't be made: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.Handouts.Error.CouldntMake", { error: err.message });
     }
     P.stop(); this.busy = false; this.render();
   }
@@ -259,7 +262,7 @@ export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       const doc = await createHandout({ title: this.inputs.title, media: this.media, text: this.inputs.text, source: this.prompt ? "ai" : "hand", prompt: this.prompt });
       this.created = { uuid: doc.uuid, name: doc.name }; this.error = "";
-      ui.notifications.info(`${doc.name} is in the ${doc.folder?.name ?? FOLDER} folder. The players can't see it until you show it.`);
+      ui.notifications.info(t("MTA20.Handouts.Notify.Created", { name: doc.name, folder: doc.folder?.name ?? FOLDER }));
       this.render();
       return doc;
     } catch (err) { this.error = err.message; this.render(); return null; }
@@ -281,7 +284,7 @@ export function registerHandouts() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mta-handout-btn";
-    btn.innerHTML = `<i class="fa-solid fa-envelope-open-text"></i> Player handout`;
+    btn.innerHTML = `<i class="fa-solid fa-envelope-open-text"></i> ${foundry.utils.escapeHTML(t("MTA20.Handouts.WindowTitle"))}`;
     btn.addEventListener("click", () => openHandoutMaker());
     const target = root.querySelector(".mta-journalgen-btn") ?? root.querySelector(".header-actions") ?? root.querySelector(".directory-header");
     target?.after(btn);

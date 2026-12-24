@@ -6,6 +6,7 @@
  */
 import { MTA } from "../config.mjs";
 import { eraHtml } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const abs = src => { try { return new URL(src, window.location.href).href; } catch { return ""; } };
@@ -24,8 +25,10 @@ const row = (label, value, max, spec) => `<div class="trait"><span class="tl">${
   ? ` <em>(${esc(spec)})</em><span class="sf${value >= 4 ? " on" : ""}">${value >= 4 ? "★" : "◇"}</span>` : ""}</span>${dots(value, max)}</div>`;
 const field = (label, value) => `<div class="field"><span class="fl">${esc(label)}:</span><span class="fv">${esc(value)}</span></div>`;
 const section = (title, body, cls = "") => `<section class="${cls}"><h2><span>${esc(title)}</span></h2>${body}</section>`;
-const ITEM_TYPES = { ability: "Ability", background: "Background", merit: "Merit", flaw: "Flaw", rote: "Rote", weapon: "Weapon", armor: "Armour",
-  wonder: "Wonder", power: "Power", gear: "Gear", sphere: "Sphere" };
+/** Item type names on the card (localized when the card is built). */
+const ITEM_TYPES = { ability: "MTA20.Print.ItemType.ability", background: "MTA20.Print.ItemType.background", merit: "MTA20.Print.ItemType.merit",
+  flaw: "MTA20.Print.ItemType.flaw", rote: "MTA20.Print.ItemType.rote", weapon: "MTA20.Print.ItemType.weapon", armor: "MTA20.Print.ItemType.armor",
+  wonder: "MTA20.Print.ItemType.wonder", power: "MTA20.Print.ItemType.power", gear: "MTA20.Print.ItemType.gear", sphere: "MTA20.Print.ItemType.sphere" };
 
 async function rich(html, relativeTo) {
   if (!html) return "";
@@ -47,7 +50,7 @@ function wheelSvg(w) {
     const fill = cells[i] === "q" ? "#555" : cells[i] === "pp" ? "#000" : cells[i] === "p" ? "#999" : "#fff";
     return `<path d="M${p(r1, a0)} A${r1},${r1} 0 0 1 ${p(r1, a1)} L${p(r2, a1)} A${r2},${r2} 0 0 0 ${p(r2, a0)} Z" fill="${fill}" stroke="#000" stroke-width="0.8"/>`;
   };
-  return `<svg class="wheel" viewBox="0 0 104 104">${cells.map((_, i) => seg(i)).join("")}<text x="52" y="49" text-anchor="middle">Q ${w.quintessence}</text><text x="52" y="62" text-anchor="middle">P ${w.paradox}</text></svg>`;
+  return `<svg class="wheel" viewBox="0 0 104 104">${cells.map((_, i) => seg(i)).join("")}<text x="52" y="49" text-anchor="middle">${t("MTA20.Print.WheelQ", { n: w.quintessence })}</text><text x="52" y="62" text-anchor="middle">${t("MTA20.Print.WheelP", { n: w.paradox })}</text></svg>`;
 }
 
 function abilityColumns(actor) {
@@ -80,48 +83,48 @@ async function characterHtml(actor) {
 
   // ---- Page 1
   const identity = `<div class="identity">
-    <div>${field("Name", actor.name)}${field("Player", id.player)}${field("Chronicle", id.chronicle)}</div>
-    <div>${field("Nature", id.nature)}${field("Demeanor", id.demeanor)}${field(mage ? "Essence" : "Type", mage ? id.essence : (creature ? `Creature (${s.scale ?? ""})` : "Mortal"))}</div>
-    <div>${field("Affiliation", id.affiliation)}${field("Sect", id.sect)}${field("Concept", id.concept)}</div></div>`;
+    <div>${field(t("MTA20.Print.Name"), actor.name)}${field(t("MTA20.Print.Player"), id.player)}${field(t("MTA20.Print.Chronicle"), id.chronicle)}</div>
+    <div>${field(t("MTA20.Print.Nature"), id.nature)}${field(t("MTA20.Print.Demeanor"), id.demeanor)}${field(mage ? t("MTA20.Print.Essence") : t("MTA20.Print.Type"), mage ? id.essence : (creature ? t("MTA20.Print.CreatureScale", { scale: s.scale ?? "" }) : t("MTA20.Print.Mortal")))}</div>
+    <div>${field(t("MTA20.Print.Affiliation"), id.affiliation)}${field(t("MTA20.Print.Sect"), id.sect)}${field(t("MTA20.Print.Concept"), id.concept)}</div></div>`;
   const attrCols = Object.entries(MTA.attributes).map(([g, keys]) =>
-    `<div class="col"><h3>${g[0].toUpperCase() + g.slice(1)}</h3>${keys.map(k => row(MTA.attributeLabels[k], s.attributes[k]?.value ?? 0, 5, s.attributes[k]?.spec)).join("")}</div>`).join("");
-  const spheres = mage ? section(tech ? "Spheres (Enlightened Science)" : "Spheres",
+    `<div class="col"><h3>${esc(t(`MTA20.Sheet.AttributeGroup.${g}`))}</h3>${keys.map(k => row(MTA.attributeLabels[k], s.attributes[k]?.value ?? 0, 5, s.attributes[k]?.spec)).join("")}</div>`).join("");
+  const spheres = mage ? section(tech ? t("MTA20.Print.SpheresTech") : t("MTA20.Print.Spheres"),
     `<div class="cols3">${[0, 1, 2].map(c => `<div class="col">${MTA.spheres.slice(c * 3, c * 3 + 3).map(k => row(sphereLabel(k), s.spheres[k]?.value ?? 0, 5, s.spheres[k]?.spec)).join("")}</div>`).join("")}</div>`) : "";
   const bgs = list(items("background"), b => row(b.name, b.system.value, 5), `<div class="blank"></div><div class="blank"></div><div class="blank"></div>`);
   const middle = mage
-    ? `<div class="adv-block"><h3>${tech ? "Enlightenment" : "Arete"}</h3><div class="center">${dots(s.arete, 10)}</div></div>
-       <div class="adv-block"><h3>Willpower</h3><div class="center">${dots(s.willpower.max, 10)}</div><div class="center">${boxes(s.willpower.value, 10)}</div></div>
-       <div class="adv-block"><h3>Quintessence / Paradox</h3><div class="center">${wheelSvg(s.wheel)}</div>${s.wheel.permanent ? `<div class="small center">Permanent Paradox ${s.wheel.permanent}</div>` : ""}</div>`
-    : `<div class="adv-block"><h3>Willpower</h3><div class="center">${dots(s.willpower.max, 10)}</div><div class="center">${boxes(s.willpower.value, 10)}</div></div>
-       ${type === "mortal" ? `<div class="adv-block"><h3>Faith</h3><div class="center">${dots(s.faith ?? 0, 10)}</div></div><div class="adv-block"><h3>Quintessence</h3><div class="center">${boxes(s.quintessence ?? 0, 20, "small")}</div></div>` : ""}`;
-  const right = `<div class="adv-block"><h3>Health</h3>${healthBlock(s)}</div>
-    <div class="adv-block"><h3>Experience</h3>${field("Total", s.experience?.total ?? 0)}${field("Spent", s.experience?.spent ?? 0)}</div>`;
+    ? `<div class="adv-block"><h3>${tech ? t("MTA20.Print.Enlightenment") : t("MTA20.Print.Arete")}</h3><div class="center">${dots(s.arete, 10)}</div></div>
+       <div class="adv-block"><h3>${t("MTA20.Print.Willpower")}</h3><div class="center">${dots(s.willpower.max, 10)}</div><div class="center">${boxes(s.willpower.value, 10)}</div></div>
+       <div class="adv-block"><h3>${t("MTA20.Print.QuintessenceParadox")}</h3><div class="center">${wheelSvg(s.wheel)}</div>${s.wheel.permanent ? `<div class="small center">${t("MTA20.Print.PermanentParadox", { n: s.wheel.permanent })}</div>` : ""}</div>`
+    : `<div class="adv-block"><h3>${t("MTA20.Print.Willpower")}</h3><div class="center">${dots(s.willpower.max, 10)}</div><div class="center">${boxes(s.willpower.value, 10)}</div></div>
+       ${type === "mortal" ? `<div class="adv-block"><h3>${t("MTA20.Print.Faith")}</h3><div class="center">${dots(s.faith ?? 0, 10)}</div></div><div class="adv-block"><h3>${t("MTA20.Print.Quintessence")}</h3><div class="center">${boxes(s.quintessence ?? 0, 20, "small")}</div></div>` : ""}`;
+  const right = `<div class="adv-block"><h3>${t("MTA20.Print.Health")}</h3>${healthBlock(s)}</div>
+    <div class="adv-block"><h3>${t("MTA20.Print.Experience")}</h3>${field(t("MTA20.Print.Total"), s.experience?.total ?? 0)}${field(t("MTA20.Print.Spent"), s.experience?.spent ?? 0)}</div>`;
   const page1 = `<div class="page">
-    <header class="banner"><div class="title">${tech ? "Mage: The Ascension · Technocracy" : "Mage: The Ascension"}</div><div class="sub">20th Anniversary Edition · Character Record</div></header>
+    <header class="banner"><div class="title">${tech ? t("MTA20.Print.TitleTech") : t("MTA20.Print.Title")}</div><div class="sub">${t("MTA20.Print.CharacterRecord")}</div></header>
     ${identity}
-    ${section("Attributes", `<div class="cols3">${attrCols}</div>`)}
-    ${section("Abilities", `<div class="cols3">${abilityColumns(actor)}</div><div class="key">Specialities: ★ applies (4+ dots: each 10 counts twice when it fits) · ◇ flavour until 4 dots</div>`)}
+    ${section(t("MTA20.Print.Attributes"), `<div class="cols3">${attrCols}</div>`)}
+    ${section(t("MTA20.Print.Abilities"), `<div class="cols3">${abilityColumns(actor)}</div><div class="key">${t("MTA20.Print.SpecialityKey")}</div>`)}
     ${spheres}
-    ${section("Advantages", `<div class="cols3"><div class="col"><h3>Backgrounds</h3>${bgs}</div><div class="col">${middle}</div><div class="col">${right}</div></div>`)}
+    ${section(t("MTA20.Print.Advantages"), `<div class="cols3"><div class="col"><h3>${t("MTA20.Print.Backgrounds")}</h3>${bgs}</div><div class="col">${middle}</div><div class="col">${right}</div></div>`)}
   </div>`;
 
   // ---- Page 2
   const merits = [...items("merit").map(m => ({ m, f: false })), ...items("flaw").map(m => ({ m, f: true }))];
-  const meritsHtml = list(merits, ({ m, f }) => `<div class="line"><span>${esc(m.name)}${m.system.detail ? ` <em>— ${esc(m.system.detail)}</em>` : ""}</span><span>${f ? "Flaw" : "Merit"} ${m.system.value}</span></div>`, `<div class="blank"></div><div class="blank"></div>`);
-  const focus = mage ? `${field("Paradigm", s.focus?.paradigm)}${field("Practice", s.focus?.practice)}${field("Instruments", s.focus?.instruments)}
-    ${(s.resonance ?? []).length ? field("Resonance", s.resonance.map(r => `${r.name} (${MTA.resonanceKinds[r.kind] ?? r.kind} ${r.value})`).join(", ")) : ""}` : "";
+  const meritsHtml = list(merits, ({ m, f }) => `<div class="line"><span>${esc(m.name)}${m.system.detail ? ` <em>— ${esc(m.system.detail)}</em>` : ""}</span><span>${f ? t("MTA20.Print.FlawValue", { n: m.system.value }) : t("MTA20.Print.MeritValue", { n: m.system.value })}</span></div>`, `<div class="blank"></div><div class="blank"></div>`);
+  const focus = mage ? `${field(t("MTA20.Print.Paradigm"), s.focus?.paradigm)}${field(t("MTA20.Print.Practice"), s.focus?.practice)}${field(t("MTA20.Print.Instruments"), s.focus?.instruments)}
+    ${(s.resonance ?? []).length ? field(t("MTA20.Print.Resonance"), s.resonance.map(r => `${r.name} (${MTA.resonanceKinds[r.kind] ?? r.kind} ${r.value})`).join(", ")) : ""}` : "";
   const rotes = list(items("rote"), r => {
-    const style = { coincidental: "coincidental", vulgar: "vulgar", either: "either" }[r.system.style] ?? r.system.style;
+    const style = { coincidental: t("MTA20.Print.RoteStyle.coincidental"), vulgar: t("MTA20.Print.RoteStyle.vulgar"), either: t("MTA20.Print.RoteStyle.either") }[r.system.style] ?? r.system.style;
     return `<div class="line"><span><b>${esc(r.name)}</b>${r.system.successes ? ` <em>— ${esc(String(r.system.successes).slice(0, 90))}</em>` : ""}</span><span>${esc(r.system.sphereText ?? "")} · ${esc(style)}</span></div>`;
   }, `<div class="blank"></div><div class="blank"></div>`);
-  const wonders = list(items("wonder"), w => `<div class="line"><span><b>${esc(w.name)}</b> <em>${esc(MTA.wonderKinds[w.system.kind] ?? w.system.kind)}</em></span><span>Rating ${w.system.rating}${w.system.arete ? ` · Arete ${w.system.arete}` : ""}</span></div>`);
+  const wonders = list(items("wonder"), w => `<div class="line"><span><b>${esc(w.name)}</b> <em>${esc(MTA.wonderKinds[w.system.kind] ?? w.system.kind)}</em></span><span>${t("MTA20.Print.RatingN", { n: w.system.rating })}${w.system.arete ? ` · ${t("MTA20.Print.AreteN", { n: w.system.arete })}` : ""}</span></div>`);
   const powers = list(items("power"), p => `<div class="line"><span><b>${esc(p.name)}</b>${p.system.pool ? ` <em>${esc(p.system.pool)}</em>` : ""}</span><span>${p.system.value ? `${p.system.value}` : ""}${p.system.cost ? ` · ${esc(p.system.cost)}` : ""}</span></div>`);
   const weapons = items("weapon");
-  const combat = weapons.length ? `<table class="combat"><tr><th>Weapon</th><th>Diff.</th><th>Damage</th><th>Range</th><th>Rate</th><th>Clip</th><th>Conceal</th></tr>
+  const combat = weapons.length ? `<table class="combat"><tr><th>${t("MTA20.Print.Col.Weapon")}</th><th>${t("MTA20.Print.Col.Diff")}</th><th>${t("MTA20.Print.Col.Damage")}</th><th>${t("MTA20.Print.Col.Range")}</th><th>${t("MTA20.Print.Col.Rate")}</th><th>${t("MTA20.Print.Col.Clip")}</th><th>${t("MTA20.Print.Col.Conceal")}</th></tr>
     ${weapons.map(w => `<tr><td>${esc(w.name)}</td><td>${w.system.difficulty}</td><td>${esc(w.system.damageText)}</td><td>${w.system.range || "—"}</td><td>${w.system.rate || "—"}</td><td>${w.system.clip || "—"}</td><td>${esc(w.system.conceal || "—")}</td></tr>`).join("")}</table>` : `<div class="blank"></div>`;
-  const armor = list(items("armor"), a => `<div class="line"><span>${esc(a.name)}${a.system.equipped ? "" : " <em>(not worn)</em>"}</span><span>Rating ${a.system.rating}${a.system.penalty ? ` · Dex −${a.system.penalty}` : ""}</span></div>`);
+  const armor = list(items("armor"), a => `<div class="line"><span>${esc(a.name)}${a.system.equipped ? "" : ` <em>${t("MTA20.Print.NotWorn")}</em>`}</span><span>${t("MTA20.Print.RatingN", { n: a.system.rating })}${a.system.penalty ? ` · ${t("MTA20.Print.DexPenalty", { n: a.system.penalty })}` : ""}</span></div>`);
   const gear = list(items("gear"), g => `<div class="line"><span>${esc(g.name)}${g.system.detail ? ` <em>— ${esc(g.system.detail)}</em>` : ""}</span><span>${g.system.quantity > 1 ? `×${g.system.quantity}` : ""}</span></div>`);
-  const soak = `Soak: bashing ${s.attributes.stamina.value + (s.soak?.bonus ?? 0)}${s.soak?.lethal ? " · lethal with Stamina" : ""}${s.soak?.aggravated ? " · aggravated" : ""}`;
+  const soak = [t("MTA20.Print.SoakBashing", { n: s.attributes.stamina.value + (s.soak?.bonus ?? 0) }), s.soak?.lethal ? t("MTA20.Print.SoakLethal") : "", s.soak?.aggravated ? t("MTA20.Print.SoakAggravated") : ""].filter(Boolean).join(" · ");
   const portrait = actor.img && !actor.img.endsWith(".svg") ? `<img class="portrait" src="${esc(abs(actor.img))}" alt=""/>` : "";
   const bio = await rich(s.biography, actor);
   const notes = game.user.isGM ? await rich(s.notes, actor) : "";
@@ -129,21 +132,21 @@ async function characterHtml(actor) {
     <header class="banner small"><div class="title">${esc(actor.name)}</div></header>
     <div class="cols2">
       <div class="col">
-        ${section("Merits & Flaws", meritsHtml)}
-        ${mage ? section("Focus", focus) : ""}
-        ${mage ? section("Rotes", rotes) : ""}
-        ${powers ? section(creature ? "Powers" : "Other Powers", powers) : ""}
-        ${creature && s.weaknesses ? section("Weaknesses", `<p>${esc(s.weaknesses)}</p>`) : ""}
-        ${wonders ? section("Wonders", wonders) : ""}
+        ${section(t("MTA20.Print.MeritsFlaws"), meritsHtml)}
+        ${mage ? section(t("MTA20.Print.Focus"), focus) : ""}
+        ${mage ? section(t("MTA20.Print.Rotes"), rotes) : ""}
+        ${powers ? section(creature ? t("MTA20.Print.Powers") : t("MTA20.Print.OtherPowers"), powers) : ""}
+        ${creature && s.weaknesses ? section(t("MTA20.Print.Weaknesses"), `<p>${esc(s.weaknesses)}</p>`) : ""}
+        ${wonders ? section(t("MTA20.Print.Wonders"), wonders) : ""}
       </div>
       <div class="col">
-        ${section("Combat", `${combat}<div class="small">${esc(soak)} · Initiative ${s.initiative?.rating ?? ""}</div>${armor ? `<h3>Armour</h3>${armor}` : ""}`)}
-        ${section("Gear", gear || `<div class="blank"></div>`)}
-        ${portrait ? section("Portrait", `<div class="center">${portrait}</div>`) : ""}
+        ${section(t("MTA20.Print.Combat"), `${combat}<div class="small">${esc(soak)} · ${esc(t("MTA20.Print.InitiativeN", { n: s.initiative?.rating ?? "" }))}</div>${armor ? `<h3>${t("MTA20.Print.Armour")}</h3>${armor}` : ""}`)}
+        ${section(t("MTA20.Print.Gear"), gear || `<div class="blank"></div>`)}
+        ${portrait ? section(t("MTA20.Print.Portrait"), `<div class="center">${portrait}</div>`) : ""}
       </div>
     </div>
-    ${bio ? section("Description & History", `<div class="prose">${bio}</div>`) : ""}
-    ${notes ? section("Storyteller Notes", `<div class="prose">${notes}</div>`) : ""}
+    ${bio ? section(t("MTA20.Print.DescriptionHistory"), `<div class="prose">${bio}</div>`) : ""}
+    ${notes ? section(t("MTA20.Print.StorytellerNotes"), `<div class="prose">${notes}</div>`) : ""}
   </div>`;
   return page1 + page2;
 }
@@ -153,14 +156,14 @@ async function spiritHtml(actor) {
   const charms = actor.items.filter(i => i.type === "power").map(p => `<div class="line"><span><b>${esc(p.name)}</b>${p.system.cost ? ` <em>${esc(p.system.cost)}</em>` : ""}</span></div>`).join("");
   const portrait = actor.img && !actor.img.endsWith(".svg") ? `<img class="portrait" src="${esc(abs(actor.img))}" alt=""/>` : "";
   return `<div class="page">
-    <header class="banner"><div class="title">Mage: The Ascension</div><div class="sub">Spirit Record</div></header>
-    <div class="identity"><div>${field("Name", actor.name)}</div><div>${field("Concept", s.identity?.concept)}</div><div>${field("Affiliation", s.identity?.affiliation)}</div></div>
-    ${section("Traits", `<div class="cols3">
-      <div class="col"><h3>Willpower</h3>${dots(s.willpower.max, 10)}<br>${boxes(s.willpower.value, 10)}</div>
-      <div class="col"><h3>Rage</h3>${dots(s.rage.max, 10)}<h3>Gnosis</h3>${dots(s.gnosis.max, 10)}</div>
-      <div class="col"><h3>Essence</h3><div class="big">${s.essence.value} / ${s.essence.max}</div></div></div>`)}
-    <div class="cols2"><div class="col">${section("Charms", charms || `<div class="blank"></div>`)}</div><div class="col">${portrait ? section("Portrait", `<div class="center">${portrait}</div>`) : ""}</div></div>
-    ${s.biography ? section("Description", `<div class="prose">${await rich(s.biography, actor)}</div>`) : ""}
+    <header class="banner"><div class="title">${t("MTA20.Print.Title")}</div><div class="sub">${t("MTA20.Print.SpiritRecord")}</div></header>
+    <div class="identity"><div>${field(t("MTA20.Print.Name"), actor.name)}</div><div>${field(t("MTA20.Print.Concept"), s.identity?.concept)}</div><div>${field(t("MTA20.Print.Affiliation"), s.identity?.affiliation)}</div></div>
+    ${section(t("MTA20.Print.Traits"), `<div class="cols3">
+      <div class="col"><h3>${t("MTA20.Print.Willpower")}</h3>${dots(s.willpower.max, 10)}<br>${boxes(s.willpower.value, 10)}</div>
+      <div class="col"><h3>${t("MTA20.Print.Rage")}</h3>${dots(s.rage.max, 10)}<h3>${t("MTA20.Print.Gnosis")}</h3>${dots(s.gnosis.max, 10)}</div>
+      <div class="col"><h3>${t("MTA20.Print.Essence")}</h3><div class="big">${s.essence.value} / ${s.essence.max}</div></div></div>`)}
+    <div class="cols2"><div class="col">${section(t("MTA20.Print.Charms"), charms || `<div class="blank"></div>`)}</div><div class="col">${portrait ? section(t("MTA20.Print.Portrait"), `<div class="center">${portrait}</div>`) : ""}</div></div>
+    ${s.biography ? section(t("MTA20.Print.Description"), `<div class="prose">${await rich(s.biography, actor)}</div>`) : ""}
   </div>`;
 }
 
@@ -169,34 +172,40 @@ async function spiritHtml(actor) {
 /* -------------------------------------------- */
 
 async function itemHtml(item) {
-  const s = item.system, t = item.type;
+  const s = item.system, type = item.type;
+  const L = {
+    difficulty: t("MTA20.Print.Stat.Difficulty"), damage: t("MTA20.Print.Stat.Damage"), roll: t("MTA20.Print.Stat.Roll"), range: t("MTA20.Print.Stat.Range"),
+    rate: t("MTA20.Print.Stat.Rate"), clip: t("MTA20.Print.Stat.Clip"), conceal: t("MTA20.Print.Stat.Conceal"), rating: t("MTA20.Print.Stat.Rating"),
+    spheres: t("MTA20.Print.Stat.Spheres"), kind: t("MTA20.Print.Stat.Kind")
+  };
   const stats = [];
-  if (t === "weapon") stats.push(["Difficulty", s.difficulty], ["Damage", s.damageText], ["Roll", `${MTA.attributeLabels[s.attribute] ?? s.attribute} + ${MTA.abilityLabels[s.ability] ?? s.ability}`],
-    ...(s.range ? [["Range", s.range], ["Rate", s.rate], ["Clip", s.clip]] : []), ["Conceal", s.conceal || "—"]);
-  if (t === "armor") stats.push(["Rating", s.rating], ["Dexterity penalty", s.penalty || "none"], ["Soaks", { bashing: "Bashing only", lethal: "Bashing and lethal", aggravated: "All damage" }[s.soaks] ?? "Bashing and lethal"]);
-  if (t === "rote") {
-    stats.push(["Spheres", s.sphereText || "—"], ["Style", s.style]);
-    if (s.practice) stats.push(["Practice", s.practice]);
-    if (s.instruments) stats.push(["Instruments", s.instruments]);
-    if (s.successes) stats.push(["Successes", s.successes]);
+  if (type === "weapon") stats.push([L.difficulty, s.difficulty], [L.damage, s.damageText], [L.roll, `${MTA.attributeLabels[s.attribute] ?? s.attribute} + ${MTA.abilityLabels[s.ability] ?? s.ability}`],
+    ...(s.range ? [[L.range, s.range], [L.rate, s.rate], [L.clip, s.clip]] : []), [L.conceal, s.conceal || "—"]);
+  if (type === "armor") stats.push([L.rating, s.rating], [t("MTA20.Print.Stat.DexPenalty"), s.penalty || t("MTA20.Print.Stat.PenaltyNone")],
+    [t("MTA20.Print.Stat.Soaks"), { bashing: t("MTA20.Print.Stat.SoaksBashing"), lethal: t("MTA20.Print.Stat.SoaksLethal"), aggravated: t("MTA20.Print.Stat.SoaksAll") }[s.soaks] ?? t("MTA20.Print.Stat.SoaksLethal")]);
+  if (type === "rote") {
+    stats.push([L.spheres, s.sphereText || "—"], [t("MTA20.Print.Stat.Style"), s.style]);
+    if (s.practice) stats.push([t("MTA20.Print.Stat.Practice"), s.practice]);
+    if (s.instruments) stats.push([t("MTA20.Print.Stat.Instruments"), s.instruments]);
+    if (s.successes) stats.push([t("MTA20.Print.Stat.Successes"), s.successes]);
     const px = item.roteParadox;
-    if (px?.lines?.length) stats.push(["Paradox", px.lines.join("; ")]);
+    if (px?.lines?.length) stats.push([t("MTA20.Print.Stat.Paradox"), px.lines.join("; ")]);
   }
-  if (t === "wonder") stats.push(["Kind", MTA.wonderKinds[s.kind] ?? s.kind], ["Rating", s.rating], ...(s.arete ? [["Arete", s.arete]] : []),
-    ...(MTA.spheres.some(k => s.spheres?.[k]) ? [["Spheres", MTA.spheres.filter(k => s.spheres[k]).map(k => `${MTA.sphereLabels[k]} ${s.spheres[k]}`).join(", ")]] : []),
-    ...(s.quintessence?.max ? [["Quintessence", `${s.quintessence.value} / ${s.quintessence.max}`]] : []));
-  if (t === "power") stats.push(["Kind", MTA.powerKinds[s.kind] ?? s.kind], ["Rating", s.value], ...(s.pool ? [["Pool", s.pool]] : []), ...(s.cost ? [["Cost", s.cost]] : []), ["Difficulty", s.difficulty]);
-  if (t === "background") stats.push(["Rating", `${s.value} / ${s.max}`]);
-  if (t === "merit" || t === "flaw") stats.push(["Value", s.value], ...(s.category ? [["Category", s.category]] : []));
-  if (t === "ability") stats.push(["Group", s.group], ["Rating", s.value], ...(s.spec ? [["Specialty", s.spec]] : []));
-  if (t === "gear") stats.push(["Quantity", s.quantity]);
-  if (s.detail) stats.push(["Detail", s.detail]);
+  if (type === "wonder") stats.push([L.kind, MTA.wonderKinds[s.kind] ?? s.kind], [L.rating, s.rating], ...(s.arete ? [[t("MTA20.Print.Stat.Arete"), s.arete]] : []),
+    ...(MTA.spheres.some(k => s.spheres?.[k]) ? [[L.spheres, MTA.spheres.filter(k => s.spheres[k]).map(k => `${MTA.sphereLabels[k]} ${s.spheres[k]}`).join(", ")]] : []),
+    ...(s.quintessence?.max ? [[t("MTA20.Print.Stat.Quintessence"), `${s.quintessence.value} / ${s.quintessence.max}`]] : []));
+  if (type === "power") stats.push([L.kind, MTA.powerKinds[s.kind] ?? s.kind], [L.rating, s.value], ...(s.pool ? [[t("MTA20.Print.Stat.Pool"), s.pool]] : []), ...(s.cost ? [[t("MTA20.Print.Stat.Cost"), s.cost]] : []), [L.difficulty, s.difficulty]);
+  if (type === "background") stats.push([L.rating, `${s.value} / ${s.max}`]);
+  if (type === "merit" || type === "flaw") stats.push([t("MTA20.Print.Stat.Value"), s.value], ...(s.category ? [[t("MTA20.Print.Stat.Category"), s.category]] : []));
+  if (type === "ability") stats.push([t("MTA20.Print.Stat.Group"), s.group], [L.rating, s.value], ...(s.spec ? [[t("MTA20.Print.Stat.Specialty"), s.spec]] : []));
+  if (type === "gear") stats.push([t("MTA20.Print.Stat.Quantity"), s.quantity]);
+  if (s.detail) stats.push([t("MTA20.Print.Stat.Detail"), s.detail]);
   const img = item.img && !item.img.endsWith(".svg") ? `<img class="item-img" src="${esc(abs(item.img))}" alt=""/>` : "";
   return `<div class="page card">
-    <header class="banner small"><div class="title">${esc(item.name)}</div><div class="sub">${esc(ITEM_TYPES[t] ?? t)}${item.actor ? ` · ${esc(item.actor.name)}` : ""}</div></header>
+    <header class="banner small"><div class="title">${esc(item.name)}</div><div class="sub">${esc(ITEM_TYPES[type] ? t(ITEM_TYPES[type]) : type)}${item.actor ? ` · ${esc(item.actor.name)}` : ""}</div></header>
     <div class="card-top">${img}<table class="stats">${stats.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table></div>
-    ${s.description ? section("Description", `<div class="prose">${await rich(s.description, item)}</div>`) : ""}
-    ${s.source ? `<p class="small">Source: ${esc(s.source)}</p>` : ""}
+    ${s.description ? section(t("MTA20.Print.Description"), `<div class="prose">${await rich(s.description, item)}</div>`) : ""}
+    ${s.source ? `<p class="small">${esc(t("MTA20.Print.Source", { source: s.source }))}</p>` : ""}
   </div>`;
 }
 

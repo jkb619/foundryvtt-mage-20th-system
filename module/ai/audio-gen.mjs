@@ -17,12 +17,14 @@ import { videoConfig } from "./video.mjs";
 import { voiceKey } from "./voice.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
+import { tierAllows } from "../tiers.mjs";
+import { t } from "../i18n.mjs";
 
 export const MUSIC_PROVIDERS = {
-  elevenlabs: { label: "ElevenLabs Music", models: { music_v1: "music_v1", music_v2: "music_v2", music_v2_5: "music_v2_5" }, model: "music_v1" },
-  gemini: { label: "Google Lyria", models: { "lyria-3.5": "Lyria 3.5 (up to ~3 min)", "lyria-4": "Lyria 4 (~45 s to 5 min, $0.10 a track)" }, model: "lyria-3.5" }
+  elevenlabs: { get label() { return t("MTA20.AudioGen.Provider.ElevenLabsMusic"); }, models: { music_v1: "music_v1", music_v2: "music_v2", music_v2_5: "music_v2_5" }, model: "music_v1" },
+  gemini: { get label() { return t("MTA20.AudioGen.Provider.GoogleLyria"); }, models: { get "lyria-3.5"() { return t("MTA20.AudioGen.Model.Lyria35"); }, get "lyria-4"() { return t("MTA20.AudioGen.Model.Lyria4"); } }, model: "lyria-3.5" }
 };
-export const SFX_PROVIDERS = { elevenlabs: { label: "ElevenLabs Sound Effects" } };
+export const SFX_PROVIDERS = { elevenlabs: { get label() { return t("MTA20.AudioGen.Provider.ElevenLabsSfx"); } } };
 const S = k => { try { return game.settings.get("mta20", k); } catch { return ""; } };
 
 export function registerAudioGenSettings() {
@@ -40,8 +42,8 @@ export function companyKey(provider) {
 }
 export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: companyKey(p) }; };
 export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: companyKey(p) }; };
-export const musicReady = () => { const c = musicConfig(); return !!(c.def && c.apiKey); };
-export const sfxReady = () => { const c = sfxConfig(); return !!(c.def && c.apiKey); };
+export const musicReady = () => { if (!tierAllows("ai")) return false; const c = musicConfig(); return !!(c.def && c.apiKey); };
+export const sfxReady = () => { if (!tierAllows("ai")) return false; const c = sfxConfig(); return !!(c.def && c.apiKey); };
 
 /** Rough prices in dollars, for the confirmation. */
 export function musicCost(seconds, cfg = musicConfig()) {
@@ -53,12 +55,12 @@ export const sfxCost = seconds => 0.12 * Math.max(0.5, seconds) / 60;
 async function post(url, headers, body, label, signal) {
   let res;
   try { res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }); }
-  catch { if (signal?.aborted) throw new AiError("Cancelled.", { kind: "cancelled" }); throw new AiError(`Could not reach ${label} (network, or the browser blocked it).`, { kind: "network" }); }
+  catch { if (signal?.aborted) throw new AiError(t("MTA20.AudioGen.Error.Cancelled"), { kind: "cancelled" }); throw new AiError(t("MTA20.AudioGen.Error.Network", { name: label }), { kind: "network" }); }
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const m = data?.detail?.message ?? data?.detail?.[0]?.msg ?? data?.detail ?? data?.error?.message ?? data?.error ?? res.statusText;
     { const c = creditError(label, res.status, data); if (c) throw c; }
-    throw new AiError(`${label} error ${res.status}: ${typeof m === "string" ? m : JSON.stringify(m)}`, { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
+    throw new AiError(t("MTA20.AudioGen.Error.Http", { name: label, status: res.status, message: typeof m === "string" ? m : JSON.stringify(m) }), { kind: res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : "request", detail: data });
   }
   return res;
 }
@@ -84,18 +86,18 @@ export async function generateMusic(opts) {
 async function makeMusic({ prompt, seconds = 120, signal = null }) {
   const c = musicConfig();
   prompt = eraMusic(prompt);
-  if (!c.def || !c.apiKey) throw new AiError("Music needs a provider and its key: Configure AI Assistant → Music.", { kind: "config" });
+  if (!c.def || !c.apiKey) throw new AiError(t("MTA20.AudioGen.Error.MusicNotConfigured"), { kind: "config" });
   if (c.provider === "elevenlabs") {
     const res = await post("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
-      { prompt, music_length_ms: Math.round(Math.max(10, Math.min(300, seconds)) * 1000), force_instrumental: true, model_id: c.model }, "ElevenLabs Music", signal);
+      { prompt, music_length_ms: Math.round(Math.max(10, Math.min(300, seconds)) * 1000), force_instrumental: true, model_id: c.model }, c.def.label, signal);
     return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
   }
   const res = await post(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(c.apiKey)}`, {},
     { model: c.model, input: `${prompt}\nInstrumental only: no vocals, no lyrics. About ${Math.round(seconds)} seconds long, ending where it began so it can loop.`,
-      response_format: { type: "audio", mime_type: "audio/mp3" } }, "Google Lyria", signal);
+      response_format: { type: "audio", mime_type: "audio/mp3" } }, c.def.label, signal);
   const data = await res.json();
   const part = findAudio(data);
-  if (!part) throw new AiError("Google returned no music (the prompt may have been blocked).", { kind: "request", detail: data });
+  if (!part) throw new AiError(t("MTA20.AudioGen.Error.NoMusic"), { kind: "request", detail: data });
   const bin = atob(part.data), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   // Saved as .mp3; the browser plays it under its standard type.
@@ -113,8 +115,8 @@ export async function generateSfx(opts) {
 async function makeSfx({ prompt, seconds = 5, loop = false, signal = null }) {
   const c = sfxConfig();
   prompt = eraSfx(prompt);
-  if (!c.def || !c.apiKey) throw new AiError("Sound effects need a provider and its key: Configure AI Assistant → Sound effects.", { kind: "config" });
+  if (!c.def || !c.apiKey) throw new AiError(t("MTA20.AudioGen.Error.SfxNotConfigured"), { kind: "config" });
   const res = await post("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
-    { text: prompt, duration_seconds: Math.max(0.5, Math.min(30, seconds)), loop, prompt_influence: 0.4, model_id: "eleven_text_to_sound_v2" }, "ElevenLabs Sound Effects", signal);
+    { text: prompt, duration_seconds: Math.max(0.5, Math.min(30, seconds)), loop, prompt_influence: 0.4, model_id: "eleven_text_to_sound_v2" }, c.def.label, signal);
   return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
 }

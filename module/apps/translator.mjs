@@ -4,11 +4,20 @@ import { AiProgress } from "./progress.mjs";
 import { SHARED_RULES, TRANSLATE_INSTRUCTIONS, TRANSLATE_SCHEMA, PLAN_INSTRUCTIONS, PLAN_SCHEMA } from "../ai/knowledge.mjs";
 import { roteIndex, libraryPassages, formatPassages, spherePassages } from "../ai/retrieval.mjs";
 import { magickDifficulty, paradoxGained, castMagick } from "../dice/rolls.mjs";
+import { overTenExtra } from "../dice/pool.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { isVictorian, sceneTerritory, TERRITORIES } from "../era.mjs";
+import { withHouseStyle } from "../advanced.mjs";
+import { t } from "../i18n.mjs";
 
 /** What each style is called in this world's era. */
-const styleNames = () => isVictorian() ? { coincidental: "Elegant", vulgar: "Uncanny", witnessed: "Catastrophic" } : { coincidental: "Coincidental", vulgar: "Vulgar", witnessed: "Vulgar, witnessed" };
+const styleNames = () => isVictorian()
+  ? { coincidental: t("MTA20.Translator.Style.Elegant"), vulgar: t("MTA20.Translator.Style.Uncanny"), witnessed: t("MTA20.Translator.Style.Catastrophic") }
+  : { coincidental: t("MTA20.Translator.Style.Coincidental"), vulgar: t("MTA20.Translator.Style.Vulgar"), witnessed: t("MTA20.Translator.Style.VulgarWitnessed") };
+/** A style's name without "witnessed" (modern vulgar, witnessed is shown as Vulgar). */
+const styleLabel = style => (style === "witnessed" && !isVictorian() ? styleNames().vulgar : styleNames()[style]);
+/** The English Sphere labels, for the AI's instructions and for reading the AI's text. */
+const EN = () => MTA.en ?? MTA;
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -54,7 +63,7 @@ function addUsage(main, extra) {
 export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-translator"],
-    window: { title: "Effect Translator", icon: "fa-solid fa-language", resizable: true },
+    window: { title: "MTA20.Translator.Title", icon: "fa-solid fa-language", resizable: true },
     position: { width: 760, height: 760 },
     actions: {
       translate: EffectTranslator.#onTranslate, cancel: EffectTranslator.#onCancel, cast: EffectTranslator.#onCast, saveRote: EffectTranslator.#onSave, addRote: EffectTranslator.#onAddRote, altRote: EffectTranslator.#onAltRote,
@@ -100,7 +109,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const alt = this.result?.alternatives?.[Number(target.dataset.alt)];
     if (!alt || !this.pick) return;
     const d = this.#altRoteData(alt);
-    if (!Object.values(d.system.spheres).some(Boolean)) return ui.notifications.warn(`Couldn't tell the Spheres of "${alt.spheres}". Set them in Cast Magick by hand.`);
+    if (!Object.values(d.system.spheres).some(Boolean)) return ui.notifications.warn(t("MTA20.Translator.Warn.SpheresUnclearCast", { spheres: alt.spheres }));
     this.pick.onUse({ title: d.name, spheres: d.system.spheres, style: d.system.style === "vulgar" ? "vulgar" : "coincidental", summary: alt.note ?? "" });
     this.close();
   }
@@ -120,12 +129,12 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const d = magickDifficulty({ highest, style, mods: 0, quintessence: 0 });
       const lacking = actor ? MTA.spheres.filter(k => levels[k] > actor.system.spheres[k].value) : [];
       view = {
-        ...r, levels, highest, style, styleLabel: styleNames()[style].replace(", witnessed", ""), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyStyle: styleNames().coincidental.toLowerCase(), difficulty: d.diff, extra: Math.max(0, d.diff - 10),
+        ...r, levels, highest, style, styleLabel: styleLabel(style), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyLine: t(isVictorian() ? "MTA20.Translator.MakeElegant" : "MTA20.Translator.MakeCoincidental"), difficulty: d.diff, extra: overTenExtra(d.diff),
         sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && MTA.sphereTechLabels[x.sphere]) || MTA.sphereLabels[x.sphere],
           known: actor ? actor.system.spheres[x.sphere]?.value ?? 0 : null, short: actor ? (actor.system.spheres[x.sphere]?.value ?? 0) < x.rank : false })),
         formula: (r.spheres ?? []).map(x => `${MTA.sphereLabels[x.sphere]} ${x.rank}`).join(" + "),
         paradoxOk: paradoxGained({ style, highest, outcome: "success" }), paradoxBotch: paradoxGained({ style, highest, outcome: "botch" }),
-        pool: actor ? actor.system.effectiveArete : null, lacking: lacking.map(k => `${MTA.sphereLabels[k]} ${levels[k]} (has ${actor.system.spheres[k].value})`).join(", "),
+        pool: actor ? actor.system.effectiveArete : null, lacking: lacking.map(k => t("MTA20.Translator.LackingSphere", { sphere: MTA.sphereLabels[k], level: levels[k], has: actor.system.spheres[k].value })).join(", "),
         areteShort: actor ? highest > actor.system.arete : false
       };
       // Each alternative keeps its index (the buttons use it). From Cast Magick, only those the caster can cast are shown.
@@ -141,7 +150,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       view.noneFit = view.cantCast && !view.alternatives.length;
     }
     return {
-      description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", "No caster (general ruling)"], ...mages.map(a => [a.id, a.name])]),
+      description: this.description, actorId: this.actorId, mages: Object.fromEntries([["", t("MTA20.Translator.NoCaster")], ...mages.map(a => [a.id, a.name])]),
       actor, aiReady: aiReady(), picking: !!this.pick, busy: this.busy, step: this.progress.step, error: this.error, view, usage: this.usage, similar: this.similar, witnesses: this.witnesses,
       styles: styleNames(), victorian: isVictorian()
     };
@@ -154,36 +163,36 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onTranslate() {
     this.description = this.element.querySelector("textarea[data-field=description]").value.trim();
-    if (!this.description) { this.error = "Describe what the mage wants to do."; return this.render(); }
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    if (!this.description) { this.error = t("MTA20.Translator.Error.NoDescription"); return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.Translator.Error.NoAi"); return this.render(); }
     this.busy = true; this.error = "";
     const P = this.progress;
-    P.start("Searching related rotes…");
+    P.start(t("MTA20.Translator.Step.Rotes"));
     await this.render();
     try {
       const rotes = await roteIndex();
       const hits = rotes.search(this.description, 6);
       this.similar = hits.map(h => ({ name: h.name, uuid: h.uuid, spheres: Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels[k]} ${v}`).join(", ") }));
       // Step 1: a short request names the likely Spheres and rules terms, so the library search can aim at the right pages.
-      P.set("Working out which Spheres apply…");
+      P.set(t("MTA20.Translator.Step.Spheres"));
       const plan = await planEffect(this.description, P.signal);
-      P.set("Searching your PDF library…");
+      P.set(t("MTA20.Translator.Step.Library"));
       const lib = await effectPassages(this.description, plan, hits);
       const a = this.actor;
-      const caster = a ? `<caster>\nName: ${a.name}${a.system.technocratic ? " (Technocrat)" : ""}\nArete: ${a.system.arete}\nSpheres: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}\nParadigm: ${a.system.focus.paradigm || "unknown"}\nPractice: ${a.system.focus.practice || "unknown"}\nInstruments: ${a.system.focus.instruments || "unknown"}\n</caster>` : "";
+      const caster = a ? `<caster>\nName: ${a.name}${a.system.technocratic ? " (Technocrat)" : ""}\nArete: ${a.system.arete}\nSpheres: ${MTA.spheres.map(k => `${EN().sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}\nParadigm: ${a.system.focus.paradigm || "unknown"}\nPractice: ${a.system.focus.practice || "unknown"}\nInstruments: ${a.system.focus.instruments || "unknown"}\n</caster>` : "";
       const examples = hits.length ? `<similar_rotes>\nExisting rotes that may be related (for calibration, not necessarily the answer):\n${hits.map(h => `- ${h.name} [${Object.entries(h.spheres).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}]: ${h.summary.slice(0, 200)}`).join("\n")}\n</similar_rotes>` : "";
       const context = [caster, examples, lib].filter(Boolean).join("\n\n");
       // From Cast Magick: the caster's Spheres are a hard limit, so the answer and alternatives must fit them.
-      const limit = this.pick && a ? `\n\nThis translation is for ${a.name} to cast now. Their Spheres are a hard limit: ${MTA.spheres.map(k => `${MTA.sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}. Prefer a main answer within those ranks (a lesser version of the Effect if need be), and give only alternatives they can cast with them. If nothing within their Spheres can achieve the Effect, give the honest answer and say so plainly in feasibility_note.` : "";
+      const limit = this.pick && a ? `\n\nThis translation is for ${a.name} to cast now. Their Spheres are a hard limit: ${MTA.spheres.map(k => `${EN().sphereLabels[k]} ${a.system.spheres[k].value}`).join(", ")}. Prefer a main answer within those ranks (a lesser version of the Effect if need be), and give only alternatives they can cast with them. If nothing within their Spheres can achieve the Effect, give the honest answer and say so plainly in feasibility_note.` : "";
       const prompt = `The player describes this magickal Effect:\n${this.description}${limit}${this.#eraNote()}`;
-      P.set(`Waiting for ${aiConfig().model}… usually under a minute.`);
-      const res = await generateStructured({ system: [SHARED_RULES, TRANSLATE_INSTRUCTIONS], context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
+      P.set(t("MTA20.Translator.Step.Waiting", { model: aiConfig().model }));
+      const res = await generateStructured({ system: withHouseStyle([SHARED_RULES, TRANSLATE_INSTRUCTIONS], "effects"), context, prompt, schema: TRANSLATE_SCHEMA, name: "effect", maxTokens: 8000, signal: P.signal });
       this.result = res.data;
       this.styleChoice = null;
       this.usage = { ...usageInfo(addUsage(res, plan?.res)), seconds: P.elapsed };
     } catch (err) {
       console.error("mta20 | translator", err);
-      this.error = err instanceof AiError ? err.message : `Translation failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.Translator.Error.Failed", { error: err.message });
     }
     P.stop();
     this.busy = false;
@@ -209,7 +218,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   #eraNote() {
     if (!isVictorian()) return "";
     const t = TERRITORIES[sceneTerritory()];
-    const where = t?.hint ? `This scene's Territory is ${t.label}: ${t.hint}` : "No Territory is set for this scene; assume the Heartland of Empire unless the description says otherwise.";
+    const where = t?.hint ? `This scene's Territory is ${t.labelEn ?? t.label}: ${t.hintEn ?? t.hint}` : "No Territory is set for this scene; assume the Heartland of Empire unless the description says otherwise.";
     return `\n\nVictorian Age: judge the style by the Territory, not by witnesses. ${where} Use "coincidental" for Elegant and "vulgar" for Uncanny or Catastrophic; if the Effect as described would be Catastrophic, begin style_reason with "Catastrophic:". Write "Elegant", "Uncanny", "Catastrophic" and "the Straits" in your text, never "coincidental", "vulgar" or "Paradox".`;
   }
 
@@ -221,7 +230,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
 
   static async #onCast() {
     const a = this.actor;
-    if (!a) return ui.notifications.warn("Choose a caster first.");
+    if (!a) return ui.notifications.warn(t("MTA20.Translator.Warn.NoCaster"));
     const style = this.styleChoice ?? this.#defaultStyle(this.result);
     return castMagick(a, { preset: { spheres: this.#levels(), style }, effect: this.result.title });
   }
@@ -236,7 +245,8 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
     for (const x of alt.levels ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
     if (!Object.values(levels).some(Boolean)) {
-      const names = MTA.spheres.flatMap(k => [[k, MTA.sphereLabels[k]], ...(MTA.sphereTechLabels[k] ? [[k, MTA.sphereTechLabels[k]]] : [])]);
+      // The AI writes English Sphere names; the shown (translated) names are tried too.
+      const names = [...new Set([EN(), MTA])].flatMap(T => MTA.spheres.flatMap(k => [[k, T.sphereLabels[k]], ...(T.sphereTechLabels?.[k] ? [[k, T.sphereTechLabels[k]]] : [])]));
       for (const [k, label] of names) {
         const m = String(alt.spheres ?? "").match(new RegExp(`${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*(\\d)`, "i"));
         if (m) levels[k] = Math.max(levels[k], Math.min(5, Number(m[1])));
@@ -244,8 +254,8 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     }
     const style = alt.style === "vulgar" || alt.style === "coincidental" ? alt.style : r.style;
     const name = alt.name || `${r.title} (${alt.spheres})`;
-    const desc = `<p>${esc(alt.note)}</p><p><b>Spheres:</b> ${esc(alt.spheres)} · ${styleNames()[style === "vulgar" ? "vulgar" : "coincidental"].toLowerCase()}</p>`
-      + `<p class="mta-ref"><em>An alternative to “${esc(r.title)}” from the Effect Translator, for: “${esc(this.description)}”</em></p>`;
+    const desc = `<p>${esc(alt.note)}</p><p><b>${t("MTA20.Translator.Rote.Spheres")}</b> ${esc(alt.spheres)} · ${styleNames()[style === "vulgar" ? "vulgar" : "coincidental"].toLowerCase()}</p>`
+      + `<p class="mta-ref"><em>${t("MTA20.Translator.Rote.AltFrom", { title: esc(r.title), description: esc(this.description) })}</em></p>`;
     return { name, type: "rote", img: "systems/mta20/assets/icons/rote.svg", system: { spheres: levels, style, instruments: r.focus_suggestions ?? "", description: desc } };
   }
 
@@ -254,15 +264,15 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const alt = this.result?.alternatives?.[Number(target.dataset.alt)];
     if (!alt) return;
     const data = this.#altRoteData(alt);
-    if (!Object.values(data.system.spheres).some(Boolean)) return ui.notifications.warn(`Couldn't tell the Spheres of "${alt.spheres}". Add it as a rote by hand.`);
+    if (!Object.values(data.system.spheres).some(Boolean)) return ui.notifications.warn(t("MTA20.Translator.Warn.SpheresUnclearRote", { spheres: alt.spheres }));
     if (target.dataset.to === "actor" && this.actor) {
       await this.actor.createEmbeddedDocuments("Item", [data]);
-      return ui.notifications.info(`Saved "${data.name}" as a rote on ${this.actor.name}.`);
+      return ui.notifications.info(t("MTA20.Translator.Info.SavedOn", { name: data.name, actor: this.actor.name }));
     }
-    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn("You don't have permission to create items. Ask the Storyteller, or save it on your character.");
+    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn(t("MTA20.Translator.Warn.NoItemCreate"));
     data.folder = (await rotesFolder())?.id ?? null;
     const it = await Item.implementation.create(data);
-    if (it) ui.notifications.info(`Added "${it.name}" to the Rotes folder in the Items sidebar.`);
+    if (it) ui.notifications.info(t("MTA20.Translator.Info.Added", { name: it.name }));
   }
 
   #roteData() {
@@ -270,12 +280,12 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     const esc = foundry.utils.escapeHTML;
     const desc = `<p>${esc(r.summary)}</p>` +
       (r.spheres ?? []).map(x => `<p><b>${MTA.sphereLabels[x.sphere]} ${x.rank}:</b> ${esc(x.purpose)}</p>`).join("") +
-      `<p><b>${styleNames()[this.#defaultStyle(r)].replace(", witnessed", "")}:</b> ${esc(String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""))}</p>` +
-      (r.coincidental_version ? `<p><b>To make it ${styleNames().coincidental.toLowerCase()}:</b> ${esc(r.coincidental_version)}</p>` : "") +
-      (r.duration_and_range ? `<p><b>Duration and range:</b> ${esc(r.duration_and_range)}</p>` : "") +
-      (r.quintessence_needed ? `<p><b>Quintessence:</b> ${esc(r.quintessence_note)}</p>` : "") +
+      `<p><b>${t("MTA20.Translator.Rote.StyleReason", { style: styleLabel(this.#defaultStyle(r)) })}</b> ${esc(String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""))}</p>` +
+      (r.coincidental_version ? `<p><b>${t(isVictorian() ? "MTA20.Translator.MakeElegant" : "MTA20.Translator.MakeCoincidental")}</b> ${esc(r.coincidental_version)}</p>` : "") +
+      (r.duration_and_range ? `<p><b>${t("MTA20.Translator.DurationRange")}</b> ${esc(r.duration_and_range)}</p>` : "") +
+      (r.quintessence_needed ? `<p><b>${t("MTA20.Translator.Quintessence")}</b> ${esc(r.quintessence_note)}</p>` : "") +
       (r.rules_notes ? `<p><em>${esc(r.rules_notes)}</em></p>` : "") +
-      `<p class="mta-ref"><em>Drafted with the Effect Translator from: “${esc(this.description)}”</em></p>`;
+      `<p class="mta-ref"><em>${t("MTA20.Translator.Rote.DraftedFrom", { description: esc(this.description) })}</em></p>`;
     return { name: r.title, type: "rote", img: "systems/mta20/assets/icons/rote.svg",
       system: { spheres: this.#levels(), style: r.style === "vulgar" && r.coincidental_version ? "either" : r.style, successes: r.successes, instruments: r.focus_suggestions, description: desc } };
   }
@@ -283,17 +293,17 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onSave() {
     const data = this.#roteData();
     const a = this.actor;
-    if (a) { await a.createEmbeddedDocuments("Item", [data]); ui.notifications.info(`Saved "${data.name}" as a rote on ${a.name}.`); }
+    if (a) { await a.createEmbeddedDocuments("Item", [data]); ui.notifications.info(t("MTA20.Translator.Info.SavedOn", { name: data.name, actor: a.name })); }
     else return EffectTranslator.#onAddRote.call(this);
   }
 
   /** Add the rote to the world's Items, in the Rotes folder, for anyone to drag onto a character later. */
   static async #onAddRote() {
-    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn("You don't have permission to create items. Ask the Storyteller, or save it on your character.");
+    if (!game.user.can("ITEM_CREATE")) return ui.notifications.warn(t("MTA20.Translator.Warn.NoItemCreate"));
     const data = this.#roteData();
     data.folder = (await rotesFolder())?.id ?? null;
     const it = await Item.implementation.create(data);
-    if (it) ui.notifications.info(`Added "${it.name}" to the Rotes folder in the Items sidebar.`);
+    if (it) ui.notifications.info(t("MTA20.Translator.Info.Added", { name: it.name }));
   }
 
   static async #onChat() {

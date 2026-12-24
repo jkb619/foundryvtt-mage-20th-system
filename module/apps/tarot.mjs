@@ -22,27 +22,34 @@ import { revealToTable } from "./tarot-reveal.mjs";
 import { voiceReady, speak } from "../ai/voice.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 import { withoutSorcerer, hasSorcerer } from "../rules/books.mjs";
+import { t, tEn } from "../i18n.mjs";
 
 /* ------------------------------------------------------------------ */
 /*  Suits                                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The tables below hold lang keys (MTA20.Tarot.*). Read them with t (the interface's language) for what people see,
+ * or with tEn (English) for the AI's prompts and library searches, which stay English.
+ */
+const tx = (tr, key, data) => (key ? tr(key, data) : "");
+
 /** The booklet pairs each suit with an Essence, a faction and an element. Flavour lines are original. */
 export const SUITS = {
-  Major: { label: "Major Arcana", faction: "", element: "", essence: "",
-    flavor: { general: "a force of fate rather than circumstance", person: "someone who embodies a great archetype", place: "a place where fate gathers" } },
-  Questing: { label: "Questing", essence: "Questing", faction: "the Traditions", element: "Fire", tarot: "Wands",
-    flavor: { general: "drive, purpose and the search for perfection", person: "a seeker, often a Tradition mage", place: "somewhere bright, hot or full of purpose" } },
-  Primordialism: { label: "Primordialism", essence: "Primordial", faction: "the Nephandi", element: "Water", tarot: "Cups",
-    flavor: { general: "emotion, instinct and the pull of the depths", person: "someone ruled by feeling or appetite, perhaps touched by the Nephandi", place: "somewhere wet, dark, sensual or hidden" } },
-  Dynamism: { label: "Dynamism", essence: "Dynamic", faction: "the Marauders", element: "Air", tarot: "Swords",
-    flavor: { general: "change, thought and upheaval", person: "someone restless, sharp or unstable, perhaps a Marauder", place: "somewhere open, windy, chaotic or in flux" } },
-  Pattern: { label: "Pattern", essence: "Pattern", faction: "the Technocracy", element: "Earth", tarot: "Pentacles",
-    flavor: { general: "order, wealth and the material world", person: "someone practical, monied or methodical, perhaps a Technocrat", place: "somewhere solid, built, owned or engineered" } }
+  Major: { label: "MTA20.Tarot.Suit.Major.Label", faction: "", element: "", essence: "",
+    flavor: { general: "MTA20.Tarot.Suit.Major.General", person: "MTA20.Tarot.Suit.Major.Person", place: "MTA20.Tarot.Suit.Major.Place" } },
+  Questing: { label: "MTA20.Tarot.Suit.Questing.Label", essence: "MTA20.Tarot.Suit.Questing.Essence", faction: "MTA20.Tarot.Suit.Questing.Faction", element: "MTA20.Tarot.Suit.Questing.Element", tarot: "Wands",
+    flavor: { general: "MTA20.Tarot.Suit.Questing.General", person: "MTA20.Tarot.Suit.Questing.Person", place: "MTA20.Tarot.Suit.Questing.Place" } },
+  Primordialism: { label: "MTA20.Tarot.Suit.Primordialism.Label", essence: "MTA20.Tarot.Suit.Primordialism.Essence", faction: "MTA20.Tarot.Suit.Primordialism.Faction", element: "MTA20.Tarot.Suit.Primordialism.Element", tarot: "Cups",
+    flavor: { general: "MTA20.Tarot.Suit.Primordialism.General", person: "MTA20.Tarot.Suit.Primordialism.Person", place: "MTA20.Tarot.Suit.Primordialism.Place" } },
+  Dynamism: { label: "MTA20.Tarot.Suit.Dynamism.Label", essence: "MTA20.Tarot.Suit.Dynamism.Essence", faction: "MTA20.Tarot.Suit.Dynamism.Faction", element: "MTA20.Tarot.Suit.Dynamism.Element", tarot: "Swords",
+    flavor: { general: "MTA20.Tarot.Suit.Dynamism.General", person: "MTA20.Tarot.Suit.Dynamism.Person", place: "MTA20.Tarot.Suit.Dynamism.Place" } },
+  Pattern: { label: "MTA20.Tarot.Suit.Pattern.Label", essence: "MTA20.Tarot.Suit.Pattern.Essence", faction: "MTA20.Tarot.Suit.Pattern.Faction", element: "MTA20.Tarot.Suit.Pattern.Element", tarot: "Pentacles",
+    flavor: { general: "MTA20.Tarot.Suit.Pattern.General", person: "MTA20.Tarot.Suit.Pattern.Person", place: "MTA20.Tarot.Suit.Pattern.Place" } }
 };
 export const RANK_PERSON = {
-  Page: "a young person, apprentice or messenger", Knight: "a driven younger adult who acts first",
-  Queen: "a woman, or anyone, who rules by presence", King: "a man, or anyone, who holds authority"
+  Page: "MTA20.Tarot.Rank.Page", Knight: "MTA20.Tarot.Rank.Knight",
+  Queen: "MTA20.Tarot.Rank.Queen", King: "MTA20.Tarot.Rank.King"
 };
 
 /* ------------------------------------------------------------------ */
@@ -59,43 +66,46 @@ const ring = (n, labels) => labels.map((label, i) => {
   return { label, x: 2.45 + Math.cos(a) * 2.2, y: 1.95 + Math.sin(a) * 1.55 };
 });
 export const LAYS = {
-  single: { label: "Single card", querent: false, size: [1.4, 1.2], hint: "One card for quick inspiration.",
-    positions: [{ label: "The card", role: "focus", x: 0.2, y: 0.1 }] },
-  linear3: { label: "Linear: three cards (body, mind, spirit)", querent: false, size: [3.8, 1.2],
-    hint: "Laid left to right: body or past, mind or present, spirit or future ambitions.",
+  single: { label: "MTA20.Tarot.Lay.Single.Label", querent: false, size: [1.4, 1.2], hint: "MTA20.Tarot.Lay.Single.Hint",
+    positions: [{ label: "MTA20.Tarot.Lay.Single.Card", role: "focus", x: 0.2, y: 0.1 }] },
+  linear3: { label: "MTA20.Tarot.Lay.Linear3.Label", querent: false, size: [3.8, 1.2],
+    hint: "MTA20.Tarot.Lay.Linear3.Hint",
     positions: [
-      { label: "Body / past", role: "body", x: 0.2, y: 0.1 },
-      { label: "Mind / present", role: "mind", x: 1.4, y: 0.1 },
-      { label: "Spirit / future", role: "spirit", x: 2.6, y: 0.1 }] },
-  linear4: { label: "Linear: four cards (a progression)", querent: false, size: [5.0, 1.2],
-    hint: "Laid right to left toward the future; each card comments on the one before it.",
+      { label: "MTA20.Tarot.Lay.Linear3.Body", role: "body", x: 0.2, y: 0.1 },
+      { label: "MTA20.Tarot.Lay.Linear3.Mind", role: "mind", x: 1.4, y: 0.1 },
+      { label: "MTA20.Tarot.Lay.Linear3.Spirit", role: "spirit", x: 2.6, y: 0.1 }] },
+  linear4: { label: "MTA20.Tarot.Lay.Linear4.Label", querent: false, size: [5.0, 1.2],
+    hint: "MTA20.Tarot.Lay.Linear4.Hint",
     positions: [
-      { label: "Starting point", role: "start", x: 3.8, y: 0.1 },
-      { label: "Development", role: "develop", x: 2.6, y: 0.1 },
-      { label: "Complication", role: "complicate", x: 1.4, y: 0.1 },
-      { label: "Where it leads", role: "outcome", x: 0.2, y: 0.1 }] },
-  celtic: { label: "Celtic Cross (ten cards)", querent: true, size: [5.4, 4.5],
-    hint: "The full spread: the querent's present, past, future, fears, influences, hopes and the end result.",
+      { label: "MTA20.Tarot.Lay.Linear4.Start", role: "start", x: 3.8, y: 0.1 },
+      { label: "MTA20.Tarot.Lay.Linear4.Development", role: "develop", x: 2.6, y: 0.1 },
+      { label: "MTA20.Tarot.Lay.Linear4.Complication", role: "complicate", x: 1.4, y: 0.1 },
+      { label: "MTA20.Tarot.Lay.Linear4.Outcome", role: "outcome", x: 0.2, y: 0.1 }] },
+  celtic: { label: "MTA20.Tarot.Lay.Celtic.Label", querent: true, size: [5.4, 4.5],
+    hint: "MTA20.Tarot.Lay.Celtic.Hint",
     querentPos: { x: 1.12, y: 1.68 },
     positions: [
-      { label: "1. Covers: the forces at work now", role: "present", x: 1.25, y: 1.75 },
-      { label: "2. Crosses: the conflict or obstacle", role: "obstacle", x: 1.25, y: 1.75, rot: 90 },
-      { label: "3. Beneath: the basis, the short-term past", role: "basis", x: 1.25, y: 3.05 },
-      { label: "4. Crowns: the immediate future", role: "crown", x: 1.25, y: 0.45 },
-      { label: "5. Behind: the recent past", role: "recent", x: 2.45, y: 1.75 },
-      { label: "6. Before: the long-term future", role: "future", x: 0.05, y: 1.75 },
-      { label: "7. Inner concerns and fears", role: "fears", x: 4.0, y: 3.35 },
-      { label: "8. Outside influences: friends and society", role: "influences", x: 4.0, y: 2.25 },
-      { label: "9. Hopes and ideals", role: "hopes", x: 4.0, y: 1.15 },
-      { label: "10. The end result", role: "result", x: 4.0, y: 0.05 }] },
-  circle7: { label: "Circular: seven cards (a week)", querent: true, size: [5.8, 4.5],
-    hint: "Seven cards around the querent, one per day, starting at the upper right for Sunday.",
+      { label: "MTA20.Tarot.Lay.Celtic.Pos1", role: "present", x: 1.25, y: 1.75 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos2", role: "obstacle", x: 1.25, y: 1.75, rot: 90 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos3", role: "basis", x: 1.25, y: 3.05 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos4", role: "crown", x: 1.25, y: 0.45 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos5", role: "recent", x: 2.45, y: 1.75 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos6", role: "future", x: 0.05, y: 1.75 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos7", role: "fears", x: 4.0, y: 3.35 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos8", role: "influences", x: 4.0, y: 2.25 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos9", role: "hopes", x: 4.0, y: 1.15 },
+      { label: "MTA20.Tarot.Lay.Celtic.Pos10", role: "result", x: 4.0, y: 0.05 }] },
+  circle7: { label: "MTA20.Tarot.Lay.Circle7.Label", querent: true, size: [5.8, 4.5],
+    hint: "MTA20.Tarot.Lay.Circle7.Hint",
     querentPos: { x: 2.45, y: 1.95 },
-    positions: ring(7, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]).map(p => ({ ...p, role: "step" })) },
-  circle12: { label: "Circular: twelve cards (a year)", querent: true, size: [5.8, 4.5],
-    hint: "Twelve cards around the querent, one per month, starting at the upper right.",
+    positions: ring(7, ["MTA20.Tarot.Day.Sunday", "MTA20.Tarot.Day.Monday", "MTA20.Tarot.Day.Tuesday", "MTA20.Tarot.Day.Wednesday",
+      "MTA20.Tarot.Day.Thursday", "MTA20.Tarot.Day.Friday", "MTA20.Tarot.Day.Saturday"]).map(p => ({ ...p, role: "step" })) },
+  circle12: { label: "MTA20.Tarot.Lay.Circle12.Label", querent: true, size: [5.8, 4.5],
+    hint: "MTA20.Tarot.Lay.Circle12.Hint",
     querentPos: { x: 2.45, y: 1.95 },
-    positions: ring(12, ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]).map(p => ({ ...p, role: "step" })) }
+    positions: ring(12, ["MTA20.Tarot.Month.January", "MTA20.Tarot.Month.February", "MTA20.Tarot.Month.March", "MTA20.Tarot.Month.April",
+      "MTA20.Tarot.Month.May", "MTA20.Tarot.Month.June", "MTA20.Tarot.Month.July", "MTA20.Tarot.Month.August", "MTA20.Tarot.Month.September",
+      "MTA20.Tarot.Month.October", "MTA20.Tarot.Month.November", "MTA20.Tarot.Month.December"]).map(p => ({ ...p, role: "step" })) }
 };
 
 /* ------------------------------------------------------------------ */
@@ -108,54 +118,61 @@ export const LAYS = {
  * read through the lens below.
  */
 export const READINGS = {
-  character: { create: "actor", actorType: "mage", label: "Character creation", lay: "linear3",
-    intro: "Build a player character from the cards: look, concept, temperament, Backgrounds, magick and destiny.",
+  character: { create: "actor", actorType: "mage", label: "MTA20.Tarot.Reading.Character.Label", lay: "linear3",
+    intro: "MTA20.Tarot.Reading.Character.Intro",
     lens: "for the character",
-    aspects: ["Looks, background and concept", "Temperament, Nature and Demeanor", "Ambitions, destiny and the Path to Ascension",
-      "Backgrounds and connections", "Magick: Essence, Spheres and style", "A Merit or Flaw", "A secret from their past"] },
-  npc: { create: "actor", actorType: "auto", label: "Non-player character", lay: "single",
-    intro: "A quick personality for a Storyteller character. Limit the deck to one suit to fix their faction (Pattern for a Technocrat).",
+    aspects: ["MTA20.Tarot.Reading.Character.Aspect1", "MTA20.Tarot.Reading.Character.Aspect2", "MTA20.Tarot.Reading.Character.Aspect3",
+      "MTA20.Tarot.Reading.Character.Aspect4", "MTA20.Tarot.Reading.Character.Aspect5", "MTA20.Tarot.Reading.Character.Aspect6", "MTA20.Tarot.Reading.Character.Aspect7"] },
+  npc: { create: "actor", actorType: "auto", label: "MTA20.Tarot.Reading.Npc.Label", lay: "single",
+    intro: "MTA20.Tarot.Reading.Npc.Intro",
     lens: "for the NPC",
-    aspects: ["Who they are", "What they want", "How they treat the characters", "What they hide"] },
-  plot: { create: "journal", actorType: "mage", label: "Plots and subplots", lay: "linear4",
-    intro: "Story seeds: the picture, meaning, number and suit of each card can all suggest a thread.",
+    aspects: ["MTA20.Tarot.Reading.Npc.Aspect1", "MTA20.Tarot.Reading.Npc.Aspect2", "MTA20.Tarot.Reading.Npc.Aspect3", "MTA20.Tarot.Reading.Npc.Aspect4"] },
+  plot: { create: "journal", actorType: "mage", label: "MTA20.Tarot.Reading.Plot.Label", lay: "linear4",
+    intro: "MTA20.Tarot.Reading.Plot.Intro",
     lens: "for the story",
-    aspects: ["The situation", "The complication", "Who is involved", "What is at stake", "The turning point", "A twist", "How it might end"] },
-  unexpected: { create: "journal", actorType: "mage", label: "Unexpected developments", lay: "single",
-    intro: "When the players go off-script: somewhere to go, someone to meet, or something they find.",
+    aspects: ["MTA20.Tarot.Reading.Plot.Aspect1", "MTA20.Tarot.Reading.Plot.Aspect2", "MTA20.Tarot.Reading.Plot.Aspect3", "MTA20.Tarot.Reading.Plot.Aspect4",
+      "MTA20.Tarot.Reading.Plot.Aspect5", "MTA20.Tarot.Reading.Plot.Aspect6", "MTA20.Tarot.Reading.Plot.Aspect7"] },
+  unexpected: { create: "journal", actorType: "mage", label: "MTA20.Tarot.Reading.Unexpected.Label", lay: "single",
+    intro: "MTA20.Tarot.Reading.Unexpected.Intro",
     lens: "for this scene",
-    aspects: ["What suddenly happens", "Who turns up", "Where it leads"] },
-  spirits: { create: "actor", actorType: "spirit", label: "Spirits and effects", lay: "single",
-    intro: "Spirits, familiars, Umbral denizens and Realms, and how they react to the characters.",
+    aspects: ["MTA20.Tarot.Reading.Unexpected.Aspect1", "MTA20.Tarot.Reading.Unexpected.Aspect2", "MTA20.Tarot.Reading.Unexpected.Aspect3"] },
+  spirits: { create: "actor", actorType: "spirit", label: "MTA20.Tarot.Reading.Spirits.Label", lay: "single",
+    intro: "MTA20.Tarot.Reading.Spirits.Intro",
     lens: "for the spirit or Realm",
-    aspects: ["Its form and look", "Its nature and attitude", "Its Realm or haunt", "What it wants", "What it can give"] },
-  unpredictable: { create: "journal", actorType: "spirit", label: "Unpredictable elements", lay: "single",
-    intro: "How a Paradox backlash shows itself, what a Paradox spirit looks like or wants, a Paradox Realm, or an episode of Quiet and the way out of it.",
+    aspects: ["MTA20.Tarot.Reading.Spirits.Aspect1", "MTA20.Tarot.Reading.Spirits.Aspect2", "MTA20.Tarot.Reading.Spirits.Aspect3",
+      "MTA20.Tarot.Reading.Spirits.Aspect4", "MTA20.Tarot.Reading.Spirits.Aspect5"] },
+  unpredictable: { create: "journal", actorType: "spirit", label: "MTA20.Tarot.Reading.Unpredictable.Label", lay: "single",
+    intro: "MTA20.Tarot.Reading.Unpredictable.Intro",
     lens: "for the Paradox or Quiet",
-    aspects: ["How the backlash or Quiet shows itself", "The Paradox spirit or presence", "The Realm or delusion", "The way out"] },
-  coincidental: { create: "rote", actorType: "mage", label: "Coincidental effects", lay: "single",
-    intro: "Advanced option: the card suggests something nearby that could make a mage's Effect look coincidental. The Storyteller decides whether it fits, and can rule it vulgar if pushed too far.",
+    aspects: ["MTA20.Tarot.Reading.Unpredictable.Aspect1", "MTA20.Tarot.Reading.Unpredictable.Aspect2", "MTA20.Tarot.Reading.Unpredictable.Aspect3",
+      "MTA20.Tarot.Reading.Unpredictable.Aspect4"] },
+  coincidental: { create: "rote", actorType: "mage", label: "MTA20.Tarot.Reading.Coincidental.Label", lay: "single",
+    intro: "MTA20.Tarot.Reading.Coincidental.Intro",
     lens: "as cover for magick",
-    aspects: ["What is happening nearby", "How the magick could hide in it", "What could give it away"] },
-  rites: { create: "journal", actorType: "mage", label: "Rites of passage", lay: "celtic",
-    intro: "An ordeal, Seeking or journey of self-discovery, such as raising Arete. Full spreads work best.",
+    aspects: ["MTA20.Tarot.Reading.Coincidental.Aspect1", "MTA20.Tarot.Reading.Coincidental.Aspect2", "MTA20.Tarot.Reading.Coincidental.Aspect3"] },
+  rites: { create: "journal", actorType: "mage", label: "MTA20.Tarot.Reading.Rites.Label", lay: "celtic",
+    intro: "MTA20.Tarot.Reading.Rites.Intro",
     lens: "for the Seeking",
-    aspects: ["The nature of the ordeal", "The obstacle", "Why the mage seeks", "What comes next", "What set it in motion",
-      "What they will face", "Their fear", "Who judges or helps them", "What they hope to gain", "What is won and what is lost"] }
+    aspects: ["MTA20.Tarot.Reading.Rites.Aspect1", "MTA20.Tarot.Reading.Rites.Aspect2", "MTA20.Tarot.Reading.Rites.Aspect3", "MTA20.Tarot.Reading.Rites.Aspect4",
+      "MTA20.Tarot.Reading.Rites.Aspect5", "MTA20.Tarot.Reading.Rites.Aspect6", "MTA20.Tarot.Reading.Rites.Aspect7", "MTA20.Tarot.Reading.Rites.Aspect8",
+      "MTA20.Tarot.Reading.Rites.Aspect9", "MTA20.Tarot.Reading.Rites.Aspect10"] }
 };
 
 /** Position roles with a meaning of their own, phrased per reading. */
 const ROLE_TEXT = {
-  body: "the body and the past", mind: "the mind and the present", spirit: "the spirit and future ambitions",
-  present: "what is at work now", obstacle: "what stands in the way", basis: "what this rests on", crown: "what comes next",
-  recent: "what has just happened", future: "the long-term future", fears: "inner concerns and fears",
-  influences: "outside influences", hopes: "hopes and ideals", result: "the end result"
+  body: "MTA20.Tarot.Role.Body", mind: "MTA20.Tarot.Role.Mind", spirit: "MTA20.Tarot.Role.Spirit",
+  present: "MTA20.Tarot.Role.Present", obstacle: "MTA20.Tarot.Role.Obstacle", basis: "MTA20.Tarot.Role.Basis", crown: "MTA20.Tarot.Role.Crown",
+  recent: "MTA20.Tarot.Role.Recent", future: "MTA20.Tarot.Role.Future", fears: "MTA20.Tarot.Role.Fears",
+  influences: "MTA20.Tarot.Role.Influences", hopes: "MTA20.Tarot.Role.Hopes", result: "MTA20.Tarot.Role.Result"
 };
 
+// Matched against the cards' English associations (from the deck), so these stay English.
 const FACTIONS = ["Akashic Brotherhood", "Akashayana", "Celestial Chorus", "Cult of Ecstasy", "Dreamspeakers", "Euthanatos", "Order of Hermes",
   "Sons of Ether", "Society of Ether", "Verbena", "Virtual Adepts", "Hollow Ones", "Ahl-i-Batin", "Technocracy", "Iteration X", "New World Order",
   "Progenitors", "Syndicate", "Void Engineers", "Nephandi", "Marauders", "Traditions"];
 const SPHERES = ["Correspondence", "Entropy", "Forces", "Life", "Matter", "Mind", "Prime", "Spirit", "Time"];
+/** A Sphere named by a card, as shown (the system's Sphere label) or for the AI (English). */
+const sphereName = (s, tr) => (tr === tEn ? s : (MTA.sphereLabels?.[s.toLowerCase()] ?? s));
 
 /* ------------------------------------------------------------------ */
 /*  Deck loading and shuffling                                         */
@@ -191,70 +208,83 @@ export const coin = (p) => { const r = new Uint32Array(1); crypto.getRandomValue
 /* ------------------------------------------------------------------ */
 
 const lower = s => String(s ?? "").charAt(0).toLowerCase() + String(s ?? "").slice(1);
-const list = (a) => a.length <= 1 ? (a[0] ?? "") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
+const list = (a, tr = t) => a.length <= 1 ? (a[0] ?? "") : tr("MTA20.Tarot.ListAnd", { items: a.slice(0, -1).join(", "), last: a.at(-1) });
 function keywords(card, reversed, n = 3) { return (reversed ? card.reversed : card.upright).slice(0, n).map(lower); }
 function hintsFrom(card) {
   const a = card.association ?? "";
   return { factions: FACTIONS.filter(f => a.includes(f)), spheres: SPHERES.filter(s => a.includes(`Sphere of ${s}`) || a === s) };
 }
+/** A card's name, with "(reversed)" when it is. */
+export const cardName = (name, reversed, tr = t) => (reversed ? tr("MTA20.Tarot.Reversed", { name }) : name);
 
-/** One card's reading line for this reading type and aspect. */
-export function cardText(card, reversed, aspect, readingKey, pos) {
+/**
+ * One card's reading line for this reading type and aspect. `tr` is t (shown to people, the default) or tEn (for an
+ * AI prompt). The cards' own names, meanings and keywords come from the deck as they are.
+ */
+export function cardText(card, reversed, aspect, readingKey, pos, tr = t) {
   const suit = SUITS[card.suit];
-  const kw = list(keywords(card, reversed));
-  const meaning = reversed ? `${card.meaning}, reversed` : card.meaning;
-  const person = card.rank ? RANK_PERSON[card.rank] : "";
+  const flavor = k => tx(tr, suit.flavor[k]);
+  const kw = list(keywords(card, reversed), tr);
+  const meaning = reversed ? tr("MTA20.Tarot.Card.MeaningReversed", { meaning: card.meaning }) : card.meaning;
+  const person = card.rank && RANK_PERSON[card.rank] ? tr(RANK_PERSON[card.rank]) : "";
   const h = hintsFrom(card);
-  const assoc = card.association ? ` The card is associated with ${card.association}.` : "";
-  const roleNote = ROLE_TEXT[pos.role] ? ` In this position it speaks to ${ROLE_TEXT[pos.role]}.` : "";
-  const rev = reversed ? " Reversed, its energy is blocked, twisted or turned inward." : "";
-  const base = `${meaning}: ${kw}.`;
-  let idea;
+  const m = lower(card.meaning);
+  const essence = tx(tr, suit.essence), faction = tx(tr, suit.faction), element = tx(tr, suit.element).toLowerCase();
+  const thing = keywords(card, reversed, 1)[0] ?? m;
+  const extra = [ROLE_TEXT[pos.role] ? tr("MTA20.Tarot.Card.RoleNote", { role: tr(ROLE_TEXT[pos.role]) }) : "",
+    reversed ? tr("MTA20.Tarot.Card.ReversedNote") : "",
+    card.association ? tr("MTA20.Tarot.Card.Association", { association: card.association }) : ""].filter(Boolean).join(" ");
+  const base = tr("MTA20.Tarot.Card.Base", { meaning, keywords: kw });
+  const s = [];
   switch (readingKey) {
     case "character":
-      idea = person ? `Consider making them ${person}, marked by ${suit.flavor.general}.`
-        : card.suit === "Major" ? `Something fated shapes them: build on ${lower(card.meaning)}.`
-        : `Give them a streak of ${suit.flavor.general}${suit.essence ? `; a ${suit.essence} Essence would fit` : ""}.`;
-      if (h.factions.length) idea += ` A link to the ${list(h.factions)} could fit.`;
-      if (h.spheres.length) idea += ` ${list(h.spheres)} could be a favoured Sphere.`;
+      s.push(person ? tr("MTA20.Tarot.Idea.CharacterPerson", { person, flavor: flavor("general") })
+        : card.suit === "Major" ? tr("MTA20.Tarot.Idea.CharacterFated", { meaning: m })
+        : essence ? tr("MTA20.Tarot.Idea.CharacterEssence", { flavor: flavor("general"), essence })
+        : tr("MTA20.Tarot.Idea.CharacterStreak", { flavor: flavor("general") }));
+      if (h.factions.length) s.push(tr("MTA20.Tarot.Idea.CharacterFaction", { factions: list(h.factions, tr) }));
+      if (h.spheres.length) s.push(tr("MTA20.Tarot.Idea.CharacterSphere", { spheres: list(h.spheres.map(x => sphereName(x, tr)), tr) }));
       break;
     case "npc":
-      idea = person ? `Picture ${person}: ${suit.flavor.person}.` : `They are ${suit.flavor.person}, driven by ${lower(card.meaning)}.`;
-      if (h.factions.length) idea += ` They might belong to or deal with the ${list(h.factions)}.`;
+      s.push(person ? tr("MTA20.Tarot.Idea.NpcPerson", { person, flavor: flavor("person") }) : tr("MTA20.Tarot.Idea.NpcPlain", { flavor: flavor("person"), meaning: m }));
+      if (h.factions.length) s.push(tr("MTA20.Tarot.Idea.NpcFaction", { factions: list(h.factions, tr) }));
       break;
     case "plot":
-      idea = `A thread about ${lower(card.meaning)}, coloured by ${suit.flavor.general}${suit.faction ? `; it could tie in ${suit.faction}` : ""}${suit.element ? ` or the element of ${suit.element.toLowerCase()}` : ""}.`;
-      if (person) idea += ` Someone involved: ${person}.`;
+      s.push(faction && element ? tr("MTA20.Tarot.Idea.PlotFactionElement", { meaning: m, flavor: flavor("general"), faction, element })
+        : faction ? tr("MTA20.Tarot.Idea.PlotFaction", { meaning: m, flavor: flavor("general"), faction })
+        : element ? tr("MTA20.Tarot.Idea.PlotElement", { meaning: m, flavor: flavor("general"), element })
+        : tr("MTA20.Tarot.Idea.Plot", { meaning: m, flavor: flavor("general") }));
+      if (person) s.push(tr("MTA20.Tarot.Idea.PlotPerson", { person }));
       break;
     case "unexpected":
-      idea = person ? `${person.charAt(0).toUpperCase() + person.slice(1)} steps in, bringing ${keywords(card, reversed, 1)[0] ?? lower(card.meaning)}.`
-        : `The scene lurches toward ${lower(card.meaning)}: ${suit.flavor.place}, or news that changes the plan.`;
+      s.push(person ? tr("MTA20.Tarot.Idea.UnexpectedPerson", { person: person.charAt(0).toUpperCase() + person.slice(1), thing })
+        : tr("MTA20.Tarot.Idea.UnexpectedScene", { meaning: m, place: flavor("place") }));
       break;
     case "spirits":
-      idea = `A spirit of ${lower(card.meaning)}${suit.element ? `, elementally tied to ${suit.element.toLowerCase()}` : ""}, showing ${kw}. Its Realm could be ${suit.flavor.place}.`;
-      if (person) idea += ` It may take the shape of ${person}.`;
+      s.push(element ? tr("MTA20.Tarot.Idea.SpiritElement", { meaning: m, element, keywords: kw, place: flavor("place") })
+        : tr("MTA20.Tarot.Idea.Spirit", { meaning: m, keywords: kw, place: flavor("place") }));
+      if (person) s.push(tr("MTA20.Tarot.Idea.SpiritPerson", { person }));
       break;
     case "unpredictable":
-      idea = `Paradox takes the shape of ${lower(card.meaning)}: the mage is trapped by ${kw}. ${reversed ? "Escape lies in accepting the lesson rather than fighting it." : "Escape lies in recognising the pattern and answering it with its opposite."}`;
+      s.push(tr("MTA20.Tarot.Idea.Unpredictable", { meaning: m, keywords: kw }),
+        reversed ? tr("MTA20.Tarot.Idea.UnpredictableEscapeReversed") : tr("MTA20.Tarot.Idea.UnpredictableEscape"));
       break;
     case "coincidental":
-      idea = `Nearby: something that fits ${lower(card.meaning)} and ${suit.flavor.general}. A mage who works with it rather than against it has cover for an Effect.`;
+      s.push(tr("MTA20.Tarot.Idea.Coincidental", { meaning: m, flavor: flavor("general") }));
       break;
     case "omen":
-      idea = person ? `Watch for ${person}, bringing ${keywords(card, reversed, 1)[0] ?? lower(card.meaning)}.`
-        : `Expect ${lower(card.meaning)}, coloured by ${suit.flavor.general}.`;
+      s.push(person ? tr("MTA20.Tarot.Idea.OmenPerson", { person, thing }) : tr("MTA20.Tarot.Idea.Omen", { meaning: m, flavor: flavor("general") }));
       break;
     case "rites":
-      idea = `The ordeal turns on ${lower(card.meaning)}; the mage must face ${kw}.${person ? ` A figure in it: ${person}.` : ""}`;
+      s.push(tr("MTA20.Tarot.Idea.Rites", { meaning: m, keywords: kw }));
+      if (person) s.push(tr("MTA20.Tarot.Idea.RitesPerson", { person }));
       break;
-    default:
-      idea = "";
   }
-  return { aspect, base, idea, extra: `${roleNote}${rev}${assoc}`.trim() };
+  return { aspect, base, idea: s.join(" "), extra };
 }
 
-/** Overall notes: suit balance, Major Arcana, reversals and court cards. */
-export function synthesis(drawn, readingKey) {
+/** Overall notes: suit balance, Major Arcana, reversals and court cards. `tr`: t (shown) or tEn (for the AI). */
+export function synthesis(drawn, readingKey, tr = t) {
   const counts = {};
   for (const d of drawn) counts[d.card.suit] = (counts[d.card.suit] ?? 0) + 1;
   const total = drawn.length;
@@ -262,20 +292,21 @@ export function synthesis(drawn, readingKey) {
   const minor = Object.entries(counts).filter(([s]) => s !== "Major").sort((a, b) => b[1] - a[1]);
   if (minor.length && total > 1 && minor[0][1] >= 2 && (minor.length === 1 || minor[0][1] > minor[1][1])) {
     const s = SUITS[minor[0][0]];
-    notes.push(`${s.label} dominates: ${s.flavor.general}${s.faction ? `, with the shadow of ${s.faction}` : ""}.`);
-    if (readingKey === "character" && s.essence) notes.push(`A ${s.essence} Avatar Essence would suit this character.`);
-    if (readingKey === "npc" && s.faction) notes.push(`This NPC most likely belongs to, or works for, ${s.faction}.`);
+    const data = { suit: tr(s.label), flavor: tx(tr, s.flavor.general), faction: tx(tr, s.faction) };
+    notes.push(s.faction ? tr("MTA20.Tarot.Note.DominatesFaction", data) : tr("MTA20.Tarot.Note.Dominates", data));
+    if (readingKey === "character" && s.essence) notes.push(tr("MTA20.Tarot.Note.Essence", { essence: tr(s.essence) }));
+    if (readingKey === "npc" && s.faction) notes.push(tr("MTA20.Tarot.Note.NpcFaction", { faction: tr(s.faction) }));
   }
   const majors = counts.Major ?? 0;
-  if (total >= 3 && majors / total >= 0.4) notes.push(`${majors} of ${total} cards are Major Arcana: fate and larger forces are at work, not just circumstance.`);
+  if (total >= 3 && majors / total >= 0.4) notes.push(tr("MTA20.Tarot.Note.Majors", { majors, total }));
   const rev = drawn.filter(d => d.reversed).length;
-  if (total >= 3 && rev / total >= 0.5) notes.push(`${rev} reversed cards: expect delays, resistance and things turned inward.`);
+  if (total >= 3 && rev / total >= 0.5) notes.push(tr("MTA20.Tarot.Note.Reversed", { n: rev }));
   const court = drawn.filter(d => d.card.rank && RANK_PERSON[d.card.rank]);
-  if (court.length >= 2) notes.push(`${court.length} court cards: several people will matter here (${court.map(d => d.card.name).join(", ")}).`);
+  if (court.length >= 2) notes.push(tr("MTA20.Tarot.Note.Court", { n: court.length, names: court.map(d => d.card.name).join(", ") }));
   const h = drawn.flatMap(d => hintsFrom(d.card).factions);
-  if (h.length && ["character", "npc", "plot"].includes(readingKey)) notes.push(`Factions named by the cards: ${list([...new Set(h)])}.`);
+  if (h.length && ["character", "npc", "plot"].includes(readingKey)) notes.push(tr("MTA20.Tarot.Note.Factions", { list: list([...new Set(h)], tr) }));
   const sp = [...new Set(drawn.flatMap(d => hintsFrom(d.card).spheres))];
-  if (sp.length && ["character", "rites", "spirits"].includes(readingKey)) notes.push(`Spheres named by the cards: ${list(sp)}.`);
+  if (sp.length && ["character", "rites", "spirits"].includes(readingKey)) notes.push(tr("MTA20.Tarot.Note.Spheres", { list: list(sp.map(x => sphereName(x, tr)), tr) }));
   return notes;
 }
 
@@ -284,7 +315,7 @@ export function synthesis(drawn, readingKey) {
 export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-tarot"],
-    window: { title: "Mage Tarot", icon: "fa-solid fa-star-and-crescent", resizable: true },
+    window: { title: "MTA20.Tarot.Title", icon: "fa-solid fa-star-and-crescent", resizable: true },
     position: { width: 1080, height: 820 },
     actions: {
       shuffle: TarotReader.#onShuffle, deal: TarotReader.#onDeal, flip: TarotReader.#onFlip, revealAll: TarotReader.#onRevealAll,
@@ -308,24 +339,25 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     const W = 92, H = 152;   // card cell size in px (the card itself is a bit smaller)
     const reading = READINGS[this.opts.reading];
     const slots = this.dealt.map((d, i) => ({
-      i, ...d, label: lay.positions[i].label, left: Math.round(lay.positions[i].x * W), top: Math.round(lay.positions[i].y * H),
+      i, ...d, label: t(lay.positions[i].label), caption: t("MTA20.Tarot.PosCard", { label: t(lay.positions[i].label), card: cardName(d.card.name, d.reversed) }), left: Math.round(lay.positions[i].x * W), top: Math.round(lay.positions[i].y * H),
       rot: lay.positions[i].rot ?? 0, z: (lay.positions[i].rot ? 5 : 2), src: d.card.src, selected: this.selected === i
     }));
-    const q = this.querent && lay.querent && lay.querentPos ? { ...this.querent, left: Math.round(lay.querentPos.x * W), top: Math.round(lay.querentPos.y * H) } : null;
+    const q = this.querent && lay.querent && lay.querentPos ? { ...this.querent, caption: t("MTA20.Tarot.QuerentCaption", { name: this.querent.card.name }), left: Math.round(lay.querentPos.x * W), top: Math.round(lay.querentPos.y * H) } : null;
     const court = this.deck ? this.deck.cards.filter(c => c.rank && RANK_PERSON[c.rank]) : [];
     return {
       hasDeck: !!this.deck, deckDir: DECK_DIR, backSrc: this.deck?.backSrc,
-      lays: Object.fromEntries(Object.entries(LAYS).map(([k, v]) => [k, v.label])),
-      readings: Object.fromEntries(Object.entries(READINGS).map(([k, v]) => [k, v.label])),
-      subsets: { full: "Full deck (78 cards)", major: "Major Arcana only", Questing: "Questing only (Traditions)", Primordialism: "Primordialism only (Nephandi)", Dynamism: "Dynamism only (Marauders)", Pattern: "Pattern only (Technocracy)" },
-      querents: Object.fromEntries([["random", "A random court card"], ["none", "No querent card"], ...court.map(c => [c.id, c.name])]),
-      opts: this.opts, lay, reading, slots, querent: q, remaining: this.order.length, stackDepth: Math.min(6, Math.ceil(this.order.length / 12)),
+      lays: Object.fromEntries(Object.entries(LAYS).map(([k, v]) => [k, t(v.label)])),
+      readings: Object.fromEntries(Object.entries(READINGS).map(([k, v]) => [k, t(v.label)])),
+      subsets: { full: t("MTA20.Tarot.Subset.Full"), major: t("MTA20.Tarot.Subset.Major"), Questing: t("MTA20.Tarot.Subset.Questing"), Primordialism: t("MTA20.Tarot.Subset.Primordialism"), Dynamism: t("MTA20.Tarot.Subset.Dynamism"), Pattern: t("MTA20.Tarot.Subset.Pattern") },
+      querents: Object.fromEntries([["random", t("MTA20.Tarot.Querent.Random")], ["none", t("MTA20.Tarot.Querent.None")], ...court.map(c => [c.id, c.name])]),
+      opts: this.opts, lay, layHint: t(lay.hint), readingLabel: t(reading.label), readingIntro: t(reading.intro), slots, querent: q, remaining: this.order.length, stackDepth: Math.min(6, Math.ceil(this.order.length / 12)),
       tableW: Math.round(lay.size[0] * W), tableH: Math.round(lay.size[1] * H), dealtAny: this.dealt.length > 0,
       allRevealed: this.dealt.length > 0 && this.dealt.every(d => d.revealed), readingHtml: this.#readingHtml(),
       aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, shuffles: this.shuffles,
-      createKinds: { actor: "Character (Actor)", journal: "Journal entry (story)", rote: "Rote (Item)", wonder: "Wonder (Item)" },
-      actorTypes: await withoutSorcerer({ auto: "Let the cards decide", mage: "Mage", technocrat: "Technocrat", sleeper: "Sleeper", sorcerer: "Sorcerer or psychic", spirit: "Spirit", creature: "Creature or monster" }),
-      isActor: this.opts.create === "actor", canPaint: portraitsReady(), created: this.created
+      createKinds: { actor: t("MTA20.Tarot.CreateKind.Actor"), journal: t("MTA20.Tarot.CreateKind.Journal"), rote: t("MTA20.Tarot.CreateKind.Rote"), wonder: t("MTA20.Tarot.CreateKind.Wonder") },
+      actorTypes: await withoutSorcerer({ auto: t("MTA20.Tarot.ActorType.Auto"), mage: t("MTA20.Tarot.ActorType.Mage"), technocrat: t("MTA20.Tarot.ActorType.Technocrat"), sleeper: t("MTA20.Tarot.ActorType.Sleeper"), sorcerer: t("MTA20.Tarot.ActorType.Sorcerer"), spirit: t("MTA20.Tarot.ActorType.Spirit"), creature: t("MTA20.Tarot.ActorType.Creature") }),
+      isActor: this.opts.create === "actor", canPaint: portraitsReady(), created: this.created,
+      createdHtml: this.created ? t("MTA20.Tarot.Created", { kind: esc(t(this.created.kind)), link: `<a data-action="openCreated">${esc(this.created.name)}</a>` }) : ""
     };
   }
 
@@ -388,7 +420,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
       const card = this.opts.querent === "random" ? court[Math.floor(Math.random() * court.length)] : this.deck.cards.find(c => c.id === this.opts.querent);
       if (card) { this.querent = { card, src: card.src }; pool = pool.filter(c => c.id !== card.id); }
     }
-    if (pool.length < lay.positions.length) { ui.notifications.warn(`Only ${pool.length} cards left in this deck; choose a smaller spread or the full deck.`); return; }
+    if (pool.length < lay.positions.length) { ui.notifications.warn(t("MTA20.Tarot.Warn.TooFewCards", { n: pool.length })); return; }
     this.dealt = lay.positions.map((p, i) => ({ card: pool[i], reversed: this.opts.reversals && coin(1 / 3), revealed: false }));
     this.order = pool.slice(lay.positions.length);
     this.ai = null; this.selected = null;
@@ -415,15 +447,16 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onSelect(event, target) { this.selected = Number(target.dataset.index); this.render(); }
 
-  /** The reading for the cards turned up so far. */
-  #lines() {
+  /** The reading for the cards turned up so far. `tr`: t (shown, the default) or tEn (for the AI). */
+  #lines(tr = t) {
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
     return this.dealt.map((d, i) => {
       const pos = lay.positions[i];
       const useRole = ROLE_TEXT[pos.role] && this.opts.reading !== "rites";
-      const aspect = useRole ? pos.label : lay.positions.length === 1 ? r.aspects[0] : `${pos.label} · ${r.aspects[i % r.aspects.length]}`;
-      return { i, d, pos, ...(d.revealed ? cardText(d.card, d.reversed, aspect, this.opts.reading, pos) : { aspect: pos.label }) };
+      const aspect = useRole ? tr(pos.label) : lay.positions.length === 1 ? tr(r.aspects[0])
+        : tr("MTA20.Tarot.PosAspect", { position: tr(pos.label), aspect: tr(r.aspects[i % r.aspects.length]) });
+      return { i, d, pos, ...(d.revealed ? cardText(d.card, d.reversed, aspect, this.opts.reading, pos, tr) : { aspect: tr(pos.label) }) };
     });
   }
 
@@ -431,41 +464,41 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     if (!this.dealt.length) return "";
     const r = READINGS[this.opts.reading];
     const lines = this.#lines();
-    const q = this.querent ? `<p class="mta-tarot-q"><b>Querent:</b> ${esc(this.querent.card.name)} represents the subject of the reading.</p>` : "";
+    const q = this.querent ? `<p class="mta-tarot-q">${t("MTA20.Tarot.QuerentSubject", { name: esc(this.querent.card.name) })}</p>` : "";
     const items = lines.map(l => l.d.revealed
-      ? `<li class="${this.selected === l.i ? "sel" : ""}" data-action="select" data-index="${l.i}"><div class="hd"><b>${esc(l.aspect)}</b> <span class="card">${esc(l.d.card.name)}${l.d.reversed ? " (reversed)" : ""}</span></div>
+      ? `<li class="${this.selected === l.i ? "sel" : ""}" data-action="select" data-index="${l.i}"><div class="hd"><b>${esc(l.aspect)}</b> <span class="card">${esc(cardName(l.d.card.name, l.d.reversed))}</span></div>
          <div>${esc(l.base)} ${esc(l.idea)}</div>${l.extra ? `<div class="ex">${esc(l.extra)}</div>` : ""}</li>`
-      : `<li class="hidden" data-index="${l.i}"><b>${esc(l.aspect)}</b> <span class="mta-hint">face down: click the card to turn it</span></li>`).join("");
+      : `<li class="hidden" data-index="${l.i}"><b>${esc(l.aspect)}</b> <span class="mta-hint">${t("MTA20.Tarot.FaceDown")}</span></li>`).join("");
     const revealed = this.dealt.filter(d => d.revealed);
     const notes = revealed.length === this.dealt.length ? synthesis(this.dealt, this.opts.reading) : [];
     const ai = this.ai ? `<div class="mta-tarot-ai"><h4>${esc(this.ai.title)}</h4>${this.ai.reading.split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join("")}
-      ${this.ai.hooks?.length ? `<p><b>Hooks</b></p><ul>${this.ai.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+      ${this.ai.hooks?.length ? `<p><b>${t("MTA20.Tarot.Hooks")}</b></p><ul>${this.ai.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
       ${this.ai.usage ? `<p class="mta-hint">${esc(this.ai.usage)}</p>` : ""}</div>` : "";
-    return `<p class="mta-hint">${esc(r.intro)}</p>${q}<ol class="mta-tarot-lines">${items}</ol>${notes.length ? `<div class="mta-tarot-notes"><b>Overall</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}${ai}`;
+    return `<p class="mta-hint">${esc(t(r.intro))}</p>${q}<ol class="mta-tarot-lines">${items}</ol>${notes.length ? `<div class="mta-tarot-notes"><b>${t("MTA20.Tarot.Overall")}</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}${ai}`;
   }
 
   static async #onChat() {
     if (!this.dealt.length) return;
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
-    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${d.revealed ? zoomAttrs(d.card.src, `${lay.positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`, d.reversed) : ""}><img src="${d.revealed ? d.card.src : this.deck.backSrc}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
-    const content = `<div class="mta20 mta-chat mta-tarot-chat"><h3>${esc(r.label)}: ${esc(lay.label)}</h3>
-      ${this.querent ? `<p><b>Querent:</b> ${esc(this.querent.card.name)}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
-    await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ alias: "Mage Tarot" }) });
+    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${d.revealed ? zoomAttrs(d.card.src, t("MTA20.Tarot.PosCard", { label: t(lay.positions[i].label), card: cardName(d.card.name, d.reversed) }), d.reversed) : ""}><img src="${d.revealed ? d.card.src : this.deck.backSrc}" alt=""/><span>${esc(t(lay.positions[i].label))}</span></div>`).join("");
+    const content = `<div class="mta20 mta-chat mta-tarot-chat"><h3>${t("MTA20.Tarot.ReadingLay", { reading: esc(t(r.label)), lay: esc(t(lay.label)) })}</h3>
+      ${this.querent ? `<p>${t("MTA20.Tarot.QuerentLine", { name: esc(this.querent.card.name) })}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
+    await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ alias: t("MTA20.Tarot.Title") }) });
   }
 
 /** The reading as plain text for an AI prompt: spread, querent, each card with its position and the overall notes. */
   readingText() {
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
-    const lines = this.#lines();
-    const out = [`Mage Tarot reading. Reading type: ${r.label}. Spread: ${lay.label}.`];
+    const lines = this.#lines(tEn);
+    const out = [`Mage Tarot reading. Reading type: ${tEn(r.label)}. Spread: ${tEn(lay.label)}.`];
     if (this.querent) out.push(`Querent card: ${this.querent.card.name}.`);
     for (const l of lines) {
       const c = l.d.card, s = SUITS[c.suit];
-      out.push(`- ${l.aspect}: ${c.name}${l.d.reversed ? " (reversed)" : ""}. Meaning ${c.meaning}; keywords ${(l.d.reversed ? c.reversed : c.upright).join(", ")}; suit ${s.label}${s.faction ? ` (${s.faction}, ${s.element}, ${s.essence} Essence)` : ""}${c.association ? `; association ${c.association}` : ""}. ${l.idea ?? ""}`);
+      out.push(`- ${l.aspect}: ${c.name}${l.d.reversed ? " (reversed)" : ""}. Meaning ${c.meaning}; keywords ${(l.d.reversed ? c.reversed : c.upright).join(", ")}; suit ${tEn(s.label)}${s.faction ? ` (${tEn(s.faction)}, ${tEn(s.element)}, ${tEn(s.essence)} Essence)` : ""}${c.association ? `; association ${c.association}` : ""}. ${l.idea ?? ""}`);
     }
-    const notes = synthesis(this.dealt, this.opts.reading);
+    const notes = synthesis(this.dealt, this.opts.reading, tEn);
     if (notes.length) out.push(`Overall: ${notes.join(" ")}`);
     if (this.ai) out.push(`Narrative reading already written:\n${this.ai.reading}\nHooks: ${(this.ai.hooks ?? []).join(" | ")}`);
     return out.join("\n");
@@ -476,14 +509,14 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Build an Actor, JournalEntry or Item from the reading with the AI. */
   static async #onCreate() {
     if (!this.dealt.length) return;
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.Tarot.Error.NoAi"); return this.render(); }
     this.dealt.forEach(d => { d.revealed = true; });
     const what = this.opts.create;
     const r = READINGS[this.opts.reading];
     const reading = this.readingText();
     this.busy = true; this.error = ""; this.created = null;
     const P = this.progress;
-    P.start("Preparing…");
+    P.start(t("MTA20.Tarot.Step.Preparing"));
     await this.render();
     try {
       let doc = null, usage = "";
@@ -491,59 +524,59 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
         let type = this.opts.actorType === "auto" ? actorTypeFromCards(this.dealt, this.opts.reading) : this.opts.actorType;
         // The cards can call for a sorcerer; without M20 Sorcerer in the library, a mage instead.
         if (type === "sorcerer" && !(await hasSorcerer())) type = "mage";
-        const description = `Build this character from the Mage Tarot reading below (${r.label}). Let the cards shape their concept, look, temperament, faction, Essence, Backgrounds, Merits, Flaws, magick and destiny, and mention in the biography which cards inspired what.\n\n${reading}`;
+        const description = `Build this character from the Mage Tarot reading below (${tEn(r.label)}). Let the cards shape their concept, look, temperament, faction, Essence, Backgrounds, Merits, Flaws, magick and destiny, and mention in the biography which cards inspired what.\n\n${reading}`;
         const { spec, fixes, res } = await aiCharacter({ type, description, signal: P.signal, onStep: t => P.set(t) });
-        const cards = this.dealt.map((d, i) => `${LAYS[this.opts.lay].positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`);
-        spec.notes = `${spec.notes ?? ""}<p><b>Mage Tarot (${esc(r.label)}):</b> ${esc(cards.join("; "))}.</p>${fixes.length ? `<p class="mta-hint">${esc(fixes.join(" "))}</p>` : ""}`;
+        const cards = this.dealt.map((d, i) => t("MTA20.Tarot.PosCard", { label: t(LAYS[this.opts.lay].positions[i].label), card: cardName(d.card.name, d.reversed) }));
+        spec.notes = `${spec.notes ?? ""}<p>${t("MTA20.Tarot.NotesLine", { reading: esc(t(r.label)), cards: esc(cards.join("; ")) })}</p>${fixes.length ? `<p class="mta-hint">${esc(fixes.join(" "))}</p>` : ""}`;
         const actor = await createActorFromSpec(spec, { render: false });
         if (actor) await actor.update({ folder: (await tarotFolder("Actor")).id });
         doc = actor; usage = usageText(res);
         if (actor && this.opts.portrait && portraitsReady()) {
-          P.set("Painting a portrait…");
-          try { const { src } = await paintPortrait(spec, { signal: P.signal }); if (!await applyPortrait(actor, src)) ui.notifications.info("Portrait sent to the Storyteller to save."); }
-          catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | tarot portrait", err); ui.notifications.warn(`${actor.name} was created, but the portrait failed: ${err.message}`); }
+          P.set(t("MTA20.Tarot.Step.Portrait"));
+          try { const { src } = await paintPortrait(spec, { signal: P.signal }); if (!await applyPortrait(actor, src)) ui.notifications.info(t("MTA20.Tarot.Notify.PortraitSent")); }
+          catch (err) { if (err?.kind === "cancelled") throw err; console.error("mta20 | tarot portrait", err); ui.notifications.warn(t("MTA20.Tarot.Warn.PortraitFailed", { name: actor.name, error: err.message })); }
         }
       } else {
         const schema = { journal: JOURNAL_SCHEMA, rote: ROTE_SCHEMA, wonder: WONDER_SCHEMA }[what];
-        P.set("Searching your PDF library…");
+        P.set(t("MTA20.Tarot.Step.Library"));
         const context = await this.#libraryFor(what === "journal" ? "story" : what);
-        P.set(`Waiting for ${aiConfig().model}…`);
+        P.set(t("MTA20.Tarot.Step.Waiting", { model: aiConfig().model }));
         const res = await generateStructured({ system: [SHARED_RULES, BUILD_TASK[what]], context, prompt: reading, schema, name: `tarot_${what}`, maxTokens: what === "journal" ? 6000 : 3000, signal: P.signal });
         const d = res.data; usage = usageText(res);
         const p = t => String(t ?? "").split(/\n{2,}/).filter(Boolean).map(x => `<p>${esc(x.trim())}</p>`).join("");
         const spread = this.#spreadHtml();
         if (what === "journal") {
           const story = `<p><em>${esc(d.summary)}</em></p>${(d.sections ?? []).map(x => `<h2>${esc(x.heading)}</h2>${p(x.text)}`).join("")}` +
-            (d.npcs?.length ? `<h2>Who's involved</h2><ul>${d.npcs.map(n => `<li><b>${esc(n.name)}</b>: ${esc(n.role)}</li>`).join("")}</ul>` : "") +
-            (d.hooks?.length ? `<h2>Hooks</h2><ul>${d.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : "");
-          doc = await JournalEntry.implementation.create({ name: d.title || r.label, folder: (await tarotFolder("JournalEntry")).id,
-            flags: { mta20: { aiJournal: { kind: "story", description: r.label, title: d.title ?? "", summary: d.summary ?? "", mapPlace: "", sceneUuid: null,
+            (d.npcs?.length ? `<h2>${t("MTA20.Tarot.WhoInvolved")}</h2><ul>${d.npcs.map(n => `<li><b>${esc(n.name)}</b>: ${esc(n.role)}</li>`).join("")}</ul>` : "") +
+            (d.hooks?.length ? `<h2>${t("MTA20.Tarot.Hooks")}</h2><ul>${d.hooks.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : "");
+          doc = await JournalEntry.implementation.create({ name: d.title || t(r.label), folder: (await tarotFolder("JournalEntry")).id,
+            flags: { mta20: { aiJournal: { kind: "story", description: t(r.label), title: d.title ?? "", summary: d.summary ?? "", mapPlace: "", sceneUuid: null,
               npcs: (d.npcs ?? []).filter(n => n.name).map(n => ({ name: n.name, role: n.role ?? "", type: "sleeper", brief: n.role ?? "", where: "", uuid: null })) } } },
             pages: [
-            { name: "Story", type: "text", text: { content: story } },
-            { name: "The reading", type: "text", text: { content: spread } }] });
+            { name: t("MTA20.Tarot.Page.Story"), type: "text", text: { content: story } },
+            { name: t("MTA20.Tarot.Page.Reading"), type: "text", text: { content: spread } }] });
         } else if (what === "rote") {
           doc = await Item.implementation.create({ name: d.name, type: "rote", img: "systems/mta20/assets/icons/tarot.svg", folder: (await tarotFolder("Item")).id, system: {
             spheres: Object.fromEntries(MTA.spheres.map(k => [k, Math.max(0, Math.min(5, d.spheres?.[k] | 0))])), style: d.style,
-            description: `${p(d.description)}${d.cover ? `<p><b>Cover:</b> ${esc(d.cover)}</p>` : ""}${spread}`, successes: d.successes, instruments: d.instruments, practice: d.practice,
-            source: `Mage Tarot (${r.label})` } });
+            description: `${p(d.description)}${d.cover ? `<p>${t("MTA20.Tarot.Cover", { cover: esc(d.cover) })}</p>` : ""}${spread}`, successes: d.successes, instruments: d.instruments, practice: d.practice,
+            source: t("MTA20.Tarot.Source", { reading: t(r.label) }) } });
         } else {
           const rating = Math.max(1, Math.min(5, d.rating | 0));
           doc = await Item.implementation.create({ name: d.name, type: "wonder", img: "systems/mta20/assets/icons/tarot.svg", folder: (await tarotFolder("Item")).id, system: {
             kind: d.kind, rating, arete: Math.max(0, Math.min(10, d.arete | 0)), technocratic: !!d.technocratic,
             spheres: Object.fromEntries(MTA.spheres.map(k => [k, Math.max(0, Math.min(rating, d.spheres?.[k] | 0))])),
             quintessence: { value: Math.max(0, d.quintessence | 0), max: Math.max(0, d.quintessence | 0) }, backgroundCost: rating,
-            description: `${p(d.description)}${spread}`, source: `Mage Tarot (${r.label})` } });
+            description: `${p(d.description)}${spread}`, source: t("MTA20.Tarot.Source", { reading: t(r.label) }) } });
         }
       }
       if (doc) {
-        this.created = { uuid: doc.uuid, name: doc.name, kind: { actor: "Actor", journal: "Journal entry", rote: "Rote", wonder: "Wonder" }[what], usage };
+        this.created = { uuid: doc.uuid, name: doc.name, kind: { actor: "MTA20.Tarot.Kind.Actor", journal: "MTA20.Tarot.Kind.Journal", rote: "MTA20.Tarot.Kind.Rote", wonder: "MTA20.Tarot.Kind.Wonder" }[what], usage };
         doc.sheet?.render(true);
-        ui.notifications.info(`${doc.name} created in the Mage Tarot folder.`);
+        ui.notifications.info(t("MTA20.Tarot.Notify.Created", { name: doc.name }));
       }
     } catch (err) {
       console.error("mta20 | tarot create", err);
-      this.error = err instanceof AiError ? err.message : `Creating it failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.Tarot.Error.CreateFailed", { error: err.message });
     }
     P.stop(); this.busy = false;
     this.render();
@@ -556,14 +589,14 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     const cards = this.dealt.map(d => d.card.name);
     if (this.querent) cards.push(this.querent.card.name);
     const factions = [...new Set(this.dealt.map(d => SUITS[d.card.suit]?.faction).filter(Boolean))];
-    return libraryContext(`${cards.join(" ")} ${factions.join(" ")} ${READINGS[this.opts.reading].label} ${extra}`).catch(() => "");
+    return libraryContext(`${cards.join(" ")} ${factions.join(" ")} ${tEn(READINGS[this.opts.reading].label)} ${extra}`).catch(() => "");
   }
 
   /** The spread as HTML (card images and the per-position reading), kept on created documents. */
   #spreadHtml() {
     const lay = LAYS[this.opts.lay];
-    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${zoomAttrs(d.card.src, `${lay.positions[i].label}: ${d.card.name}${d.reversed ? " (reversed)" : ""}`, d.reversed)}><img src="${d.card.src}" alt=""/><span>${esc(lay.positions[i].label)}</span></div>`).join("");
-    return `<div class="mta20 mta-tarot-chat"><h3>${esc(READINGS[this.opts.reading].label)}: ${esc(lay.label)}</h3>${this.querent ? `<p><b>Querent:</b> ${esc(this.querent.card.name)}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
+    const cards = this.dealt.map((d, i) => `<div class="mta-tarot-chip ${d.reversed ? "rev" : ""}" ${zoomAttrs(d.card.src, t("MTA20.Tarot.PosCard", { label: t(lay.positions[i].label), card: cardName(d.card.name, d.reversed) }), d.reversed)}><img src="${d.card.src}" alt=""/><span>${esc(t(lay.positions[i].label))}</span></div>`).join("");
+    return `<div class="mta20 mta-tarot-chat"><h3>${t("MTA20.Tarot.ReadingLay", { reading: esc(t(READINGS[this.opts.reading].label)), lay: esc(t(lay.label)) })}</h3>${this.querent ? `<p>${t("MTA20.Tarot.QuerentLine", { name: esc(this.querent.card.name) })}</p>` : ""}<div class="mta-tarot-chips">${cards}</div>${this.#readingHtml()}</div>`;
   }
 
 
@@ -577,42 +610,42 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
     const lines = this.#lines();
-    let reading = { title: r.label, text: lines.map(l => `${l.aspect}: ${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}. ${l.base ?? ""}`).join("\n\n") };
+    let reading = { title: t(r.label), text: lines.map(l => t("MTA20.Tarot.PlainLine", { aspect: l.aspect, card: cardName(l.d.card.name, l.d.reversed), base: l.base ?? "" })).join("\n\n") };
     let audio = null;
-    this.busy = true; this.progress.start("Preparing the reveal…"); await this.render();
+    this.busy = true; this.progress.start(t("MTA20.Tarot.Step.Reveal")); await this.render();
     // For the players: a short oracle's interpretation (no game terms or page references), not the Storyteller's notes.
     if (aiReady()) {
       try {
         const res = await generateStructured({ system: [TABLE_READING], prompt: this.readingText(), schema: TABLE_SCHEMA, name: "tarot_table", maxTokens: 900, light: true });
-        if (res.data?.words) reading = { title: res.data.title || r.label, text: res.data.words };
+        if (res.data?.words) reading = { title: res.data.title || t(r.label), text: res.data.words };
       } catch (err) { console.warn("mta20 | tarot table reading", err); }
     }
     if (voiceReady() && canUpload()) {
-      this.progress.set("Preparing the reading aloud…");
+      this.progress.set(t("MTA20.Tarot.Step.Voice"));
       try {
         const { blob, ext } = await speak(reading.text);
         audio = await storeImage(blob, "mta20-audio", `tarot-${Date.now().toString(36)}.${ext}`);
-      } catch (err) { console.warn("mta20 | tarot voice", err); ui.notifications.warn(`The reading won't be read aloud: ${err.message}`); }
+      } catch (err) { console.warn("mta20 | tarot voice", err); ui.notifications.warn(t("MTA20.Tarot.Warn.NoVoice", { error: err.message })); }
     }
     this.progress.stop(); this.busy = false; this.render();
-    revealToTable({ title: `${r.label}: ${lay.label}`, back: this.deck.backSrc, size: lay.size, reading, audio,
-      cards: this.dealt.map((d, i) => ({ src: d.card.src, name: d.card.name, reversed: d.reversed, label: lay.positions[i].label, x: lay.positions[i].x, y: lay.positions[i].y })) });
+    revealToTable({ title: t("MTA20.Tarot.ReadingLay", { reading: t(r.label), lay: t(lay.label) }), back: this.deck.backSrc, size: lay.size, reading, audio,
+      cards: this.dealt.map((d, i) => ({ src: d.card.src, name: d.card.name, reversed: d.reversed, label: t(lay.positions[i].label), x: lay.positions[i].x, y: lay.positions[i].y })) });
   }
 
   /** Optional: a narrative reading from the AI, using the cards, positions and keywords (no rulebook text). */
   static async #onAi() {
     if (!this.dealt.length) return;
-    if (!aiReady()) { this.error = "Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant)."; return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.Tarot.Error.NoAi"); return this.render(); }
     this.dealt.forEach(d => { d.revealed = true; });
     const lay = LAYS[this.opts.lay];
     const r = READINGS[this.opts.reading];
-    const lines = this.#lines();
-    const prompt = `Reading type: ${r.label}. ${r.intro}\nSpread: ${lay.label}. ${lay.hint}\n` +
+    const lines = this.#lines(tEn);
+    const prompt = `Reading type: ${tEn(r.label)}. ${tEn(r.intro)}\nSpread: ${tEn(lay.label)}. ${tEn(lay.hint)}\n` +
       (this.querent ? `Querent card: ${this.querent.card.name}.\n` : "") +
-      lines.map(l => `- ${l.aspect}: ${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}; meaning ${l.d.card.meaning}; keywords ${(l.d.reversed ? l.d.card.reversed : l.d.card.upright).join(", ")}; suit ${SUITS[l.d.card.suit].label}${SUITS[l.d.card.suit].faction ? ` (${SUITS[l.d.card.suit].faction}, ${SUITS[l.d.card.suit].element})` : ""}${l.d.card.association ? `; association ${l.d.card.association}` : ""}`).join("\n");
+      lines.map(l => `- ${l.aspect}: ${l.d.card.name}${l.d.reversed ? " (reversed)" : ""}; meaning ${l.d.card.meaning}; keywords ${(l.d.reversed ? l.d.card.reversed : l.d.card.upright).join(", ")}; suit ${tEn(SUITS[l.d.card.suit].label)}${SUITS[l.d.card.suit].faction ? ` (${tEn(SUITS[l.d.card.suit].faction)}, ${tEn(SUITS[l.d.card.suit].element)})` : ""}${l.d.card.association ? `; association ${l.d.card.association}` : ""}`).join("\n");
     this.busy = true; this.error = "";
     const P = this.progress;
-    P.start(`Asking ${aiConfig().model}…`);
+    P.start(t("MTA20.Tarot.Step.Asking", { model: aiConfig().model }));
     await this.render();
     try {
       const context = await this.#libraryFor("");
@@ -620,7 +653,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
       this.ai = { ...res.data, usage: usageText(res) };
     } catch (err) {
       console.error("mta20 | tarot", err);
-      this.error = err instanceof AiError ? err.message : `The reading failed: ${err.message}`;
+      this.error = err instanceof AiError ? err.message : t("MTA20.Tarot.Error.ReadingFailed", { error: err.message });
     }
     P.stop(); this.busy = false;
     this.render();

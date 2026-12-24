@@ -1,3 +1,5 @@
+import { t } from "../i18n.mjs";
+
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
 /**
@@ -8,7 +10,7 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta-reality-ledger",
     classes: ["mta20", "mta-ledger"],
-    window: { title: "The Reality Ledger", icon: "fa-solid fa-scale-balanced", resizable: true },
+    window: { title: "MTA20.Ledger.Title", icon: "fa-solid fa-scale-balanced", resizable: true },
     position: { width: 720, height: "auto" },
     actions: {
       paradox: RealityLedger.#onParadox,
@@ -76,12 +78,12 @@ export class RealityLedger extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onOpen(event, target) { RealityLedger.#actor(target).sheet.render(true); }
   static async #onRefreshAll() {
     const ok = await foundry.applications.api.DialogV2.confirm({
-      window: { title: "Refresh Willpower" },
-      content: "<p>Restore every listed character's temporary Willpower to full (end of story)?</p>"
+      window: { title: "MTA20.Ledger.RefreshTitle" },
+      content: `<p>${t("MTA20.Ledger.RefreshConfirm")}</p>`
     });
     if (!ok) return;
     for (const a of this._actors()) await a.update({ "system.willpower.value": a.system.willpower.max });
-    ui.notifications.info("Willpower refreshed.");
+    ui.notifications.info(t("MTA20.Ledger.Refreshed"));
   }
   static #onScope(event, target) { this.scope = target.dataset.scope; this.render(); }
   static async #onForget(event, target) { const { removeNotice } = await import("./paradox.mjs"); await removeNotice(target.dataset.t); this.render(); }

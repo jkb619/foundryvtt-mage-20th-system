@@ -4,8 +4,11 @@
  *  - each 1 cancels one success ("rule of one"), except on damage and soak rolls
  *  - no successes and at least one 1 is a botch
  *  - a Willpower point adds one automatic success that 1s cannot cancel, so it prevents a botch
- *  - difficulties above 10 become 10, and each extra point demands an extra success
+ *  - difficulties above 10 are rolled at 10 and ask for more successes one-to-one, the first point over already covered
+ *    by the success any roll needs: +3 over 10 needs at least three successes (M20 p. 503)
  */
+import { t } from "../i18n.mjs";
+
 export const TEMPLATE_ROOT = "systems/mta20/templates";
 
 export function messageOptions() {
@@ -16,6 +19,12 @@ export function messageOptions() {
 export function render(path, data) {
   return foundry.applications.handlebars.renderTemplate(`${TEMPLATE_ROOT}/${path}`, data);
 }
+
+/**
+ * Successes a difficulty over 10 asks for on top of the one every roll needs (M20 p. 503): a +1 over 10 needs no more,
+ * a +3 needs two more (three in all, the book's example).
+ */
+export function overTenExtra(difficulty) { return Math.max(0, Math.floor(Number(difficulty) || 0) - 11); }
 
 /**
  * Roll a pool and evaluate it. Returns the evaluated result without posting it.
@@ -31,7 +40,8 @@ export async function evaluatePool({ pool, difficulty = 6, specialty = false, wi
   needed = Math.max(1, Math.floor(needed) || 1);
   pool = Math.max(0, Math.floor(pool));
   let diff = Math.max(2, Math.floor(difficulty));
-  const extraNeeded = Math.max(0, diff - 10);
+  // Over 10 (M20 p. 503): each point past the first costs a success, so +1 needs one success, +3 at least three.
+  const extraNeeded = overTenExtra(diff);
   diff = Math.min(diff, 10);
   const roll = new Roll(pool > 0 ? `${pool}d10` : "0");
   await roll.evaluate();
@@ -52,22 +62,22 @@ export async function evaluatePool({ pool, difficulty = 6, specialty = false, wi
   const total = net + wp + autoSuccesses;
   const botch = !ignoreOnes && raw === 0 && ones > 0 && wp === 0 && autoSuccesses === 0;
   const successes = Math.max(0, total - extraNeeded);
-  let outcome = "failure", outcomeLabel = "Failure", degree = "";
+  let outcome = "failure", outcomeLabel = t("MTA20.Dice.Outcome.Failure"), degree = "";
   if (botch) {
     outcome = "botch";
-    outcomeLabel = ones >= 3 ? `Botch ×${ones}` : ones === 2 ? "Double Botch" : "Botch";
+    outcomeLabel = ones >= 3 ? t("MTA20.Dice.Outcome.BotchTimes", { n: ones }) : ones === 2 ? t("MTA20.Dice.Outcome.DoubleBotch") : t("MTA20.Dice.Outcome.Botch");
   } else if (successes > 0) {
     outcome = "success";
-    outcomeLabel = `${successes} Success${successes === 1 ? "" : "es"}`;
-    // Degrees of success (M20 p. 391)
-    degree = ["", "Marginal", "Moderate", "Complete", "Exceptional"][successes] ?? "Phenomenal";
-  } else if (extraNeeded && total > 0) outcomeLabel = `Not enough successes (${total} of ${extraNeeded + 1})`;
+    outcomeLabel = t(successes === 1 ? "MTA20.Dice.Outcome.SuccessOne" : "MTA20.Dice.Outcome.SuccessOther", { n: successes });
+    // Degrees of success (M20 p. 387)
+    degree = t(`MTA20.Dice.Degree.${["", "Marginal", "Moderate", "Complete", "Exceptional"][successes] ?? "Phenomenal"}`);
+  } else if (extraNeeded && total > 0) outcomeLabel = t("MTA20.Dice.Outcome.NotEnough", { total, need: extraNeeded + 1 });
   // A stated number of successes needed (M20 p. 387): reaching it succeeds, falling short fails, a botch is still a botch.
   if (needed > 1 && !botch) {
-    if (successes >= needed) { outcome = "success"; outcomeLabel = `Success: ${successes} of ${needed} needed`; }
-    else { outcome = "failure"; outcomeLabel = `Failure: ${successes} of ${needed} needed`; degree = ""; }
+    if (successes >= needed) { outcome = "success"; outcomeLabel = t("MTA20.Dice.Outcome.NeededSuccess", { n: successes, needed }); }
+    else { outcome = "failure"; outcomeLabel = t("MTA20.Dice.Outcome.NeededFailure", { n: successes, needed }); degree = ""; }
   }
-  return { roll, dice, pool, difficulty: diff, requestedDifficulty: difficulty, extraNeeded, specialty, willpower: !!wp,
+  return { roll, dice, pool, difficulty: diff, requestedDifficulty: difficulty, extraNeeded, minSuccesses: extraNeeded + 1, specialty, willpower: !!wp,
     ignoreOnes, raw, ones, autoSuccesses, successes, botch, outcome, outcomeLabel, degree, needed: needed > 1 ? needed : 0 };
 }
 
@@ -96,8 +106,8 @@ export function poolBreakdown(parts, pool) {
     return i === 0 ? (v < 0 ? `−${term}` : term) : `${v < 0 ? "−" : "+"} ${term}`;
   }).join(" ");
   if (list.length === 1 && pool === sum) return text;
-  const tail = pool < sum ? ` = ${sum}, ${pool} rolled${pool === 0 && sum < 0 ? "" : " (shared among actions)"}` : ` = ${pool}`;
-  return `${text}${sum < 0 && pool === 0 ? ` = ${sum}, so no dice` : tail}`;
+  const tail = pool < sum ? ` ${t(pool === 0 && sum < 0 ? "MTA20.Dice.Breakdown.Rolled" : "MTA20.Dice.Breakdown.RolledShared", { sum, pool })}` : ` = ${pool}`;
+  return `${text}${sum < 0 && pool === 0 ? ` ${t("MTA20.Dice.Breakdown.NoDice", { sum })}` : tail}`;
 }
 
 export async function rollPool(o) {
@@ -105,7 +115,7 @@ export async function rollPool(o) {
   if (o.willpower && actor) {
     const wp = actor.system.willpower;
     if (wp.value <= 0) {
-      ui.notifications.warn(`${actor.name} has no Willpower left to spend.`);
+      ui.notifications.warn(t("MTA20.Dice.Warn.NoWillpowerToSpend", { name: actor.name }));
       o.willpower = false;
     } else await actor.update({ "system.willpower.value": wp.value - 1 });
   }

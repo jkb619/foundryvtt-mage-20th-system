@@ -107,7 +107,7 @@ export const OPTIONAL_RULES = [
   "id": "thresholds",
   "name": "Thresholds",
   "book": "M20 core",
-  "page": "p. 387 (also p. 537 for difficulties above 10)",
+  "page": "p. 387 (also p. 536 for difficulties above 10)",
   "summary": "Very hard tasks demand extra successes beyond the first; difficulties that would exceed 10 convert into required extra successes.",
   "kind": "dice",
   "mechanics": "Storyteller sets a threshold N: the roll needs N+1 successes to succeed. For magick, each point of difficulty over 9 caps the difficulty at 9 and adds +1 to the threshold (difficulty 11 -> diff 9 with 3 successes needed).",

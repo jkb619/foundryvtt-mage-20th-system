@@ -64,10 +64,10 @@ export function hideZoom() {
 /** The per-player setting, registered at init. */
 export function registerCardZoomSetting() {
   game.settings.register("mta20", "chatZoom", {
-    name: "Enlarge chat on hover",
-    hint: "Rest the cursor on a chat message or a picture in it for half a second to see it larger; on a touch screen, tap it. Helps on small screens. Stored per player on this computer.",
+    name: "MTA20.Settings.chatZoom.Name",
+    hint: "MTA20.Settings.chatZoom.Hint",
     scope: "client", config: true, type: String, default: "all",
-    choices: { all: "Messages and pictures", pictures: "Pictures and cards only", off: "Off" },
+    choices: { all: "MTA20.Settings.chatZoom.Choices.all", pictures: "MTA20.Settings.chatZoom.Choices.pictures", off: "MTA20.Settings.chatZoom.Choices.off" },
     onChange: () => hideZoom()
   });
 }

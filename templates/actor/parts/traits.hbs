@@ -1,5 +1,5 @@
 <section class="tab mta-tab-body {{tab.cssClass}}" data-group="primary" data-tab="traits">
-  <div class="mta-section-title"><span>Attributes</span></div>
+  <div class="mta-section-title"><span>{{localize "MTA20.Sheet.Traits.Attributes"}}</span></div>
   <div class="mta-columns three">
     {{#each attributeGroups}}
     <div class="mta-col">
@@ -7,14 +7,14 @@
       {{#each traits}}
       <div class="mta-trait">
         <a class="mta-trait-name rollable" data-action="roll" data-first="attribute.{{key}}">{{label}}</a>
-        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty" {{#unless (mtaGt value 3)}}data-dim{{/unless}}/>{{mtaSpecFlag spec value}}</span>
+        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="{{localize 'MTA20.Sheet.Label.SpecialtyPlaceholder'}}" {{#unless (mtaGt value 3)}}data-dim{{/unless}}/>{{mtaSpecFlag spec value}}</span>
         {{mtaDots value 5 (concat path ".value") min=1}}
       </div>
       {{/each}}
     </div>
     {{/each}}
   </div>
-  <div class="mta-section-title"><span>Abilities</span></div>
+  <div class="mta-section-title"><span>{{localize "MTA20.Sheet.Traits.Abilities"}}</span></div>
   <div class="mta-columns three">
     {{#each abilityGroups}}
     <div class="mta-col">
@@ -22,7 +22,7 @@
       {{#each traits}}
       <div class="mta-trait">
         <a class="mta-trait-name rollable" data-action="roll" data-second="ability.{{key}}">{{label}}</a>
-        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="specialty"/>{{mtaSpecFlag spec value}}</span>
+        <span class="mta-spec-wrap"><input class="mta-spec" type="text" name="{{path}}.spec" value="{{spec}}" placeholder="{{localize 'MTA20.Sheet.Label.SpecialtyPlaceholder'}}"/>{{mtaSpecFlag spec value}}</span>
         {{mtaDots value 5 (concat path ".value")}}
       </div>
       {{/each}}
@@ -32,12 +32,12 @@
         <span class="mta-spec-wrap"><span class="mta-spec-static">{{system.spec}}</span>{{mtaSpecFlag system.spec system.value}}</span>
         {{mtaDots system.value 5 (concat "items." id ".system.value")}}
         <span class="mta-row-ctls">
-          <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="Edit"><i class="fa-solid fa-pen"></i></a>
-          <a class="mta-row-ctl" data-action="itemDelete" data-tooltip="Delete"><i class="fa-solid fa-trash"></i></a>
+          <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+          <a class="mta-row-ctl" data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </div>
       {{/each}}
-      <a class="mta-add" data-action="itemCreate" data-type="ability" data-group="{{group}}"><i class="fa-solid fa-plus"></i> Secondary {{label}}</a>
+      <a class="mta-add" data-action="itemCreate" data-type="ability" data-group="{{group}}"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Sheet.Traits.AddSecondary" group=label}}</a>
     </div>
     {{/each}}
   </div>

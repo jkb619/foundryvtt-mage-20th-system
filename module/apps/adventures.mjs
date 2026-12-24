@@ -18,6 +18,7 @@
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { chronicleAfterClose, chronicleText, chronicle, chronicleEmpty } from "./chronicle.mjs";
+import { t, tEn, hasT } from "../i18n.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -32,7 +33,7 @@ export const playedAdventures = () => adventures().filter(f => advFlag(f).status
 
 /** A new adventure's folder (named after it; a number is added if the name is taken). */
 export async function adventureFolder(name, { follows = null } = {}) {
-  let n = String(name || "New adventure").trim(), i = 2;
+  let n = String(name || t("MTA20.Adventures.DefaultName")).trim(), i = 2;
   const base = n;
   while (game.folders.some(f => f.type === "JournalEntry" && f.name === n)) n = `${base} (${i++})`;
   return Folder.implementation.create({ name: n, type: "JournalEntry", color: "#3a1d5e",
@@ -64,8 +65,8 @@ export async function keepOutcome(folder, outcome) {
   const html = outcomeHtml(outcome);
   const old = outcomeJournal(folder);
   if (old) { await old.pages.contents[0]?.update({ "text.content": html }); await old.unsetFlag("mta20", "outcome"); await old.setFlag("mta20", "outcome", outcome); return old; }
-  return JournalEntry.implementation.create({ name: `Outcome: ${folder.name}`, folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
-    pages: [{ name: "Outcome", type: "text", text: { content: html } }], flags: { mta20: { adventureOutcome: folder.id, outcome } } });
+  return JournalEntry.implementation.create({ name: t("MTA20.Adventures.OutcomeName", { name: folder.name }), folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
+    pages: [{ name: t("MTA20.Adventures.OutcomePage"), type: "text", text: { content: html } }], flags: { mta20: { adventureOutcome: folder.id, outcome } } });
 }
 
 /* ---------------- closing an adventure: the outcome ---------------- */
@@ -134,19 +135,23 @@ export function outcomeSources(folder, notes = "") {
 
 /** Draft the outcome with the AI. */
 export async function draftOutcome(folder, notes = "", { signal } = {}) {
-  if (!aiReady()) throw new AiError("Set up the AI Assistant first (Game Settings → System Settings → Configure AI Assistant).", { kind: "config" });
+  if (!aiReady()) throw new AiError(t("MTA20.JournalBuild.Error.NoAi"), { kind: "config" });
   const { context, recaps, journals } = outcomeSources(folder, notes);
-  if (!journals.length && !recaps.length && !String(notes).trim()) throw new Error("There's nothing to read yet: no journals in the folder, no session recaps from its time, and no notes. Add a few notes on what happened.");
+  if (!journals.length && !recaps.length && !String(notes).trim()) throw new Error(t("MTA20.Adventures.Error.NothingToRead"));
   const res = await generateStructured({ system: [OUTCOME_TASK], context, prompt: `The adventure: "${folder.name}". Write its outcome.`, schema: OUTCOME_SCHEMA, name: "adventure_outcome", maxTokens: 4000, signal });
   return { outcome: res.data, recaps };
 }
 
 const list = (h, a) => a?.length ? `<h2>${h}</h2><ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
-function outcomeHtml(o) {
+/** A fate as shown (the stored value is the English enum: alive, dead…); `tr` = tEn for the English. */
+export const fateLabel = (fate, tr = t) => (FATES.includes(fate) && hasT(`MTA20.Adventures.Fate.${fate}`) ? tr(`MTA20.Adventures.Fate.${fate}`) : fate);
+/** The outcome as journal HTML. `tr`: t (the Storyteller's language) or tEn (for the AI when there's no journal). */
+function outcomeHtml(o, tr = t) {
+  const h = k => tr(`MTA20.Adventures.Heading.${k}`);
   return `${String(o.summary ?? "").split(/\n{2,}/).map(p => `<p>${esc(p.trim())}</p>`).join("")}
-    ${list("Resolved", o.resolved)}${list("Open threads", o.open_threads)}${list("Ripples", o.ripples)}
-    ${o.cast?.length ? `<h2>The cast now</h2><ul>${o.cast.map(c => `<li><b>${esc(c.name)}</b> (${esc(c.fate)}): ${esc(c.now)}${c.attitude ? ` <em>${esc(c.attitude)}</em>` : ""}</li>`).join("")}</ul>` : ""}
-    ${list("Items", (o.items ?? []).map(i => `${i.name}: ${i.now}`))}${list("Places", (o.places ?? []).map(p => `${p.name}: ${p.now}`))}`;
+    ${list(h("Resolved"), o.resolved)}${list(h("OpenThreads"), o.open_threads)}${list(h("Ripples"), o.ripples)}
+    ${o.cast?.length ? `<h2>${h("CastNow")}</h2><ul>${o.cast.map(c => `<li><b>${esc(c.name)}</b> (${esc(fateLabel(c.fate, tr))}): ${esc(c.now)}${c.attitude ? ` <em>${esc(c.attitude)}</em>` : ""}</li>`).join("")}</ul>` : ""}
+    ${list(h("Items"), (o.items ?? []).map(i => `${i.name}: ${i.now}`))}${list(h("Places"), (o.places ?? []).map(p => `${p.name}: ${p.now}`))}`;
 }
 
 /** Save an outcome: the Outcome journal in the folder, the recaps it read, and the adventure counts as played. */
@@ -159,27 +164,27 @@ export async function saveOutcome(folder, outcome, recaps = []) {
 
 const lines = t => String(t ?? "").split(/\n+/).map(x => x.trim()).filter(Boolean);
 const FATES = ["alive", "dead", "escaped", "captured", "changed", "unknown"];
-const RETURNS = { bring: "Bring back", maybe: "May appear", leave: "Leave out" };
-const sel = (name, opts, cur) => `<select name="${name}">${(Array.isArray(opts) ? opts.map(o => [o, o]) : Object.entries(opts)).map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+const RETURNS = { get bring() { return t("MTA20.Adventures.Return.bring"); }, get maybe() { return t("MTA20.Adventures.Return.maybe"); }, get leave() { return t("MTA20.Adventures.Return.leave"); } };
+const sel = (name, opts, cur) => `<select name="${name}">${(Array.isArray(opts) ? opts.map(o => [o, fateLabel(o)]) : Object.entries(opts)).map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 
 /** Close the adventure: notes, the AI's draft, your edits, saved. */
 export async function closeAdventure(folder) {
   if (!game.user.isGM) return;
   const notes = await foundry.applications.api.DialogV2.prompt({
-    window: { title: `Close the adventure: ${folder.name}`, icon: "fa-solid fa-flag-checkered" }, classes: ["mta20", "mta-dialog"], position: { width: 520 },
-    content: `<p>The AI reads this folder's journals, the session recaps since it started, the co-GM's story bible and your notes, and drafts the outcome for you to check. Then it counts as played, and new adventures can follow it.</p>
-      <label class="mta-stack"><span>What happened? <small>(optional, but it helps: who escaped, what was won or lost)</small></span><textarea name="notes" rows="5"></textarea></label>`,
-    ok: { label: "Draft the outcome", icon: "fa-solid fa-wand-magic-sparkles", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
+    window: { title: t("MTA20.Adventures.Close.Title", { name: folder.name }), icon: "fa-solid fa-flag-checkered" }, classes: ["mta20", "mta-dialog"], position: { width: 520 },
+    content: `<p>${t("MTA20.Adventures.Close.Intro")}</p>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Close.WhatHappened")} <small>${t("MTA20.Adventures.Close.WhatHappenedHint")}</small></span><textarea name="notes" rows="5"></textarea></label>`,
+    ok: { label: "MTA20.Adventures.Close.Draft", icon: "fa-solid fa-wand-magic-sparkles", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
   });
   if (notes === null || notes === undefined) return;
-  ui.notifications.info(`Reading ${folder.name}…`);
+  ui.notifications.info(t("MTA20.Adventures.Notify.Reading", { name: folder.name }));
   let draft;
   try { draft = await draftOutcome(folder, notes); }
-  catch (err) { return ui.notifications.error(`The outcome couldn't be drafted: ${err.message}`); }
+  catch (err) { return ui.notifications.error(t("MTA20.Adventures.Notify.DraftFailed", { error: err.message })); }
   const o = await reviewOutcome(folder, draft.outcome);
   if (!o) return;
   await saveOutcome(folder, o, draft.recaps);
-  ui.notifications.info(`${folder.name} is played: its outcome is in the folder, and new adventures can follow it.`);
+  ui.notifications.info(t("MTA20.Adventures.Notify.Played", { name: folder.name }));
   // The chronicle takes it in, then you review what it did to the wider world.
   await chronicleAfterClose(folder, o, { follows: advFlag(folder)?.follows ?? null });
 }
@@ -189,16 +194,16 @@ export async function reviewOutcome(folder, o) {
   const cast = (o.cast ?? []).map((c, i) => `<tr><td>${esc(c.name)}<input type="hidden" name="c${i}name" value="${esc(c.name)}"></td><td>${sel(`c${i}fate`, FATES, c.fate)}</td>
     <td>${sel(`c${i}return`, RETURNS, c.return)}</td><td><input type="text" name="c${i}now" value="${esc(c.now)}"><input type="hidden" name="c${i}att" value="${esc(c.attitude)}"></td></tr>`).join("");
   return foundry.applications.api.DialogV2.prompt({
-    window: { title: `Outcome: ${folder.name}`, icon: "fa-solid fa-flag-checkered", resizable: true }, classes: ["mta20", "mta-dialog", "mta-outcome"], position: { width: 720 },
-    content: `<p class="mta-hint">Check it and change anything: this is what later adventures will build on.</p>
-      <label class="mta-stack"><span>How it ended</span><textarea name="summary" rows="5">${esc(o.summary)}</textarea></label>
-      <label class="mta-stack"><span>Resolved <small>(one per line)</small></span><textarea name="resolved" rows="3">${esc((o.resolved ?? []).join("\n"))}</textarea></label>
-      <label class="mta-stack"><span>Open threads</span><textarea name="open" rows="3">${esc((o.open_threads ?? []).join("\n"))}</textarea></label>
-      <label class="mta-stack"><span>Ripples beyond this adventure</span><textarea name="ripples" rows="3">${esc((o.ripples ?? []).join("\n"))}</textarea></label>
-      ${cast ? `<table class="mta-outcome-cast"><tr><th>NPC</th><th>Fate</th><th>Next time</th><th>Now</th></tr>${cast}</table>` : ""}
-      <label class="mta-stack"><span>Items <small>(name: where it is now)</small></span><textarea name="items" rows="2">${esc((o.items ?? []).map(i => `${i.name}: ${i.now}`).join("\n"))}</textarea></label>
-      <label class="mta-stack"><span>Places <small>(name: its state now)</small></span><textarea name="places" rows="2">${esc((o.places ?? []).map(p => `${p.name}: ${p.now}`).join("\n"))}</textarea></label>`,
-    ok: { label: "Save: it's played", icon: "fa-solid fa-check", callback: (ev, btn) => {
+    window: { title: t("MTA20.Adventures.Review.Title", { name: folder.name }), icon: "fa-solid fa-flag-checkered", resizable: true }, classes: ["mta20", "mta-dialog", "mta-outcome"], position: { width: 720 },
+    content: `<p class="mta-hint">${t("MTA20.Adventures.Review.Hint")}</p>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.HowItEnded")}</span><textarea name="summary" rows="5">${esc(o.summary)}</textarea></label>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.Resolved")} <small>${t("MTA20.Adventures.Review.OnePerLine")}</small></span><textarea name="resolved" rows="3">${esc((o.resolved ?? []).join("\n"))}</textarea></label>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.OpenThreads")}</span><textarea name="open" rows="3">${esc((o.open_threads ?? []).join("\n"))}</textarea></label>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.Ripples")}</span><textarea name="ripples" rows="3">${esc((o.ripples ?? []).join("\n"))}</textarea></label>
+      ${cast ? `<table class="mta-outcome-cast"><tr><th>${t("MTA20.Adventures.Review.Npc")}</th><th>${t("MTA20.Adventures.Review.Fate")}</th><th>${t("MTA20.Adventures.Review.NextTime")}</th><th>${t("MTA20.Adventures.Review.Now")}</th></tr>${cast}</table>` : ""}
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.Items")} <small>${t("MTA20.Adventures.Review.ItemsHint")}</small></span><textarea name="items" rows="2">${esc((o.items ?? []).map(i => `${i.name}: ${i.now}`).join("\n"))}</textarea></label>
+      <label class="mta-stack"><span>${t("MTA20.Adventures.Review.Places")} <small>${t("MTA20.Adventures.Review.PlacesHint")}</small></span><textarea name="places" rows="2">${esc((o.places ?? []).map(p => `${p.name}: ${p.now}`).join("\n"))}</textarea></label>`,
+    ok: { label: "MTA20.Adventures.Review.Save", icon: "fa-solid fa-check", callback: (ev, btn) => {
       const f = btn.form.elements, pair = t => { const i = t.indexOf(":"); return i > 0 ? { name: t.slice(0, i).trim(), now: t.slice(i + 1).trim() } : { name: t, now: "" }; };
       return { summary: f.summary.value.trim(), resolved: lines(f.resolved.value), open_threads: lines(f.open.value), ripples: lines(f.ripples.value),
         cast: (o.cast ?? []).map((c, i) => ({ name: f[`c${i}name`].value, fate: f[`c${i}fate`].value, return: f[`c${i}return`].value, now: f[`c${i}now`].value.trim(), attitude: f[`c${i}att`].value })),
@@ -222,7 +227,7 @@ export function followCast(folder) {
 export function followContext(folder, picks = {}) {
   const f = advFlag(folder) ?? {}, o = outcomeOf(folder) ?? {};
   const journal = outcomeJournal(folder);
-  const told = journal ? cut(strip(journal.pages.contents.map(p => p.text?.content ?? "").join(" ")), 6000) : cut(strip(outcomeHtml(o)), 6000);
+  const told = journal ? cut(strip(journal.pages.contents.map(p => p.text?.content ?? "").join(" ")), 6000) : cut(strip(outcomeHtml(o, tEn)), 6000);
   const cast = followCast(folder).map(c => ({ ...c, pick: picks[c.name] ?? c.return }));
   const chain = [];
   for (let p = game.folders.get(f.follows), n = 0; p && n < 6; p = game.folders.get(advFlag(p)?.follows), n++) chain.push(p);
@@ -256,8 +261,9 @@ export async function linkReturning(journal, returning, folder) {
     const r = byName.get(String(x.name).toLowerCase());
     if (r?.actor && !x.uuid) {
       npcs.push({ ...x, uuid: r.actor.uuid, returning: true }); n++;
-      const note = `<p><b>Since ${esc(folder.name)}:</b> ${esc(r.fate)}. ${esc(r.now)}${r.attitude ? ` ${esc(r.attitude)}` : ""}</p>`;
-      if (!String(r.actor.system.notes ?? "").includes(`Since ${folder.name}`)) await r.actor.update({ "system.notes": `${r.actor.system.notes ?? ""}${note}` }).catch(() => {});
+      const note = `<p><b>${t("MTA20.Adventures.Since", { name: esc(folder.name) })}</b> ${esc(fateLabel(r.fate))}. ${esc(r.now)}${r.attitude ? ` ${esc(r.attitude)}` : ""}</p>`;
+      const had = String(r.actor.system.notes ?? "");
+      if (!had.includes(`Since ${folder.name}`) && !had.includes(t("MTA20.Adventures.Since", { name: esc(folder.name) }))) await r.actor.update({ "system.notes": `${r.actor.system.notes ?? ""}${note}` }).catch(() => {});
     } else npcs.push(x);
   }
   await journal.setFlag("mta20", "aiJournal", { ...flag, npcs });
@@ -271,13 +277,13 @@ export function registerAdventures() {
     const folderOf = header => fromUuidSync(header.closest(".directory-item")?.dataset.uuid);
     const isJournalFolder = f => f?.type === "JournalEntry" && !f.pack && game.user.isGM;
     options.push(
-      { label: "Close the adventure (played)…", icon: "fa-solid fa-flag-checkered", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status !== "played"; },
+      { label: t("MTA20.Adventures.Menu.Close"), icon: "fa-solid fa-flag-checkered", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status !== "played"; },
         onClick: (ev, h) => closeAdventure(folderOf(h)) },
-      { label: "Adventure outcome", icon: "fa-solid fa-scroll", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
+      { label: t("MTA20.Adventures.Menu.Outcome"), icon: "fa-solid fa-scroll", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: (ev, h) => outcomeJournal(folderOf(h))?.sheet?.render(true) },
-      { label: "Edit the adventure outcome…", icon: "fa-solid fa-pen", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
+      { label: t("MTA20.Adventures.Menu.Edit"), icon: "fa-solid fa-pen", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: async (ev, h) => { const f = folderOf(h); const o = await reviewOutcome(f, outcomeOf(f) ?? {}); if (o) { await saveOutcome(f, o); await chronicleAfterClose(f, o, { follows: advFlag(f)?.follows ?? null, review: false }); } } },
-      { label: "Not played after all", icon: "fa-solid fa-rotate-left", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
+      { label: t("MTA20.Adventures.Menu.NotPlayed"), icon: "fa-solid fa-rotate-left", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: async (ev, h) => { const f = folderOf(h); await f.setFlag("mta20", "adventure", { ...advFlag(f), status: "running" }); } }
     );
   });

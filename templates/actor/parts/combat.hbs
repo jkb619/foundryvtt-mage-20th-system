@@ -2,35 +2,35 @@
   <div class="mta-columns two">
     {{#unless isSpirit}}{{> "systems/mta20/templates/actor/parts/health.hbs"}}{{/unless}}
     <div class="mta-panel">
-      <h3 class="mta-panel-title">Combat Reference</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Combat.Reference"}}</h3>
       <dl class="mta-stats">
-        <dt>Initiative rating</dt><dd>{{initiativeRating}} <a data-action="initiative" class="mta-mini" data-tooltip="Roll"><i class="fa-solid fa-dice-d10"></i></a></dd>
+        <dt>{{localize "MTA20.Sheet.Combat.InitiativeRating"}}</dt><dd>{{initiativeRating}} <a data-action="initiative" class="mta-mini" data-tooltip="{{localize 'MTA20.Common.Roll'}}"><i class="fa-solid fa-dice-d10"></i></a></dd>
         {{#unless isSpirit}}
-        <dt>Soak: bashing</dt><dd>{{soak.bashing}} dice</dd>
-        <dt>Soak: lethal</dt><dd>{{soak.lethal}} dice</dd>
-        <dt>Soak: aggravated</dt><dd>{{soak.aggravated}} dice</dd>
-        <dt>Armor worn</dt><dd>{{armorTotal}}{{#if armorPenalty}} (Dex −{{armorPenalty}}){{/if}}</dd>
+        <dt>{{localize "MTA20.Sheet.Combat.SoakBashing"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=soak.bashing}}</dd>
+        <dt>{{localize "MTA20.Sheet.Combat.SoakLethal"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=soak.lethal}}</dd>
+        <dt>{{localize "MTA20.Sheet.Combat.SoakAggravated"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=soak.aggravated}}</dd>
+        <dt>{{localize "MTA20.Sheet.Combat.ArmorWorn"}}</dt><dd>{{armorTotal}}{{#if armorPenalty}} {{localize "MTA20.Sheet.Combat.ArmorPenalty" n=armorPenalty}}{{/if}}</dd>
         {{/unless}}
       </dl>
       {{#unless isSpirit}}
       <div class="mta-quick-rolls">
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.brawl"><i class="fa-solid fa-hand-fist"></i> Brawl</a>
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.melee"><i class="fa-solid fa-khanda"></i> Melee</a>
-        <a class="mta-btn" data-action="maneuver" data-tooltip="Punch, kick, grapple, sweep, tackle, disarm and dirty fighting, with the chart's difficulty and damage (M20 pp. 420-424)"><i class="fa-solid fa-hand-back-fist"></i> Maneuver</a>
-        <a class="mta-btn" data-action="ambush" data-tooltip="Ambush the targeted token: Dexterity + Stealth (+ Arcane) against Perception + Alertness (M20 p. 416)"><i class="fa-solid fa-user-ninja"></i> Ambush</a>
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.firearms"><i class="fa-solid fa-gun"></i> Firearms</a>
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.athletics" data-defence="dodge" data-title="Dodge" data-tooltip="Dodge (Dexterity + Athletics). With Multiple actions on, or shift-click, reserves dice to roll when attacked"><i class="fa-solid fa-person-running"></i> Dodge</a>
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.brawl" data-defence="block" data-title="Block" data-tooltip="Block a bare-handed attack (Dexterity + Brawl). With Multiple actions on, or shift-click, reserves dice to roll when attacked"><i class="fa-solid fa-hand"></i> Block</a>
-        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.melee" data-defence="parry" data-title="Parry" data-tooltip="Parry a melee attack with a weapon (Dexterity + Melee). With Multiple actions on, or shift-click, reserves dice to roll when attacked"><i class="fa-solid fa-shield"></i> Parry</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.brawl"><i class="fa-solid fa-hand-fist"></i> {{config.abilityLabels.brawl}}</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.melee"><i class="fa-solid fa-khanda"></i> {{config.abilityLabels.melee}}</a>
+        <a class="mta-btn" data-action="maneuver" data-tooltip="{{localize 'MTA20.Sheet.Combat.ManeuverTip'}}"><i class="fa-solid fa-hand-back-fist"></i> {{localize "MTA20.Sheet.Combat.Maneuver"}}</a>
+        <a class="mta-btn" data-action="ambush" data-tooltip="{{localize 'MTA20.Sheet.Combat.AmbushTip'}}"><i class="fa-solid fa-user-ninja"></i> {{localize "MTA20.Sheet.Combat.Ambush"}}</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.firearms"><i class="fa-solid fa-gun"></i> {{config.abilityLabels.firearms}}</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.athletics" data-defence="dodge" data-title="{{localize 'MTA20.Sheet.Combat.Dodge'}}" data-tooltip="{{localize 'MTA20.Sheet.Combat.DodgeTip'}}"><i class="fa-solid fa-person-running"></i> {{localize "MTA20.Sheet.Combat.Dodge"}}</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.brawl" data-defence="block" data-title="{{localize 'MTA20.Sheet.Combat.Block'}}" data-tooltip="{{localize 'MTA20.Sheet.Combat.BlockTip'}}"><i class="fa-solid fa-hand"></i> {{localize "MTA20.Sheet.Combat.Block"}}</a>
+        <a class="mta-btn" data-action="roll" data-first="attribute.dexterity" data-second="ability.melee" data-defence="parry" data-title="{{localize 'MTA20.Sheet.Combat.Parry'}}" data-tooltip="{{localize 'MTA20.Sheet.Combat.ParryTip'}}"><i class="fa-solid fa-shield"></i> {{localize "MTA20.Sheet.Combat.Parry"}}</a>
       </div>
-      <label class="mta-check"><input type="checkbox" name="system.soak.lethal" {{#if system.soak.lethal}}checked{{/if}}/><span>Can soak lethal with Stamina</span></label>
-      <label class="mta-check"><input type="checkbox" name="system.soak.aggravated" {{#if system.soak.aggravated}}checked{{/if}}/><span>Can soak aggravated</span></label>
-      <label class="mta-inline">Extra soak dice <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}" min="0" max="20"/></label>
-      <p class="mta-hint">Mages and mortals soak only bashing damage with Stamina; armor soaks bashing and lethal (M20 pp. 412-413).</p>
+      <label class="mta-check"><input type="checkbox" name="system.soak.lethal" {{#if system.soak.lethal}}checked{{/if}}/><span>{{localize "MTA20.Sheet.Combat.CanSoakLethal"}}</span></label>
+      <label class="mta-check"><input type="checkbox" name="system.soak.aggravated" {{#if system.soak.aggravated}}checked{{/if}}/><span>{{localize "MTA20.Sheet.Combat.CanSoakAggravated"}}</span></label>
+      <label class="mta-inline">{{localize "MTA20.Sheet.Combat.ExtraSoak"}} <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}" min="0" max="20"/></label>
+      <p class="mta-hint">{{localize "MTA20.Sheet.Combat.SoakHint"}}</p>
       {{/unless}}
     </div>
   </div>
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Weapons" type="weapon" list=items.weapons use="Attack" cols="weapon"}}
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Vehicles" type="vehicle" list=items.vehicles use="Drive" cols="vehicle"}}
-  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="Armor" type="armor" list=items.armor cols="armor"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Weapons" type="weapon" list=items.weapons use="MTA20.Sheet.List.UseAttack" cols="weapon"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Vehicles" type="vehicle" list=items.vehicles use="MTA20.Sheet.List.UseDrive" cols="vehicle"}}
+  {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Armor" type="armor" list=items.armor cols="armor"}}
 </section>

@@ -10,6 +10,7 @@
  */
 import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
+import { t } from "../i18n.mjs";
 
 const DIR = "mta20-portraits";
 const SECONDS = 6;
@@ -21,7 +22,7 @@ const PROMPT = `Bring this portrait to life as a seamless loop. The same person 
 
 export function registerLivingPortraits() {
   game.settings.register("mta20", "livingPortraits", {
-    name: "Living portraits", hint: "Play characters' living portraits (short moving loops) on sheets and in the Talk window. Turn off to see the still pictures (this computer only).",
+    name: "MTA20.Settings.livingPortraits.Name", hint: "MTA20.Settings.livingPortraits.Hint",
     scope: "client", config: true, type: Boolean, default: true, onChange: () => Object.values(ui.windows ?? {}).forEach(w => w.render?.())
   });
 }
@@ -50,8 +51,8 @@ export function mountLivingPortrait(actor, img, { button = true } = {}) {
   b.className = "mta-live-btn mta-ai mta-ai-icon";
   const working = busy.has(actor.id);
   b.innerHTML = working ? `<i class="fa-solid fa-spinner fa-spin"></i>` : `<i class="fa-solid fa-wand-magic-sparkles"></i>`;
-  b.dataset.tooltip = working ? "Bringing the portrait to life…" : src ? "Living portrait: make a new one, or remove it" : "Bring this portrait to life (a short moving loop)";
-  b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); if (!working) bringToLife(actor).catch(err => ui.notifications.error(`Living portrait failed: ${err.message}`)); });
+  b.dataset.tooltip = t(working ? "MTA20.LivingPortrait.Tooltip.Working" : src ? "MTA20.LivingPortrait.Tooltip.Remake" : "MTA20.LivingPortrait.Tooltip.Make");
+  b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); if (!working) bringToLife(actor).catch(err => ui.notifications.error(t("MTA20.LivingPortrait.Failed", { message: err.message }))); });
   holder.append(b);
   // Beside it, once there is a loop: play it in the token on the map too.
   if (!working) tokenButton(actor, holder, src);
@@ -60,13 +61,13 @@ export function mountLivingPortrait(actor, img, { button = true } = {}) {
 /** "Animate the token too": an on/off button beside Bring to life, once the character has a loop. */
 function tokenButton(actor, holder, src) {
   if (src) {
-    const t = document.createElement("a");
+    const tb = document.createElement("a");
     const on = !!actor.getFlag("mta20", "livePortrait")?.token;
-    t.className = `mta-live-tok ${on ? "on" : ""}`;
-    t.innerHTML = `<i class="fa-solid fa-chess-pawn"></i>`;
-    t.dataset.tooltip = on ? "Animated token: on (click to show the still token)" : "Animate the token too: play this loop in the token on the map";
-    t.addEventListener("click", async ev => { ev.preventDefault(); ev.stopPropagation(); const { setAnimatedToken } = await import("./living-token.mjs"); await setAnimatedToken(actor, !on); rerender(actor); });
-    holder.append(t);
+    tb.className = `mta-live-tok ${on ? "on" : ""}`;
+    tb.innerHTML = `<i class="fa-solid fa-chess-pawn"></i>`;
+    tb.dataset.tooltip = t(on ? "MTA20.LivingPortrait.Tooltip.TokenOn" : "MTA20.LivingPortrait.Tooltip.TokenOff");
+    tb.addEventListener("click", async ev => { ev.preventDefault(); ev.stopPropagation(); const { setAnimatedToken } = await import("./living-token.mjs"); await setAnimatedToken(actor, !on); rerender(actor); });
+    holder.append(tb);
   }
 }
 
@@ -108,33 +109,33 @@ export function crossfadeLoop(img, src, fade = 0.8, extraClass = "mta-live-portr
 const rerender = actor => { actor.sheet?.rendered && actor.sheet.render(); for (const a of foundry.applications.instances.values()) if (a.actor === actor && a.rendered) a.render(); };
 
 export async function bringToLife(actor) {
-  if (!actor.img || DEFAULT_IMG.test(actor.img)) throw new Error(`${actor.name} has no portrait picture to bring to life yet.`);
-  if (!videoReady()) throw new Error("Living portraits need a Video provider and key: Game Settings → Configure AI Assistant → Video.");
+  if (!actor.img || DEFAULT_IMG.test(actor.img)) throw new Error(t("MTA20.LivingPortrait.Error.NoPicture", { name: actor.name }));
+  if (!videoReady()) throw new Error(t("MTA20.LivingPortrait.Error.NotConfigured"));
   const cfg = videoConfig(), res = lowRes();
   const cost = videoCost(cfg, { seconds: SECONDS, resolution: res });
   const has = !!livePortrait(actor);
   let animate = false;
   const { DialogV2 } = foundry.applications.api;
   const choice = await DialogV2.wait({
-    window: { title: `Living portrait: ${actor.name}`, icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog", "mta-live-confirm"], rejectClose: false,
+    window: { title: t("MTA20.LivingPortrait.Dialog.Title", { name: actor.name }), icon: "fa-solid fa-wand-magic-sparkles" }, classes: ["mta20", "mta-dialog", "mta-live-confirm"], rejectClose: false,
     content: `<div class="mta-live-preview"><img src="${esc(actor.img)}" alt=""/></div>
-      <p>${esc(cfg.def?.short ?? "The video model")} makes a ${SECONDS}-second loop from this portrait: breathing, a blink, hair and light stirring. The face and framing stay the same.</p>
-      <p class="mta-hint">Estimated cost <b>$${cost.toFixed(2)}</b> (${res}). It takes about a minute.</p>
-      <label class="mta-check"><input type="checkbox" name="token" ${actor.getFlag("mta20", "livePortrait")?.token || !has ? "checked" : ""}/> Animate the token too (the loop plays in the token on the map)</label>`,
-    buttons: [{ action: "make", label: has ? "Make a new one" : "Bring to life", icon: "fa-solid fa-wand-magic-sparkles", default: true, callback: (ev, btn) => { animate = !!btn.form.elements.token?.checked; return "make"; } },
-      ...(has ? [{ action: "remove", label: "Remove it", icon: "fa-solid fa-trash" }] : []),
-      { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }]
+      <p>${t("MTA20.LivingPortrait.Dialog.Body", { name: esc(cfg.def?.short ?? t("MTA20.LivingPortrait.Dialog.ModelFallback")), seconds: SECONDS })}</p>
+      <p class="mta-hint">${t("MTA20.LivingPortrait.Dialog.Cost", { cost: cost.toFixed(2), resolution: res })}</p>
+      <label class="mta-check"><input type="checkbox" name="token" ${actor.getFlag("mta20", "livePortrait")?.token || !has ? "checked" : ""}/> ${t("MTA20.LivingPortrait.Dialog.AnimateToken")}</label>`,
+    buttons: [{ action: "make", label: has ? "MTA20.LivingPortrait.Dialog.MakeNew" : "MTA20.LivingPortrait.Dialog.BringToLife", icon: "fa-solid fa-wand-magic-sparkles", default: true, callback: (ev, btn) => { animate = !!btn.form.elements.token?.checked; return "make"; } },
+      ...(has ? [{ action: "remove", label: "MTA20.LivingPortrait.Dialog.Remove", icon: "fa-solid fa-trash" }] : []),
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }]
   });
   if (choice === "remove") { await actor.unsetFlag("mta20", "livePortrait"); return; }
   if (choice !== "make") return;
   busy.add(actor.id); rerender(actor);
-  ui.notifications.info(`Bringing ${actor.name}'s portrait to life… about a minute.`);
+  ui.notifications.info(t("MTA20.LivingPortrait.Notify.Working", { name: actor.name }));
   try {
     const start = await referenceImage(actor.img, 768);
     const { blob, url } = await generateVideoOrRetry({ prompt: PROMPT, startImage: start, seconds: SECONDS, resolution: res, aspect: "9:16" });
     const slug = actor.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "portrait";
     const src = blob ? await storeImage(blob, DIR, `${slug}-live-${Date.now().toString(36)}.mp4`) : url;
     await actor.setFlag("mta20", "livePortrait", { src, made: Date.now(), token: animate });
-    ui.notifications.info(`${actor.name}'s portrait is alive.`);
+    ui.notifications.info(t("MTA20.LivingPortrait.Notify.Done", { name: actor.name }));
   } finally { busy.delete(actor.id); rerender(actor); }
 }

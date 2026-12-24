@@ -6,6 +6,7 @@
 import { generateImages, imagesReady, shrinkImage, imageFileName, canUpload, storeImage } from "./images.mjs";
 import { frameActor } from "../documents/token-rings.mjs";
 import { eraArt } from "../era.mjs";
+import { t } from "../i18n.mjs";
 
 const SOCKET = "system.mta20";
 export const PORTRAIT_DIR = "mta20-portraits";
@@ -13,7 +14,7 @@ const SIZE = 512;
 
 export { imagesReady as portraitsReady };
 
-const clean = t => String(t ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const clean = s => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 /** The image prompt: the character's look, framed for a sheet picture and a round token. */
 export function portraitPrompt(spec) {
@@ -32,7 +33,7 @@ export function portraitPrompt(spec) {
 /** Paint one portrait; returns its data URL and cost. */
 export async function paintPortrait(spec, { signal = null } = {}) {
   const { images, cost } = await generateImages({ prompt: portraitPrompt(spec), n: 1, aspect: "1:1", signal });
-  if (!images.length) throw new Error("xAI returned no picture.");
+  if (!images.length) throw new Error(t("MTA20.Portrait.Error.NoPicture"));
   return { src: images[0].src, cost };
 }
 
@@ -45,7 +46,7 @@ async function setPortrait(actor, path) {
   if (game.settings.get("mta20", "tokenRings")) {
     try { if (await frameActor(actor, path)) return; } catch (err) { console.warn("mta20 | token frame", err); }
   }
-  for (const t of actor.getActiveTokens(false, true)) await t.update({ "texture.src": path }).catch(() => {});
+  for (const tok of actor.getActiveTokens(false, true)) await tok.update({ "texture.src": path }).catch(() => {});
 }
 
 /**
@@ -60,7 +61,7 @@ export async function applyPortrait(actor, src) {
     await setPortrait(actor, path);
     return path;
   }
-  if (!game.users.activeGM) throw new Error("Saving the portrait needs the Storyteller online (or permission to upload files).");
+  if (!game.users.activeGM) throw new Error(t("MTA20.Portrait.Error.NeedsGM"));
   const data = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
   game.socket.emit(SOCKET, { action: "portrait-save", uuid: actor.uuid, name, data });
   return null;
