@@ -1,7 +1,8 @@
 /**
  * Release check: runs the rules tests (dev/rules-test.mjs), syncs this repo into the local Foundry install, starts a private Foundry server on a throwaway
- * world, runs dev/smoke-test.mjs against it, stops the server, and exits non-zero if anything failed. Run it before
- * tagging a release:
+ * world, runs dev/smoke-test.mjs against it (with the compendium on, then off), then dev/play-test.mjs (a scripted game:
+ * a Storyteller and two players in their own browsers), stops the server, and exits non-zero if anything failed. Run it
+ * before tagging a release:
  *
  *   node dev/release-check.mjs            sync, test, report
  *   node dev/release-check.mjs --no-sync  test what's installed as it is
@@ -14,7 +15,8 @@
  *   SMOKE_PORT     the port for the server   (default 30000)
  *   SMOKE_PASSES   1 to run the smoke test once (default: twice when the compendium is installed: with it on, then off,
  *                  switched in the world's settings between two server starts, because the system must work without it)
- * plus the smoke test's own SMOKE_HEADLESS and SMOKE_SLOW.
+ *   PLAYTEST       0 to skip the play test (default: it runs after the smoke passes, with the compendium off)
+ * plus the smoke test's own SMOKE_HEADLESS, SMOKE_SLOW and SMOKE_PLAYWRIGHT.
  */
 import { spawn, execSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, statSync, readFileSync } from "node:fs";
@@ -132,7 +134,7 @@ const hasComp = existsSync(join(DATA, "Data", "modules", "mta-compendium"));
 const passes = hasComp && process.env.SMOKE_PASSES !== "1" ? [true, false] : [null];
 const compWas = passes[0] === null ? null : await setWorldCompendium(true);
 if (compWas === null && passes[0] !== null) say("note: the world has no module settings yet; running once, as it is.");
-let code = 0;
+let code = 0, stage = "smoke test";
 try {
   for (const comp of compWas === null ? [null] : passes) {
     if (comp !== null) await setWorldCompendium(comp);
@@ -146,6 +148,20 @@ try {
     await stopServer();
     if (c !== 0) { code = c; say(`the smoke test failed${comp === null ? "" : ` with the compendium ${comp ? "on" : "off"}`}.`); break; }
   }
+  // 6. The play test (dev/play-test.mjs): a scripted game with a Storyteller and two players, each in their own
+  // browser, checking what each one sees. Without the compendium: the core book alone must be enough.
+  if (code === 0 && process.env.PLAYTEST !== "0") {
+    if (compWas !== null) await setWorldCompendium(false);
+    say(`starting Foundry on port ${PORT} for the play test${compWas === null ? "" : ", the compendium off"}…`);
+    await startServer();
+    say("running the play test (a Storyteller and two players)…");
+    const c = await new Promise(ok => {
+      const t = spawn(process.execPath, [join(REPO, "dev", "play-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
+      t.on("exit", x => ok(x ?? 1));
+    });
+    await stopServer();
+    if (c !== 0) { code = c; stage = "play test"; say("the play test failed."); }
+  }
 } catch (err) {
   say(err.message); code = 2;
 } finally {
@@ -154,6 +170,6 @@ try {
 }
 
 // 6. Done.
-if (code !== 0) { say(`FAILED (smoke test exit ${code}). Don't release.`); if (/error/i.test(log)) console.log(log.split("\n").filter(l => /error/i.test(l)).slice(-10).join("\n")); process.exit(1); }
+if (code !== 0) { say(`FAILED (${stage} exit ${code}). Don't release.`); if (/error/i.test(log)) console.log(log.split("\n").filter(l => /error/i.test(l)).slice(-10).join("\n")); process.exit(1); }
 say("all checks passed. OK to release.");
 process.exit(0);

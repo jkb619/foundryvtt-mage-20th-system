@@ -3,7 +3,8 @@
  *
  *  - An adventure is a folder in the Journal sidebar (e.g. "The Rooms That Weren't There"), with flags.mta20.adventure:
  *    { status: "running" | "played", follows: <folder id> | null, startedAt, playedAt }. Its outcome is kept on its
- *    Outcome journal (Storyteller only), never on the folder, which every player's browser receives. A new story from the
+ *    Outcome journal (Storyteller only: players can't open it, though Foundry sends it to their browsers like any world
+ *    document), never on the folder, which players see in the Journal sidebar. A new story from the
  *    Journal Generator (or the co-GM's create_adventure) gets its own folder. The Actors, Items and Scenes folders with
  *    the same name belong to it.
  *  - Close the adventure (the folder's right-click menu): the AI reads its journals, the session recaps from its time,

@@ -168,7 +168,10 @@ const VIEWS = {
 };
 
 /** A subject's kit (on the document's flag), or null. */
-/** A document's reference kit: kept in the Storyteller's notes (its look and voice are written from GM-only notes). */
+/**
+ * A document's reference kit: kept in the Storyteller's notes (its look and voice are written from GM-only notes), which
+ * players can't open in Foundry's interface (Foundry still sends that journal to their browsers, as every world document).
+ */
 export const kitOf = doc => (doc && game.user.isGM ? gmGet(`filmKit.${uuidKey(doc)}`) : null);
 
 /**

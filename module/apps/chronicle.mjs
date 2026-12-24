@@ -5,7 +5,8 @@
  *    characters, which adventures they were in), places and their state, consequences (cause → effect → when it lands),
  *    schemes (long plans that advance or fall back in stages), and the timeline of played adventures with what each
  *    followed.
- *  - Kept on a Storyteller-only journal, "Chronicle" (players' browsers never receive it). Its pages are a readable view;
+ *  - Kept on a Storyteller-only journal, "Chronicle" (no ownership for players: they can't open or see it in
+ *    Foundry's interface, though Foundry sends it to their browsers like any world document). Its pages are a readable view;
  *    the Chronicle window (Storyteller tools → Chronicle, /chronicle) is where it's edited.
  *  - Closing an adventure (adventures.mjs) adds it to the timeline, updates the cast and places from the outcome, then
  *    the AI proposes what it did to the wider world (factions, schemes, new consequences, consequences that landed);

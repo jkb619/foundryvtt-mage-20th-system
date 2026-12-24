@@ -133,7 +133,8 @@ async function planChase({ participants, brief, legs }) {
  * The Storyteller can write a chase before the game: its title, notes, setting, legs (planned by the AI or the built-in
  * set, then edited, or written by hand) and endings. Not who's in it: that's only known at the table. There, the people
  * go in from their tokens as for any chase, and "Run the prepared chase" starts it with these legs at once.
- * Kept in the Storyteller's notes (gm-store.mjs), never on the scene, where players' browsers could read it. Running
+ * Kept in the Storyteller's notes (gm-store.mjs), never on the scene (players can't open the notes in Foundry's interface; like any world document they still
+ * reach players' browsers). Running
  * it leaves it in place, so it can be run again.
  */
 const getPrep = () => (canvas.scene && game.user.isGM ? gmGet(`chasePrep.${canvas.scene.id}`) : null);

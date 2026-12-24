@@ -1,7 +1,10 @@
 /**
- * Storyteller-only storage. Flags on scenes, folders and actors reach every player's browser (anyone can read them
- * in the console), so the Storyteller's secret working data lives here instead: one journal, "Storyteller notes",
- * with no ownership for players (their browsers never receive it), holding values by key.
+ * Storyteller-only storage. Flags on scenes, folders and actors show wherever those documents do (a player's sheet, a
+ * token, the chase window), so the Storyteller's secret working data lives here instead: one journal, "Storyteller
+ * notes", with no ownership for players, holding values by key. Players can't open or see it in Foundry's interface.
+ * It isn't hidden from someone reading the browser console: Foundry sends every world document to every client,
+ * whatever its ownership (as with any journal the Storyteller keeps hidden). Only point-to-point messages (user queries,
+ * a socket message checked with socket-guard.mjs) keep data off other players' browsers.
  *
  *   gmGet("chasePrep.<sceneId>")      a prepared chase (apps/chase.mjs)
  *   gmGet("filmKit.<Actor_id>")       a film reference kit (apps/film.mjs; the key is the document's uuid, . → _)
@@ -24,7 +27,7 @@ async function journal() {
   const j = gmJournal(); if (j) return j;
   making ??= JournalEntry.implementation.create({ name: "Storyteller notes", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
     flags: { mta20: { [FLAG]: true, [DATA]: {} } },
-    pages: [{ name: "About", type: "text", text: { content: "<p>Kept by the Mage system for the Storyteller: prepared chases, film reference kits and other working notes the players mustn't read. Players never receive this entry. Don't delete it.</p>" } }] })
+    pages: [{ name: "About", type: "text", text: { content: "<p>Kept by the Mage system for the Storyteller: prepared chases, film reference kits and other working notes the players mustn't read. Players can't open it. Don't delete it.</p>" } }] })
     .finally(() => { making = null; });
   return making;
 }
@@ -41,7 +44,7 @@ export async function gmSet(key, value) {
 }
 
 /**
- * Move secrets older versions kept where players' browsers could read them: prepared chases (scene flags), film kits
+ * Move secrets older versions kept on documents players can open (or that show in their interface): prepared chases (scene flags), film kits
  * (actor, item and scene flags) and adventure outcomes (folder flags, now on the Storyteller-only Outcome journal).
  */
 export async function migrateSecrets() {
@@ -61,7 +64,7 @@ export async function migrateSecrets() {
     await A.keepOutcome(f, o);
     await f.update({ "flags.mta20.adventure.-=outcome": null }); n++;
   }
-  if (n) console.log(`mta20 | moved ${n} Storyteller secrets out of documents players' browsers receive`);
+  if (n) console.log(`mta20 | moved ${n} Storyteller secrets into the Storyteller-only notes`);
   return n;
 }
 
