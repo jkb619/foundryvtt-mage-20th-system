@@ -250,7 +250,7 @@ export async function reviewDue(due, from, to, { downtime = [], birthdays = [] }
   await C.saveChronicle(c);
   // Recovery as the box said: with rest and medical care, or without.
   for (const d of a.downtime ?? []) if (d.apply) await applyDowntime(d.actor, downtimeFor(d.actor, to - from, { care: d.care }));
-  if (a.rumours) { try { const r = await C.wordOnTheStreet(); r.journal.sheet?.render(true); } catch (err) { ui.notifications.warn(`No rumours: ${err.message}`); } }
+  if (a.rumours) { try { await C.rumoursWithReview(); } catch (err) { ui.notifications.warn(`No rumours: ${err.message}`); } }
   return true;
 }
 

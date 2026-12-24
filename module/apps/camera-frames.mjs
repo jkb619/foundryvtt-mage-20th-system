@@ -122,7 +122,7 @@ function addButtons(view) {
 
 /**
  * Pan to the player's character token on the current scene and ping it (everyone sees the ping, as with Foundry's
- * own). A hidden token is found only by the Storyteller.
+ * own). A hidden token is found only by the Storyteller, and then only panned to: a ping would show everyone where it is.
  */
 export function pingCharacter(userId) {
   const user = game.users.get(userId);
@@ -132,7 +132,7 @@ export function pingCharacter(userId) {
   if (!tok) return ui.notifications.info(`${actor.name} isn't on this map.`);
   const { x, y } = tok.center;
   canvas.animatePan({ x, y, duration: 500 });
-  canvas.ping({ x, y }, { style: CONFIG.Canvas.pings.types?.PULSE ?? "pulse" });
+  if (!tok.document.hidden) canvas.ping({ x, y }, { style: CONFIG.Canvas.pings.types?.PULSE ?? "pulse" });
 }
 
 /** The name a frame shows for a character: a quoted nickname ("Pip"), else the first name after any title (Dr., Lady…). */

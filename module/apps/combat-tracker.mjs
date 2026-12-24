@@ -2,7 +2,7 @@
  * Mage details in Foundry's own combat tracker (sidebar and pop-out), in place of a separate panel:
  *  - Each fighter's row, for the Storyteller and the character's owner: health and wound penalty, Willpower, Paradox
  *    (mages), defences held in reserve (dodge, block, parry, countermagick, a desperate dodge) and the zone.
- *    Mages with 5+ Paradox glow amber, 10+ red, and other players see a wound badge on hurt fighters.
+ *    Mages with 5+ Paradox glow amber, 10+ red (an NPC's glow only for the Storyteller), and other players see a wound badge on hurt fighters.
  *  - Under the acting fighter, for its owner: the actions planned this turn (multiple actions: each action's dice out of
  *    the shared pool, what is rolled and what is held for defence), with a button to open the sheet.
  * Each player can turn the details off (System Settings → "Mage details in the combat tracker").
@@ -49,7 +49,8 @@ function decorate(root, app) {
     const a = c?.actor;
     li.classList.remove("mta-paradox-mid", "mta-paradox-high");
     const p = a?.system?.wheel?.paradox ?? 0;
-    if (a?.type === "mage" && p >= 5) li.classList.add(p >= 10 ? "mta-paradox-high" : "mta-paradox-mid");
+    // The glow shows a player character's Paradox to everyone; an NPC's only to the Storyteller.
+    if (a?.type === "mage" && p >= 5 && (a.hasPlayerOwner || game.user.isGM)) li.classList.add(p >= 10 ? "mta-paradox-high" : "mta-paradox-mid");
     li.querySelectorAll(".mta-ct-bits, .mta-wound").forEach(e => e.remove());
     if (!a) return;
     if (!(game.user.isGM || a.isOwner)) {

@@ -12,6 +12,7 @@
  * The clip is saved in Data/mta20-videos and recorded on the card (flags.mta20.video).
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { fromGM, localSrc } from "../socket-guard.mjs";
 import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
 import { storeImage } from "../ai/images.mjs";
 import { exchangeOf, actorsIn, cardText } from "./narrate.mjs";
@@ -39,7 +40,7 @@ const SCHEMA = { type: "object", additionalProperties: false, required: ["prompt
 
 export function registerNarrateVideo() {
   Hooks.on("renderChatMessageHTML", (message, html) => decorate(message, html));
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "video-play" && msg.src) playOnTable(msg.src); }));
+  Hooks.once("ready", () => game.socket.on(SOCKET, (msg, sender) => { if (msg?.action === "video-play" && fromGM(sender) && localSrc(msg.src)) playOnTable(msg.src); }));
 }
 
 /* -------------------------------------------- */

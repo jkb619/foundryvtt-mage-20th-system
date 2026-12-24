@@ -17,7 +17,7 @@ const URL = process.argv[3] || "http://localhost:30000";
 if (!DIR) { console.error("usage: node dev/voice-model-test.mjs <folder of .wav clips> [url]"); process.exit(2); }
 const require = createRequire(import.meta.url);
 const pw = (() => {
-  for (const p of [process.env.SMOKE_PLAYWRIGHT, "playwright", "C:/Users/John/Desktop/TTRPGs/Mage/video-recorder/node_modules/playwright"].filter(Boolean)) {
+  for (const p of [process.env.SMOKE_PLAYWRIGHT, "playwright"].filter(Boolean)) {
     try { return require(p); } catch { /* next */ }
   }
   throw new Error("Playwright not found: npm i playwright, or set SMOKE_PLAYWRIGHT.");

@@ -43,5 +43,6 @@
   </div>
   {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> Created: <a data-action="open">{{created.name}}</a>
     {{#if isGM}}<button type="button" class="mta-btn small" data-action="show"><i class="fa-solid fa-eye"></i> Show to players…</button>{{/if}}</p>{{/if}}
+  {{{browse}}}
   <p class="mta-hint">A handout is a journal entry in the <i>Handouts</i> folder. Players can't see it until you show it: here, or with the entry's <i>Show Players</i> button.{{#if isGM}}{{#if auto}} The AI also makes handouts when it builds a scene or writes an adventure.{{/if}}{{/if}}</p>
 </div>

@@ -1,4 +1,5 @@
 /**
+import { fromGM, localSrc } from "../socket-guard.mjs";
  * Tarot reveal for the table: the Storyteller's spread appears face down over every player's screen, laid out as in
  * the reader, and the cards turn over one at a time with a soft card sound, each showing its position and name
  * (reversed cards land upside down). When the last card is up, the AI's interpretation appears and, with Voice set up,
@@ -10,7 +11,7 @@ const SOCKET = "system.mta20";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 export function registerTarotReveal() {
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "tarot-reveal") show(msg); }));
+  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "tarot-reveal" && [msg.back, msg.audio, ...(msg.cards ?? []).map(c => c?.src)].every(s => s == null || s === "" || localSrc(s))) show(msg); }));
 }
 
 /** Send a reveal to everyone (and show it here). */

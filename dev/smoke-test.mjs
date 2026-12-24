@@ -13,7 +13,7 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const pw = (() => {
-  for (const p of [process.env.SMOKE_PLAYWRIGHT, "playwright", "C:/Users/John/Desktop/TTRPGs/Mage/video-recorder/node_modules/playwright"].filter(Boolean)) {
+  for (const p of [process.env.SMOKE_PLAYWRIGHT, "playwright"].filter(Boolean)) {
     try { return require(p); } catch { /* next */ }
   }
   throw new Error("Playwright not found: npm i playwright, or set SMOKE_PLAYWRIGHT.");
@@ -195,10 +195,11 @@ try {
       });
       await check("Chase: prepared for the scene ahead (legs written, one edited); at the table, people from their tokens, then run it", async () => {
         const C = await import("/systems/mta20/module/apps/chase.mjs");
-        const kept = canvas.scene.getFlag("mta20", "chasePrep");
+        const G = await import("/systems/mta20/module/gm-store.mjs");
+        const kept = C.chasePrep();
         let toks = [];
         try {
-          await canvas.scene.unsetFlag("mta20", "chase"); await canvas.scene.unsetFlag("mta20", "chasePrep"); await canvas.scene.unsetFlag("mta20", "chaseRoster");
+          await canvas.scene.unsetFlag("mta20", "chase"); await G.gmSet(`chasePrep.${canvas.scene.id}`, null); await canvas.scene.unsetFlag("mta20", "chaseRoster");
           canvas.tokens.releaseAll(); for (const t of [...game.user.targets]) t.setTarget(false, { releaseOthers: false });
           await C.ChaseApp.instance?.close(); C.openChase(); await sleep(800); let ca = C.ChaseApp.instance; await ca.render(); await sleep(400);
           // Before the game: no one in it, no tokens; write the chase.
@@ -209,6 +210,8 @@ try {
           const title = ca.element.querySelector("input[name=title]"); title.value = "Down to the docks"; title.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
           ca.element.querySelector("[data-action=prepPlan]").click(); for (let i = 0; i < 30 && !C.chasePrep()?.legs?.length; i++) await sleep(200);
           await sleep(500); must(C.chasePrep().legs.length >= 2, "no legs filled in");
+          // Kept in the Storyteller's notes, never on the scene (every player's browser receives the scene).
+          must(!canvas.scene.getFlag("mta20", "chasePrep") && G.gmJournal()?.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE && G.gmGet(`chasePrep.${canvas.scene.id}`)?.legs?.length >= 2, "the prepared chase isn't Storyteller-only");
           const name = ca.element.querySelector("input[name='leg.0.name']"); name.value = "Over the canal bridge"; name.dispatchEvent(new Event("change", { bubbles: true })); await sleep(500);
           must(C.chasePrep().legs[0].name === "Over the canal bridge", `leg 0 is ${C.chasePrep().legs[0].name}`);
           const n = C.chasePrep().legs.length; ca.element.querySelector("[data-action=prepAddLeg]").click(); await sleep(600);
@@ -233,7 +236,7 @@ try {
           return `${st.legs.length} written legs, run with 2 tokens`;
         } finally {
           await canvas.scene.unsetFlag("mta20", "chase");
-          if (kept) await canvas.scene.setFlag("mta20", "chasePrep", kept); else await canvas.scene.unsetFlag("mta20", "chasePrep");
+          await G.gmSet(`chasePrep.${canvas.scene.id}`, kept);
           await C.ChaseApp.instance?.close(); if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
         }
       });
@@ -579,9 +582,21 @@ try {
             for (let i = 0; i < 50 && !(msg = game.messages.contents.slice(before).find(m => m.getFlag("mta20", "spoken"))); i++) await sleep(100);
             must(msg, "no spoken chat line");
             must(/door for wards/.test(msg.content) && msg.speaker.actor === mage.id, `"${msg.content}" from ${msg.speaker.alias}`);
-            // 3. A player's clip, as the Storyteller's browser gets it over the socket.
-            const reply = await V.answerRequest({ action: "stt-request", id: "smoke", from: game.user.id, type: "audio/webm", seconds: 1, data: btoa("\x1a\x45\xdf\xa3fake") });
-            must(/door for wards/.test(reply.text ?? "") && reply.to === game.user.id, `reply ${JSON.stringify(reply)}`);
+            // 3. A player's clip, as the Storyteller's browser gets it: a Foundry user query (point to point; the sender
+            // is the one Foundry's server reports), never broadcast on the system socket.
+            const clip = { type: "audio/webm", seconds: 1, data: btoa("\x1a\x45\xdf\xa3fake") };
+            must(typeof CONFIG.queries["mta20.stt"] === "function", "no mta20.stt query");
+            const reply = await CONFIG.queries["mta20.stt"](clip, { user: game.user });
+            must(/door for wards/.test(reply.text ?? "") && !("to" in reply), `reply ${JSON.stringify(reply)}`);
+            // No sender (or one not connected): refused. Over the limit: refused, without a transcription.
+            must(/connected player/.test((await V.answerRequest(clip, { user: null })).error ?? ""), "a clip with no sender was transcribed");
+            const offline = game.users.find(u => !u.active);
+            if (offline) must(/connected player/.test((await V.answerRequest(clip, { user: offline })).error ?? ""), "a clip from an offline user was transcribed");
+            const keptLimit = { ...V.STT_LIMIT }; V.STT_LIMIT.perMinute = 1;
+            try { must(/recordings in a minute/.test((await V.answerRequest(clip, { user: game.user })).error ?? ""), "the per-minute limit didn't hold"); }
+            finally { Object.assign(V.STT_LIMIT, keptLimit); }
+            // The socket carries no recordings any more: a broadcast stt-request is ignored.
+            must(!/stt-request|stt-result/.test(await (await fetch("/systems/mta20/module/apps/voice-input.mjs")).text()), "voice-input still uses the socket");
             return `chat box, then "${msg.speaker.alias}" said it`;
           } finally {
             clearBox();
@@ -732,7 +747,7 @@ try {
           const J = await import("/systems/mta20/module/apps/journal-generator.mjs");
           const keptJ = C.chronicleJournal(), keptData = keptJ ? foundry.utils.deepClone(keptJ.getFlag("mta20", "chronicle")) : null;
           const street = () => game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"));
-          const hadStreet = !!street();
+          const hadStreet = !!street(), hadDraft = !!game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"));
           const made = [];
           try {
             if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); await keptJ.setFlag("mta20", "chronicle", {}); }
@@ -764,9 +779,17 @@ try {
             app.element.querySelector("[data-action=stage][data-d='1']").click(); await sleep(500);
             must(C.chronicle().schemes[0].stage === 1, "the scheme didn't advance");
             await app.close();
-            // Word on the street: in a journal the players can read.
-            const r = await C.wordOnTheStreet();
-            must(r.rumours.length >= 2 && r.journal.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER, "no rumours for the players");
+            // Word on the street: drafted where only the Storyteller sees it, then published (edited) to the players' journal.
+            const d = await C.wordOnTheStreet();
+            must(d.draft && d.rumours.length >= 2 && d.journal.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE && !d.journal.getFlag("mta20", "wordOnTheStreet"), "the rumours didn't start as a Storyteller-only draft");
+            const rv = C.reviewRumours(d); let rdlg;
+            for (let i = 0; i < 30 && !(rdlg = [...foundry.applications.instances.values()].find(a => /check before the players see it/.test(a.title))); i++) await sleep(100);
+            must(rdlg?.element.querySelector("textarea[name=r0]")?.value === d.rumours[0], "the review doesn't show the rumours");
+            rdlg.element.querySelector("textarea[name=r0]").value = "Edited by the Storyteller.";
+            rdlg.element.querySelector("textarea[name=r1]").value = "";
+            rdlg.element.querySelector('button[data-action="publish"]').click();
+            const r = await rv;
+            must(r.published && r.journal.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER && r.rumours[0] === "Edited by the Storyteller." && r.rumours.length === d.rumours.length - 1 && !d.journal.pages.get(d.page.id), `not published as edited: ${JSON.stringify(r.rumours)}`);
             // Dated in the story, not the real world.
             const K = await import("/systems/mta20/module/apps/clock.mjs");
             const pg = r.journal.pages.contents.reduce((a, b) => ((a.sort ?? 0) <= (b.sort ?? 0) ? a : b));
@@ -778,6 +801,7 @@ try {
             if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); }
             else await j?.delete();
             if (!hadStreet) await street()?.delete();
+            if (!hadDraft) await game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"))?.delete();
           }
         });
         await check("AI (mock): Write it as a book: the chain from the first seed, a chapter each; again adds only what's new; the players can read it", async () => {
@@ -803,6 +827,8 @@ try {
             const pages = book.pages.contents.sort((x, y) => x.sort - y.sort).map(p => p.name);
             must(r.written.length === 2 && pages.length === 2 && /^Chapter 1: /.test(pages[0]) && /^Chapter 2: .*\(so far\)$/.test(pages[1]), `pages: ${pages.join(" | ")}`);
             must(book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER && /The Book of Smoke Test Book A/.test(book.name), "not the players' book of the first adventure");
+            // A book the players read is written player-safe: what the characters learned, never the plan's secrets.
+            must(B.chapterTask(true).some(t => /Leave out the plan's secrets/.test(t)) && !B.chapterTask(false).some(t => /Leave out the plan's secrets/.test(t)), "no player-safe instructions for the players' book");
             // Again, with nothing new: no chapter is rewritten.
             const again = await B.writeBook(b, {});
             must(again.written.length === 0 && again.skipped.length === 2, `again: wrote ${again.written.join(", ")}`);
@@ -1057,7 +1083,7 @@ try {
             await combat?.delete().catch(() => {});
             if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
             await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
-            await canvas.scene.unsetFlag("mta20", "filmKit");
+            await (await import("/systems/mta20/module/gm-store.mjs")).gmSet(`filmKit.${canvas.scene.uuid.replace(/\./g, "_")}`, null);
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
@@ -1389,6 +1415,96 @@ try {
           await app.close(); await doc?.delete();
           for (const f of game.folders.filter(f => !hadFolders.includes(f.id) && f.type === "JournalEntry" && f.name === "Handouts" && !f.contents.length)) await f.delete();
         }
+      });
+
+      await check("The Mage Reference comes with the compendium: it opens (and the co-GM's rule lookup reads it) with the module; without it, its links are hidden and nothing breaks", async () => {
+        const R = await import("/systems/mta20/module/dice/rolls.mjs");
+        const on = !!game.modules.get("mta-compendium")?.active;
+        must(!game.packs.get("mta20.mta20-reference"), "the system still ships the Mage Reference");
+        must(document.body.classList.contains("mta20-no-reference") === !R.referencePack(), "the Reference links' visibility is wrong");
+        if (!on || !R.referencePack()) {
+          const n = ui.notifications.queue?.length ?? 0;
+          await R.openReference("combat");
+          must(!Object.values(ui.windows).some(w => /Mage Reference/.test(w.title ?? "")), "a reference opened without the compendium");
+          return "no compendium: links hidden, a note instead";
+        }
+        const doc = await R.referenceDoc();
+        must(doc?.pages.size >= 20 && doc.pages.contents.some(p => /^Combat/i.test(p.name)), `reference: ${doc?.pages.size} pages`);
+        await R.openReference("combat"); await sleep(800);
+        const sheet = doc.sheet; must(sheet.rendered, "the reference didn't open"); await sheet.close();
+        const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+        const r = await B.TOOLS.lookup_rule({ question: "multiple actions dice penalty" });
+        must(r.reference?.length >= 1, `lookup_rule found nothing in the reference: ${JSON.stringify(r).slice(0, 200)}`);
+        return `${doc.pages.size} pages from the compendium; lookup_rule ${r.reference.length} hit(s)`;
+      });
+
+      await check("Security: table playback only from a Storyteller, Data-folder files only; secrets in Storyteller-only storage; NPC magick, hidden tokens and whispers kept private; checked voice code", async () => {
+        const G = await import("/systems/mta20/module/socket-guard.mjs");
+        const ST = await import("/systems/mta20/module/gm-store.mjs");
+        const VL = await import("/systems/mta20/module/apps/voice-learn.mjs");
+        const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+        const A = await import("/systems/mta20/module/apps/adventures.mjs");
+        const player = game.users.find(u => !u.isGM);
+        // 1. Sockets: who sent it, and what it may play.
+        must(G.fromGM(game.user.id) && (!player || !G.fromGM(player.id)) && !G.fromGM("nobody"), "fromGM is wrong");
+        must(["worlds/x/a.mp3", "mta20-audio/a b.mp3", "systems/mta20/x.png", "worlds/x/Séance.webm"].every(G.localSrc), "a Data-folder file was refused");
+        must(!["https://evil.example/x.mp3", "javascript:alert(1)", "data:audio/mp3;base64,AA", "//evil.example/x", "../../etc/x", "a\"b", ""].some(G.localSrc), "an outside or unsafe source was allowed");
+        for (const f of ["cues", "narrate-video", "narrate-voice", "mood-panel"]) {
+          const src = await (await fetch(`/systems/mta20/module/apps/${f}.mjs`)).text();
+          must(/fromGM\(sender\)/.test(src) && /localSrc\(/.test(src), `${f}.mjs doesn't check the sender and the file`);
+        }
+        // 2. The Storyteller's notes: a journal players never receive; a value replaced whole; removed.
+        await ST.gmSet("smokeTest.a", { x: 1, y: 2 }); await ST.gmSet("smokeTest.a", { x: 3 });
+        must(ST.gmJournal()?.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE && JSON.stringify(ST.gmGet("smokeTest.a")) === '{"x":3}', `gm store: ${JSON.stringify(ST.gmGet("smokeTest.a"))}`);
+        await ST.gmSet("smokeTest", null); must(ST.gmGet("smokeTest.a") === null, "not removed");
+        // Older worlds: a prepared chase and a film kit on the scene, an outcome on a folder, all moved.
+        const scene = canvas.scene, folder = await A.adventureFolder("Smoke Test Secrets");
+        try {
+          await scene.setFlag("mta20", "chasePrep", JSON.stringify({ title: "Smoke secret chase", legs: [] }));
+          await scene.setFlag("mta20", "filmKit", { dir: "x", images: [], prompt: "secret look" });
+          await folder.update({ "flags.mta20.adventure.outcome": { summary: "Smoke secret ending", cast: [] } });
+          await ST.migrateSecrets();
+          must(!scene.getFlag("mta20", "chasePrep") && ST.gmGet(`chasePrep.${scene.id}`)?.title === "Smoke secret chase", "the chase didn't move");
+          must(!scene.getFlag("mta20", "filmKit") && ST.gmGet(`filmKit.${ST.uuidKey(scene)}`)?.prompt === "secret look", "the film kit didn't move");
+          must(!A.advFlag(folder).outcome && A.outcomeOf(folder)?.summary === "Smoke secret ending" && A.outcomeJournal(folder)?.ownership.default === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the outcome didn't move to the Storyteller-only journal");
+        } finally {
+          await ST.gmSet(`chasePrep.${scene.id}`, null); await ST.gmSet(`filmKit.${ST.uuidKey(scene)}`, null);
+          await folder.delete({ deleteSubfolders: true, deleteContents: true });
+        }
+        // 3. The co-GM: never hides a player's token; a whisper goes to one player or none.
+        const pcActor = player ? await Actor.implementation.create({ name: "Smoke Test PC", type: "mortal", ownership: { [player.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER } }) : null;
+        let tok = null;
+        try {
+          if (pcActor) {
+            [tok] = await canvas.scene.createEmbeddedDocuments("Token", [{ ...(await pcActor.getTokenDocument()).toObject(), x: 300, y: 300 }]);
+            let refused = false; try { await B.TOOLS?.show_token?.({ name: "Smoke Test PC", visible: false }); } catch (e) { refused = /player's character/.test(e.message); }
+            const src = await (await fetch("/systems/mta20/module/apps/cogm-bridge.mjs")).text();
+            must((refused || /never hides those/.test(src)) && !canvas.scene.tokens.get(tok.id)?.hidden, "a player's token was hidden");
+            must(B.whisperTarget(player.name) === player && B.whisperTarget("Smoke Test PC") === player, "the whisper didn't find the player");
+          }
+          let none = false; try { B.whisperTarget("Nobody By This Name"); } catch { none = true; }
+          must(none, "a whisper went to someone unnamed");
+          const two = game.users.filter(u => !u.isGM);
+          if (two.length >= 2) { const common = "player"; if (two.filter(u => u.name.toLowerCase().includes(common)).length >= 2) { let amb = false; try { B.whisperTarget(common); } catch (e) { amb = /could be/.test(e.message); } must(amb, "an ambiguous whisper went to one of them"); } }
+        } finally { if (tok) await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await pcActor?.delete(); }
+        // 4. The Improvised Effects journal lists only player characters' Effects.
+        const im = await import("/systems/mta20/module/apps/improv-log.mjs");
+        const npcMage = await Actor.implementation.create({ name: "Smoke Test NPC Mage", type: "mage", flags: { mta20: { improvised: [{ id: "smk1", title: "Smoke Secret Ward", spheres: { prime: 2 }, style: "coincidental", uses: 1 }] } } });
+        try {
+          await im.openImprovLog(); await sleep(600);
+          const j = im.improvJournal();
+          must(!j || !JSON.stringify(j.toObject()).includes("Smoke Secret Ward"), "an NPC's Effect is in the players' journal");
+          await j?.sheet?.close();
+        } finally { await npcMage.delete(); }
+        // 5. Voice learning runs only code that matches its pinned checksum.
+        must(VL.PINNED.library.url.includes("@4.3.2") && Object.values(VL.PINNED).every(f => /^[A-Za-z0-9+/]{43}=$/.test(f.sha256)), "the library isn't pinned with checksums");
+        const file = "/systems/mta20/system.json", buf = await (await fetch(file)).arrayBuffer();
+        const sum = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))));
+        must((await VL.verified({ url: file, sha256: sum })).startsWith("blob:"), "a matching file was refused");
+        let bad = false; try { await VL.verified({ url: file, sha256: "A".repeat(43) + "=" }); } catch (e) { bad = /checksum/.test(e.message); }
+        must(bad, "a file that doesn't match its checksum was loaded");
+        must(!/import\(LIBRARY\)/.test(await (await fetch("/systems/mta20/module/apps/voice-learn.mjs")).text()), "the library is still imported unchecked");
+        return `sockets, Storyteller notes and migration, co-GM${player ? "" : " (no player user: token and whisper checks skipped)"}, Improvised Effects, voice code`;
       });
 
       await check("Windows open: hub, PDF library, optional rules, AI settings", async () => {

@@ -16,6 +16,7 @@
  *    adventure the fight belongs to.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { gmGet, gmSet, uuidKey, browseWarning, REAL_PHOTO_NOTE } from "../gm-store.mjs";
 import { generateImages, imagesReady, canUpload, shrinkImage } from "../ai/images.mjs";
 import { anyVoiceReady, speak } from "../ai/voice.mjs";
 import { eraArt, isVictorian } from "../era.mjs";
@@ -167,7 +168,8 @@ const VIEWS = {
 };
 
 /** A subject's kit (on the document's flag), or null. */
-export const kitOf = doc => doc?.getFlag?.("mta20", "filmKit") ?? null;
+/** A document's reference kit: kept in the Storyteller's notes (its look and voice are written from GM-only notes). */
+export const kitOf = doc => (doc && game.user.isGM ? gmGet(`filmKit.${uuidKey(doc)}`) : null);
 
 /**
  * The picture a place's kit starts from: the scene's mood picture (the eye-level painting shown above the map) when it
@@ -247,7 +249,7 @@ export async function makeKit(doc, { look = baseLook(), voices = true, onStep = 
     if (voiceFiles.length) await saveFile(dir, "voice.txt", `${doc.name}'s voice: ${d.voice_note}\n\n${d.sample_lines.slice(0, voiceFiles.length).map((l, i) => `voice-${i + 1}: ${l}`).join("\n")}\n`);
   }
   const kit = { kind, dir, images, prompt: describe, voices: voiceFiles, voiceNote: d.voice_note ?? "", made: Date.now() };
-  await doc.setFlag("mta20", "filmKit", kit);
+  await gmSet(`filmKit.${uuidKey(doc)}`, kit);
   return kit;
 }
 
@@ -417,7 +419,7 @@ export async function ensureVoiceProfile(doc, k, { onStep = () => {} } = {}) {
     const { blob, ext } = await speak(lines.slice(0, 6).join(" … "), { provider: p?.provider, voice: p?.voice, notes: p?.notes, speed: p?.speed, feature: "Films" });
     const path = await saveFile(k.dir, `voice-profile.${ext}`, blob);
     const kit = { ...k, voices: [...k.voices, path] };
-    await doc.setFlag("mta20", "filmKit", kit);
+    await gmSet(`filmKit.${uuidKey(doc)}`, kit);
     return kit;
   } catch (err) { console.warn("mta20 | voice profile for an older kit", err); return k; }
 }
@@ -629,7 +631,8 @@ export async function storyFilmDialog(folder) {
       <label class="mta-check"><input type="radio" name="form" value="episode"> <b>Episode</b>: the adventure scene by scene, as it happened (going back: one episode per adventure)</label>
       ${backRows}
       <p><b>Cast${chain.length > 1 ? " (going all the way back)" : ""}:</b> ${src.cast.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ") || "(none found)"}${src.scenes.length ? `<br><b>Places:</b> ${src.scenes.map(s => `${esc(s.name)}${kitOf(s) ? ' <i class="fa-solid fa-check"></i>' : ""}`).join(", ")}` : ""}</p>
-      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${chain.length > 1 ? "those" : missing.length} without one (${chain.length > 1 ? `up to ${missing.length}, ` : ""}roughly $0.30 each)</label>` : ""}
+      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${chain.length > 1 ? "those" : missing.length} without one (${chain.length > 1 ? `up to ${missing.length}, ` : ""}roughly $0.30 each)</label><p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}
+      ${browseWarning("Film kits (their scripts and pictures)")}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> Speak the lines and the voiceover</label>`,
     ok: { label: "Make the film kit", icon: "fa-solid fa-film", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", back: Number(btn.form.querySelector("input[name=back]:checked")?.value ?? 0), kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
     rejectClose: false
@@ -850,7 +853,8 @@ export async function filmDialog(fight) {
     window: { title: `Make a film: ${fight.name}`, icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
     content: `<p>The AI turns this fight into a shot list for ${esc(filmProfile().label)} (change it in System Settings → Film kits are for): a prompt per shot, the references to attach, the lines spoken in the characters' voices, a storyboard and a music brief, in the world's folder.</p>
       <p><b>Cast:</b> ${actors.map(a => `${esc(a.name)}${kitOf(a) ? ' <i class="fa-solid fa-check" data-tooltip="Has a reference kit"></i>' : ""}`).join(", ")}</p>
-      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${missing.length} without one (four photoreal views from their portrait, a description, six voice samples; roughly $0.30 each)</label>` : ""}
+      ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> Make reference kits for ${missing.length} without one (four photoreal views from their portrait, a description, six voice samples; roughly $0.30 each)</label><p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}
+      ${browseWarning("Film kits (their scripts and pictures)")}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> Speak the shots' lines in the characters' voices</label>
       <label>Story <select name="story"><option value="">(other)</option>${A.adventures().map(f => `<option value="${f.id}" ${f.id === guess?.id ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select></label>
       <p class="mta-hint">Folder: <code>Data/${esc(filmRoot())}/&lt;story&gt;/&lt;the film&gt;/</code></p>`,
@@ -903,7 +907,7 @@ export function registerFilm() {
     onClick: (ev, h) => storyFilmDialog(fromUuidSync(h.closest(".directory-item")?.dataset.uuid)) }));
   // An actor's (or item's, or scene's) reference kit from its right-click menu.
   const kitOption = getDoc => ({ label: "Make a film reference kit", icon: "fa-solid fa-film", visible: li => game.user.isGM && !!getDoc(li),
-    onClick: async (ev, li) => { const d = getDoc(li); try { ui.notifications.info(`Making ${d.name}'s reference kit…`); const k = await makeKit(d); ui.notifications.info(`${d.name}'s kit: ${k.images.length} views${k.voices.length ? `, ${k.voices.length} voice samples` : ""}, in Data/${k.dir}`); } catch (err) { ui.notifications.error(err.message); } } });
+    onClick: async (ev, li) => { const d = getDoc(li); if (!await DialogV2.confirm({ window: { title: `A film reference kit: ${d.name}` }, content: `<p>Four photoreal views of ${esc(d.name)}${d.documentName === "Actor" ? ", a description and six voice samples" : " and a description"}, made once and kept for every film.</p>${d.documentName === "Actor" ? `<p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}${browseWarning("Reference kits")}` })) return; try { ui.notifications.info(`Making ${d.name}'s reference kit…`); const k = await makeKit(d); ui.notifications.info(`${d.name}'s kit: ${k.images.length} views${k.voices.length ? `, ${k.voices.length} voice samples` : ""}, in Data/${k.dir}`); } catch (err) { ui.notifications.error(err.message); } } });
   Hooks.on("getActorContextOptions", (app, options) => options.push(kitOption(li => game.actors.get(li.dataset.entryId ?? li.dataset.documentId))));
   Hooks.on("getSceneContextOptions", (app, options) => options.push(kitOption(li => game.scenes.get(li.dataset.entryId ?? li.dataset.documentId))));
 }

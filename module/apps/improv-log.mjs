@@ -1,6 +1,7 @@
 /**
  * The adventure's improvised Effects: one journal entry ("Improvised Effects") that everyone can read, listing every
- * improvised Effect cast by any mage, with its Spheres, style, summary, successes and how often it was cast. Each line
+ * improvised Effect cast by a player character (never the Storyteller's NPCs: their magick is the Storyteller's to
+ * reveal), with its Spheres, style, summary, successes and how often it was cast. Each line
  * has a "Cast again" link for the caster's owners, so nothing needs another trip to the AI.
  *
  * Each mage keeps its own list (flags.mta20.improvised, see rolls.mjs); the Storyteller's client copies every change
@@ -27,7 +28,7 @@ export function registerImprovLog() {
   Hooks.once("ready", () => {
     if (game.user !== game.users.activeGM) return;
     const casters = game.actors.filter(a => (a.getFlag("mta20", "improvised") ?? []).length);
-    if (casters.length) chain = chain.then(() => syncActors(casters, { quiet: true })).catch(err => console.error("mta20 | improvised log", err));
+    if (casters.length || improvJournal()) chain = chain.then(() => syncActors(casters, { quiet: true })).catch(err => console.error("mta20 | improvised log", err));
   });
   // "Cast again" links in the journal.
   onEveryDocument("click", async ev => {
@@ -64,10 +65,16 @@ function logKey(actor, e) {
   return `${actor.id}-${name}-${MTA.spheres.map(k => e.spheres?.[k] ?? 0).join("")}`;
 }
 
+/** Whose Effects the players' journal lists: player characters only. */
+const listed = actor => !!actor?.hasPlayerOwner;
+
 async function syncActors(actors, { quiet = false, force = false } = {}) {
   let j = improvJournal();
   const log = foundry.utils.deepClone(j?.getFlag("mta20", FLAG) ?? {});
-  let changed = false;
+  let changed = false, purged = false;
+  actors = actors.filter(listed);
+  // NPCs' Effects recorded by older versions come out (the players could read them).
+  for (const [k, r] of Object.entries(log)) { const a = r.actorUuid ? fromUuidSync(r.actorUuid) : null; if (a && !listed(a)) { delete log[k]; changed = purged = true; } }
   for (const actor of actors) for (const e of actor.getFlag("mta20", "improvised") ?? []) {
     const key = logKey(actor, e);
     const sphereText = MTA.spheres.filter(k => e.spheres?.[k]).map(k => `${actor.sphereLabel(k)} ${e.spheres[k]}`).join(", ");
@@ -80,6 +87,7 @@ async function syncActors(actors, { quiet = false, force = false } = {}) {
   }
   if (!changed && !force) return;
   const content = render(log);
+  if (!j && !Object.keys(log).length) return;
   if (!j) {
     j = await JournalEntry.create({
       name: NAME, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER },
@@ -89,7 +97,8 @@ async function syncActors(actors, { quiet = false, force = false } = {}) {
     if (!quiet) ui.notifications.info(`The adventure's improvised Effects are now listed in the journal "${NAME}".`);
     return;
   }
-  // Entries are only ever added or updated, so a merge keeps the record whole.
+  // Entries are only ever added or updated, so a merge keeps the record whole (after a purge, it's written anew).
+  if (purged) await j.unsetFlag("mta20", FLAG);
   await j.update({ [`flags.mta20.${FLAG}`]: log });
   const page = j.pages.contents.find(p => p.type === "text") ?? null;
   if (page) await page.update({ "text.content": content });

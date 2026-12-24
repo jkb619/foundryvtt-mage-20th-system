@@ -304,9 +304,9 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (on) {
       const ok = await DialogV2.confirm({ window: { title: "Learn who's speaking by voice?" }, content: `
         <p>For one computer shared by several players. Speech to chat learns each player character's voice from the lines whose speaker is known (the name said first, or a selected token), then recognises an unnamed "I…".</p>
-        <ul><li>This browser downloads a speech model once (${MODEL_SIZE}, from Hugging Face, with the Transformers.js library from jsDelivr) and runs it on this computer.</li>
+        <ul><li>This browser downloads a speech model once (${MODEL_SIZE}, from Hugging Face, with the Transformers.js library from jsDelivr, its code checked against pinned checksums) and runs it on this computer.</li>
         <li>Voiceprints (numbers describing how each voice sounds, not recordings) are kept only in this browser. Nothing about voices is sent anywhere or saved in the world.</li>
-        <li>Tell your players, and get their OK: a voiceprint is personal data. "Forget all voices" clears them.</li></ul>` });
+        <li>Tell your players, and get their OK: a voiceprint is biometric personal data. "Forget all voices" clears them.</li></ul>` });
       if (!ok) return;
       const out = this.element.querySelector("[data-voice-learn-result]");
       el.disabled = true;

@@ -318,11 +318,15 @@ function registerSettings() {
 Hooks.once("ready", () => {
   // Make the system's own glyph font and look available to every sheet.
   document.body.classList.add("mta20-system");
+  // The Mage Reference is in the compendium module: without it, the windows' Reference links are hidden.
+  document.body.classList.toggle("mta20-no-reference", !game.packs.get("mta-compendium.m20-reference"));
   game.configureCursors?.();
   maybeShowWelcome();
   registerPortraitSocket();
   applyTokenRings().catch(err => console.warn("mta20 | token rings", err));
   realignBuiltScenes().catch(err => console.warn("mta20 | Scene Builder repair", err));
+  // Secrets older versions kept where players' browsers could read them move to Storyteller-only storage.
+  import("./module/gm-store.mjs").then(m => m.migrateSecrets()).catch(err => console.warn("mta20 | moving secrets", err));
 });
 
 /** Reality Ledger button for the Storyteller in the Actors sidebar. */

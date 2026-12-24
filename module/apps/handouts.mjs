@@ -22,6 +22,7 @@ import { videoReady, generateVideo, referenceImage } from "../ai/video.mjs";
 import { eraArt } from "../era.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
+import { browseWarning } from "../gm-store.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const FOLDER = "Handouts";
@@ -210,7 +211,7 @@ export class HandoutMaker extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext() {
     return {
       inputs: this.inputs, media: this.media.map((src, i) => ({ src, i, video: isVideo(src) })), aspects: { "16:9": "Wide (16:9)", "1:1": "Square", "9:16": "Tall (9:16)" },
-      canPaint: imagesReady() && canUpload(), canWrite: aiReady(), canVideo: videoReady() && imagesReady() && canUpload(), canUpload: canUpload(), auto: autoHandouts(), isGM: game.user.isGM,
+      canPaint: imagesReady() && canUpload(), canWrite: aiReady(), canVideo: videoReady() && imagesReady() && canUpload(), canUpload: canUpload(), auto: autoHandouts(), isGM: game.user.isGM, browse: game.user.isGM ? browseWarning("Handout pictures and clips") : "",
       busy: this.busy, step: this.progress.step, error: this.error, usage: this.usage, created: this.created
     };
   }

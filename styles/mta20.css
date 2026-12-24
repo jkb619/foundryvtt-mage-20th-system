@@ -1331,3 +1331,6 @@ a.mta-cue-link:hover { background: rgba(70, 36, 108, .35); }
 .mta-handout-item { margin: 0; max-width: 280px; }
 .mta-handout-item img, .mta-handout-item video { display: block; max-width: 280px; max-height: 180px; border: 1px solid rgba(155, 106, 214, 0.5); border-radius: 4px; object-fit: contain; background: #000; }
 .mta-handout-item figcaption { display: flex; gap: 6px; align-items: center; font-size: 0.8em; word-break: break-all; }
+
+/* Without the Mage compendium module there is no Mage Reference: hide the links to it. */
+body.mta20-no-reference .mta-ref-links, body.mta20-no-reference .mta-ref-inline, body.mta20-no-reference .mta-ref-link { display: none !important; }

@@ -13,6 +13,7 @@
  * through the roll cards' flags.
  */
 import { MTA } from "../config.mjs";
+import { gmGet, gmSet } from "../gm-store.mjs";
 import { aiReady, generateStructured } from "../ai/providers.mjs";
 import { rollTrait } from "../dice/rolls.mjs";
 import { messageOptions } from "../dice/pool.mjs";
@@ -127,19 +128,19 @@ async function planChase({ participants, brief, legs }) {
     legs: [...pool.slice(0, legs - 1), STOCK[6]].slice(0, legs) };
 }
 
-/* ---------------- a chase prepared ahead of time (a scene flag) ---------------- */
+/* ---------------- a chase prepared ahead of time (the Storyteller's notes, by scene) ---------------- */
 /**
  * The Storyteller can write a chase before the game: its title, notes, setting, legs (planned by the AI or the built-in
  * set, then edited, or written by hand) and endings. Not who's in it: that's only known at the table. There, the people
  * go in from their tokens as for any chase, and "Run the prepared chase" starts it with these legs at once.
- * Kept as one JSON string, like the running chase. Running it leaves it in place, so it can be run again.
+ * Kept in the Storyteller's notes (gm-store.mjs), never on the scene, where players' browsers could read it. Running
+ * it leaves it in place, so it can be run again.
  */
-const PREP = "chasePrep";
-const getPrep = () => { const v = canvas.scene?.getFlag("mta20", PREP); if (!v) return null; try { return typeof v === "string" ? JSON.parse(v) : v; } catch { return null; } };
+const getPrep = () => (canvas.scene && game.user.isGM ? gmGet(`chasePrep.${canvas.scene.id}`) : null);
 export const chasePrep = getPrep;
 async function setPrep(prep) {
   if (!canvas.scene) return;
-  if (prep) await canvas.scene.setFlag("mta20", PREP, JSON.stringify(prep)); else await canvas.scene.unsetFlag("mta20", PREP);
+  await gmSet(`chasePrep.${canvas.scene.id}`, prep || null);
 }
 const blankLeg = () => ({ name: "", narration: "", obstacle: "", foot: "attribute.dexterity|ability.athletics", footDiff: 6, vehicleDiff: 6, botch: "", damage: 0 });
 const blankPrep = () => ({ title: "", brief: "", setting: "", escaped: "", caught: "", legCount: 4, legs: [] });

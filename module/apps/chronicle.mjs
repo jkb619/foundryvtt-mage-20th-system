@@ -12,7 +12,8 @@
  *    you tick and edit each change before it goes in.
  *  - Following an adventure (and, if asked, a new one set in this world) reads it: consequences that are due, schemes in
  *    motion, the factions, and who's alive or dead. The co-GM reads a short summary.
- *  - Word on the street: rumours for the players from what's due and what's changed, in a journal they can read; no
+ *  - Word on the street: rumours for the players from what's due and what's changed, drafted where only the Storyteller
+ *    sees them, checked (and edited), then published to a journal the players can read; no
  *    secrets.
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
@@ -238,11 +239,45 @@ export async function wordOnTheStreet() {
   const res = await generateStructured({ system: [RUMOUR_TASK], name: "rumours", maxTokens: 1500, context: `<chronicle>\n${ctx}\n</chronicle>`, prompt: "Write this week's rumours.",
     schema: { type: "object", additionalProperties: false, required: ["title", "rumours"], properties: { title: { type: "string" }, rumours: { type: "array", items: { type: "string" } } } } });
   const d = res.data;
+  // A draft first, in a journal only the Storyteller can see: the AI could let a secret slip. Publishing moves it to
+  // the players' journal (reviewRumours, publishRumours).
   const html = `<ul>${(d.rumours ?? []).map(r => `<li>${esc(r)}</li>`).join("")}</ul>`;
+  let j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreetDraft"));
+  if (!j) j = await JournalEntry.implementation.create({ name: "Word on the street (drafts)", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { wordOnTheStreetDraft: true } } });
+  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: `${fmtDay()}: ${d.title || "Rumours"}`, type: "text", text: { content: html }, sort: -Date.now() }]);
+  return { journal: j, page, rumours: d.rumours ?? [], title: d.title || "Rumours", draft: true };
+}
+
+/** Publish a draft of rumours (edited or as written): a page in "Word on the street", which the players can read. */
+export async function publishRumours(draft, rumours = draft.rumours) {
   let j = game.journal.find(x => x.getFlag("mta20", "wordOnTheStreet"));
   if (!j) j = await JournalEntry.implementation.create({ name: "Word on the street", ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }, flags: { mta20: { wordOnTheStreet: true } } });
-  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: `${fmtDay()}: ${d.title || "Rumours"}`, type: "text", text: { content: html }, sort: -Date.now() }]);
-  return { journal: j, page, rumours: d.rumours ?? [] };
+  const list = rumours.map(r => String(r).trim()).filter(Boolean);
+  const [page] = await j.createEmbeddedDocuments("JournalEntryPage", [{ name: draft.page?.name ?? `${fmtDay()}: ${draft.title ?? "Rumours"}`, type: "text", text: { content: `<ul>${list.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` }, sort: -Date.now() }]);
+  await draft.page?.delete().catch(() => {});
+  return { journal: j, page, rumours: list };
+}
+
+/** The Storyteller checks the drafted rumours (each editable) and publishes them, or keeps them as a draft. */
+export async function reviewRumours(draft) {
+  const rows = draft.rumours.map((r, i) => `<textarea name="r${i}" rows="2">${esc(r)}</textarea>`).join("");
+  const out = await DialogV2.wait({
+    window: { title: "Word on the street: check before the players see it", icon: "fa-solid fa-newspaper" }, classes: ["mta20", "mta-dialog"], position: { width: 640 },
+    content: `<p>The AI wrote these from the chronicle. Make sure none gives away a secret; edit or clear any (an empty one is left out). The players see them only when you publish.</p><div class="mta-stack">${rows}</div>`,
+    buttons: [{ action: "publish", label: "Publish to players", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => draft.rumours.map((r, i) => btn.form.elements[`r${i}`]?.value ?? r) },
+      { action: "keep", label: "Keep as a draft", icon: "fa-solid fa-floppy-disk" }],
+    rejectClose: false
+  });
+  if (Array.isArray(out)) return { ...(await publishRumours(draft, out)), published: true };
+  return { ...draft, published: false };
+}
+
+/** Write rumours, then check them before the players see them. */
+export async function rumoursWithReview() {
+  const r = await reviewRumours(await wordOnTheStreet());
+  ui.notifications.info(r.published ? `${r.rumours.length} rumours in "Word on the street" (players can read it).` : `The rumours are kept as a draft in "Word on the street (drafts)", which only you can see.`);
+  r.journal.sheet?.render(true, { pageId: r.page.id });
+  return r;
 }
 
 /* ---------------- the window ---------------- */
@@ -352,7 +387,7 @@ export class ChronicleApp extends ApplicationV2 {
   }
   static async #onRumours(ev, el) {
     el.disabled = true; el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Writing…`;
-    try { const r = await wordOnTheStreet(); ui.notifications.info(`${r.rumours.length} rumours in "Word on the street" (players can read it).`); r.journal.sheet?.render(true, { pageId: r.page.id }); }
+    try { await rumoursWithReview(); }
     catch (err) { ui.notifications.error(`No rumours: ${err.message}`); }
     this.render();
   }

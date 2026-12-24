@@ -10,6 +10,7 @@
  *  - "Read new narrations aloud automatically" (Storyteller) reads each narration as soon as it is written.
  */
 import { voiceReady, speak } from "../ai/voice.mjs";
+import { fromGM, localSrc } from "../socket-guard.mjs";
 import { storeImage } from "../ai/images.mjs";
 
 const DIR = "mta20-audio";
@@ -23,7 +24,7 @@ const spoken = html => { const d = document.createElement("div"); d.innerHTML = 
 
 export function registerNarrateVoice() {
   Hooks.on("renderChatMessageHTML", (message, html) => decorate(message, html));
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "narration" && msg.id) local(msg.op, msg.id, msg.src).catch(() => {}); }));
+  Hooks.once("ready", () => game.socket.on(SOCKET, (msg, sender) => { if (msg?.action === "narration" && msg.id && fromGM(sender) && (msg.op !== "play" || localSrc(msg.src))) local(msg.op, msg.id, msg.src).catch(() => {}); }));
   // Auto-read: when this Storyteller's narration placeholder receives its text.
   Hooks.on("updateChatMessage", (message, changes) => {
     if (!("content" in changes) || message.getFlag("mta20", "kind") !== "prose" || message.getFlag("mta20", "audio")) return;

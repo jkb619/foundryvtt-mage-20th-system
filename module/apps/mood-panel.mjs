@@ -1,4 +1,5 @@
 /**
+import { fromGM, localSrc } from "../socket-guard.mjs";
  * Mood panel: the scene's atmospheric picture (or short looping video) in a frame above the canvas.
  * The map underneath does the mechanics; this only sets the mood. Stored on the scene as flags.mta20.mood.src.
  *  - Every player can fold it away to a small tab (remembered on their computer) or turn it off in System Settings.
@@ -25,7 +26,7 @@ export function registerMoodPanel() {
   Hooks.on("updateScene", (scene, changes) => { if (scene.id === canvas.scene?.id && foundry.utils.hasProperty(changes, "flags.mta20")) render(); });
   Hooks.once("ready", () => {
     collapsed = !!setting("moodCollapsed");
-    game.socket.on(SOCKET, msg => { if (msg?.action === "mood-spotlight" && msg.sceneId === canvas.scene?.id) spotlight(msg.src); });
+    game.socket.on(SOCKET, (msg, sender) => { if (msg?.action === "mood-spotlight" && msg.sceneId === canvas.scene?.id && fromGM(sender) && localSrc(msg.src)) spotlight(msg.src); });
     render();
   });
 }

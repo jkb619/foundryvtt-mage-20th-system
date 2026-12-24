@@ -57,7 +57,14 @@ const SCHEMA = { type: "object", additionalProperties: false, required: ["title"
   properties: { title: { type: "string" }, prose_chapter: { type: "string" }, continuity: { type: "string" } } };
 
 /** Write one chapter. */
-export async function writeChapter(folder, { n, soFar = [], length = "medium", signal } = {}) {
+/** For a book the players can read: what the characters learned, never the plan's secrets. */
+export const PLAYER_SAFE = `# The players will read this book
+Tell only what the player characters saw, heard, did or found out at the table. Leave out the plan's secrets: what was really going on behind the scenes, hidden motives and identities, twists and clues not yet revealed, and the Storyteller's notes. The plan is only for places and people the characters met. Where the characters never learned something, the book doesn't know it either.`;
+
+/** The chapter writer's instructions: with PLAYER_SAFE for a book the players can read. */
+export const chapterTask = playerSafe => [TASK, ...(playerSafe ? [PLAYER_SAFE] : [])];
+
+export async function writeChapter(folder, { n, soFar = [], length = "medium", playerSafe = false, signal } = {}) {
   const m = material(folder);
   const c = chronicle();
   // The player characters who took part: those the sources name (all of them, if none is named).
@@ -75,7 +82,7 @@ export async function writeChapter(folder, { n, soFar = [], length = "medium", s
     m.outcome ? `<outcome>\n${m.outcome}\n</outcome>` : ""
   ].filter(Boolean).join("\n\n");
   if (!m.plan && !m.table && !m.outcome) throw new Error(`"${folder.name}" has nothing to write from yet (no journals, recaps or outcome).`);
-  const res = await generateStructured({ system: [TASK], context, name: "book_chapter", schema: SCHEMA, maxTokens: length === "long" ? 9000 : 6000, signal,
+  const res = await generateStructured({ system: chapterTask(playerSafe), context, name: "book_chapter", schema: SCHEMA, maxTokens: length === "long" ? 9000 : 6000, signal,
     prompt: `Write chapter ${n}, from the adventure "${folder.name}"${m.played ? "" : " (still being played: write it as far as play has got)"}. Length: ${LENGTH[length]?.[1] ?? LENGTH.medium[1]}.` });
   return { ...res.data, key: m.key, played: m.played };
 }
@@ -102,7 +109,7 @@ export async function writeBook(folder, { picture = false, players = false, leng
     // Already written, and nothing new since: keep it.
     if (page && (have.played || have.key === m.key)) { soFar.push({ title: have.title, summary: have.summary }); skipped.push(f.name); continue; }
     onStep(`Chapter ${i + 1} of ${chain.length}: ${f.name}…`);
-    const ch = await writeChapter(f, { n: i + 1, soFar, length, signal });
+    const ch = await writeChapter(f, { n: i + 1, soFar, length, playerSafe: journal.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER, signal });
     let img = "";
     if (picture && imagesReady() && canUpload()) {
       onStep(`Chapter ${i + 1}: painting a picture…`);
@@ -144,7 +151,8 @@ export async function bookDialog(folder) {
       <p class="mta-hint">${todo ? `${todo} chapter${todo > 1 ? "s" : ""} to write: one ${aiConfig().model} request each, roughly a few cents.` : "Every chapter is written and up to date."}${book ? ` In <b>${esc(book.name)}</b>.` : ""}</p>
       <label>Length <select name="length">${Object.entries(LENGTH).map(([k, [l]]) => `<option value="${k}" ${k === "medium" ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       ${imagesReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="picture"> A painted picture for each new chapter</label>` : ""}
-      <label class="mta-check"><input type="checkbox" name="players" ${book && book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER ? "checked" : ""}> The players can read it</label>`,
+      <label class="mta-check"><input type="checkbox" name="players" ${book && book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER ? "checked" : ""}> The players can read it</label>
+      <p class="mta-hint">Ticked, new chapters tell only what the characters saw and learned, never the plan's secrets. Chapters already written aren't rewritten: read them before you share the book.</p>`,
     ok: { label: todo ? "Write it" : "Open the book", icon: "fa-solid fa-feather-pointed", callback: (ev, btn) => ({ length: btn.form.elements.length.value, picture: !!btn.form.elements.picture?.checked, players: !!btn.form.elements.players.checked }) },
     rejectClose: false
   });

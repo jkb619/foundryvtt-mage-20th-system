@@ -2,7 +2,8 @@
  * Adventures and how they follow one another (Storyteller only).
  *
  *  - An adventure is a folder in the Journal sidebar (e.g. "The Rooms That Weren't There"), with flags.mta20.adventure:
- *    { status: "running" | "played", follows: <folder id> | null, startedAt, playedAt, outcome }. A new story from the
+ *    { status: "running" | "played", follows: <folder id> | null, startedAt, playedAt }. Its outcome is kept on its
+ *    Outcome journal (Storyteller only), never on the folder, which every player's browser receives. A new story from the
  *    Journal Generator (or the co-GM's create_adventure) gets its own folder. The Actors, Items and Scenes folders with
  *    the same name belong to it.
  *  - Close the adventure (the folder's right-click menu): the AI reads its journals, the session recaps from its time,
@@ -55,6 +56,16 @@ export function castActor(folder, name) {
   return adventureActors(folder).find(a => a.name.toLowerCase() === n) ?? game.actors.find(a => a.name.toLowerCase() === n && !a.hasPlayerOwner) ?? null;
 }
 export const outcomeJournal = folder => game.journal.find(j => j.getFlag("mta20", "adventureOutcome") === folder.id);
+/** An adventure's outcome (the Storyteller's): from its Outcome journal; older worlds kept it on the folder. */
+export const outcomeOf = folder => (folder ? (outcomeJournal(folder)?.getFlag("mta20", "outcome") ?? advFlag(folder)?.outcome ?? null) : null);
+/** Keep an outcome on the adventure's Outcome journal (made if missing), for the Storyteller's eyes only. */
+export async function keepOutcome(folder, outcome) {
+  const html = outcomeHtml(outcome);
+  const old = outcomeJournal(folder);
+  if (old) { await old.pages.contents[0]?.update({ "text.content": html }); await old.unsetFlag("mta20", "outcome"); await old.setFlag("mta20", "outcome", outcome); return old; }
+  return JournalEntry.implementation.create({ name: `Outcome: ${folder.name}`, folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
+    pages: [{ name: "Outcome", type: "text", text: { content: html } }], flags: { mta20: { adventureOutcome: folder.id, outcome } } });
+}
 
 /* ---------------- closing an adventure: the outcome ---------------- */
 
@@ -139,13 +150,10 @@ function outcomeHtml(o) {
 
 /** Save an outcome: the Outcome journal in the folder, the recaps it read, and the adventure counts as played. */
 export async function saveOutcome(folder, outcome, recaps = []) {
-  const html = outcomeHtml(outcome);
-  const old = outcomeJournal(folder);
-  if (old) await old.pages.contents[0]?.update({ "text.content": html });
-  else await JournalEntry.implementation.create({ name: `Outcome: ${folder.name}`, folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE },
-    pages: [{ name: "Outcome", type: "text", text: { content: html } }], flags: { mta20: { adventureOutcome: folder.id } } });
+  await keepOutcome(folder, outcome);
   for (const j of recaps) await j.setFlag("mta20", "recap", { ...j.getFlag("mta20", "recap"), adventure: folder.id });
-  await folder.setFlag("mta20", "adventure", { ...(advFlag(folder) ?? { follows: null, startedAt: folder._stats?.createdTime ?? Date.now() }), status: "played", playedAt: Date.now(), outcome });
+  await folder.setFlag("mta20", "adventure", { ...(advFlag(folder) ?? { follows: null, startedAt: folder._stats?.createdTime ?? Date.now() }), status: "played", playedAt: Date.now() });
+  if (advFlag(folder)?.outcome) await folder.update({ "flags.mta20.adventure.-=outcome": null });
 }
 
 const lines = t => String(t ?? "").split(/\n+/).map(x => x.trim()).filter(Boolean);
@@ -202,7 +210,7 @@ export async function reviewOutcome(folder, o) {
 
 /** The NPCs a follow-up can bring back: the outcome's cast (with their actors). */
 export function followCast(folder) {
-  const o = advFlag(folder)?.outcome;
+  const o = outcomeOf(folder);
   return (o?.cast ?? []).map(c => ({ ...c, actor: castActor(folder, c.name) }));
 }
 
@@ -211,13 +219,13 @@ export function followCast(folder) {
  * outcome's suggestion). Returns the text and the NPCs that come back, with their actors.
  */
 export function followContext(folder, picks = {}) {
-  const f = advFlag(folder) ?? {}, o = f.outcome ?? {};
+  const f = advFlag(folder) ?? {}, o = outcomeOf(folder) ?? {};
   const journal = outcomeJournal(folder);
   const told = journal ? cut(strip(journal.pages.contents.map(p => p.text?.content ?? "").join(" ")), 6000) : cut(strip(outcomeHtml(o)), 6000);
   const cast = followCast(folder).map(c => ({ ...c, pick: picks[c.name] ?? c.return }));
   const chain = [];
   for (let p = game.folders.get(f.follows), n = 0; p && n < 6; p = game.folders.get(advFlag(p)?.follows), n++) chain.push(p);
-  const before = chain.length ? `Before that: ${chain.map((p, i) => i === 0 ? `"${p.name}" (${cut(advFlag(p)?.outcome?.summary ?? "", 700)})` : `"${p.name}"`).join("; then before it, ")}.` : "";
+  const before = chain.length ? `Before that: ${chain.map((p, i) => i === 0 ? `"${p.name}" (${cut(outcomeOf(p)?.summary ?? "", 700)})` : `"${p.name}"`).join("; then before it, ")}.` : "";
   const fmt = c => `- ${c.name} (${c.fate}): ${c.now}${c.attitude ? ` Attitude: ${c.attitude}` : ""}`;
   const bring = cast.filter(c => c.pick === "bring"), maybe = cast.filter(c => c.pick === "maybe"), leave = cast.filter(c => c.pick === "leave");
   const text = [`<follows_adventure name="${esc(folder.name)}">`,
@@ -267,7 +275,7 @@ export function registerAdventures() {
       { label: "Adventure outcome", icon: "fa-solid fa-scroll", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: (ev, h) => outcomeJournal(folderOf(h))?.sheet?.render(true) },
       { label: "Edit the adventure outcome…", icon: "fa-solid fa-pen", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
-        onClick: async (ev, h) => { const f = folderOf(h); const o = await reviewOutcome(f, advFlag(f).outcome ?? {}); if (o) { await saveOutcome(f, o); await chronicleAfterClose(f, o, { follows: advFlag(f)?.follows ?? null, review: false }); } } },
+        onClick: async (ev, h) => { const f = folderOf(h); const o = await reviewOutcome(f, outcomeOf(f) ?? {}); if (o) { await saveOutcome(f, o); await chronicleAfterClose(f, o, { follows: advFlag(f)?.follows ?? null, review: false }); } } },
       { label: "Not played after all", icon: "fa-solid fa-rotate-left", visible: h => { const f = folderOf(h); return isJournalFolder(f) && advFlag(f)?.status === "played"; },
         onClick: async (ev, h) => { const f = folderOf(h); await f.setFlag("mta20", "adventure", { ...advFlag(f), status: "running" }); } }
     );

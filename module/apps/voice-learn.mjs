@@ -10,11 +10,32 @@
  *  - Voiceprints are made on this computer by a speech model running in the browser (WavLM speaker verification,
  *    Xenova/wavlm-base-plus-sv, ~100 MB, downloaded once from Hugging Face and kept by the browser) and kept only in
  *    this browser's settings. Nothing about voices is sent anywhere or saved in the world. "Forget all voices" clears them.
+ *    A voiceprint is biometric data: that's why it never leaves this browser, and why learning is off until turned on.
+ *  - The code that runs the model (Transformers.js and its ONNX runtime, from jsDelivr) is pinned to one version and
+ *    checked against SHA-256 checksums before it runs (PINNED); a file that doesn't match isn't loaded. The model's
+ *    weights are data, not code.
  */
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 
 export const MODEL = "Xenova/wavlm-base-plus-sv";
 export const LIBRARY = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+const ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0";
+/** The library's files and their SHA-256 checksums (base64, as jsDelivr lists them). */
+export const PINNED = {
+  library: { url: `${LIBRARY}/dist/transformers.min.js`, sha256: "i1oxcfiHa6srGCCn1l64dijj0wu16oW53TmOdus03ss=", type: "text/javascript" },
+  runtime: { url: `${LIBRARY}/dist/ort-wasm-simd-threaded.jsep.mjs`, sha256: "wvgOkV6d9jKJeIqZ1DTYxOAOZOnB8DD0uAsCJFjdLJk=", type: "text/javascript" },
+  wasm: { url: `${ORT}/dist/ort-wasm-simd-threaded.jsep.wasm`, sha256: "Yv+GsvL6Onnrh6fkcg6OqQUZQr+XXzFBgb99zvL+rAY=", type: "application/wasm" }
+};
+
+/** Fetch a file and check its SHA-256 against `sha256`; returns a blob: URL of exactly those bytes (or throws). */
+export async function verified({ url, sha256, type = "application/octet-stream" }) {
+  const res = await fetch(url, { cache: "force-cache" });
+  if (!res.ok) throw new Error(`${url.split("/").pop()}: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  const got = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))));
+  if (got !== sha256) throw new Error(`${url.split("/").pop()} didn't match its checksum, so it wasn't loaded.`);
+  return URL.createObjectURL(new Blob([buf], { type }));
+}
 export const MODEL_SIZE = "about 100 MB";
 const KEEP = 20;              // voiceprints kept per character (the newest)
 export const MIN_LINES = 3;   // examples a character needs before a line is given to them by voice
@@ -42,7 +63,10 @@ export const EMBED = { fn: null };
 /** Load the library and the model (once; the browser keeps the files afterwards). */
 export function loadModel(progress = () => {}) {
   loading ??= (async () => {
-    const T = await import(LIBRARY);
+    // Only checked code runs: the library, then its runtime and WebAssembly, each against its pinned checksum.
+    const T = await import(await verified(PINNED.library));
+    T.env.backends.onnx.wasm.wasmPaths = { mjs: await verified(PINNED.runtime), wasm: await verified(PINNED.wasm) };
+    T.env.backends.onnx.wasm.proxy = false;
     const opts = { progress_callback: p => { if (p.status === "progress" && p.total) progress(Math.round(100 * p.loaded / p.total), p.file); } };
     const processor = await T.AutoProcessor.from_pretrained(MODEL, opts);
     const model = await T.AutoModel.from_pretrained(MODEL, { ...opts, dtype: "q8" });

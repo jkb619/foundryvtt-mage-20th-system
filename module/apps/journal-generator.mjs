@@ -28,7 +28,7 @@ import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { JournalBuilder } from "./journal-build.mjs";
 import { eraArt } from "../era.mjs";
-import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag } from "./adventures.mjs";
+import { adventureFolder, playedAdventures, followCast, followContext, linkReturning, advFlag, outcomeOf } from "./adventures.mjs";
 import { chronicle, chronicleText, chronicleEmpty } from "./chronicle.mjs";
 import { autoHandouts, ADVENTURE_HANDOUT_TASK, ADVENTURE_HANDOUT_FIELD, handoutsForAdventure } from "./handouts.mjs";
 
@@ -186,7 +186,7 @@ export class JournalGenerator extends HandlebarsApplicationMixin(ApplicationV2) 
     return {
       hasChronicle: !chronicleEmpty(), useWorld: this.inputs.useWorld,
       story: this.inputs.kind === "story", played: played.map(f => ({ id: f.id, name: f.name, selected: f.id === this.inputs.follow })), following: !!followed,
-      followSummary: followed ? String(advFlag(followed)?.outcome?.summary ?? "").slice(0, 400) : "",
+      followSummary: followed ? String(outcomeOf(followed)?.summary ?? "").slice(0, 400) : "",
       cast: followed ? followCast(followed).map(c => ({ name: c.name, fate: c.fate, now: c.now, hasActor: !!c.actor,
         options: Object.entries(RET).map(([v, l]) => ({ v, l, selected: (this.inputs.picks[c.name] ?? c.return) === v })) })) : [],
       form: this.inputs, kinds: Object.fromEntries(Object.entries(JOURNAL_KINDS).map(([id, v]) => [id, v.label])), example: k.example,

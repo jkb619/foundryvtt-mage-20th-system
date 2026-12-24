@@ -182,4 +182,4 @@ const server = http.createServer((req, res) => {
   });
 });
 const PORT = Number(process.env.MOCK_PORT || 30111);
-server.listen(PORT, () => console.log(`mock AI on ${PORT}`));
+server.listen(PORT, "127.0.0.1", () => console.log(`mock AI on 127.0.0.1:${PORT}`));

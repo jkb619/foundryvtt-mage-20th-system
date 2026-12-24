@@ -6,6 +6,7 @@
  * (@Cue[uuid]{label}), or a scene's narration. "Everyone" cues play on every client through the system socket.
  */
 import { CUE_KINDS, isAudioKind, cueSignature, cueStatus, cueNeeds, cueCantMake, cueFileName } from "./cue-plan.mjs";
+import { fromGM, localSrc } from "../socket-guard.mjs";
 import { aiCan } from "../ai/caps.mjs";
 import { onEveryDocument } from "../detached.mjs";
 
@@ -430,8 +431,10 @@ export function registerCues() {
     playCue(a.dataset.uuid);
   });
 
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => {
-    if (msg?.action === "cue-play" && msg.cue?.src) playHere(msg.cue);
+  Hooks.once("ready", () => game.socket.on(SOCKET, (msg, sender) => {
+    // Only a Storyteller plays or stops cues for the table, and only files from the Data folder.
+    if (!fromGM(sender)) return;
+    if (msg?.action === "cue-play" && msg.cue?.src && localSrc(msg.cue.src)) playHere(msg.cue);
     else if (msg?.action === "cue-stop") { if (msg.id) stopHere(msg.id); else for (const k of [...PLAYING.keys()]) stopHere(k); }
   }));
 

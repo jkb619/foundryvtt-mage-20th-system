@@ -6,7 +6,10 @@
  * the default key isn't ` because that is Foundry's own voice-chat push-to-talk key.
  *
  *  - The player's browser records (WebM/Opus). The Storyteller's browser transcribes it with its speech-to-text key
- *    (AI Assistant → Speech to text): players' browsers have no keys. A player's clip travels over Foundry's socket.
+ *    (AI Assistant → Speech to text): players' browsers have no keys. A player's clip goes to the Storyteller's browser
+ *    alone, as a Foundry user query (point to point, the sender checked by Foundry's server), and only the words come
+ *    back to that player. Each player has a limit (clips a minute, one at a time) so nobody can run up the Storyteller's
+ *    speech-to-text bill.
  *  - The words go into the player's chat box to check and send with Enter, or, with "Send speech at once", straight to
  *    chat as their character (selected token, else assigned character), marked as spoken.
  *  - Nothing is kept: the clip is only in memory while it's transcribed.
@@ -14,13 +17,14 @@
 import { transcribe, sttReady, startRecording, micProblem } from "../ai/stt.mjs";
 import { voiceprint, recognise, learn, learning, linePrints } from "./voice-learn.mjs";
 
-const SOCKET = "system.mta20";
 const MAX_SECONDS = 30, MIN_SECONDS = 0.4;
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 let rec = null, starting = null;
-const pending = new Map();
+/** Clips per player per minute, and how many at once, that the Storyteller's browser will transcribe. */
+export const STT_LIMIT = { perMinute: 8, atOnce: 1 };
+const sttLoad = new Map();   // userId -> { times: [ms], busy }
 
 /* ---------------- recording ---------------- */
 
@@ -76,26 +80,37 @@ export async function clipToText(blob, seconds) {
     return transcribe(blob, { seconds, hints: nameHints() });
   }
   if (!gm) throw new Error("the Storyteller isn't online.");
-  const id = foundry.utils.randomID();
+  if (!game.user.hasPermission("QUERY_USER")) throw new Error("your role can't send recordings to the Storyteller (Foundry's \"Query other users\" permission).");
   const data = await toBase64(blob);
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error("the Storyteller's browser didn't answer.")); }, 30000);
-    pending.set(id, { resolve: t => { clearTimeout(timer); resolve(t); }, reject: e => { clearTimeout(timer); reject(e); } });
-    game.socket.emit(SOCKET, { action: "stt-request", id, from: game.user.id, type: blob.type || "audio/webm", seconds, data });
-  });
+  let r;
+  try { r = await gm.query("mta20.stt", { type: blob.type || "audio/webm", seconds, data }, { timeout: 30000 }); }
+  catch (err) { throw new Error(/timed? ?out/i.test(err.message) ? "the Storyteller's browser didn't answer." : err.message); }
+  if (r?.error) throw new Error(r.error);
+  return r?.text ?? "";
 }
 
-/** The Storyteller's browser: transcribe a player's clip and send the words back. */
-export async function answerRequest(msg) {
+/**
+ * The Storyteller's browser: transcribe a player's clip and return the words (to that player only). `user` is the
+ * sender as Foundry's server reports it: it must be an active user, within the limit (STT_LIMIT).
+ */
+export async function answerRequest(msg, { user = null } = {}) {
   let reply;
+  const from = user?.id ?? null;
+  const load = from ? (sttLoad.get(from) ?? sttLoad.set(from, { times: [], busy: 0 }).get(from)) : null;
+  let counted = false;
   try {
+    if (!user || !user.active) throw new Error("that recording didn't come from a connected player.");
     if (!S("sttEnabled")) throw new Error("the Storyteller has speech to chat turned off.");
+    const now = Date.now(); load.times = load.times.filter(t => now - t < 60000);
+    if (load.busy >= STT_LIMIT.atOnce) throw new Error("one recording at a time, please: the last one is still being turned into text.");
+    if (load.times.length >= STT_LIMIT.perMinute) throw new Error(`that's ${STT_LIMIT.perMinute} recordings in a minute; wait a moment.`);
+    load.times.push(now); load.busy++; counted = true;
     if (!sttReady()) throw new Error("the Storyteller hasn't set up speech to text (AI Assistant → Speech to text).");
     if (typeof msg.data !== "string" || msg.data.length > 4_000_000) throw new Error("that recording is too long.");
     const text = await transcribe(fromBase64(msg.data, String(msg.type || "audio/webm")), { seconds: Math.min(MAX_SECONDS, Number(msg.seconds) || 0) || null, hints: nameHints() });
-    reply = { action: "stt-result", id: msg.id, to: msg.from, text };
-  } catch (err) { reply = { action: "stt-result", id: msg.id, to: msg.from, error: err.message }; }
-  game.socket.emit(SOCKET, reply);
+    reply = { text };
+  } catch (err) { reply = { error: err.message }; }
+  finally { if (counted) load.busy--; }
   return reply;
 }
 
@@ -279,9 +294,14 @@ function addButton(root = document) {
 }
 
 export function registerVoiceInput() {
+  // A player's clip, sent to the Storyteller's browser alone (see clipToText); only the active Storyteller answers.
+  CONFIG.queries["mta20.stt"] = async (data, { user } = {}) => {
+    if (!game.users.activeGM?.isSelf) return { error: "this isn't the Storyteller's browser." };
+    return answerRequest(data ?? {}, { user });
+  };
   game.settings.register("mta20", "sttEnabled", {
-    name: "Speech to chat", hint: "Players (and you) can hold a key (\\ by default) or the microphone button by the chat box and speak instead of typing. Your browser turns the speech into text, with the speech-to-text provider in AI Assistant. It never mutes anyone: voice chat carries on.",
-    scope: "world", config: true, type: Boolean, default: true, onChange: () => ui.chat?.render?.()
+    name: "Speech to chat", hint: "Players (and you) can hold a key (\\ by default) or the microphone button by the chat box and speak instead of typing. Your browser turns the speech into text, with the speech-to-text provider in AI Assistant (on your key: each player can send up to 8 recordings a minute). A player's recording goes only to your browser and isn't kept. It never mutes anyone: voice chat carries on. Off until you turn it on.",
+    scope: "world", config: true, type: Boolean, default: false, onChange: () => ui.chat?.render?.()
   });
   game.settings.register("mta20", "sttSendNow", {
     name: "Speech to chat: send at once", hint: "Off: what you said goes into your chat box to check, then Enter sends it. On: it goes straight to chat as your character.",
@@ -299,16 +319,5 @@ export function registerVoiceInput() {
   Hooks.on("renderChatInput", (app, parts) => addButton(Object.values(parts ?? {}).find(el => el?.id === "chat-controls")?.parentElement));
   Hooks.once("ready", () => {
     addButton();
-    game.socket.on(SOCKET, async msg => {
-      if (msg?.action === "stt-request" && game.users.activeGM?.isSelf) {
-        if (game.users.get(msg.from)) await answerRequest(msg);
-        return;
-      }
-      if (msg?.action === "stt-result" && msg.to === game.user.id) {
-        const p = pending.get(msg.id); if (!p) return;
-        pending.delete(msg.id);
-        if (msg.error) p.reject(new Error(msg.error)); else p.resolve(msg.text ?? "");
-      }
-    });
   });
 }

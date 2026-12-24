@@ -315,13 +315,12 @@ export const TOOLS = {
     return { name: j.name, pages: pages.map(p => ({ name: p.name, type: p.type, text: p.type === "text" ? cut(strip(p.text?.content), 8000) : p.src ?? null })) };
   },
 
-  /** Rules: the Mage Reference tables, and the Storyteller's own rulebooks if the PDF library is set up. */
+  /** Rules: the Mage Reference tables (with the Mage compendium module), and the Storyteller's own rulebooks if the PDF library is set up. */
   async lookup_rule({ question }) {
     const q = String(question ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
     if (!q.length) throw new Error("Ask a question.");
     const out = { reference: [], books: [] };
-    const pack = game.packs.get("mta20.mta20-reference");
-    const ref = pack ? await pack.getDocument("mta20Reference01") : null;
+    const ref = await (await import("../dice/rolls.mjs")).referenceDoc();
     if (ref) {
       const sections = [];
       for (const p of ref.pages.contents) for (const part of String(p.text?.content ?? "").split(/(?=<h2>)/)) {
@@ -654,6 +653,24 @@ function blocked(doc, spot) {
   try { return !!CONFIG.Canvas.polygonBackends.move.testCollision(a, b, { type: "move", mode: "any" }); } catch { return false; }
 }
 
+/**
+ * The player a whisper is for: a player's name, or their character's (full name, or first name or nickname), exactly;
+ * failing that, a part of a name that fits only one player. Never a guess between two (the secret would reach the
+ * wrong person).
+ */
+export function whisperTarget(player) {
+  const q = String(player ?? "").trim().toLowerCase();
+  if (!q) throw new Error("Whisper to whom?");
+  const players = game.users.filter(u => !u.isGM);
+  const chars = u => [u.character, ...game.actors.filter(a => a.hasPlayerOwner && a.testUserPermission(u, "OWNER"))].filter(Boolean);
+  const names = a => [a.name, ...String(a.name).split(/\s+/), ...[...String(a.name).matchAll(/["“”']([^"“”']+)["“”']/g)].map(m => m[1])].map(n => n.toLowerCase().replace(/["“”]/g, "").trim()).filter(Boolean);
+  const exact = [...new Set(players.filter(u => u.name.toLowerCase() === q || chars(u).some(a => names(a).includes(q))))];
+  const found = exact.length ? exact : [...new Set(players.filter(u => u.name.toLowerCase().includes(q) || chars(u).some(a => a.name.toLowerCase().includes(q))))];
+  if (found.length === 1) return found[0];
+  if (!found.length) throw new Error(`No player called "${player}" (or playing that character).`);
+  throw new Error(`"${player}" could be ${found.map(u => u.name).join(" or ")}: say which player (or their character's full name).`);
+}
+
 function findToken(name) {
   const q = String(name ?? "").trim().toLowerCase();
   const sc = canvas.scene;
@@ -698,6 +715,7 @@ Object.assign(TOOLS, {
   /** Reveal a hidden token to the players, or hide one. */
   async show_token({ name, visible = true }) {
     const doc = findToken(name);
+    if (!visible && doc.actor?.hasPlayerOwner) throw new Error(`${doc.name} is a player's character: the co-GM never hides those (the Storyteller can, by hand).`);
     await doc.update({ hidden: !visible });
     return { token: doc.name, visibleToPlayers: !!visible };
   },
@@ -888,10 +906,7 @@ Object.assign(TOOLS, {
 
   /** A private message to one player: what only their character perceives or knows. */
   async whisper_player({ player, text }) {
-    const q = String(player ?? "").trim().toLowerCase();
-    const user = game.users.find(u => !u.isGM && (u.name.toLowerCase() === q || u.character?.name.toLowerCase().includes(q)))
-      ?? game.users.find(u => !u.isGM && game.actors.find(a => a.name.toLowerCase().includes(q) && a.testUserPermission(u, "OWNER")));
-    if (!user) throw new Error(`No player called "${player}" (or playing that character).`);
+    const user = whisperTarget(player);
     const body = String(text ?? "").trim();
     if (!body) throw new Error("Nothing to say.");
     await ChatMessage.implementation.create({
