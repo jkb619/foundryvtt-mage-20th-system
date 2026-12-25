@@ -8,6 +8,7 @@ import { MTA } from "../config.mjs";
 import { rollPool, overTenExtra } from "./pool.mjs";
 import { aiReady, generateStructured, usageText } from "../ai/providers.mjs";
 import { isVictorian } from "../era.mjs";
+import { hungSpellPenalty } from "./conditions.mjs";
 import { t } from "../i18n.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -27,6 +28,78 @@ export function pathAbility(actor, path) {
 
 /** The Path rating that can actually be used: capped by its Ability. */
 export const usableRating = (actor, path) => Math.min(path.system.value, pathAbility(actor, path).value);
+
+/* The rules maths of the Cast and Use windows (M20 Sorcerer printed pages), kept apart so the rules tests can check it. */
+
+/**
+ * A spell's level and the successes it needs (pp. 13-14): the level is its highest Aspect and every Aspect dot costs a
+ * success. `dots` are the Aspect values as cast (with Simplified Aspects, p. 14, each Aspect used is at the Path rating
+ * and costs one success). A ritual (p. 14) keeps its own level; a "successes" ritual adds the Path Ability in bonus
+ * successes once one success is rolled; a "unique" ritual needs the successes it names.
+ */
+export function spellCost({ dots = [], simple = false, ritual = null, ability = 0 } = {}) {
+  const used = dots.map(Number).filter(v => v > 0);
+  const level = ritual ? num(ritual.level) : Math.max(0, ...used);
+  let cost = ritual?.boost === "unique" ? Math.max(1, num(ritual.successes, 1)) : simple ? used.length : used.reduce((t, v) => t + v, 0);
+  if (ritual?.boost === "successes") cost = Math.max(1, cost - num(ability));
+  return { level, cost: Math.max(1, cost) };
+}
+
+/** Successes Sleeper witnesses take away (p. 15). The chart skips 11-19; the system counts them like 6-10. */
+export const witnessLoss = count => S().witnesses.find(w => num(count) <= w.max)?.loss ?? 0;
+
+/**
+ * Fast casting (p. 15): a spell takes a turn per level (p. 12) and each turn shaved off is +1 difficulty, down to a
+ * single turn, so a level-3 spell can shave two turns at most. { fast: the turns actually shaved, turns: the casting time }.
+ */
+export function fastCasting(level, asked = 0) {
+  const fast = Math.max(0, Math.min(num(asked), num(level) - 1));
+  return { fast, turns: Math.max(1, num(level) - fast) };
+}
+
+/**
+ * A Path roll's difficulty (pp. 8, 12, 15): level + 4 (or the ritual's own), +1 per turn saved, +1 per two hung spells,
+ * other modifiers, -1 per two Quintessence, never below 3. The hung-spell penalty is the one every roll of the sorcerer
+ * takes (dice/conditions.mjs, hungSpellPenalty), so trait rolls and attacks carry it too.
+ */
+export function pathDifficulty({ level = 0, base = 0, fast = 0, hung = 0, mod = 0, quint = 0 } = {}) {
+  const b = num(base) || num(level) + S().pathDifficulty;
+  return { base: b, diff: Math.max(S().floor, b + num(fast) + hungSpellPenalty(hung) + num(mod) - Math.floor(num(quint) / 2)) };
+}
+
+/**
+ * Hanging a spell or ritual (p. 15) needs at least one point of Quintessence or a dram of Tass, and spends it, on top of
+ * what is spent to lower the difficulty. held: what the sorcerer has; spent: the points put against the difficulty.
+ * { ok, spend: everything the casting takes, forDifficulty: the points that can still go against the difficulty }.
+ */
+export function hangQuintessence({ held = 0, spent = 0, hang = false } = {}) {
+  const have = Math.max(0, num(held)), need = hang ? 1 : 0;
+  const forDifficulty = Math.max(0, Math.min(num(spent), have - need));
+  return { ok: have >= need, spend: forDifficulty + (have >= need ? need : 0), forDifficulty };
+}
+
+/**
+ * Can this ritual be performed with this Path rating (p. 14)? A ritual at or below the rating can; a "one rank higher"
+ * ritual may be one level above it (its Aspects go to the rating + 1); nothing more than one level above can.
+ * { ok, why: "" | "above" (above the rating, not a one-rank-higher ritual) | "farAbove" (more than one level above) }.
+ */
+export function ritualCastable({ level = 1, rating = 0, boost = "unique" } = {}) {
+  const l = num(level), r = num(rating);
+  if (l <= r) return { ok: true, why: "" };
+  if (l > r + 1) return { ok: false, why: "farAbove" };
+  return boost === "rank" ? { ok: true, why: "" } : { ok: false, why: "above" };
+}
+
+/** Willpower for a casting (pp. 12, 15, 38): 1, or 1 per level for Maelstroms; +1 to hang it; +1 spent for an automatic success. */
+export const castingWillpower = ({ level = 0, wpPerLevel = false, hang = false, extraWp = false } = {}) =>
+  (wpPerLevel ? Math.max(1, num(level)) : 1) + (hang ? 1 : 0) + (extraWp ? 1 : 0);
+
+/** The highest level of a phenomenon that can be used (p. 54): its rating, capped at half permanent Willpower, rounded down. */
+export const phenomenonCap = (rating, willpower) => Math.max(0, Math.min(num(rating), Math.floor(num(willpower) / 2)));
+
+/** A phenomenon's difficulty (pp. 8, 54, 15): level + 3, +1 per two hung spells (they weigh on all rolls), never below 3. */
+export const phenomenonDifficulty = ({ level = 1, hung = 0, mod = 0 } = {}) =>
+  Math.max(S().floor, num(level) + S().psychicDifficulty + hungSpellPenalty(hung) + num(mod));
 
 const witnessOptions = () => S().witnesses.map((w, i) => `<option value="${i}">${w.loss ? t(w.loss > 1 ? "MTA20.Sorcery.WitnessLossOther" : "MTA20.Sorcery.WitnessLossOne", { label: esc(w.label), n: w.loss }) : esc(w.label)}</option>`).join("");
 /** The "Sorcerer" badge at the head of the sorcery windows and cards. */
@@ -83,7 +156,7 @@ async function suggestAspects({ actor, path, ritual, aspects, rating, cap, simpl
   const prompt = [`Path: ${path.name} (usable rating ${rating}; Aspects can go up to ${cap})`,
     path.system.levels?.length ? `What each level of ${path.name} can do: ${path.system.levels.map((t, i) => `${i + 1}: ${t}`).join(" | ")}` : "",
     ritual ? `Ritual: ${ritual.name} (level ${ritual.system.level}): ${ritual.system.effect ?? ""}` : "",
-    simple ? "Simplified Aspects are on: every Aspect used is at the Path rating, so just mark which Aspects are needed (dots = the rating)." : "",
+    simple ? `Simplified Aspects are on: every Aspect used is at ${cap}, so just mark which Aspects are needed (dots = ${cap}).` : "",
     `Caster: ${actor.name}, ${pool} dice.`, `Aspects:\n${lines.join("\n")}`, `The player wants: ${intent}`].filter(Boolean).join("\n\n");
   const res = await generateStructured({ system: [SUGGEST_TASK], name: "sorcery_aspects", schema: SUGGEST_SCHEMA, maxTokens: 800, light: true, prompt });
   const d = res.data ?? {};
@@ -110,7 +183,9 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
   const rating = usableRating(actor, path);
   const boost = ritual?.system.boost ?? null;
   const cap = Math.min(5, boost === "rank" ? rating + 1 : rating);
-  const simple = simplified() && !ritual;
+  // Simplified Aspects (optional, p. 14): every Aspect used is at the full rating, rituals included (a "one rank higher"
+  // ritual's at the rating + 1), and costs one success.
+  const simple = simplified();
   const aspects = boost === "unique" ? [] : aspectsOf(path);
   const hung = actor.system.hung?.length ?? 0;
   const quint = actor.system.quintessence ?? 0;
@@ -136,29 +211,28 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
       <label class="mta-check" data-tooltip="${esc(t(hasQuintPath(actor) ? "MTA20.Sorcery.Cast.QuintTipPath" : "MTA20.Sorcery.Cast.QuintTipTass"))}"><span>${t("MTA20.Sorcery.Cast.Quint")}</span><input type="number" name="quint" value="0" min="0" max="${quint || 20}" style="width:4em"/><em>${t("MTA20.Sorcery.Cast.QuintRate")}</em></label>
       <label class="mta-check"><input type="checkbox" name="wounds" ${actor.system.woundPenalty ? "checked" : ""}/><span>${t("MTA20.Sorcery.Cast.Wounds", { n: actor.system.woundPenalty ?? 0 })}</span></label>
       <label class="mta-check"><input type="checkbox" name="extraWp"/><span>${t("MTA20.Sorcery.Cast.ExtraWp")}</span></label>
-      ${ritual || store ? "" : `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.HangTip"))}"><input type="checkbox" name="hang"/><span>${t("MTA20.Sorcery.Cast.Hang")}</span></label>`}
+      ${store ? "" : `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.HangTip"))}"><input type="checkbox" name="hang"/><span>${t("MTA20.Sorcery.Cast.Hang")}</span></label>`}
     </div>
     <div class="mta-sorc-summary" data-summary></div>
     <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> <a data-reference="sorcerer aspects">${t("MTA20.Sorcery.Cast.RefAspects")}</a> · <a data-reference="sorcerer complications">${t("MTA20.Sorcery.Cast.RefComplications")}</a></p>
   </form>`;
   const compute = f => {
-    const chosen = aspects.map(a => ({ ...a, v: simple ? (f[`aspect.${a.key}`] ? rating : 0) : num(f[`aspect.${a.key}`]) })).filter(a => a.v > 0);
-    const level = ritual ? ritual.system.level : Math.max(0, ...chosen.map(a => a.v));
-    let cost = boost === "unique" ? Math.max(1, ritual?.system.successes ?? 1) : simple ? chosen.length : chosen.reduce((t, a) => t + a.v, 0);
-    if (boost === "successes") cost = Math.max(1, cost - ab.value);   // bonus successes equal to the Ability, given one success
-    cost = Math.max(1, cost);
+    const chosen = aspects.map(a => ({ ...a, v: simple ? (f[`aspect.${a.key}`] ? cap : 0) : num(f[`aspect.${a.key}`]) })).filter(a => a.v > 0);
+    const { level, cost } = spellCost({ dots: chosen.map(a => a.v), simple,
+      ritual: ritual ? { level: ritual.system.level, boost, successes: ritual.system.successes } : null, ability: ab.value });
     const witnessLoss = S().witnesses[num(f.witnesses)]?.loss ?? 0;
-    const q = Math.min(num(f.quint), quint);
-    const base = ritual?.system.difficulty || (level + S().pathDifficulty);
-    const raw = base + num(f.fast) + Math.floor(hung / 2) + num(f.mod) - Math.floor(q / 2);
-    const diff = Math.max(S().floor, raw);
+    // Hanging takes one point of its own (p. 15): what is left can go against the difficulty.
+    const hq = hangQuintessence({ held: quint, spent: f.quint, hang: !!f.hang });
+    const q = hq.forDifficulty;
+    // Only a spell can be fast cast, and never below one turn.
+    const { fast, turns } = ritual ? { fast: 0, turns: null } : fastCasting(level, f.fast);
+    const { base, diff } = pathDifficulty({ level, base: ritual?.system.difficulty, fast, hung, mod: f.mod, quint: q });
     const pool = Math.max(0, attr.value + ab.value + num(f.dice) + (f.wounds ? (actor.system.woundPenalty ?? 0) : 0));
-    const wp = (path.system.wpPerLevel ? Math.max(1, level) : 1) + (f.hang ? 1 : 0) + (f.extraWp ? 1 : 0);
-    const turns = ritual ? null : Math.max(1, level - num(f.fast));
+    const wp = castingWillpower({ level, wpPerLevel: path.system.wpPerLevel, hang: f.hang, extraWp: f.extraWp });
     // Odds: each die succeeds on diff..10 and 1s cancel successes, so a die is worth about (10 - diff) / 10 successes.
     const expected = Math.max(0, pool * (10 - Math.min(10, diff)) / 10) + (f.extraWp ? 1 : 0);
     const intent = String(f.intent ?? "").trim().slice(0, 500);
-    return { chosen, level, cost, witnessLoss, needed: cost + witnessLoss, q, base, diff, pool, wp, turns, expected, intent, hang: !!f.hang, extraWp: !!f.extraWp, mod: num(f.mod), fast: num(f.fast) };
+    return { chosen, level, cost, witnessLoss, needed: cost + witnessLoss, q, hangOk: hq.ok, base, diff, pool, wp, turns, expected, intent, hang: !!f.hang, extraWp: !!f.extraWp, mod: num(f.mod), fast };
   };
   /** Power check: a spell that can't succeed, or is unlikely to, with ways to make it fit. */
   const fitWarning = c => {
@@ -184,7 +258,8 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
           · ${diffText} · ${t("MTA20.Sorcery.Cast.Dice", { n: c.pool })} · ${t("MTA20.Sorcery.Cast.Willpower", { n: c.wp })}
           · ${ritual ? esc(ritual.system.time || t("MTA20.Sorcery.Cast.Minutes", { n: ritual.system.level * 10 })) : t(c.turns === 1 ? "MTA20.Sorcery.Cast.TurnOne" : "MTA20.Sorcery.Cast.TurnOther", { n: c.turns })}</p>
           ${c.diff > 10 ? `<p class="mta-warn">${t(c.diff - 10 > 1 ? "MTA20.Sorcery.Cast.Above10Other" : "MTA20.Sorcery.Cast.Above10One", { n: overTenExtra(c.diff) })}</p>` : ""}
-          ${!ritual && c.level === 0 ? `<p class="mta-warn">${t("MTA20.Sorcery.Cast.ChooseAspect")}</p>` : ""}${fitWarning(c)}`;
+          ${!ritual && c.level === 0 ? `<p class="mta-warn">${t("MTA20.Sorcery.Cast.ChooseAspect")}</p>` : ""}${fitWarning(c)}
+          ${c.hang && !c.hangOk ? `<p class="mta-warn">${t("MTA20.Sorcery.Warn.HangNoQuint", { name: esc(actor.name) })}</p>` : ""}`;
       };
       let suggestedName = preset?.name ?? "";
       if (preset?.dots) for (const a of aspects) {
@@ -194,7 +269,7 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
       el.addEventListener("change", update); el.addEventListener("input", update); update();
       el.querySelector("[data-save-spell]")?.addEventListener("click", async () => {
         const f = new foundry.applications.ux.FormDataExtended(form).object;
-        const dots = Object.fromEntries(aspects.map(a => [a.key, simple ? (f[`aspect.${a.key}`] ? rating : 0) : num(f[`aspect.${a.key}`])]).filter(([, v]) => v > 0));
+        const dots = Object.fromEntries(aspects.map(a => [a.key, simple ? (f[`aspect.${a.key}`] ? cap : 0) : num(f[`aspect.${a.key}`])]).filter(([, v]) => v > 0));
         if (!Object.keys(dots).length) return ui.notifications.warn(t("MTA20.Sorcery.Cast.ChooseAspectToSave"));
         const intent = String(f.intent ?? "").trim();
         const name = await foundry.applications.api.DialogV2.prompt({ window: { title: "MTA20.Sorcery.Cast.NameTitle" }, classes: ["mta20", "mta-dialog"],
@@ -277,22 +352,26 @@ export async function castRitual(actor, ritual) {
   const path = actor.items.find(i => i.type === "path" && i.name.toLowerCase() === ritual.system.path.toLowerCase());
   if (!path) return ui.notifications.warn(ritual.system.path ? t("MTA20.Sorcery.Warn.NoPath", { name: actor.name, path: ritual.system.path }) : t("MTA20.Sorcery.Warn.NoMatchingPath", { name: actor.name }));
   const rating = usableRating(actor, path);
-  if (ritual.system.level > rating && ritual.system.boost !== "rank") return ui.notifications.warn(t("MTA20.Sorcery.Warn.RitualTooHigh", { ritual: ritual.name, level: ritual.system.level, name: actor.name, path: path.name, rating }));
+  const can = ritualCastable({ level: ritual.system.level, rating, boost: ritual.system.boost });
+  if (!can.ok) return ui.notifications.warn(t(can.why === "farAbove" ? "MTA20.Sorcery.Warn.RitualFarAbove" : "MTA20.Sorcery.Warn.RitualTooHigh", { ritual: ritual.name, level: ritual.system.level, name: actor.name, path: path.name, rating }));
   const c = await castDialog(actor, path, { ritual });
   if (!c) return null;
   return resolveCast(actor, path, c, ritual);
 }
 
 async function resolveCast(actor, path, c, ritual) {
-  if (c.q > 0 && !hasQuintPath(actor) && !c.hang) ui.notifications.info(t("MTA20.Sorcery.Warn.TassInstead"));
-  if (c.hang && (actor.system.quintessence ?? 0) < Math.max(1, c.q) + 1 && c.q === 0) ui.notifications.info(t("MTA20.Sorcery.Warn.HangNeedsQuint"));
+  // Hanging needs at least 1 Quintessence or Tass, and spends it (p. 15): refused, before anything is paid, without it.
+  const hq = hangQuintessence({ held: actor.system.quintessence ?? 0, spent: c.q, hang: c.hang });
+  if (!hq.ok) { ui.notifications.warn(t("MTA20.Sorcery.Warn.HangNoQuint", { name: actor.name })); return null; }
+  c.q = hq.forDifficulty;
+  if ((c.q > 0 || c.hang) && !hasQuintPath(actor)) ui.notifications.info(t("MTA20.Sorcery.Warn.TassInstead"));
   // Willpower first (the extra point for an automatic success is spent by the roll).
   if (!(await payWillpower(actor, c.wp - (c.extraWp ? 1 : 0)))) return null;
-  if (c.q) await actor.update({ "system.quintessence": Math.max(0, (actor.system.quintessence ?? 0) - c.q) });
+  if (hq.spend) await actor.update({ "system.quintessence": Math.max(0, (actor.system.quintessence ?? 0) - hq.spend) });
   const name = ritual?.name ?? (c.spellName ? t("MTA20.Sorcery.Roll.SpellName", { spell: c.spellName, path: path.name }) : path.name);
   const aspectText = c.chosen.map(a => `${a.label} ${a.v}`).join(", ");
   const notes = [aspectText, c.fast ? t(c.fast > 1 ? "MTA20.Sorcery.Roll.FastCastOther" : "MTA20.Sorcery.Roll.FastCastOne", { n: c.fast }) : "", c.witnessLoss ? t("MTA20.Sorcery.Roll.WitnessLoss", { n: c.witnessLoss }) : "",
-    c.q ? t("MTA20.Sorcery.Roll.Quintessence", { n: c.q }) : "", c.mod ? t("MTA20.Sorcery.Roll.DifficultyMod", { mod: `${c.mod > 0 ? "+" : ""}${c.mod}` }) : ""].filter(Boolean);
+    c.q ? t("MTA20.Sorcery.Roll.Quintessence", { n: c.q }) : "", c.hang ? t("MTA20.Sorcery.Roll.HangQuintessence") : "", c.mod ? t("MTA20.Sorcery.Roll.DifficultyMod", { mod: `${c.mod > 0 ? "+" : ""}${c.mod}` }) : ""].filter(Boolean);
   const r = await rollPool({
     actor, title: c.hang ? t("MTA20.Sorcery.Roll.Hung", { name }) : c.store ? t("MTA20.Sorcery.Roll.Stored", { name, object: c.store.object }) : name, kind: "sorcery",
     subtitle: `${ritual ? t("MTA20.Sorcery.Roll.RitualLevel", { level: ritual.system.level }) : t("MTA20.Sorcery.Roll.SpellLevel", { level: c.level })} · ${notes.join(" · ")}`,
@@ -305,7 +384,7 @@ async function resolveCast(actor, path, c, ritual) {
   if (r.outcome === "botch" && path.system.failure) extra.push(`<p class="mta-paradox">${t("MTA20.Sorcery.PriceOfFailure", { text: esc(path.system.failure) })}</p>`);
   if (r.outcome === "success" && c.chosen.length) extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Roll.TakesEffect", { text: esc(aspectText) })}</p>`);
   if (r.outcome === "success" && c.hang) {
-    const hung = [...(actor.system.hung ?? []), { id: foundry.utils.randomID(), name, path: path.name, level: c.level, successes: r.successes, note: [aspectText, c.intent].filter(Boolean).join(" · ") }];
+    const hung = [...(actor.system.hung ?? []), { id: foundry.utils.randomID(), name, path: path.name, ritual: ritual?.id ?? "", level: c.level, successes: r.successes, note: [aspectText, c.intent].filter(Boolean).join(" · ") }];
     await actor.update({ "system.hung": hung });
     extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Roll.HungNote")}</p>`);
   }
@@ -315,12 +394,15 @@ async function resolveCast(actor, path, c, ritual) {
   }
   if (extra.length) await appendHtml(r.message, extra.join(""));
   if (!c.hang && !c.store) playLook(actor, path.name, Math.max(1, c.level), r.outcome, r.successes, ritual ? "ritual" : "path");
-  // What a successful ritual leads to: Store Spell takes a spell; Alchemy and Enchantment make something.
-  if (ritual && r.outcome === "success") {
-    if (/^store spell/i.test(ritual.name)) await storeSpellFollowUp(actor, path);
-    else if (productKind(path)) await makeProduct(actor, path, ritual, r);
-  }
+  // What a successful ritual leads to: Store Spell takes a spell; Alchemy and Enchantment make something. A hung ritual
+  // leads to it when it is released.
+  if (ritual && r.outcome === "success" && !c.hang) await ritualFollowUp(actor, path, ritual, r);
   return r;
+}
+
+async function ritualFollowUp(actor, path, ritual, roll) {
+  if (/^store spell/i.test(ritual.name)) return storeSpellFollowUp(actor, path);
+  if (productKind(path)) return makeProduct(actor, path, ritual, roll);
 }
 
 /**
@@ -351,16 +433,21 @@ export async function releaseHung(actor, id) {
   const h = (actor.system.hung ?? []).find(x => x.id === id);
   if (!h) return;
   await actor.update({ "system.hung": actor.system.hung.filter(x => x.id !== id) });
-  playLook(actor, h.path, Math.max(1, h.level), "success", h.successes);
-  return ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor }),
+  const ritual = h.ritual ? actor.items.get(h.ritual) : null;
+  playLook(actor, h.path, Math.max(1, h.level), "success", h.successes, ritual ? "ritual" : "path");
+  const msg = await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor }),
     content: `<div class="mta-card"><h3>${badge()} ${t("MTA20.Sorcery.Release.Released", { name: esc(h.name) })}</h3><p>${t(h.successes === 1 ? "MTA20.Sorcery.Release.TextOne" : "MTA20.Sorcery.Release.TextOther", { path: esc(h.path), level: h.level, note: esc(h.note), n: h.successes })}</p></div>`,
     flags: { mta20: { kind: "sorcery-release" } } });
+  // A released ritual does what it would have done when it was performed.
+  const path = ritual && actor.items.find(i => i.type === "path" && i.name.toLowerCase() === String(h.path).toLowerCase());
+  if (ritual && path) await ritualFollowUp(actor, path, ritual, { successes: h.successes });
+  return msg;
 }
 
 /** Use a psychic phenomenon: 1 Willpower; roll Willpower (the rating) at the level used + 3. */
 export async function usePhenomenon(actor, phen) {
   const wpMax = actor.system.willpower?.max ?? 0;
-  const cap = Math.min(phen.system.value, Math.floor(wpMax / 2));
+  const cap = phenomenonCap(phen.system.value, wpMax);
   if (cap < 1) return ui.notifications.warn(t("MTA20.Sorcery.Warn.PhenomenonCap", { name: actor.name, phen: phen.name, n: Math.floor(wpMax / 2) }));
   const levels = (phen.system.levels ?? []);
   const content = `<form class="mta-roll-form mta-sorc-cast">
@@ -379,7 +466,7 @@ export async function usePhenomenon(actor, phen) {
   if (!f || typeof f !== "object") return null;
   if (!(await payWillpower(actor, 1))) return null;
   const level = num(f.level, 1);
-  const diff = Math.max(S().floor, level + S().psychicDifficulty + num(f.mod));
+  const diff = phenomenonDifficulty({ level, hung: actor.system.hung?.length ?? 0, mod: f.mod });
   const r = await rollPool({ actor, title: phen.name, kind: "sorcery", subtitle: t("MTA20.Sorcery.Phenomenon.Subtitle", { level }), pool: wpMax, difficulty: diff, needed: num(f.needed, 1),
     parts: [{ label: t("MTA20.Sorcery.Phenomenon.WillpowerPart"), value: wpMax }], flags: { sorcery: { phenomenon: phen.name, level } } });
   const extra = [];

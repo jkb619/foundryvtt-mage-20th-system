@@ -692,7 +692,7 @@
       },
       "victorianResonance": {
         "Name": "Victorian Age: Resonance instead of the Straits (optional)",
-        "Hint": "Optional rule (M20 Victorian Age p. 133): a successful Uncanny or Catastrophic casting gives the caster a dot of Resonance, which fades within a day, instead of Straits points. Botches still give the Straits."
+        "Hint": "Optional rule (M20 Victorian Age pp. 133-134): a successful Uncanny or Catastrophic casting gives the caster 1 dot of Resonance, which fades within a day, instead of Straits points. Botches still give the Straits, and so does a failed casting (1 point)."
       },
       "featureTier": {
         "Name": "Feature tier"
@@ -737,7 +737,7 @@
       },
       "sorcSimplifiedAspects": {
         "Name": "Sorcerers: Simplified Aspects",
-        "Hint": "Optional rule (M20 Sorcerer p. 14): each Aspect of a spell costs a single success and works at the sorcerer's Path rating, so the difficulty is the main cost."
+        "Hint": "Optional rule (M20 Sorcerer p. 14): each Aspect of a spell or ritual costs a single success and works at the sorcerer's Path rating (a ritual that works one rank higher: the rating + 1), so the difficulty is the main cost."
       },
       "autoParadox": {
         "Name": "Apply Paradox automatically",
@@ -1008,7 +1008,8 @@
         "DefaultNpc": "NPC",
         "DefaultJournal": "a journal",
         "DefaultPlayer": "a player",
-        "DefaultScene": "a scene"
+        "DefaultScene": "a scene",
+        "GiveRuling": "Gave a ruling"
       },
       "Levels": {
         "1": {
@@ -2345,10 +2346,10 @@
       },
       "matter": {
         "Rank1": "Sense matter: what things are made of, their structure and hidden contents.",
-        "Rank2": "Shape and change simple materials into similar ones (wood to wood, metal to metal).",
-        "Rank3": "Transmute one material into another, reshape freely and combine materials.",
-        "Rank4": "Change a material's basic properties (solid, liquid, gas; weight, hardness).",
-        "Rank5": "Matter on a grand scale: reshape buildings, landscapes or vast amounts at once."
+        "Rank2": "Transmute one simple substance into another (lead to gold, wood to stone), keeping its shape and state; with Prime 2, conjure it from nothing.",
+        "Rank3": "Reshape materials freely and change their state for a while (steel to fog, water to glass); fuse or tear them apart.",
+        "Rank4": "Complex transmutation: radical changes and mixed materials; with other Spheres, conjure complex things.",
+        "Rank5": "Substances beyond science: unknown materials, impossible properties, permanent changes of state."
       },
       "mind": {
         "Rank1": "Sense minds and moods; perfect self-control and focus; do two things at once.",
@@ -2358,11 +2359,11 @@
         "Rank5": "Rewrite personalities and memories; affect many minds together."
       },
       "prime": {
-        "Rank1": "Sense Quintessence: magick, Nodes, Tass and enchanted things.",
-        "Rank2": "Channel Quintessence: fuel Effects, make Tass, fortify Patterns, make magick last.",
-        "Rank3": "Make things from nothing (with the right Sphere); drain or charge Quintessence; enchant.",
-        "Rank4": "Work with Patterns' raw energy: disenchant, strip magick, empower things permanently.",
-        "Rank5": "Create, move or destroy Nodes; Quintessence on a world-changing scale."
+        "Rank1": "Sense Quintessence: magick, Nodes, Tass and enchanted things; absorb it into your own Pattern.",
+        "Rank2": "Fuel Patterns: make Forces, Life or Matter from nothing (with that Sphere); strengthen things or make attacks aggravated.",
+        "Rank3": "Channel Quintessence: draw it from Nodes and Tass; weapons of pure energy; Periapts and temporary Wonders.",
+        "Rank4": "Drain or infuse energy: disintegrate objects, make Tass and permanent Wonders, tap Wellsprings.",
+        "Rank5": "Draw or give life force; create Nodes; nullify Paradox; Quintessence from anywhere."
       },
       "spirit": {
         "Rank1": "Sense the spirit world: spirits, the Gauntlet's strength and Umbral echoes.",
@@ -2635,11 +2636,11 @@
         "Aspect": {
           "area": {
             "Label": "Area",
-            "Scale1": "a foot across",
-            "Scale2": "about 3 feet",
-            "Scale3": "about 6 feet",
-            "Scale4": "about 12 feet",
-            "Scale5": "about 25 feet"
+            "Scale1": "a 1-foot radius",
+            "Scale2": "a 3-foot radius",
+            "Scale3": "a 6-foot radius",
+            "Scale4": "a 12-foot radius",
+            "Scale5": "a 25-foot radius"
           },
           "damage": {
             "Label": "Damage / Healing",
@@ -2769,7 +2770,7 @@
         },
         "Heartland": {
           "Label": "Heartland of Empire",
-          "Hint": "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (p. 137)."
+          "Hint": "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (pp. 137-138)."
         },
         "Underworld": {
           "Label": "The Occult Underworld",
@@ -2785,7 +2786,7 @@
         },
         "Flux": {
           "Label": "Flux State",
-          "Hint": "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (p. 138)."
+          "Hint": "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (pp. 138-139)."
         }
       },
       "Style": {
@@ -2830,7 +2831,7 @@
       "Where": {
         "DividingSuccesses": "Cast Magick planner; Divide successes and Apply damage on the roll card",
         "ParadoxRevised": "Paradox gained by successful vulgar magick",
-        "HedgeSimplifiedAspects": "Sorcerer casting",
+        "HedgeSimplifiedAspects": "Sorcerer Cast window: spells and rituals",
         "VaResonanceInsteadOfStraits": "Victorian casting cards",
         "RaisingBackgroundsXp": "Experience spending on Backgrounds",
         "InitiativeEachTurn": "Combat tracker",
@@ -6237,8 +6238,7 @@
         "LimitedByWillpower": "<b>Limited by Willpower:</b> cast at {list}; permanent Willpower {wp} is below {arete} {rating} (M20 p. 329).",
         "QuintessenceSpent": "<b>Quintessence spent:</b> {n}",
         "WillpowerSpent": "<b>Willpower spent:</b> 1 automatic success",
-        "ResonanceOne": "<b>Resonance instead of the Straits</b> (optional rule): {n} dot of Resonance that fades within a day (M20 Victorian Age p. 133).",
-        "ResonanceOther": "<b>Resonance instead of the Straits</b> (optional rule): {n} dots of Resonance that fades within a day (M20 Victorian Age p. 133).",
+        "ResonanceOne": "<b>Resonance instead of the Straits</b> (optional rule): {n} dot of Resonance that fades within a day (M20 Victorian Age pp. 133-134).",
         "ParadoxGained": "<b>Paradox gained:</b> {n}",
         "ParadoxGainedNotApplied": "<b>Paradox gained:</b> {n} (not applied)",
         "ParadoxGainedWhy": "<b>Paradox gained:</b> {n} ({base} {why})",
@@ -6453,7 +6453,7 @@
         "QuintRate": "(2 per −1)",
         "Wounds": "Wound penalty ({n})",
         "ExtraWp": "Spend another Willpower: 1 automatic success",
-        "HangTip": "Prepare it now, release it later in one turn: 1 more Willpower and 1 Quintessence or Tass (p. 15)",
+        "HangTip": "Prepare it now, release it later in one turn: 1 more Willpower and 1 Quintessence or Tass, spent (p. 15). Every two hung spells add +1 difficulty to all rolls.",
         "Hang": "Hang it for later",
         "RefAspects": "Aspect scales",
         "RefComplications": "witnesses, hanging, fast casting",
@@ -6490,8 +6490,9 @@
         "NoMatchingPath": "{name} doesn't have the matching Path for this ritual.",
         "RitualTooHigh": "{ritual} is level {level}; {name}'s {path} is {rating}.",
         "TassInstead": "Quintessence spent as resonant Tass (without Quintessence Manipulation, raw Quintessence can't be used).",
-        "HangNeedsQuint": "Hanging a spell also needs 1 Quintessence or a dram of suitable Tass: noted on the card.",
-        "PhenomenonCap": "{name} can't use {phen}: phenomena are capped at half Willpower ({n})."
+        "PhenomenonCap": "{name} can't use {phen}: phenomena are capped at half Willpower ({n}).",
+        "HangNoQuint": "{name} has no Quintessence or Tass: hanging a spell or ritual needs at least 1 point, and spends it (M20 Sorcerer p. 15).",
+        "RitualFarAbove": "{ritual} is level {level}, more than one level above {name}'s {path} ({rating}): it can't be performed. Even a ritual that works as if one rank higher reaches only one level past the Path (M20 Sorcerer p. 14)."
       },
       "Roll": {
         "SpellName": "{spell} ({path})",
@@ -6506,7 +6507,8 @@
         "SpellLevel": "Spell, level {level}",
         "TakesEffect": "<b>Takes effect:</b> {text}",
         "HungNote": "Hung, ready to release in one turn from the Numina tab. Every two hung spells add +1 difficulty to all rolls.",
-        "StoredNote": "Stored in <b>{name}</b>. Trigger: {trigger}. Anyone who performs it releases the spell; it doesn't count as a hung spell."
+        "StoredNote": "Stored in <b>{name}</b>. Trigger: {trigger}. Anyone who performs it releases the spell; it doesn't count as a hung spell.",
+        "HangQuintessence": "1 Quintessence or Tass to hang it"
       },
       "Release": {
         "Released": "{name} is released",
@@ -6526,7 +6528,7 @@
         "UsableAt": "(usable at {n})",
         "Level": "Level",
         "SuccessesNeeded": "Successes needed",
-        "Hint": "Costs 1 Willpower ({n} left); difficulty = level + 3, never below 3.",
+        "Hint": "Costs 1 Willpower ({n} left); difficulty = level + 3, +1 per two hung spells, never below 3.",
         "Use": "Use",
         "Subtitle": "Psychic phenomenon, level {level}",
         "WillpowerPart": "Willpower",
@@ -7314,7 +7316,9 @@
         "SceneWeatherHint": "Outdoors; the Storyteller decides whether it matters",
         "DeepDarkness": "Deep darkness (scene)",
         "Darkness": "Darkness (scene)",
-        "DarknessHint": "Anything needing sight, where it is dark; untick in light"
+        "DarknessHint": "Anything needing sight, where it is dark; untick in light",
+        "HungSpells": "Hung spells: {n} held (M20 Sorcerer p. 15)",
+        "HungSpellsHint": "Every two spells or rituals a sorcerer holds hung add +1 difficulty to all their rolls. Release or drop them on the Numina tab."
       },
       "Fmt": {
         "DiceOne": "{n} die",
@@ -7604,6 +7608,95 @@
       "Explode": {
         "Label": "{name} explodes",
         "Breakdown": "An exploding car: about 12 dice of flaming aggravated damage; bigger vehicles more (M20 p. 459)"
+      }
+    },
+    "Guard": {
+      "DiffNote": "The AI said difficulty {ai}; by the rules it's {diff} ({why}).",
+      "Style": {
+        "coincidental": "coincidental",
+        "vulgar": "vulgar",
+        "witnessed": "vulgar, witnessed",
+        "Victorian": {
+          "coincidental": "Elegant",
+          "vulgar": "Uncanny",
+          "witnessed": "Catastrophic"
+        }
+      },
+      "Why": {
+        "NoSphere": "no Sphere",
+        "Mods": "{mods} modifiers",
+        "Quintessence": "−{n} Quintessence",
+        "QuintessencePart": "−{n} Quintessence (of {spent} spent; the rest doesn't count)",
+        "OverTenOne": "rolled at 10, needs {n} more success",
+        "OverTenOther": "rolled at 10, needs {n} more successes",
+        "Destiny": "Destiny or Past Lives 8",
+        "Standard": "standard 6",
+        "Circumstance": "circumstance",
+        "NoneNamed": "no circumstances named"
+      },
+      "Fit": {
+        "Heading": "Sphere check",
+        "Hint": "Flags only: the Spheres stay as the AI gave them. The Storyteller decides.",
+        "None": "{what} needs {sphere}; this Effect has none: {how}.",
+        "Low": "{what} needs {sphere} {rank}; this Effect has {sphere} {have}: {how}.",
+        "Heal": {
+          "What": "Healing",
+          "How": "add Life 2 to heal yourself, Life 3 for others"
+        },
+        "Harm": {
+          "What": "Harming a living body",
+          "How": "Life 3 harms another person's body directly"
+        },
+        "Teleport": {
+          "What": "Teleporting",
+          "How": "Correspondence 3 moves yourself, Correspondence 4 moves others"
+        },
+        "SpiritBind": {
+          "What": "Binding or compelling a spirit",
+          "How": "Spirit 4 compels and binds spirits"
+        },
+        "Spirit": {
+          "What": "Calling or speaking with spirits",
+          "How": "Spirit 2 reaches across the Gauntlet to talk with and call spirits"
+        },
+        "MindRead": {
+          "What": "Reading a mind",
+          "How": "Mind 2 reads surface thoughts, Mind 3 deeper ones"
+        },
+        "MindControl": {
+          "What": "Controlling a mind",
+          "How": "Mind 4 commands another's mind"
+        },
+        "Matter": {
+          "What": "Changing a material",
+          "How": "Matter 2 turns one simple material into another"
+        },
+        "Forces": {
+          "What": "Fire, electricity or kinetic force",
+          "How": "Forces 2 controls energy already there, Forces 3 creates or transforms it"
+        },
+        "Time": {
+          "What": "Seeing the past or future",
+          "How": "Time 2 glimpses the past or the future"
+        },
+        "Prime": {
+          "What": "Making something from nothing",
+          "How": "Prime 2 alongside the Sphere of what is made"
+        }
+      },
+      "Ruling": {
+        "Source": "Source: {source}",
+        "JudgementCall": "Judgement call",
+        "JudgementHint": "The AI's opinion: it gave no rulebook source.",
+        "StorytellerCall": "Storyteller's call",
+        "StorytellerHint": "The book leaves this to the Storyteller: the AI gives its view and asks you.",
+        "View": "The AI's view:"
+      },
+      "Translator": {
+        "StyleCall": "Coincidental or vulgar is the Storyteller's call: the AI's pick is a suggestion."
+      },
+      "Draft": {
+        "Difficulty": "Difficulty: {label}"
       }
     }
   }

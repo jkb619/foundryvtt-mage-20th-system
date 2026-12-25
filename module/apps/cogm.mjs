@@ -10,7 +10,8 @@
  */
 import { chatWithTools, aiConfig, aiReady, money } from "../ai/providers.mjs";
 import { voiceReady } from "../ai/voice.mjs";
-import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, draftTitle, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning } from "./cogm-bridge.mjs";
+import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, draftTitle, LEVELS, cogmLevel, toolDefsFor, isActing, bibleText, bibleJournal, BIBLE, worldIsEmpty, adventureRunning, prepareRoll } from "./cogm-bridge.mjs";
+import { rulingHtml } from "../rules/guardrails.mjs";
 import { onEveryDocument } from "../detached.mjs";
 import { tierAllows } from "../tiers.mjs";
 import { withHouseStyle } from "../advanced.mjs";
@@ -31,9 +32,10 @@ const NOTHING = "(nothing)";
 const SYSTEM = `You are the co-GM (co-Storyteller) for a Mage: The Ascension 20th Anniversary Edition (M20) game in Foundry VTT. You talk privately with the human Storyteller in the Co-GM window: only they read your replies. Players never see them.
 How to work:
 - Look before you answer: use the tools (scene, map, characters, chat, combat, journals, rules) instead of guessing.
-- The system does all dice maths. You choose difficulties (M20: 3 easy, 6 standard, 8 hard, 9 very hard) and say why in a few words. Name the traits to roll.
-- Circumstances usually change the difficulty (+1 to +3, M20 p. 386). Use bonus or penalty dice (dice, with dice_reason) only for what the rules give as dice: good or poor tools, teamwork, aiming, a specific injury or advantage. Never count one circumstance as both. Wound penalties are applied by the system; don't add them.
-- For rules, use lookup_rule and cite the page it gives (Mage Reference page, or book and page).
+- The system does all dice maths, and works out difficulties itself. For a roll, name the traits and the circumstances that move the difficulty from the standard 6 (modifiers, each +1 to +3 harder or -1 to -3 easier, M20 p. 386); the system adds them to the standard difficulty (or the rules' own number for the trait) and uses its total. Give the difficulty you expect too; if it differs, the Storyteller sees both, and the system's number is used. Magick difficulties come from Cast Magick (highest Sphere, style, modifiers, Quintessence).
+- Use bonus or penalty dice (dice, with dice_reason) only for what the rules give as dice: good or poor tools, teamwork, aiming, a specific injury or advantage. Never count one circumstance as both. Wound penalties are applied by the system; don't add them.
+- Rulings cite their source. For a rules question, look it up with lookup_rule and give the answer with give_ruling, its source set to the cite lookup_rule returned (a Mage Reference section, or a book and page). A difficulty or success count you set gets its source too (source on request_roll and roll_for_npc). With no source, it is shown to the Storyteller as a Judgement call: your opinion, not the book.
+- Some calls the book leaves to the Storyteller: whether an Effect is coincidental or vulgar, whether witnesses count, what's plausible. Never decide those on your own: give your view with give_ruling and storyteller_call true, and ask the Storyteller what they decide.
 - To speak to the table use narrate, npc_say and request_roll. While "Drafts first" is on these create drafts the Storyteller approves; tell them briefly what you drafted. Never speak for player characters.
 - Narration: a few vivid sentences in the World of Darkness's tone, second person or present tense, no rules talk.
 - Keep replies to the Storyteller short and practical: the answer first, then the reason. Use plain text, short paragraphs or "- " lists.
@@ -52,6 +54,7 @@ const ACTIVITY = {
   search_journals: a => ["fa-book", A("SearchJournals", { query: a.query ?? "" })],
   read_journal: a => ["fa-book-open", A("ReadJournal", { name: a.name ?? A("DefaultJournal") })],
   lookup_rule: a => ["fa-scale-balanced", A("LookupRule", { question: a.question ?? "" })],
+  give_ruling: () => ["fa-scale-balanced", A("GiveRuling")],
   narrate: () => ["fa-feather", A("Narrate")],
   npc_say: a => ["fa-comment", A("NpcSay", { name: a.name ?? npc() })],
   request_roll: a => ["fa-dice-d10", A("RequestRoll", { name: a.character ?? A("DefaultPlayer") })],
@@ -167,7 +170,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
   if (busy) throw new Error(t("MTA20.CoGM.Error.Busy"));
   const s = load();
   s.history.push({ role: "user", text, kind, time: Date.now() });
-  const made = [];
+  const made = [], rulings = [];
   busy = new AbortController();
   refresh();
   try {
@@ -177,7 +180,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
       s.model = r.model;
       s.history.push({ role: "assistant", text: r.text ?? "", calls: r.calls ?? [], raw: r.raw, kind });
       refresh();
-      if (!r.calls?.length) return { text: r.text ?? "", drafts: made };
+      if (!r.calls?.length) return { text: r.text ?? "", drafts: made, rulings };
       for (const c of r.calls) {
         let result, images;
         try {
@@ -185,6 +188,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
           if (out?.image) { images = [out.image]; result = JSON.stringify({ note: out.note ?? "Picture attached." }); }
           else result = JSON.stringify(out ?? {});
           if (out?.draftId) made.push(out.draftId);
+          if (c.name === "give_ruling" && out?.shown) rulings.push(c.args ?? {});
         } catch (err) {
           result = JSON.stringify({ error: err.message ?? String(err) });
         }
@@ -194,7 +198,7 @@ export async function askCogm(text, { kind = "ask" } = {}) {
     }
     const note = t("MTA20.CoGM.Note.TooManyRounds");
     s.history.push({ role: "note", text: note });
-    return { text: note, drafts: made };
+    return { text: note, drafts: made, rulings };
   } catch (err) {
     s.history.push({ role: "note", text: err.kind === "cancelled" ? t("MTA20.CoGM.Note.Stopped") : t("MTA20.CoGM.Note.Error", { error: err.message }), error: err.kind !== "cancelled" });
     throw err;
@@ -314,8 +318,8 @@ async function askFromChat(q) {
   const note = html => ChatMessage.implementation.create({ speaker: { alias: t("MTA20.CoGM.Speaker.CoGM") }, whisper, content: `<div class="mta-card mta-cogm-note">${html}</div>`, flags: { mta20: { kind: "cogmNote", cogm: true } } });
   ui.notifications.info(t("MTA20.CoGM.Notify.Asking"));
   try {
-    const { text, drafts } = await askCogm(q, { kind: "chat" });
-    const paras = md(text || t("MTA20.CoGM.Chat.NoAnswer"));
+    const { text, drafts, rulings = [] } = await askCogm(q, { kind: "chat" });
+    const paras = md(text || t("MTA20.CoGM.Chat.NoAnswer")) + rulings.map(r => rulingHtml(r)).join("");
     const pending = drafts.filter(id => draftList().find(d => d.id === id && d.status === "pending")).length;
     await note(`<p class="mta-hint">${t("MTA20.CoGM.Chat.YouAsked", { question: esc(q) })}</p>${paras}${pending ? `<p><a class="mta-chat-btn" data-cogm-open><i class="fa-solid fa-wand-sparkles"></i> ${t(pending > 1 ? "MTA20.CoGM.Chat.DraftsWaitingOther" : "MTA20.CoGM.Chat.DraftsWaitingOne", { n: pending })}</a></p>` : ""}`);
   } catch (err) {
@@ -377,6 +381,8 @@ export class CogmWindow extends ApplicationV2 {
           const d = drafts.find(x => x.id === res.draftId);
           if (d) { shown.add(d.id); items.push(this.#draftCard(d)); continue; }
         }
+        // A ruling shows as a card: its source, or "Judgement call", or the Storyteller's call.
+        if (h.name === "give_ruling" && !res.error) { items.push(`<div class="cg-ruling">${rulingHtml(h.args ?? {})}</div>`); continue; }
         const [icon, label] = (ACTIVITY[h.name] ?? (() => ["fa-gear", h.name]))(h.args ?? {});
         items.push(`<span class="cg-chip${res.error ? " err" : ""}" data-tooltip="${esc(res.error ?? "")}"><i class="fa-solid ${icon}"></i> ${esc(res.error ? t("MTA20.CoGM.Window.ChipFailed", { label }) : label)}</span>`);
       } else if (h.role === "note") items.push(`<div class="cg-note${h.error ? " err" : ""}">${esc(h.text)}</div>`);
@@ -428,13 +434,18 @@ export class CogmWindow extends ApplicationV2 {
     else if (d.tool === "npc_say") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${t("MTA20.CoGM.Draft.Quote", { text: esc(a.text) })}</div>`;
     else if (d.tool === "request_roll" || d.tool === "roll_for_npc") {
       const n = Number(a.dice) || 0;
+      // The system's difficulty (the AI's checked against the rules), its note, and its source or "Judgement call".
+      let prep = null; try { prep = prepareRoll(d.tool === "roll_for_npc" ? { ...a, character: a.name } : a); } catch { /* the check shows in the title */ }
+      const diff = prep?.diff ?? a.difficulty ?? 6;
+      const guard = prep ? `${prep.diffNote ? `<p class="mta-warn mta-guard-note" data-guard="difficulty"><i class="fa-solid fa-scale-balanced"></i> ${esc(prep.diffNote)}</p>` : ""}`
+        + `<p class="mta-hint mta-guard-src ${prep.source.cited ? "cited" : "judgement"}" data-guard="source"><i class="fa-solid ${prep.source.cited ? "fa-book" : "fa-scale-unbalanced"}"></i> ${esc(t("MTA20.Guard.Draft.Difficulty", { label: prep.source.label }))}</p>` : "";
       const diceText = n ? (a.dice_reason ? t("MTA20.CoGM.Draft.ExtraDiceReason", { dice: diceWord(n), reason: esc(a.dice_reason) }) : t("MTA20.CoGM.Draft.ExtraDice", { dice: diceWord(n) })) : "";
       body = editing
-        ? `<div class="cg-edit-row"><label>${t("MTA20.Common.Difficulty")} <input type="number" data-edit="difficulty" min="2" max="10" value="${esc(a.difficulty ?? 6)}"/></label>
+        ? `<div class="cg-edit-row"><label>${t("MTA20.Common.Difficulty")} <input type="number" data-edit="difficulty" data-sys="${esc(diff)}" min="2" max="10" value="${esc(diff)}"/></label>
             <label>${t("MTA20.CoGM.Draft.DiceLabel")} <input type="number" data-edit="dice" min="-10" max="10" value="${esc(n)}"/></label></div>
            <input type="text" data-edit="dice_reason" placeholder="${esc(t("MTA20.CoGM.Draft.DiceReasonPlaceholder"))}" value="${esc(a.dice_reason ?? "")}"/>
            ${d.tool === "request_roll" ? `<textarea data-edit="reason" rows="2">${esc(a.reason ?? "")}</textarea>` : ""}`
-        : `<div>${t("MTA20.CoGM.Draft.Summary", { traits: esc((a.traits ?? []).join(" + ")), difficulty: esc(a.difficulty ?? 6) })}${diceText}${a.successes_needed > 1 ? t("MTA20.CoGM.Draft.ExtraSuccesses", { n: esc(a.successes_needed) }) : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>`;
+        : `<div>${t("MTA20.CoGM.Draft.Summary", { traits: esc((a.traits ?? []).join(" + ")), difficulty: esc(diff) })}${diceText}${a.successes_needed > 1 ? t("MTA20.CoGM.Draft.ExtraSuccesses", { n: esc(a.successes_needed) }) : ""}${a.reason ? `<br><em>${esc(a.reason)}</em>` : ""}</div>${guard}`;
     }
     else if (d.tool === "whisper_player") body = editing ? `<textarea data-edit="text" rows="3">${esc(a.text)}</textarea>` : `<div class="cg-prose">${paras(a.text)}</div>`;
     else body = "";
@@ -507,7 +518,11 @@ export class CogmWindow extends ApplicationV2 {
     const d = draftList().find(x => x.id === id);
     if (!card || !d) return {};
     const edits = {};
-    card.querySelectorAll("[data-edit]").forEach(i => { edits[i.dataset.edit] = i.type === "number" ? Number(i.value) : i.value; });
+    card.querySelectorAll("[data-edit]").forEach(i => {
+      edits[i.dataset.edit] = i.type === "number" ? Number(i.value) : i.value;
+      // A difficulty the Storyteller changed is theirs: the system no longer works it out again.
+      if (i.dataset.edit === "difficulty" && i.dataset.sys !== undefined && Number(i.value) !== Number(i.dataset.sys)) edits.st_difficulty = true;
+    });
     Object.assign(d.args, edits);
     // The draft's title follows the edits (difficulty, dice).
     if ("difficulty" in edits || "dice" in edits) d.title = draftTitle(d.tool, d.args) ?? d.title;

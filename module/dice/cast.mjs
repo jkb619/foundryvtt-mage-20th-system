@@ -41,7 +41,12 @@ function castZoneNotes(zone) {
   return notes;
 }
 
-/** Compute the casting difficulty using the M20 rules (pp. 501-503). */
+/**
+ * Compute the casting difficulty using the M20 rules (pp. 501-503). Deliberately left out, as hints for the Storyteller:
+ * the optional Thresholds rule (M20 p. 387: difficulties over 9 held at 9 for extra successes; listed "by hand" in the
+ * Optional rules window) and the Victorian Heartland's +5 for overt workings in daylight (shown with the Territory in
+ * the Cast window). Neither changes this number; over 10 is handled by the core rule (dice/pool.mjs, overTenExtra).
+ */
 export function magickDifficulty({ highest, style, mods = 0, quintessence = 0, boost = 0 }) {
   const baseAdd = MTA.castingStyles[style]?.base ?? 3;
   const base = highest + baseAdd;
@@ -76,12 +81,26 @@ export function limitSpheres(asked, limit) {
 /** The most rolls a ritual can take: permanent Willpower + Arete (M20 p. 540). */
 export function ritualMaxRolls(s) { return (s?.willpower?.max ?? 0) + (s?.arete ?? 0); }
 
+/**
+ * The optional Victorian rule "Resonance instead of the Straits" (M20 Victorian Age pp. 133-134): a successful Uncanny or
+ * Catastrophic casting gives the caster 1 dot of Resonance (the rule says a dot, for either style) in place of its Straits.
+ * Elegant castings, failures and botches give none (they keep their Straits, see paradoxGained).
+ */
+export function victorianResonanceDots(style, outcome) {
+  return victorianResonance() && outcome === "success" && (style === "vulgar" || style === "witnessed") ? 1 : 0;
+}
+
 /** Paradox gained from one casting (M20 pp. 546-547; Revised option p. 550). */
 export function paradoxGained({ style, highest, outcome }) {
   if (isVictorian()) {
     // M20 Victorian Age pp. 130-131: Elegant 0 (botch 1); Uncanny 1 (botch 1 + highest); Catastrophic 2 (botch 2 + 2 x highest).
     if (outcome === "botch") return style === "coincidental" ? 1 : style === "vulgar" ? 1 + highest : 2 + 2 * highest;
-    if (style === "coincidental" || outcome !== "success" || victorianResonance()) return 0;
+    if (style === "coincidental") return 0;
+    // A failed Uncanny or Catastrophic casting (not a botch): the book gives no number, and Paradox rules apply to the
+    // Straits unless noted (p. 133), so it gains 1 point, as a failed vulgar Effect gains 1 Paradox in M20 (p. 501).
+    // The Resonance option (pp. 133-134) covers successes only, so a failure still takes its point.
+    if (outcome !== "success") return 1;
+    if (victorianResonance()) return 0;
     return style === "vulgar" ? 1 : 2;
   }
   const revised = setting("paradoxRule") === "revised";
@@ -594,9 +613,9 @@ export async function castMagick(actor, opts = {}) {
   // Going back in time stacks the Paradox (M20 p. 522).
   const basePx = gained;
   if (gained > 0 && c.back.times > 1) gained *= c.back.times;
-  // A Flux State Territory doubles the Straits (M20 Victorian Age p. 138); the optional rule trades them for Resonance.
+  // A Flux State Territory doubles the Straits (M20 Victorian Age p. 139); the optional rule trades them for Resonance.
   if (gained > 0 && sceneTerritory() === "flux") gained *= 2;
-  const resonanceInstead = victorianResonance() && r.outcome === "success" && form.style !== "coincidental";
+  const resonanceDots = victorianResonanceDots(form.style, r.outcome);
   const lines = [];
   const extras = `${c.fast ? t("MTA20.Cast.Card.InclFast") : ""}${c.q ? t("MTA20.Cast.Card.MinusQuintessence", { n: c.q }) : ""}${c.boost ? t("MTA20.Cast.Card.MinusViolence", { n: c.boost }) : ""}`;
   lines.push(`<li>${t("MTA20.Cast.Card.Difficulty", { base: c.base, mods: `${c.capped >= 0 ? "+" : ""}${c.capped}`, extras, diff: r.requestedDifficulty })}</li>`);
@@ -609,7 +628,7 @@ export async function castMagick(actor, opts = {}) {
   if (c.cut.length) lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Card.LimitedByWillpower", { list: limitText(c.cut), wp: wpLimit, arete: areteWord, rating: s.arete })}</li>`);
   if (c.q) lines.push(`<li>${t("MTA20.Cast.Card.QuintessenceSpent", { n: c.q })}</li>`);
   if (r.willpower) lines.push(`<li>${t("MTA20.Cast.Card.WillpowerSpent")}</li>`);
-  if (resonanceInstead) lines.push(`<li class="mta-paradox">${form.style === "witnessed" ? t("MTA20.Cast.Card.ResonanceOther", { n: 2 }) : t("MTA20.Cast.Card.ResonanceOne", { n: 1 })}</li>`);
+  if (resonanceDots) lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Card.ResonanceOne", { n: resonanceDots })}</li>`);
   if (gained > 0) {
     const auto = setting("autoParadox");
     if (auto) await actor.addParadox(gained);

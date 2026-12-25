@@ -27,9 +27,20 @@ const effect = {
   title: "Forgotten Footsteps", summary: "The guard's memory of the intruders blurs, and the fire door's lock simply gives.",
   spheres: [{ sphere: "mind", rank: 3, purpose: "Erase a short recent memory" }, { sphere: "matter", rank: 2, purpose: "Shift the lock's tumblers" }],
   style: "coincidental", style_reason: "Guards misremember things and locks fail.", coincidental_version: "",
-  suggested_successes: 3, successes: "Three successes erase the last few minutes cleanly.", duration_and_range: "Touch or line of sight; permanent for the memory.",
+  difficulty: 6, suggested_successes: 3, successes: "Three successes erase the last few minutes cleanly.", duration_and_range: "Touch or line of sight; permanent for the memory.",
   quintessence_needed: false, quintessence_note: "", focus_suggestions: "A whispered patter and a flourish of a card.",
   alternatives: [{ spheres: "Mind 2", note: "Just make him look away for a moment." }], feasible: true, feasibility_note: "", rules_notes: "Mind 3 affects another's thoughts (M20 p. 524)."
+};
+
+// A deliberately wrong translation (for the rules guardrails): healing and teleporting with neither Life nor
+// Correspondence 3, and difficulty 5 where Correspondence 2 vulgar is 6 by the rules. Asked for with "Patch and Pull test".
+const wrongEffect = {
+  title: "Patch and Pull", summary: "Pip's gunshot wound closes and the two of them blink home.",
+  spheres: [{ sphere: "correspondence", rank: 2, purpose: "Reach home" }, { sphere: "prime", rank: 2, purpose: "Fuel the working" }],
+  style: "vulgar", style_reason: "Wounds don't close and people don't vanish in front of anyone.", coincidental_version: "",
+  difficulty: 5, suggested_successes: 3, successes: "Three successes close the wound and make the jump.", duration_and_range: "Touch; home.",
+  quintessence_needed: false, quintessence_note: "", focus_suggestions: "A field dressing and a house key.",
+  alternatives: [], feasible: true, feasibility_note: "", rules_notes: ""
 };
 
 const tarotJournal = { title: "The Chantry Under Siege", summary: "A week of pressure on the cabal's Chantry, ending in a chance to set things right.",
@@ -48,7 +59,7 @@ const vehicleItem = { type: "vehicle", name: "Mock Courier Van", description: "A
   armor: { rating: 0, penalty: 0, soaks: "lethal" }, wonder: { kind: "talisman", rating: 0, arete: 0, spheres: Object.fromEntries(["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"].map(k => [k, 0])), quintessence: 0, technocratic: false, vulgar: false },
   gear: { quantity: 0 }, vehicle: { cls: "truck", skill: "drive", safe: "60", max: "110", maneuver: 5, crew: 1, passengers: 2, durability: 4, sides: 0, structure: 7, exposed: false, weapons: "" } };
 
-function answerFor(schema) {
+function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
   if ("paragraphs" in p) return { paragraphs: ["A battered brass lighter, warm to the touch even in the cold.", "It catches on the first strike, every time, and the flame leans toward whoever is lying."] };
   if ("narration" in p) return { narration: "You step out of the rain into a hum of dryers. The fluorescent tubes buzz and stutter, and every machine is turning, though no one is here." };
@@ -85,7 +96,7 @@ function answerFor(schema) {
   if ("quintessence" in p && "kind" in p) return tarotWonder;
   if ("hooks" in p && "reading" in p) return tarotReading;
   if ("attributes" in p) return character;
-  if ("style_reason" in p) return effect;
+  if ("style_reason" in p) return /Patch and Pull test/i.test(hint) ? wrongEffect : effect;
   return { ok: true };
 }
 
@@ -147,7 +158,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
       if (body.generationConfig?.responseModalities?.includes("IMAGE"))
         return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG } }] }, finishReason: "STOP" }] }));
-      const data = answerFor(body.generationConfig?.responseJsonSchema);
+      const data = answerFor(body.generationConfig?.responseJsonSchema, JSON.stringify(body.contents ?? ""));
       return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(data) }] }, finishReason: "STOP" }],
         usageMetadata: { promptTokenCount: 5000, cachedContentTokenCount: 3000, candidatesTokenCount: 600, thoughtsTokenCount: 200 }, modelVersion: req.url.split("/models/")[1].split(":")[0] }));
     }
@@ -156,19 +167,29 @@ const server = http.createServer((req, res) => {
       const last = body.messages?.at(-1);
       const answered = Array.isArray(last?.content) && last.content.some(b => b.type === "tool_result");
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
-      const content = answered ? [{ type: "text", text: "Drafted a short narration for you." }]
+      // "[mock:rules:<character>]": the rules guardrails' case. A roll request whose difficulty is wrong (9, where the
+      // standard 6 plus Heavy rain +1 is 7) and uncited, and three rulings: cited, uncited, and a Storyteller's call.
+      const firstUser = [...(body.messages ?? [])].reverse().find(m => m.role === "user" && (typeof m.content === "string" || m.content?.some?.(b => b.type === "text")));
+      const asked = typeof firstUser?.content === "string" ? firstUser.content : (firstUser?.content ?? []).filter(b => b.type === "text").map(b => b.text).join(" ");
+      const rules = /\[mock:rules:([^\]]+)\]/.exec(asked);
+      const content = answered ? [{ type: "text", text: rules ? "Drafted the roll and gave three rulings." : "Drafted a short narration for you." }]
+        : rules ? [{ type: "text", text: "Here's the roll and my rulings." },
+          { type: "tool_use", id: "toolu_mock_roll", name: "request_roll", input: { character: rules[1], traits: ["Perception", "Alertness"], difficulty: 9, modifiers: [{ label: "Heavy rain", value: 1 }], reason: "Spot the watcher on the roof", source: "" } },
+          { type: "tool_use", id: "toolu_mock_cited", name: "give_ruling", input: { question: "Casting difficulty", ruling: "Highest Sphere + 3 coincidental, + 4 vulgar, + 5 vulgar with witnesses.", source: "Mage Reference: Magick › Difficulty" } },
+          { type: "tool_use", id: "toolu_mock_judge", name: "give_ruling", input: { question: "Does the rain hide the sigil?", ruling: "I'd say the rain washes the chalk sigil away within a scene.", source: "" } },
+          { type: "tool_use", id: "toolu_mock_st", name: "give_ruling", input: { question: "Is the lock trick coincidental?", ruling: "I'd call it coincidental: locks fail.", source: "", storyteller_call: true } }]
         : [{ type: "text", text: "Here's a line for the table." }, { type: "tool_use", id: "toolu_mock1", name: "narrate", input: { text: "Rain drums on the laundromat's windows." } }];
       return res.end(JSON.stringify({ id: "msg_mock", type: "message", role: "assistant", model: body.model, stop_reason: answered ? "end_turn" : "tool_use", stop_details: null, content,
         usage: { input_tokens: 900, output_tokens: 120, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }));
     }
     if (req.url.endsWith("/v1/messages")) {
-      const data = answerFor(body.output_config?.format?.schema);
+      const data = answerFor(body.output_config?.format?.schema, JSON.stringify(body.messages ?? ""));
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
       return res.end(JSON.stringify({ id: "msg_mock", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_details: null,
         content: [{ type: "text", text: JSON.stringify(data) }], usage: { input_tokens: 1200, output_tokens: 900, cache_read_input_tokens: 5400, cache_creation_input_tokens: 0, output_tokens_details: { thinking_tokens: 400 } } }));
     }
     if (req.url.endsWith("/responses")) {
-      const data = answerFor(body.text?.format?.schema);
+      const data = answerFor(body.text?.format?.schema, JSON.stringify(body.input ?? ""));
       const delay = Number(process.env.MOCK_DELAY_MS || 0);
       setTimeout(() => {
         if (res.destroyed) return;

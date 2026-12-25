@@ -9,6 +9,7 @@ import { AiSettingsApp } from "../ai/settings.mjs";
 import { isVictorian, sceneTerritory, TERRITORIES } from "../era.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
+import { checkMagickDifficulty, effectFitFlags } from "../rules/guardrails.mjs";
 
 /** What each style is called in this world's era. */
 const styleNames = () => isVictorian()
@@ -127,9 +128,13 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const highest = Math.max(0, ...Object.values(levels));
       const style = this.styleChoice ?? this.#defaultStyle(r);
       const d = magickDifficulty({ highest, style, mods: 0, quintessence: 0 });
+      // The system's number, not the AI's: the difficulty is worked out again for the style the AI chose, and a note
+      // says so when the AI gave another. The Sphere check flags Spheres that can't do what the Effect describes.
+      const guard = checkMagickDifficulty({ spheres: levels, style: this.#defaultStyle(r), claimed: r.difficulty });
+      const fitFlags = this.#fitFlags();
       const lacking = actor ? MTA.spheres.filter(k => levels[k] > actor.system.spheres[k].value) : [];
       view = {
-        ...r, levels, highest, style, styleLabel: styleLabel(style), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyLine: t(isVictorian() ? "MTA20.Translator.MakeElegant" : "MTA20.Translator.MakeCoincidental"), difficulty: d.diff, extra: overTenExtra(d.diff),
+        ...r, levels, highest, style, styleLabel: styleLabel(style), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyLine: t(isVictorian() ? "MTA20.Translator.MakeElegant" : "MTA20.Translator.MakeCoincidental"), difficulty: d.diff, extra: overTenExtra(d.diff), diffNote: guard.note, fitFlags,
         sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && MTA.sphereTechLabels[x.sphere]) || MTA.sphereLabels[x.sphere],
           known: actor ? actor.system.spheres[x.sphere]?.value ?? 0 : null, short: actor ? (actor.system.spheres[x.sphere]?.value ?? 0) < x.rank : false })),
         formula: (r.spheres ?? []).map(x => `${MTA.sphereLabels[x.sphere]} ${x.rank}`).join(" + "),
@@ -222,6 +227,12 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
     return `\n\nVictorian Age: judge the style by the Territory, not by witnesses. ${where} Use "coincidental" for Elegant and "vulgar" for Uncanny or Catastrophic; if the Effect as described would be Catastrophic, begin style_reason with "Catastrophic:". Write "Elegant", "Uncanny", "Catastrophic" and "the Straits" in your text, never "coincidental", "vulgar" or "Paradox".`;
   }
 
+  /** The Sphere check: what the Effect's words need that its Spheres lack (flags only). */
+  #fitFlags() {
+    const r = this.result;
+    return r ? effectFitFlags(`${this.description}\n${r.title ?? ""}\n${r.summary ?? ""}`, this.#levels()) : [];
+  }
+
   #levels() {
     const levels = Object.fromEntries(MTA.spheres.map(k => [k, 0]));
     for (const x of this.result?.spheres ?? []) if (x.sphere in levels) levels[x.sphere] = Math.max(levels[x.sphere], Math.max(1, Math.min(5, x.rank | 0)));
@@ -285,6 +296,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       (r.duration_and_range ? `<p><b>${t("MTA20.Translator.DurationRange")}</b> ${esc(r.duration_and_range)}</p>` : "") +
       (r.quintessence_needed ? `<p><b>${t("MTA20.Translator.Quintessence")}</b> ${esc(r.quintessence_note)}</p>` : "") +
       (r.rules_notes ? `<p><em>${esc(r.rules_notes)}</em></p>` : "") +
+      this.#fitFlags().map(f => `<p class="mta-warn"><b>${t("MTA20.Guard.Fit.Heading")}:</b> ${esc(f.text)}</p>`).join("") +
       `<p class="mta-ref"><em>${t("MTA20.Translator.Rote.DraftedFrom", { description: esc(this.description) })}</em></p>`;
     return { name: r.title, type: "rote", img: "systems/mta20/assets/icons/rote.svg",
       system: { spheres: this.#levels(), style: r.style === "vulgar" && r.coincidental_version ? "either" : r.style, successes: r.successes, instruments: r.focus_suggestions, description: desc } };

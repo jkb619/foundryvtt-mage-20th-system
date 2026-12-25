@@ -24,6 +24,7 @@
       <div class="mta-tr-style">
         {{#each styles}}<a class="mta-btn small {{#if (mtaEq @key ../view.style)}}active{{/if}}" data-action="style" data-style="{{@key}}">{{this}}</a>{{/each}}
       </div>
+      <p class="mta-hint mta-guard-style">{{localize "MTA20.Guard.Translator.StyleCall"}}</p>
       <p><b>{{localize "MTA20.Translator.AsDescribed" style=view.styleLabel}}</b> {{view.reason}}</p>
       {{#if view.coincidental_version}}<p><b>{{view.easyLine}}</b> {{view.coincidental_version}}</p>{{/if}}
       <div class="mta-magick-summary">
@@ -33,6 +34,8 @@
         <div><span>{{localize "MTA20.Translator.Summary.Pool"}}</span><b>{{#if view.pool}}{{view.pool}}{{else}}–{{/if}}</b><small>{{localize "MTA20.Translator.Summary.Arete"}}</small></div>
         <div class="paradox"><span>{{localize "MTA20.Translator.Summary.Paradox"}}</span><b>{{view.paradoxOk}} / {{view.paradoxBotch}}</b><small>{{localize "MTA20.Translator.Summary.SuccessBotch"}}</small></div>
       </div>
+      {{#if view.diffNote}}<p class="mta-warn mta-guard-note" data-guard="difficulty"><i class="fa-solid fa-scale-balanced"></i> {{view.diffNote}}</p>{{/if}}
+      {{#if view.fitFlags.length}}<div class="mta-warn mta-guard-fit" data-guard="fit"><b><i class="fa-solid fa-triangle-exclamation"></i> {{localize "MTA20.Guard.Fit.Heading"}}</b><ul>{{#each view.fitFlags}}<li data-fit="{{id}}">{{text}}</li>{{/each}}</ul><small>{{localize "MTA20.Guard.Fit.Hint"}}</small></div>{{/if}}
       <p class="mta-hint">{{localize "MTA20.Translator.DifficultyHint"}}</p>
       {{#if view.successes}}<p><b>{{localize "MTA20.Translator.SuccessesLabel"}}</b> {{view.successes}}</p>{{/if}}
       {{#if view.duration_and_range}}<p><b>{{localize "MTA20.Translator.DurationRange"}}</b> {{view.duration_and_range}}</p>{{/if}}

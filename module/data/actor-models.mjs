@@ -147,7 +147,7 @@ export class SorcererData extends CharacterData {
       casting: new F.SchemaField({ attribute: str("intelligence"), affinity: str() }),
       style: str("hedge"),
       quintessence: int(0, 0, 20),
-      hung: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), path: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str() }))
+      hung: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), path: str(), ritual: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str() }))
     };
   }
 }

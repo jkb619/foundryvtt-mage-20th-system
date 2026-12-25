@@ -80,7 +80,11 @@
     },
     {
       "name": "lookup_rule",
-      "description": "Look up a rule: the system's Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references."
+      "description": "Look up a rule: the system's Mage Reference tables (combat modifiers, maneuvers, weapons, magick charts, difficulties...) and the Storyteller's own rulebooks if their PDF library is set up. Returns sections with page references; each has a cite to give as the source of a ruling."
+    },
+    {
+      "name": "give_ruling",
+      "description": "Give the Storyteller a rules ruling, whispered with its source, or labelled a Judgement call when it has none. Calls the book leaves to the Storyteller (coincidental or vulgar, witnesses, what's plausible) are shown as the AI's view, for them to decide."
     },
     {
       "name": "narrate",

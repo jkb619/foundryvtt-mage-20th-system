@@ -800,6 +800,598 @@ test("time travel: a traveller's personal time follows the time lived, not the c
   });
 });
 
+/* ======================================================================================================== */
+/*  M20 Sorcerer (printed page = PDF page - 1). Hedge magic, psychic phenomena, creation and experience.    */
+/* ======================================================================================================== */
+const So = await import("../module/dice/sorcery.mjs");
+const Cr = await import("../module/rules/creation.mjs");
+const Exp = await import("../module/rules/experience.mjs");
+const { OPTIONAL_RULES } = await import("../module/rules/optional-rules-data.mjs");
+const SC = MTA.sorcerer;
+const optRule = id => OPTIONAL_RULES.find(r => r.id === id);
+
+/* ---------------- hedge magic: the Path roll (M20 Sorcerer pp. 8, 12-16) ---------------- */
+test("Sorcerer: a Path roll is at the spell's level + 4 (M20 Sorcerer p. 12)", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(level => So.pathDifficulty({ level }).diff), [5, 6, 7, 8, 9]);
+  assert.equal(So.pathDifficulty({ level: 2, base: 7 }).diff, 7, "a ritual with its own difficulty keeps it");
+});
+test("Sorcerer: Numina never bring a difficulty below 3 (M20 Sorcerer p. 8)", () => {
+  assert.equal(So.pathDifficulty({ level: 1, quint: 10, mod: -3 }).diff, 3);
+  assert.equal(So.phenomenonDifficulty({ level: 1, mod: -5 }), 3);
+  assert.equal(SC.floor, 3);
+});
+test("Sorcerer: the spell's level is its highest Aspect, and every Aspect dot costs a success (M20 Sorcerer p. 13)", () => {
+  assert.deepEqual(So.spellCost({ dots: [3, 1, 2] }), { level: 3, cost: 6 });
+  assert.deepEqual(So.spellCost({ dots: [0, 2, 0] }), { level: 2, cost: 2 }, "an Aspect left at zero costs nothing");
+});
+test("Sorcerer: optional Simplified Aspects, one success per Aspect at the Path rating; off by default (M20 Sorcerer p. 14)", async () => {
+  // The Cast window sets every Aspect ticked to the usable Path rating, then counts Aspects, not dots.
+  assert.deepEqual(So.spellCost({ dots: [4, 4, 4], simple: true }), { level: 4, cost: 3 });
+  assert.equal(Opt.ruleOn("hedge-simplified-aspects"), false);
+  await withSettings({ sorcSimplifiedAspects: true }, () => assert.equal(Opt.ruleOn("hedge-simplified-aspects"), true));
+  assert.equal(optRule("hedge-simplified-aspects").page, "p. 14");
+});
+test("Sorcerer: rituals keep their level; the three ritual boosts (M20 Sorcerer p. 14)", () => {
+  // Bonus successes equal to the Path Ability, once one success is rolled.
+  assert.deepEqual(So.spellCost({ dots: [3, 2], ritual: { level: 3, boost: "successes" }, ability: 3 }), { level: 3, cost: 2 });
+  assert.equal(So.spellCost({ dots: [1, 1], ritual: { level: 2, boost: "successes" }, ability: 4 }).cost, 1, "at least one success is still needed");
+  // A unique effect needs the successes the ritual names, whatever the Aspects.
+  assert.deepEqual(So.spellCost({ dots: [], ritual: { level: 4, boost: "unique", successes: 3 } }), { level: 4, cost: 3 });
+  // As if one rank higher: the Aspects cost as usual (the Cast window lets them go one dot past the rating).
+  assert.deepEqual(So.spellCost({ dots: [4, 1], ritual: { level: 3, boost: "rank" } }), { level: 3, cost: 5 });
+  assert.equal(Object.keys(SC.ritualBoosts).join(), "rank,successes,unique");
+});
+test("Sorcerer: Sleeper witnesses take 1 to 5 successes away (M20 Sorcerer p. 15 chart)", () => {
+  const loss = [0, 1, 2, 5, 6, 10, 20, 100, 101, 5000].map(So.witnessLoss);
+  assert.deepEqual(loss, [0, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  // The chart jumps from 6-10 to 20-100; the system counts 11-19 witnesses like 6-10.
+  assert.deepEqual([11, 15, 19].map(So.witnessLoss), [3, 3, 3]);
+  assert.deepEqual(SC.witnesses.map(w => w.loss), [0, 1, 2, 3, 4, 5], "the Cast window's six choices");
+});
+test("Sorcerer: Quintessence lowers a Path roll by 1 per two points (M20 Sorcerer p. 15)", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(quint => So.pathDifficulty({ level: 4, quint }).diff), [8, 8, 7, 7, 6, 6]);
+});
+test("Sorcerer: every two hung spells add +1 difficulty, to Path rolls and to psychic phenomena (M20 Sorcerer p. 15)", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(hung => So.pathDifficulty({ level: 2, hung }).diff), [6, 6, 7, 7, 8, 8]);
+  assert.equal(So.phenomenonDifficulty({ level: 2, hung: 2 }), 6);
+});
+test("Sorcerer: a spell takes a turn per level; fast casting is +1 per turn saved (M20 Sorcerer pp. 12, 15)", () => {
+  assert.deepEqual(So.fastCasting(4), { fast: 0, turns: 4 });
+  // The book's examples: Conveyance 3 in a single turn is +2, Hellfire 5 is +4.
+  assert.deepEqual(So.fastCasting(3, 2), { fast: 2, turns: 1 });
+  assert.equal(So.pathDifficulty({ level: 3, fast: So.fastCasting(3, 2).fast }).diff, 9);
+  assert.equal(So.pathDifficulty({ level: 5, fast: So.fastCasting(5, 4).fast }).diff, 13);
+  // A spell can't be cast in less than a turn: asking to save more turns than there are costs no more.
+  assert.deepEqual(So.fastCasting(2, 4), { fast: 1, turns: 1 });
+  assert.deepEqual(So.fastCasting(1, 3), { fast: 0, turns: 1 });
+});
+test("Sorcerer: a casting costs 1 Willpower; Maelstroms 1 per level; hanging it 1 more (M20 Sorcerer pp. 12, 15, 38)", () => {
+  assert.equal(So.castingWillpower({ level: 4 }), 1);
+  assert.equal(So.castingWillpower({ level: 4, wpPerLevel: true }), 4);
+  assert.equal(So.castingWillpower({ level: 2, hang: true }), 2);
+  // Our reading of p. 15: hanging a spell is a Willpower point on top of the casting's own.
+  assert.equal(So.castingWillpower({ level: 3, wpPerLevel: true, hang: true, extraWp: true }), 5, "the automatic-success point is counted too");
+});
+test("Sorcerer: the general Aspects and their five steps (M20 Sorcerer pp. 13-14)", () => {
+  assert.deepEqual(Object.keys(SC.aspects), ["area", "damage", "distance", "duration", "targets", "metaphysical", "passengers", "range", "sympathy", "speed", "weight"]);
+  for (const [k, a] of Object.entries(SC.aspects)) assert.equal(a.scale.length, 5, k);
+  assert.deepEqual(SC.aspects.area.scale.map(s => Number(s.match(/\d+/)[0])), [1, 3, 6, 12, 25], "a radius in feet");
+  assert.match(SC.aspects.area.scale[0], /radius/);
+  assert.deepEqual(SC.aspects.damage.scale.map(s => Number(s.match(/\d+/)[0])), [2, 4, 6, 8, 10], "two lethal dice a dot");
+  assert.match(SC.aspects.damage.note, /2 extra successes make it aggravated/);
+  assert.match(SC.aspects.range.scale[4], /150 feet/);
+  assert.match(SC.aspects.weight.scale[3], /1,000 pounds/);
+  assert.equal(SC.aspects.targets.scale[2], "up to 10");
+});
+test("Sorcerer: the optional complications cite their pages (M20 Sorcerer pp. 14-16)", () => {
+  const pages = Object.fromEntries(OPTIONAL_RULES.filter(r => r.book === "M20 Sorcerer").map(r => [r.id, r.page]));
+  assert.deepEqual(pages, { "hedge-simplified-aspects": "p. 14", "hedge-countermagic": "pp. 14-15", "hedge-hanging-spells": "p. 15",
+    "hedge-witness-penalty": "p. 15", "hedge-quintessence": "p. 15", "hedge-fast-casting": "pp. 15-16", "hedge-teamwork": "p. 16" });
+  assert.match(optRule("hedge-countermagic").mechanics, /diff 8/);
+  assert.match(optRule("hedge-teamwork").mechanics, /success = -1 difficulty, botch = \+2/);
+  assert.match(optRule("hedge-hanging-spells").mechanics, /Every 2 spells held = \+1 difficulty/);
+});
+
+/* ---------------- psychic phenomena (M20 Sorcerer pp. 8, 54) ---------------- */
+test("Sorcerer: a phenomenon rolls Willpower at the level used + 3 (M20 Sorcerer p. 54)", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(level => So.phenomenonDifficulty({ level })), [4, 5, 6, 7, 8]);
+});
+test("Sorcerer: phenomena are capped at half Willpower, rounded down (M20 Sorcerer p. 54)", () => {
+  assert.equal(So.phenomenonCap(3, 1), 0, "Willpower 1: no phenomena at all");
+  assert.deepEqual([5, 6, 7, 9, 10].map(wp => So.phenomenonCap(5, wp)), [2, 3, 3, 4, 5]);
+  assert.equal(So.phenomenonCap(2, 10), 2, "the rating itself is the other limit");
+});
+test("Sorcerer: the book's 21 Paths and 22 phenomena (M20 Sorcerer p. 3 contents)", () => {
+  assert.equal(SC.pathNames.length, 21); assert.equal(new Set(SC.pathNames).size, 21);
+  assert.equal(SC.phenomenonNames.length, 22); assert.equal(new Set(SC.phenomenonNames).size, 22);
+  assert.ok(SC.pathNames.includes("Summoning, Binding, and Warding") && SC.phenomenonNames.includes("Psychoportation"));
+  // Each Path's usual Ability, for random sorcerers; Oneiromancy's is the secondary Lucid Dreaming, added by the generator.
+  for (const p of SC.pathNames) assert.ok(p === "Oneiromancy" ? !SC.pathAbility[p] : MTA.abilityLabels[SC.pathAbility[p]], `${p} has a usual Ability`);
+});
+
+/* ---------------- creating and advancing sorcerers (M20 Sorcerer pp. 103-106) ---------------- */
+test("Sorcerer: creation is 6/4/3, 11/7/4 (none above 3), 5 Backgrounds, 5 Numina, Willpower 5, 21 freebies (M20 Sorcerer pp. 104-105)", () => {
+  assert.deepEqual(SC.creation, { attributes: [6, 4, 3], abilities: [11, 7, 4], abilityCap: 3, backgrounds: 5, numina: 5, willpower: 5, freebies: 21 });
+  const T = Cr.TEMPLATES.sorcerer;
+  assert.deepEqual([T.attr, T.abil, T.abilCap, T.backgrounds, T.paths, T.willpower, T.freebies, T.spheres, T.arete],
+    [[6, 4, 3], [11, 7, 4], 3, 5, 5, 5, 21, 0, 0], "the Character Builder's template says the same");
+  assert.equal(Cr.blankSpec("sorcerer").willpower, 5);
+});
+test("Sorcerer: freebie costs: Attribute 5, Ability 2, Path or phenomenon 7, ritual 3, Background 1, Willpower 1 (M20 Sorcerer p. 105)", () => {
+  assert.deepEqual(SC.freebies, { attribute: 5, ability: 2, numina: 7, ritual: 3, background: 1, willpower: 1 });
+  const C = Cr.COSTS;
+  assert.deepEqual([C.attribute, C.ability, C.path, C.ritual, C.background, C.willpower], [5, 2, 7, 3, 1, 1]);
+});
+test("Sorcerer: experience chart (M20 Sorcerer p. 105)", () => {
+  assert.deepEqual(SC.xp, { newAbility: 3, newNumina: 7, secondaryNumina: 21, willpower: 1, ability: 2, affinityPath: 6, attribute: 4, numina: 7, background: 3 });
+  // The shared raises a sorcerer pays on the sheet match the chart.
+  assert.deepEqual([[ "attribute", 3, 4], ["ability", 0, 1], ["ability", 2, 3], ["willpower", 5, 6], ["background", 2, 3]].map(([k, a, b]) => Exp.costBetween(k, a, b)), [12, 3, 4, 5, 6]);
+});
+test("Sorcerer: the Backgrounds a sorcerer may take, by alignment, and Artifact (M20 Sorcerer pp. 104, 106)", () => {
+  for (const b of ["Allies", "Arcane", "Cloaking", "Familiar", "Companion", "Totem", "Artifact"]) assert.ok(SC.backgrounds.includes(b), b);
+  for (const b of ["Avatar", "Dream", "Node", "Wonder"]) assert.ok(!SC.backgrounds.includes(b), `${b} isn't open to every sorcerer`);
+  assert.deepEqual(SC.backgroundsTradition, ["Chantry", "Node", "Retainers", "Sanctum"]);
+  assert.deepEqual([...SC.backgroundsTechnocracy].sort(), ["Construct", "Enhancement", "Hypercram", "Laboratory", "Node", "Requisitions", "Secret Weapons"]);
+});
+
+/** A sorcerer spec with its traits spent as the book allows (6/4/3, 11/7/4, 5 Backgrounds). */
+function sorcSpec({ paths = [{ name: "Fortune", value: 3 }, { name: "Alchemy", value: 2 }], phenomena = [], rituals = [], willpower = 5 } = {}) {
+  const s = Cr.blankSpec("sorcerer");
+  Object.assign(s.attributes, { strength: 4, dexterity: 3, stamina: 2, charisma: 3, manipulation: 2, appearance: 2, intelligence: 3, wits: 2, perception: 1 });
+  const ab = Object.values(MTA.abilities);
+  const fill = (keys, n) => { for (const k of keys) { const v = Math.min(3, n); s.abilities[k] = v; n -= v; if (!n) break; } };
+  fill(ab[0], 11); fill(ab[1], 7); fill(ab[2], 4);
+  s.backgrounds = [{ name: "Allies", value: 3 }, { name: "Library", value: 2 }];
+  return Object.assign(s, { paths, phenomena, rituals, willpower });
+}
+const freeRituals = (path, n) => Array.from({ length: n }, (_, i) => ({ name: `${path} rite ${i + 1}`, path, level: i + 1 }));
+test("Sorcerer creation: 5 Numina dots and a free ritual per Path dot cost nothing; more cost 7 and 3 (M20 Sorcerer pp. 104-105)", () => {
+  const base = Cr.analyze(sorcSpec({ rituals: [...freeRituals("Fortune", 3), ...freeRituals("Alchemy", 2)] }));
+  assert.equal(base.freebies.spent, 0, JSON.stringify(base.freebies.lines));
+  const more = Cr.analyze(sorcSpec({ paths: [{ name: "Fortune", value: 4 }, { name: "Alchemy", value: 2 }], rituals: [...freeRituals("Fortune", 3), ...freeRituals("Alchemy", 2)] }));
+  assert.equal(more.freebies.spent, 7, "a sixth Numina dot");
+  const extra = Cr.analyze(sorcSpec({ rituals: [...freeRituals("Fortune", 3), ...freeRituals("Alchemy", 2), { name: "Spare", path: "Alchemy", level: 1 }] }));
+  assert.equal(extra.freebies.spent, 3, "a sixth ritual");
+});
+test("Sorcerer creation: a ritual no higher than its Path, with every lower level first (M20 Sorcerer p. 104)", () => {
+  const tooHigh = Cr.analyze(sorcSpec({ rituals: [...freeRituals("Alchemy", 3)] }));
+  assert.ok(tooHigh.errors.length, "Alchemy 2 can't have a level 3 ritual");
+  const gap = Cr.analyze(sorcSpec({ rituals: [{ name: "Leap", path: "Fortune", level: 3 }] }));
+  assert.ok(gap.warnings.some(w => /level 1 ritual first/.test(w)), gap.warnings.join(" | "));
+  // Our reading: the ladder is counted over all the sorcerer's rituals, as the book doesn't say per Path.
+  const shared = Cr.analyze(sorcSpec({ rituals: [{ name: "A", path: "Alchemy", level: 1 }, { name: "B", path: "Fortune", level: 2 }] }));
+  assert.ok(!shared.warnings.some(w => /ritual first/.test(w)));
+});
+test("Sorcerer creation: one style of Numina; phenomena no higher than half Willpower (M20 Sorcerer pp. 54, 104)", () => {
+  const both = Cr.analyze(sorcSpec({ paths: [{ name: "Fortune", value: 3 }], phenomena: [{ name: "Telepathy", value: 2 }], rituals: freeRituals("Fortune", 3) }));
+  assert.ok(both.warnings.some(w => /learned with experience, not at creation/.test(w)));
+  const psychic = Cr.analyze(sorcSpec({ paths: [], phenomena: [{ name: "Telepathy", value: 3 }, { name: "Precognition", value: 2 }] }));
+  assert.ok(psychic.warnings.some(w => /Telepathy/.test(w)), "Telepathy 3 is above half of Willpower 5");
+  const willful = Cr.analyze(sorcSpec({ paths: [], phenomena: [{ name: "Telepathy", value: 3 }, { name: "Precognition", value: 2 }], willpower: 6 }));
+  assert.ok(!willful.warnings.some(w => /Telepathy/.test(w)), "Willpower 6 allows 3");
+});
+test("Sorcerer creation: the repair pass trims overspent Numina to the 21 freebies and keeps rituals within their Paths (M20 Sorcerer pp. 104-105)", () => {
+  foundry.utils.deepClone ??= o => structuredClone(o);
+  // Ten Numina dots: five more than the 5 free, 35 freebies, more than the 21 there are.
+  const over = sorcSpec({ paths: [{ name: "Fortune", value: 5 }, { name: "Alchemy", value: 5 }], rituals: [...freeRituals("Fortune", 5), ...freeRituals("Alchemy", 5)] });
+  assert.ok(Cr.analyze(over).freebies.remaining < 0);
+  const { spec } = Cr.repair(over);
+  const after = Cr.analyze(spec);
+  assert.ok(after.freebies.remaining >= 0, JSON.stringify(after.freebies));
+  assert.equal(spec.paths.reduce((t, p) => t + p.value, 0), 8, "three dots bought at 7 each");
+  const rating = n => spec.paths.find(p => p.name === n).value;
+  for (const r of spec.rituals) assert.ok(r.level <= rating(r.path), `${r.name} fits ${r.path} ${rating(r.path)}`);
+});
+
+/* ======================================================================================================== */
+/*  M20 Victorian Age (printed page = PDF page - 1). Elegant, Uncanny, Catastrophic; the Straits; Quiet.     */
+/* ======================================================================================================== */
+const Era = await import("../module/era.mjs");
+/** Run with the world set to the Victorian era and the era's tables applied, then put the tables back. */
+async function victorian(fn) {
+  const saved = structuredClone({ styles: MTA.castingStyles, en: MTA.en.castingStyles, computer: MTA.abilityLabels.computer, enComputer: MTA.en.abilityLabels.computer });
+  const hadDoc = globalThis.document.body;
+  globalThis.document.body = { classList: { add() {} } };
+  try {
+    return await withSettings({ era: "victorian" }, async () => { Era.registerEra(); return fn(); });
+  } finally {
+    for (const [k, v] of Object.entries(saved.styles)) Object.assign(MTA.castingStyles[k], v);
+    for (const [k, v] of Object.entries(saved.en)) Object.assign(MTA.en.castingStyles[k], v);
+    MTA.abilityLabels.computer = saved.computer; MTA.en.abilityLabels.computer = saved.enComputer;
+    globalThis.document.body = hadDoc;
+  }
+}
+test("Victorian: Elegant highest Sphere + 3, Uncanny + 4, Catastrophic + 5 (M20 Victorian Age p. 130)", async () => {
+  await victorian(() => {
+    assert.equal(Era.isVictorian(), true);
+    const st = MTA.castingStyles;
+    assert.deepEqual([st.coincidental.label, st.vulgar.label, st.witnessed.label], ["Elegant", "Uncanny", "Catastrophic"]);
+    // p. 130's summary gives Uncanny + 4 and p. 138 uses it; one line on p. 131 says + 3. The system follows + 4.
+    assert.deepEqual(["coincidental", "vulgar", "witnessed"].map(style => R.magickDifficulty({ highest: 3, style }).diff), [6, 7, 8]);
+  });
+  assert.equal(Era.isVictorian(), false);
+});
+test("Victorian: Finance takes Computer's place; Energy Weapons and Jetpack don't exist (M20 Victorian Age pp. 119-120)", async () => {
+  await victorian(() => {
+    assert.equal(MTA.abilityLabels.computer, "Finance");
+    for (const n of ["Computer", "Energy Weapons", "Jetpack"]) assert.equal(Era.anachronism(n), true, n);
+    assert.equal(Era.anachronism("Academics"), false);
+  });
+  assert.notEqual(MTA.abilityLabels.computer, "Finance");
+  assert.equal(Era.anachronism("Jetpack"), false, "a modern world keeps them");
+});
+test("Victorian: the Straits on a success: Elegant 0, Uncanny 1, Catastrophic 2 (M20 Victorian Age pp. 130-131)", async () => {
+  await withSettings({ era: "victorian" }, () => {
+    for (let h = 1; h <= 5; h++) {
+      const g = style => R.paradoxGained({ style, highest: h, outcome: "success" });
+      assert.deepEqual([g("coincidental"), g("vulgar"), g("witnessed")], [0, 1, 2]);
+    }
+  });
+});
+test("Victorian: the Straits on a botch: Elegant 1, Uncanny 1 + highest, Catastrophic 2 + 2 x highest (M20 Victorian Age pp. 130-131)", async () => {
+  await withSettings({ era: "victorian" }, () => {
+    for (let h = 1; h <= 5; h++) {
+      const g = style => R.paradoxGained({ style, highest: h, outcome: "botch" });
+      assert.deepEqual([g("coincidental"), g("vulgar"), g("witnessed")], [1, 1 + h, 2 + 2 * h]);
+    }
+  });
+  // In a modern world an Elegant (coincidental) botch is the highest Sphere instead (M20 p. 502).
+  assert.equal(R.paradoxGained({ style: "coincidental", highest: 4, outcome: "botch" }), 4);
+});
+test("Victorian: a failed (not botched) Uncanny or Catastrophic casting gives 1 Straits; a failed Elegant one 0 (M20 Victorian Age p. 133; M20 p. 501)", async () => {
+  // The book numbers successes and botches only; Paradox rules apply to the Straits unless noted (p. 133), and a failed
+  // vulgar Effect gains 1 Paradox in M20, so a failed Uncanny or Catastrophic casting gains 1, whatever its highest Sphere.
+  await withSettings({ era: "victorian" }, () => {
+    for (let h = 1; h <= 5; h++) {
+      assert.equal(R.paradoxGained({ style: "vulgar", highest: h, outcome: "failure" }), 1);
+      assert.equal(R.paradoxGained({ style: "witnessed", highest: h, outcome: "failure" }), 1);
+      assert.equal(R.paradoxGained({ style: "coincidental", highest: h, outcome: "failure" }), 0, "Elegant: nothing on a failure");
+    }
+  });
+  // The same as a modern failed vulgar Effect.
+  assert.equal(R.paradoxGained({ style: "vulgar", highest: 3, outcome: "failure" }), 1);
+  // The Resonance option covers successes only: a failure keeps its point.
+  await withSettings({ era: "victorian", victorianResonance: true }, () => assert.equal(R.paradoxGained({ style: "witnessed", highest: 3, outcome: "failure" }), 1));
+});
+test("Victorian optional: Resonance instead of the Straits for successful Uncanny or Catastrophic magick; botches unchanged (M20 Victorian Age pp. 133-134)", async () => {
+  assert.equal(Opt.ruleOn("va-resonance-instead-of-straits"), false);
+  await withSettings({ era: "victorian", victorianResonance: true }, () => {
+    assert.equal(Opt.ruleOn("va-resonance-instead-of-straits"), true);
+    assert.equal(R.paradoxGained({ style: "vulgar", highest: 3, outcome: "success" }), 0);
+    assert.equal(R.paradoxGained({ style: "witnessed", highest: 3, outcome: "success" }), 0);
+    assert.equal(R.paradoxGained({ style: "vulgar", highest: 3, outcome: "botch" }), 4);
+    assert.equal(R.paradoxGained({ style: "coincidental", highest: 3, outcome: "botch" }), 1);
+  });
+  // The option is the Victorian era's alone: a modern world with the setting left on still takes its Paradox.
+  await withSettings({ victorianResonance: true }, () => assert.equal(R.paradoxGained({ style: "vulgar", highest: 3, outcome: "success" }), 1));
+});
+test("Victorian optional: Resonance instead of the Straits is 1 dot for Uncanny and for Catastrophic; the card and the rule text say so (M20 Victorian Age p. 133)", async () => {
+  await withSettings({ era: "victorian", victorianResonance: true }, () => {
+    const dots = (style, outcome) => R.victorianResonanceDots(style, outcome);
+    assert.deepEqual([dots("coincidental", "success"), dots("vulgar", "success"), dots("witnessed", "success")], [0, 1, 1]);
+    assert.deepEqual([dots("vulgar", "failure"), dots("witnessed", "botch")], [0, 0], "failures and botches give no Resonance");
+    assert.match(game.i18n.format("MTA20.Cast.Card.ResonanceOne", { n: dots("witnessed", "success") }), /1 dot of Resonance/);
+  });
+  await withSettings({ era: "victorian" }, () => assert.equal(R.victorianResonanceDots("witnessed", "success"), 0, "off unless the option is on"));
+  assert.equal(enText("MTA20.Cast.Card.ResonanceOther"), undefined, "no 2-dot card text left");
+  assert.match(optRule("va-resonance-instead-of-straits").mechanics, /1 dot of fitting Resonance.*\(1 dot for either style\)/);
+  assert.match(enText("MTA20.Settings.victorianResonance.Hint"), /1 dot of Resonance/);
+});
+test("Victorian: rote cards speak of the Straits (M20 Victorian Age pp. 130-131)", async () => {
+  await withSettings({ era: "victorian" }, () => {
+    assert.equal(R.roteParadox("vulgar", 3).short, "uncanny · 1 Straits");
+    assert.equal(R.roteParadox("coincidental", 3).short, "elegant · botch 1");
+  });
+});
+test("Victorian: the five Territories, and a Flux State's d10 chart (M20 Victorian Age pp. 137-139)", () => {
+  assert.deepEqual(Object.keys(Era.TERRITORIES), ["", "heartland", "underworld", "edges", "wild", "flux"]);
+  const T = Era.TERRITORIES;
+  assert.match(T.heartland.hintEn, /highest Sphere \+ 5.*\(pp\. 137-138\)/);
+  assert.match(T.flux.hintEn, /doubled.*1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands.*\(pp\. 138-139\)/);
+  for (const k of ["heartland", "underworld", "edges", "wild", "flux"]) assert.equal(T[k].hint.replace(/\s+/g, " "), T[k].hintEn.replace(/\s+/g, " "), `${k}: English text matches`);
+});
+test("Victorian optional rules: pages, and Victorian Craft's successes from the vehicle chart (M20 Victorian Age pp. 133-175)", () => {
+  const pages = Object.fromEntries(OPTIONAL_RULES.filter(r => r.book === "M20 Victorian Age").map(r => [r.id, r.page]));
+  assert.deepEqual(pages, { "va-victorian-resonance": "p. 133", "va-resonance-instead-of-straits": "pp. 133-134", "va-alienism": "p. 159",
+    "va-teamwork-2": "p. 161", "va-military-tactics": "p. 163", "va-victorian-craft": "p. 164", "va-submarine-warfare": "p. 164",
+    "va-high-noon": "p. 170", "va-true-grit": "p. 170", "va-villain-master-plan-reversals": "pp. 174-175" });
+  // p. 164: Durability x Structure successes, an hour each; its two examples are vehicles from the M20 chart.
+  const ds = n => { const v = MTA.vehicleChart.find(x => x.name === n); return v.durability * v.structure; };
+  assert.equal(ds("Light motorcycle"), 6); assert.equal(ds("Riot tank"), 150);
+  assert.match(optRule("va-victorian-craft").mechanics, /10 x 15 = 150/);
+  assert.match(optRule("va-teamwork-2").mechanics, /spending 2 of the pooled successes/);
+  assert.match(optRule("va-submarine-warfare").mechanics, /Torpedo: difficulty 8, damage 30/);
+});
+
+/* ---------------- rules guardrails: the system checks the AI (module/rules/guardrails.mjs) ---------------- */
+const GR = await import("../module/rules/guardrails.mjs");
+test("guardrails: a casting's difficulty is the system's, with a note when the AI said another (M20 pp. 501-503)", () => {
+  const ok = GR.checkMagickDifficulty({ spheres: [{ sphere: "forces", rank: 3 }], style: "vulgar", claimed: 7 });
+  assert.equal(ok.diff, 7); assert.equal(ok.differs, false); assert.equal(ok.note, "");
+  const w = GR.checkMagickDifficulty({ spheres: [{ sphere: "forces", rank: 3 }, { sphere: "prime", rank: 2 }], style: "witnessed", claimed: 7 });
+  assert.equal(w.diff, 8); assert.equal(w.differs, true);
+  assert.equal(w.note, "The AI said difficulty 7; by the rules it's 8 (Forces 3, vulgar, witnessed).");
+  // The highest Sphere sets it, whatever order the AI listed them in; coincidental is highest + 3.
+  assert.equal(GR.checkMagickDifficulty({ spheres: { mind: 1, life: 2 }, style: "coincidental", claimed: 4 }).diff, 5);
+  // Modifiers are capped at ±3; no number from the AI means no note.
+  const m = GR.checkMagickDifficulty({ spheres: { matter: 2 }, style: "coincidental", mods: 5 });
+  assert.equal(m.diff, 8); assert.equal(m.note, ""); assert.match(m.why, /\+3 modifiers/);
+});
+test("guardrails: Quintessence lowers the recomputed difficulty, at most 3 below the base and never below 3 (M20 p. 502)", () => {
+  assert.equal(GR.checkMagickDifficulty({ spheres: { forces: 3 }, style: "vulgar", quintessence: 2 }).diff, 5);
+  const most = GR.checkMagickDifficulty({ spheres: { forces: 3 }, style: "vulgar", quintessence: 5, claimed: 2 });
+  assert.equal(most.diff, 4);
+  assert.equal(most.note, "The AI said difficulty 2; by the rules it's 4 (Forces 3, vulgar, −3 Quintessence (of 5 spent; the rest doesn't count)).");
+  const floor = GR.checkMagickDifficulty({ spheres: { forces: 1 }, style: "coincidental", quintessence: 3, claimed: 1 });
+  assert.equal(floor.diff, 3); assert.match(floor.note, /by the rules it's 3 \(Forces 1, coincidental, −1 Quintessence/);
+});
+test("guardrails: over 10, the recomputed casting says it's rolled at 10 with extra successes (M20 p. 503)", () => {
+  const r = GR.checkMagickDifficulty({ spheres: { forces: 5 }, style: "witnessed", mods: 3, claimed: 10 });
+  assert.equal(r.diff, 13); assert.equal(r.extra, 3);
+  assert.equal(r.note, "The AI said difficulty 10; by the rules it's 13 (Forces 5, vulgar, witnessed, +3 modifiers, rolled at 10, needs 3 more successes).");
+  const one = GR.checkMagickDifficulty({ spheres: { spirit: 5 }, style: "witnessed", mods: 1 });
+  assert.equal(one.extra, 1); assert.match(one.why, /needs 1 more success$/);
+});
+test("guardrails: a trait roll's difficulty is the standard 6 (8 for Destiny) plus the circumstances named (M20 pp. 312, 386)", () => {
+  const r = GR.checkTraitDifficulty({ traits: ["Perception", "Alertness"], modifiers: [{ label: "Heavy rain", value: 1 }], claimed: 9 });
+  assert.equal(r.diff, 7); assert.equal(r.note, "The AI said difficulty 9; by the rules it's 7 (standard 6, Heavy rain +1).");
+  const none = GR.checkTraitDifficulty({ traits: ["Wits", "Streetwise"], claimed: 8 });
+  assert.equal(none.diff, 6); assert.equal(none.note, "The AI said difficulty 8; by the rules it's 6 (standard 6, no circumstances named).");
+  assert.equal(GR.checkTraitDifficulty({ traits: ["Dexterity", "Stealth"], modifiers: [{ label: "Darkness", value: 2 }, { label: "Soft carpet", value: -1 }], claimed: 7 }).note, "");
+  assert.equal(GR.checkTraitDifficulty({ traits: ["item.abc Destiny"], claimed: 8 }).diff, 8);
+  const hard = GR.checkTraitDifficulty({ traits: ["Past Lives"], modifiers: [{ label: "Faded memory", value: 5 }] });
+  assert.equal(hard.diff, 11); assert.equal(hard.extra, 1); assert.match(hard.why, /Faded memory \+3, rolled at 10, needs 1 more success/);
+  assert.equal(GR.checkTraitDifficulty({ traits: ["Strength"], modifiers: [{ label: "Help", value: -3 }, { label: "Tools", value: -3 }] }).diff, 2);
+});
+test("guardrails: the Sphere check flags healing without Life, and not with Life 2 (M20 Life ●● / ●●●)", () => {
+  const f = GR.effectFitFlags("Heal my friend's gunshot wound", [{ sphere: "prime", rank: 2 }]);
+  assert.equal(f.length, 1); assert.equal(f[0].sphere, "life");
+  assert.equal(f[0].text, "Healing needs Life; this Effect has none: add Life 2 to heal yourself, Life 3 for others.");
+  assert.deepEqual(GR.effectFitFlags("Heal my friend's gunshot wound", [{ sphere: "life", rank: 2 }]), []);
+  assert.match(GR.effectFitFlags("Healing touch", { life: 1 })[0].text, /^Healing needs Life 2; this Effect has Life 1/);
+});
+test("guardrails: the Sphere check flags teleporting at Correspondence 2, not at 3 (M20 Correspondence ●●●)", () => {
+  const f = GR.effectFitFlags("I teleport across the city to the Chantry", { correspondence: 2 });
+  assert.equal(f.length, 1);
+  assert.equal(f[0].text, "Teleporting needs Correspondence 3; this Effect has Correspondence 2: Correspondence 3 moves yourself, Correspondence 4 moves others.");
+  assert.deepEqual(GR.effectFitFlags("I teleport across the city to the Chantry", { correspondence: 3 }), []);
+});
+test("guardrails: the Sphere check flags a spirit summoning without Spirit, and binding below Spirit 4 (M20 Spirit ●● / ●●●●)", () => {
+  const f = GR.effectFitFlags("Summon a fire spirit to guard the door", { forces: 2 });
+  assert.equal(f.length, 1); assert.equal(f[0].sphere, "spirit"); assert.match(f[0].text, /^Calling or speaking with spirits needs Spirit; this Effect has none/);
+  assert.deepEqual(GR.effectFitFlags("Summon a fire spirit to guard the door", { spirit: 2 }), []);
+  const bind = GR.effectFitFlags("Summon the spirit and bind the spirit into the knife", { spirit: 2 });
+  assert.equal(bind.length, 1); assert.equal(bind[0].rank, 4);
+});
+test("guardrails: the Sphere check's other cases (Mind, Matter, Forces, Time, Prime), and no false alarms on plain words", () => {
+  const sp = (text, spheres) => GR.effectFitFlags(text, spheres).map(f => `${f.sphere} ${f.rank}`);
+  assert.deepEqual(sp("Read the guard's mind", {}), ["mind 2"]);
+  assert.deepEqual(sp("Control his mind and make him open the gate", { mind: 3 }), ["mind 4"]);
+  assert.deepEqual(sp("Transmute the lead pipe into gold", { prime: 2 }), ["matter 2"]);
+  assert.deepEqual(sp("Hurl a bolt of lightning at the van", { entropy: 2 }), ["forces 2"]);
+  assert.deepEqual(sp("Look into the past of this room", { mind: 2 }), ["time 2"]);
+  assert.deepEqual(sp("Conjure a sword out of thin air", { matter: 2 }), ["prime 2"]);
+  // Words that only look like a need.
+  assert.deepEqual(sp("Make the guard forget us, and the fire door's lock simply gives.", { mind: 3, matter: 2 }), []);
+  assert.deepEqual(sp("Lift his spirits with a joke and look past the guard", { mind: 2 }), []);
+  assert.deepEqual(sp("A health check on the cabal", {}), []);
+  assert.deepEqual(sp("Heal the rift in the Gauntlet", { spirit: 3 }), []);
+  assert.deepEqual(sp("Ward the door against the creature that breathes fire", { correspondence: 4, life: 2 }), []);
+  // Only flags: the Spheres given are not changed.
+  const spheres = [{ sphere: "prime", rank: 2 }]; GR.effectFitFlags("heal me", spheres); assert.deepEqual(spheres, [{ sphere: "prime", rank: 2 }]);
+});
+test("guardrails: a ruling with a source shows it; one without is a Judgement call; the Storyteller's calls are theirs", () => {
+  const cited = { question: "Vulgar difficulty", ruling: "Highest Sphere + 4.", source: "M20 p. 501" };
+  assert.deepEqual(GR.rulingLabel(cited), { kind: "cited", label: "Source: M20 p. 501", source: "M20 p. 501" });
+  assert.match(GR.rulingHtml(cited), /Source: M20 p\. 501/); assert.doesNotMatch(GR.rulingHtml(cited), /Judgement call/);
+  const bare = { question: "Does rain wash out chalk?", ruling: "Within a scene.", source: "" };
+  assert.equal(GR.rulingLabel(bare).kind, "judgement"); assert.equal(GR.rulingLabel(bare).label, "Judgement call");
+  assert.match(GR.rulingHtml(bare), /Judgement call/);
+  // Coincidental or vulgar, witnesses, plausibility: the Storyteller's call, even with a page given.
+  assert.equal(GR.rulingLabel({ question: "Is this coincidental?", ruling: "Yes.", source: "M20 p. 529" }).kind, "storyteller");
+  assert.equal(GR.rulingLabel({ question: "Do the cameras count as witnesses?", ruling: "No.", source: "" }).kind, "storyteller");
+  assert.equal(GR.rulingLabel({ question: "Lock trick", ruling: "Locks fail.", source: "", storyteller_call: true }).label, "Storyteller's call");
+  assert.match(GR.rulingHtml({ question: "Lock trick", ruling: "Locks fail.", storyteller_call: true }), /The AI's view:.*Storyteller's call/s);
+  assert.equal(GR.difficultySource("").label, "Judgement call"); assert.equal(GR.difficultySource("Mage Reference: Combat").label, "Source: Mage Reference: Combat");
+  // Escaped for the card.
+  assert.doesNotMatch(GR.rulingHtml({ ruling: "<img src=x onerror=alert(1)>", source: "" }), /<img/);
+});
+test("guardrails: Victorian worlds name the styles Elegant, Uncanny and Catastrophic in the note (M20 Victorian Age p. 130)", async () => {
+  await withSettings({ era: "victorian" }, () => {
+    assert.match(GR.checkMagickDifficulty({ spheres: { forces: 2 }, style: "vulgar", claimed: 5 }).note, /by the rules it's 6 \(Forces 2, Uncanny\)/);
+  });
+});
+
+/* ---------------- the nine Sorcerer and Victorian rulings (M20 Sorcerer pp. 13-15, 105; M20 Victorian Age pp. 133-138) ---------------- */
+const Cond = await import("../module/dice/conditions.mjs");
+/** A sorcerer with Paths, rituals and phenomena as items; update() writes into its data, as Foundry would. */
+function sorcererOf({ quint = 0, hung = [], paths = [{ name: "Fortune", value: 3 }], rituals = [], phenomena = [], xp = 0, affinity = "" } = {}) {
+  const sys = { attributes: { intelligence: { value: 3 } }, abilities: { occult: { value: 3 } }, casting: { attribute: "intelligence", affinity }, style: "hedge",
+    willpower: { value: 5, max: 5 }, quintessence: quint, hung: [...hung], woundPenalty: 0, experience: { total: xp, spent: 0, log: "" } };
+  const item = (type, d, i) => ({ id: `${type}${i}`, type, name: d.name, system: type === "path"
+    ? { value: d.value, ability: "occult", spells: true, aspects: [], special: [], levels: [], failure: "", wpPerLevel: false, known: [], affinity: false }
+    : type === "ritual" ? { path: d.path ?? "Fortune", level: d.level, boost: d.boost ?? "unique", successes: d.successes ?? 1, difficulty: 0, effect: "", time: "" }
+    : { value: d.value, levels: [] }, update: async () => {} });
+  const items = [...paths.map((d, i) => item("path", d, i)), ...rituals.map((d, i) => item("ritual", d, i)), ...phenomena.map((d, i) => item("phenomenon", d, i))];
+  const a = actorOf(sys, { type: "sorcerer", items });
+  a.update = async u => { for (const [k, v] of Object.entries(u)) { const ks = k.split("."); let o = a; for (const p of ks.slice(0, -1)) o = o[p]; o[ks.at(-1)] = v; } };
+  for (const i of items) i.parent = a;
+  return a;
+}
+/** Run with the Cast window answered by `form` (the fields a player would set), noting warnings; dice from `faces`. */
+async function casting(form, faces, fn) {
+  const warned = [], was = foundry.applications, warn = ui.notifications.warn;
+  let shown = null;
+  foundry.applications = {
+    api: { DialogV2: { wait: async o => { shown = o; return form ? o.buttons[0].callback(null, { form }) : null; } } },
+    ux: { FormDataExtended: class { constructor(f) { this.object = f; } } },
+    handlebars: { renderTemplate: async () => "<div class=\"mta-card\"></div>" }
+  };
+  ui.notifications.warn = m => { warned.push(m); };
+  FACES = [...faces];
+  const posted = POSTED.length;
+  try { const r = await fn(); return { r, warned, shown, posted: POSTED.slice(posted) }; }
+  finally { foundry.applications = was; if (was === undefined) delete foundry.applications; ui.notifications.warn = warn; FACES = []; }
+}
+const SIX_TENS = [10, 10, 10, 10, 10, 10];
+
+test("Ruling 3: hung spells weigh on all the sorcerer's rolls: Path rolls, phenomena, and every trait roll and attack through the Conditions box (M20 Sorcerer p. 15)", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(Cond.hungSpellPenalty), [0, 0, 1, 1, 2, 2]);
+  // The shared place an actor's roll difficulty is set: the Conditions box rows (dice/conditions.mjs autoConditions).
+  const three = sorcererOf({ hung: [{ id: "h1" }, { id: "h2" }, { id: "h3" }] });
+  const row = Cond.autoConditions(three).find(c => c.id === "hung");
+  assert.ok(row, "the trait roll and attack windows list the hung spells");
+  assert.deepEqual([row.kind, row.value, row.page], ["diff", 1, "M20 Sorcerer p. 15"]);
+  assert.match(row.label, /Hung spells: 3 held/);
+  assert.ok(Cond.autoConditions(three, { attack: true }).some(c => c.id === "hung"), "attacks too");
+  // Rolls that skip the Conditions box (resisting magick, aborting to a defence) still carry it.
+  assert.deepEqual(Cond.alwaysConditions(three).map(c => c.value), [1]);
+  assert.deepEqual(Cond.alwaysConditions(sorcererOf({ hung: [{ id: "h1" }] })), [], "one hung spell: no penalty yet");
+  assert.deepEqual(Cond.alwaysConditions(actorOf({ attributes: {} })), [], "a mage has no hung spells");
+  // Path rolls and phenomena use the same number.
+  assert.equal(So.pathDifficulty({ level: 2, hung: 4 }).diff, 6 + Cond.hungSpellPenalty(4));
+  assert.equal(So.phenomenonDifficulty({ level: 2, hung: 4 }), 5 + Cond.hungSpellPenalty(4));
+});
+
+test("Ruling 4: hanging needs at least 1 Quintessence or Tass and spends it; without it the casting is refused before anything is paid (M20 Sorcerer p. 15)", async () => {
+  assert.deepEqual(So.hangQuintessence({ held: 0, hang: true }), { ok: false, spend: 0, forDifficulty: 0 });
+  assert.deepEqual(So.hangQuintessence({ held: 1, hang: true }), { ok: true, spend: 1, forDifficulty: 0 });
+  assert.deepEqual(So.hangQuintessence({ held: 3, spent: 3, hang: true }), { ok: true, spend: 3, forDifficulty: 2 }, "one point is kept back to hang it");
+  assert.deepEqual(So.hangQuintessence({ held: 3, spent: 2 }), { ok: true, spend: 2, forDifficulty: 2 }, "not hanging: no extra point");
+  // No Quintessence: refused with a clear message; no Willpower spent, nothing rolled.
+  const broke = sorcererOf({ quint: 0 });
+  const no = await casting({ "aspect.area": 1, hang: true, quint: 0, witnesses: 0 }, SIX_TENS, () => So.castPath(broke, broke.items[0]));
+  assert.equal(no.r, null);
+  assert.deepEqual(no.warned, [`${broke.name} has no Quintessence or Tass: hanging a spell or ritual needs at least 1 point, and spends it (M20 Sorcerer p. 15).`]);
+  assert.equal(broke.system.willpower.value, 5); assert.equal(no.posted.length, 0);
+  // With 3: 2 against the difficulty and 1 to hang it, all spent; 2 Willpower (casting + hanging).
+  const rich = sorcererOf({ quint: 3 });
+  const yes = await casting({ "aspect.area": 1, hang: true, quint: 3, witnesses: 0 }, SIX_TENS, () => So.castPath(rich, rich.items[0]));
+  assert.equal(yes.r.outcome, "success");
+  assert.equal(rich.system.quintessence, 0); assert.equal(rich.system.willpower.value, 3);
+  assert.equal(yes.r.requestedDifficulty, 4, "level 1 + 4, -1 for the two points against the difficulty");
+  assert.equal(rich.system.hung.length, 1);
+});
+
+test("Ruling 4: rituals can be hung like spells, at the same cost, and do what they do when released (M20 Sorcerer p. 15)", async () => {
+  const s = sorcererOf({ quint: 1, rituals: [{ name: "Luck Charm", level: 2, boost: "successes" }] });
+  const rite = s.items.find(i => i.type === "ritual");
+  const c = await casting({ "aspect.area": 1, hang: true, quint: 0, witnesses: 0 }, SIX_TENS, () => So.castRitual(s, rite));
+  assert.match(c.shown.content, /name="hang"/, "the ritual's Cast window offers Hang it");
+  assert.equal(c.r.outcome, "success");
+  assert.equal(s.system.quintessence, 0, "1 Quintessence or Tass spent"); assert.equal(s.system.willpower.value, 3, "1 Willpower + 1 to hang it");
+  assert.deepEqual(s.system.hung.map(h => [h.name, h.ritual, h.level]), [["Luck Charm", rite.id, 2]]);
+  // The hung ritual weighs on rolls like a hung spell; released, it takes effect.
+  await casting(null, [], () => So.releaseHung(s, s.system.hung[0].id));
+  assert.equal(s.system.hung.length, 0);
+  // A Store Spell (or anything else) cast into an object is never hung: the window offers it for spells and rituals, not for stored spells.
+  assert.doesNotMatch((await casting(null, [], () => So.castPath(sorcererOf(), sorcererOf().items[0], { store: { object: "Ring" } }))).shown.content, /name="hang"/);
+});
+
+test("Ruling 5: Simplified Aspects (optional, off by default) apply to rituals in the Cast window too, at the rating (+1 for a one-rank-higher ritual) (M20 Sorcerer p. 14)", async () => {
+  const s = () => sorcererOf({ rituals: [{ name: "Fortune's Reach", level: 3, boost: "rank" }] });
+  // Off: the dots as chosen, a success each.
+  const off = s(); const offR = await casting({ "aspect.area": 2, "aspect.range": 1, witnesses: 0 }, SIX_TENS, () => So.castRitual(off, off.items[1]));
+  assert.equal(offR.r.needed, 3);
+  assert.doesNotMatch(offR.shown.content, /Simplified/);
+  await withSettings({ sorcSimplifiedAspects: true }, async () => {
+    const on = s(); const onR = await casting({ "aspect.area": true, "aspect.range": true, witnesses: 0 }, SIX_TENS, () => So.castRitual(on, on.items[1]));
+    assert.match(onR.shown.content, /Simplified: 1 success each/, "the ritual's window ticks Aspects");
+    assert.equal(onR.r.needed, 2, "two Aspects, one success each");
+    // Path 3, a ritual that works one rank higher: each Aspect at 4.
+    assert.deepEqual(onR.posted.at(-1).flags.mta20.sorcery.aspects, { Area: 4, Range: 4 });
+  });
+});
+
+test("Ruling 6: a sorcerer's experience on the sheet follows the chart: Path ×7 (Affinity ×6), phenomenon ×7, new Numina 7, Secondary Numina 21, a new ritual its level (M20 Sorcerer p. 105)", async () => {
+  // Path and phenomenon raises.
+  assert.deepEqual([1, 2, 3, 4].map(c => Exp.costBetween("path", c, c + 1)), [7, 14, 21, 28]);
+  assert.deepEqual([1, 2, 3, 4].map(c => Exp.costBetween("path", c, c + 1, { affinity: true })), [6, 12, 18, 24]);
+  assert.deepEqual([1, 2, 3, 4].map(c => Exp.costBetween("phenomenon", c, c + 1)), [7, 14, 21, 28]);
+  assert.equal(Exp.costBetween("path", 0, 1), 7, "a new Path"); assert.equal(Exp.costBetween("phenomenon", 0, 1, { secondary: true }), 21, "Secondary Numina");
+  assert.equal(Exp.costBetween("path", 3, 2), -14, "lowering gives the points back");
+  // On the sheet: what a sorcerer who pays with experience is charged.
+  const s = sorcererOf({ xp: 100, affinity: "Fortune", paths: [{ name: "Fortune", value: 2 }, { name: "Alchemy", value: 2 }] });
+  const [fortune, alchemy] = s.items;
+  assert.equal(Exp.itemUpdateCost(fortune, { system: { value: 3 } }), 12, "the Affinity Path, 2 → 3: ×6");
+  assert.equal(Exp.itemUpdateCost(alchemy, { system: { value: 3 } }), 14, "another Path: ×7");
+  assert.equal(Exp.itemCost(s, { type: "path", name: "Weather Control", system: { value: 1 } }), 7, "a new Path of the sorcerer's own kind");
+  assert.equal(Exp.itemCost(s, { type: "phenomenon", name: "Telepathy", system: { value: 1 } }), 21, "the first phenomenon of a hedge wizard: Secondary Numina");
+  const both = sorcererOf({ xp: 100, phenomena: [{ name: "Telepathy", value: 1 }] });
+  assert.equal(Exp.itemCost(both, { type: "phenomenon", name: "Precognition", system: { value: 1 } }), 7, "once the second kind is open, a new one is 7");
+  assert.equal(Exp.itemUpdateCost(both.items.find(i => i.type === "phenomenon"), { system: { value: 2 } }), 7, "phenomenon 1 → 2: ×7");
+  // A new ritual costs its level; changing the level pays the difference.
+  assert.deepEqual([1, 3, 5].map(level => Exp.itemCost(s, { type: "ritual", name: "R", system: { level } })), [1, 3, 5]);
+  const r = sorcererOf({ xp: 100, rituals: [{ name: "R", level: 2 }] }).items.find(i => i.type === "ritual");
+  assert.equal(Exp.itemUpdateCost(r, { system: { level: 4 } }), 2);
+  // The other rows: Attribute ×4, Ability ×2 (new 3), Willpower ×1 (current rating).
+  assert.deepEqual([Exp.costBetween("attribute", 2, 3), Exp.costBetween("ability", 0, 1), Exp.costBetween("ability", 2, 3), Exp.costBetween("willpower", 5, 6)], [8, 3, 4, 5]);
+  // Backgrounds follow the world's setting (off: the Storyteller raises them, free).
+  const bg = { type: "background", name: "Library", system: { value: 2 } };
+  assert.equal(Exp.itemCost(s, bg), 0);
+  await withSettings({ xpBackgrounds: true }, () => assert.equal(Exp.itemCost(s, bg), 3 + 3));
+  // Free while the character is being made (no experience awarded yet), and a mage's Spheres are unchanged.
+  assert.equal(Exp.itemCost(sorcererOf(), { type: "path", name: "Fortune", system: { value: 1 } }), 0);
+  assert.equal(Exp.costBetween("sphere", 2, 3), 16);
+});
+
+test("Ruling 7: a ritual more than one level above its Path is refused; a one-rank-higher ritual may be one level above, its Aspects to the Path + 1 (M20 Sorcerer p. 14)", async () => {
+  const can = (level, boost) => So.ritualCastable({ level, rating: 3, boost });
+  assert.deepEqual([can(3, "unique"), can(4, "rank"), can(4, "unique"), can(5, "rank"), can(5, "successes")].map(x => x.why || "ok"), ["ok", "ok", "above", "farAbove", "farAbove"]);
+  const s = sorcererOf({ rituals: [{ name: "Far Rite", level: 5, boost: "rank" }, { name: "Near Rite", level: 4, boost: "rank" }] });
+  const far = await casting({ witnesses: 0 }, SIX_TENS, () => So.castRitual(s, s.items[1]));
+  assert.equal(far.shown, null, "no Cast window"); assert.equal(far.posted.length, 0);
+  assert.deepEqual(far.warned, [`Far Rite is level 5, more than one level above ${s.name}'s Fortune (3): it can't be performed. Even a ritual that works as if one rank higher reaches only one level past the Path (M20 Sorcerer p. 14).`]);
+  const near = await casting({ "aspect.area": 4, witnesses: 0 }, SIX_TENS, () => So.castRitual(s, s.items[2]));
+  assert.match(near.shown.content, /<option value="4">4:/, "Aspects go to 4 (Path 3 + 1)");
+  assert.doesNotMatch(near.shown.content, /<option value="5">5:/);
+  assert.equal(near.r.outcome, "success");
+});
+
+test("Ruling 8: Passengers 4 and 5 (\"two passengers\", \"three passengers\") are you plus two or three people, as the system reads them (M20 Sorcerer p. 13)", () => {
+  const p = SC.aspects.passengers.scale;
+  assert.deepEqual(p.slice(2), ["you and one person", "you and two people", "you and three people"]);
+  // What the code does with it: the dots are the spell's level and cost, like any Aspect.
+  assert.deepEqual(So.spellCost({ dots: [5] }), { level: 5, cost: 5 });
+});
+
+test("Ruling 9: Thresholds at 9+ and the Heartland's +5 for overt daylight workings are hints only and change no difficulty (M20 p. 387; M20 Victorian Age pp. 137-138)", async () => {
+  // Thresholds is a "by hand" optional rule: turning it on changes no number.
+  assert.equal(Opt.AUTOMATED.has("thresholds"), false);
+  const before = ["coincidental", "vulgar", "witnessed"].map(style => R.magickDifficulty({ highest: 5, style, mods: 1 }).diff);
+  await withSettings({ optionalRules: { thresholds: true } }, () => {
+    assert.equal(Opt.ruleOn("thresholds"), true);
+    assert.deepEqual(["coincidental", "vulgar", "witnessed"].map(style => R.magickDifficulty({ highest: 5, style, mods: 1 }).diff), before);
+    assert.deepEqual([9, 10, 11].map(P.overTenExtra), [0, 0, 1], "only the core rule's over-10 successes");
+  });
+  // The Heartland: the Cast window shows its hint; the difficulty is the style's, as everywhere.
+  await victorian(async () => {
+    const plain = ["coincidental", "vulgar", "witnessed"].map(style => R.magickDifficulty({ highest: 3, style }).diff);
+    const was = canvas.scene;
+    canvas.scene = { getFlag: (ns, k) => k === "territory" ? "heartland" : null };
+    try {
+      assert.equal(Era.sceneTerritory(), "heartland");
+      assert.match(Era.TERRITORIES.heartland.hintEn, /highest Sphere \+ 5/);
+      assert.deepEqual(["coincidental", "vulgar", "witnessed"].map(style => R.magickDifficulty({ highest: 3, style }).diff), plain);
+      assert.deepEqual(plain, [6, 7, 8]);
+    } finally { canvas.scene = was; }
+  });
+});
+
+test("Prime and Matter ladders agree with the book: making things from nothing is Prime 2; transmuting one material into another is Matter 2 (M20 pp. 518, 520)", async () => {
+  const sr = MTA.en?.sphereRanks ?? MTA.sphereRanks;
+  assert.match(sr.prime[1], /from nothing/); assert.doesNotMatch(sr.prime[2], /from nothing/);
+  assert.match(sr.prime[2], /^Channel Quintessence/);
+  assert.match(sr.matter[1], /^Transmute one simple substance into another/); assert.doesNotMatch(sr.matter[2], /Transmute/);
+  for (const k of ["prime", "matter"]) sr[k].forEach((r, i) => assert.equal(enText(`MTA20.SphereRank.${k}.Rank${i + 1}`), r, `${k} ${i + 1}: en.json says the same`));
+  // The AI's shared rules and the guardrail say the same.
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(new URL("../module/ai/knowledge.mjs", import.meta.url), "utf8"), /from nothing needs Prime \(Quintessence\) at rank 2.*Matter 2/);
+  assert.deepEqual(GR.effectFitFlags("Conjure a sword out of thin air", { matter: 2, prime: 2 }), []);
+  assert.deepEqual(GR.effectFitFlags("Transmute the lead pipe into gold", { matter: 2 }), []);
+  assert.deepEqual(GR.effectFitFlags("Conjure a sword out of thin air", { matter: 2, prime: 1 }).map(f => `${f.sphere} ${f.rank}`), ["prime 2"]);
+});
+
 /* ---------------- localization (lang/en.json) ---------------- */
 test("every MTA20 key the modules and templates use is in lang/en.json", async () => {
   const { readdirSync, statSync } = await import("node:fs");

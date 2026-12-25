@@ -14,9 +14,9 @@ talk, but it can't move tokens or change the world.
 | `get_character`: a sheet in brief | `whisper_storyteller`: advice, rulings and twists for your eyes only |
 | `read_chat`, `wait_for_activity`: follow what happens (chat, rolls, turns, moves) | |
 | `combat_status`, `search_journals`, `read_journal` | |
-| `lookup_rule`: the Mage Reference tables, plus your own rulebooks if the PDF library is set up | |
+| `lookup_rule`: the Mage Reference tables, plus your own rulebooks if the PDF library is set up | `give_ruling`: a rules ruling with its source, or labelled **Judgement call** when it has none |
 
-The system does every bit of dice maths; the AI picks difficulties and says why.
+The system does every bit of dice maths, and works out difficulties itself: the AI names the circumstances (modifiers) and gives the number it expects; when the two differ, you see both and the system's number is used. Rulings cite a Mage Reference section or a book and page; calls the book leaves to you (coincidental or vulgar, witnesses, what's plausible) come as the AI's view, with a question.
 
 ## How it connects
 

@@ -691,8 +691,7 @@
         "Hint": "Era Vitoriana (M20 Victorian Age): a magia é Elegante, Inquietante ou Catastrófica conforme o Território da cena, o Paradoxo se chama os Apuros, a Quietude chega mais cedo e Finanças substitui Computador. Personagens e Esferas não mudam."
       },
       "victorianResonance": {
-        "Name": "Era Vitoriana: Ressonância em vez dos Apuros (opcional)",
-        "Hint": "Regra opcional (M20 Victorian Age p. 133): um lançamento Inquietante ou Catastrófico bem-sucedido dá ao lançador um ponto de Ressonância, que some em até um dia, em vez de pontos de Apuros. Falhas críticas ainda dão Apuros."
+        "Name": "Era Vitoriana: Ressonância em vez dos Apuros (opcional)"
       },
       "featureTier": {
         "Name": "Nível de recursos"
@@ -736,8 +735,7 @@
         "Hint": "M20 p. 538: sucessos além da base do Efeito compram alvos extras (1 cada), dano (2 níveis de Vitalidade cada) ou duração (um passo cada); com esta regra um Efeito não causa dano e dura só um turno, a menos que sucessos sejam gastos. Dano com duração se repete (liberação gradual). Lançar Magia ganha um planejador e o cartão da rolagem um botão Dividir sucessos."
       },
       "sorcSimplifiedAspects": {
-        "Name": "Feiticeiros: Aspectos simplificados",
-        "Hint": "Regra opcional (M20 Sorcerer p. 14): cada Aspecto de um feitiço custa um único sucesso e funciona no nível do Caminho do feiticeiro, então a dificuldade é o custo principal."
+        "Name": "Feiticeiros: Aspectos simplificados"
       },
       "autoParadox": {
         "Name": "Aplicar Paradoxo automaticamente",
@@ -2344,11 +2342,7 @@
         "Rank5": "Criar vida e transformações perfeitas; remodelar populações inteiras de seres vivos."
       },
       "matter": {
-        "Rank1": "Perceber a matéria: do que as coisas são feitas, sua estrutura e conteúdos ocultos.",
-        "Rank2": "Moldar e transformar materiais simples em outros parecidos (madeira em madeira, metal em metal).",
-        "Rank3": "Transmutar um material em outro, remodelar livremente e combinar materiais.",
-        "Rank4": "Mudar as propriedades básicas de um material (sólido, líquido, gás; peso, dureza).",
-        "Rank5": "Matéria em grande escala: remodelar prédios, paisagens ou grandes quantidades de uma vez."
+        "Rank1": "Perceber a matéria: do que as coisas são feitas, sua estrutura e conteúdos ocultos."
       },
       "mind": {
         "Rank1": "Perceber mentes e humores; autocontrole e concentração perfeitos; fazer duas coisas ao mesmo tempo.",
@@ -2356,13 +2350,6 @@
         "Rank3": "Telepatia: ler pensamentos mais profundos, falar de mente para mente, implantar ilusões.",
         "Rank4": "Controlar a mente e as ações dos outros; viajar fora do corpo.",
         "Rank5": "Reescrever personalidades e memórias; afetar muitas mentes juntas."
-      },
-      "prime": {
-        "Rank1": "Perceber a Quintessência: magia, Nodos, Tass e coisas encantadas.",
-        "Rank2": "Canalizar Quintessência: alimentar Efeitos, criar Tass, fortalecer Padrões, fazer a magia durar.",
-        "Rank3": "Criar coisas do nada (com a Esfera certa); drenar ou carregar Quintessência; encantar.",
-        "Rank4": "Trabalhar com a energia bruta dos Padrões: desencantar, remover magia, fortalecer coisas permanentemente.",
-        "Rank5": "Criar, mover ou destruir Nodos; Quintessência em escala capaz de mudar o mundo."
       },
       "spirit": {
         "Rank1": "Perceber o mundo espiritual: espíritos, a força da Película e ecos da Umbra.",
@@ -2830,7 +2817,6 @@
       "Where": {
         "DividingSuccesses": "Planejador de Lançar Magia; Dividir sucessos e Aplicar dano no cartão da rolagem",
         "ParadoxRevised": "Paradoxo ganho por magia vulgar bem-sucedida",
-        "HedgeSimplifiedAspects": "Conjuração de feiticeiros",
         "VaResonanceInsteadOfStraits": "Cartões de conjuração vitorianos",
         "RaisingBackgroundsXp": "Gasto de Experiência em Antecedentes",
         "InitiativeEachTurn": "Rastreador de combate",
@@ -6238,7 +6224,6 @@
         "QuintessenceSpent": "<b>Quintessência gasta:</b> {n}",
         "WillpowerSpent": "<b>Força de Vontade gasta:</b> 1 sucesso automático",
         "ResonanceOne": "<b>Ressonância em vez dos Apuros</b> (regra opcional): {n} ponto de Ressonância que some em até um dia (M20 Victorian Age p. 133).",
-        "ResonanceOther": "<b>Ressonância em vez dos Apuros</b> (regra opcional): {n} pontos de Ressonância que somem em até um dia (M20 Victorian Age p. 133).",
         "ParadoxGained": "<b>Paradoxo ganho:</b> {n}",
         "ParadoxGainedNotApplied": "<b>Paradoxo ganho:</b> {n} (não aplicado)",
         "ParadoxGainedWhy": "<b>Paradoxo ganho:</b> {n} ({base} {why})",
@@ -6453,7 +6438,6 @@
         "QuintRate": "(2 por −1)",
         "Wounds": "Penalidade por ferimento ({n})",
         "ExtraWp": "Gastar mais uma Força de Vontade: 1 sucesso automático",
-        "HangTip": "Prepare agora e libere depois em um turno: mais 1 de Força de Vontade e 1 de Quintessência ou Tass (p. 15)",
         "Hang": "Deixar suspenso para depois",
         "RefAspects": "Escalas de Aspecto",
         "RefComplications": "testemunhas, suspensão, conjuração rápida",
@@ -6490,7 +6474,6 @@
         "NoMatchingPath": "{name} não tem o Caminho correspondente a este ritual.",
         "RitualTooHigh": "{ritual} é de nível {level}; {path} de {name} é {rating}.",
         "TassInstead": "Quintessência gasta como Tass ressonante (sem Manipulação de Quintessência, Quintessência bruta não pode ser usada).",
-        "HangNeedsQuint": "Deixar um feitiço suspenso também precisa de 1 de Quintessência ou uma dose de Tass adequado: anotado no cartão.",
         "PhenomenonCap": "{name} não pode usar {phen}: fenômenos são limitados à metade da Força de Vontade ({n})."
       },
       "Roll": {

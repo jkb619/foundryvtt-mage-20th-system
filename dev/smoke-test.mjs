@@ -323,6 +323,46 @@ try {
           return `${out.join(", ")}; ${rows} sounds listed`;
         } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete(); }
       });
+      await check("Sorcery: hung spells weigh on a trait roll; hanging needs Quintessence or Tass and spends it; a ritual can be hung (its Cast window detached too)", async () => {
+        const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
+        const two = [{ id: "smokeh1", name: "Smoke A", path: "Fortune", level: 1, successes: 1 }, { id: "smokeh2", name: "Smoke B", path: "Fortune", level: 1, successes: 1 }];
+        const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Hedge", type: "sorcerer", system: { willpower: { value: 6, max: 6 }, quintessence: 0, abilities: { occult: { value: 3 } }, hung: two } }]);
+        const [tok] = await place([sorc, 600, 200]);
+        const away = app => app.element && app.element.ownerDocument !== document;
+        const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+        let d2 = null;
+        try {
+          const [, rite] = await sorc.createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 3, ability: "occult" } },
+            { name: "Smoke Rite", type: "ritual", system: { path: "Fortune", level: 2, boost: "successes" } }]);
+          // Two hung spells: +1 difficulty in an ordinary trait roll's Conditions box (M20 Sorcerer p. 15).
+          const p1 = go(R.rollTrait(sorc, { first: "attribute.wits", second: "ability.alertness" })); const d1 = await dialog(/Smoke Test Hedge: Roll Dice/); await sleep(300);
+          const row = [...d1.element.querySelectorAll(".mta-cond")].find(r => /Hung spells: 2 held/.test(r.textContent));
+          must(row, "no hung-spell row in the Conditions box");
+          const diff = d1.element.querySelector("[data-preview=diff]")?.textContent.trim();
+          must(diff === "7", `the roll's difficulty shows ${diff}`);
+          await d1.close(); await p1;
+          // No Quintessence or Tass: the ritual's Cast window offers Hang it, warns (detached too), and the casting is refused.
+          const before = game.messages.size;
+          const p2 = go(Sc.castRitual(sorc, rite)); d2 = await dialog(/Smoke Rite/); await sleep(300);
+          must(d2.element.querySelector("[name=hang]"), "the ritual's Cast window has no Hang it");
+          await d2.detachWindow(); await until(() => away(d2), "the Cast window didn't move to its own window"); await sleep(400);
+          set(d2, "hang", true); await sleep(200);
+          must(/has no Quintessence or Tass/.test(d2.element.querySelector("[data-summary]")?.textContent ?? ""), "no warning in the detached Cast window");
+          await d2.attachWindow(); await until(() => d2.element?.ownerDocument === document, "the Cast window didn't come back");
+          submit(d2); await p2; d2 = null; await sleep(300);
+          must(game.messages.size === before && sorc.system.willpower.value === 6 && sorc.system.hung.length === 2, "hanging without Quintessence went ahead");
+          // With 1: hung, the point spent, 1 Willpower + 1 to hang it.
+          await sorc.update({ "system.quintessence": 1 });
+          dice([10]); const p3 = go(Sc.castRitual(sorc, rite)); const d3 = await dialog(/Smoke Rite/); set(d3, "hang", true); await sleep(200); submit(d3); await p3; await sleep(500);
+          const h = sorc.system.hung.at(-1);
+          must(sorc.system.hung.length === 3 && h?.ritual === rite.id && sorc.system.quintessence === 0 && sorc.system.willpower.value === 4,
+            `hung ${sorc.system.hung.length}, ritual ${h?.ritual}, Quintessence ${sorc.system.quintessence}, Willpower ${sorc.system.willpower.value}`);
+          return "+1 difficulty for 2 hung spells; refused without Quintessence (warned detached); ritual hung for 1 Quintessence and 2 Willpower";
+        } finally {
+          if (d2) { if (away(d2)) await d2.attachWindow().catch(() => {}); await d2.close().catch(() => {}); }
+          await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete();
+        }
+      });
       await check("Magick: a botch (Paradox 1 + highest)", async () => {
         dice([1]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
         set(d, "sphere.forces", 3); const v = d.element.querySelector("[name=style][value=vulgar]"); v.checked = true; v.dispatchEvent(new Event("change", { bubbles: true }));
@@ -508,6 +548,88 @@ try {
           must(drafts.some(d => d.tool === "narrate"), `drafts: ${JSON.stringify(drafts.map(d => d.tool))}`);
           for (const d of drafts) B.discardDraft(d.id);
           return "narration draft";
+        });
+        await check("AI (mock): rules guardrails in the Effect Translator: the AI's wrong difficulty becomes the system's with a note, missing Spheres are flagged (and it all works detached)", async () => {
+          const Tr = await import("/systems/mta20/module/apps/translator.mjs");
+          const app = new Tr.EffectTranslator(); await app.render({ force: true }); await sleep(1200);
+          const away = () => app.element && app.element.ownerDocument !== document;
+          const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+          try {
+            // The mock answers this with Correspondence 2 + Prime 2, vulgar, and says difficulty 5 (the rules: 6).
+            app.element.querySelector("textarea[data-field=description]").value = "Patch and Pull test: heal Pip's gunshot wound and teleport us both home";
+            app.element.querySelector("[data-action=translate]").click();
+            for (let i = 0; i < 100 && !/Patch and Pull/.test(app.element?.querySelector(".mta-tr-result")?.textContent ?? ""); i++) await sleep(200);
+            const look = () => {
+              const el = app.element, txt = el.textContent.replace(/\s+/g, " ");
+              must(/Patch and Pull/.test(el.querySelector(".mta-tr-result")?.textContent ?? ""), "no translation shown");
+              const note = el.querySelector("[data-guard=difficulty]")?.textContent.replace(/\s+/g, " ").trim() ?? "";
+              must(note === "The AI said difficulty 5; by the rules it's 6 (Correspondence 2, vulgar).", `difficulty note: "${note}"`);
+              must(el.querySelector(".mta-magick-summary .final b")?.textContent.trim() === "6", `the window shows difficulty ${el.querySelector(".mta-magick-summary .final b")?.textContent}`);
+              const fit = [...el.querySelectorAll("[data-guard=fit] li")].map(l => l.dataset.fit).sort().join(",");
+              must(fit === "Heal,Teleport", `Sphere flags: ${fit}`);
+              must(/Healing needs Life; this Effect has none: add Life 2 to heal yourself, Life 3 for others/.test(txt), "no healing flag text");
+              must(/Teleporting needs Correspondence 3; this Effect has Correspondence 2/.test(txt), "no teleport flag text");
+            };
+            look();
+            // Flags only: the AI's Spheres stay as they were.
+            must(app.result.spheres.map(x => `${x.sphere} ${x.rank}`).join(", ") === "correspondence 2, prime 2", "the Spheres were changed");
+            await app.detachWindow(); await until(away, "the translator didn't move to its own window"); await sleep(500);
+            look();
+            await app.attachWindow(); await until(() => app.element?.ownerDocument === document, "the translator didn't come back");
+            return "difficulty 5 → 6 with the note; Life and Correspondence 3 flagged; detached too";
+          } finally { if (away()) await app.attachWindow().catch(() => {}); await app.close(); }
+        });
+        await check("AI (mock): rules guardrails in the co-GM: a wrong roll difficulty becomes the system's with a note; rulings show their source, Judgement call or the Storyteller's call (window, detached, chat card and the MCP bridge)", async () => {
+          const G = await import("/systems/mta20/module/apps/cogm.mjs"); const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+          await game.settings.set("mta20", "cogmDrafts", true);
+          const had = new Set(game.messages.contents.map(m => m.id));
+          const away = app => app.element && app.element.ownerDocument !== document;
+          const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+          let win = null;
+          try {
+            G.newSession();
+            // The mock asks for Perception + Alertness at 9 with only Heavy rain +1 named (the rules: 7), uncited, and gives three rulings.
+            const { rulings } = await G.askCogm(`[mock:rules:${mage.name}] Can ${mage.name} spot the watcher in the rain?`);
+            must(rulings?.length === 3, `rulings: ${rulings?.length}`);
+            const d = B.draftList().find(x => x.status === "pending" && x.tool === "request_roll");
+            must(d, `drafts: ${JSON.stringify(B.draftList().filter(x => x.status === "pending").map(x => x.tool))}`);
+            must(/difficulty 7$/.test(d.title), `draft title: ${d.title}`);
+            G.openCogm(); win = G.CogmWindow.instance; await sleep(900);
+            const look = () => {
+              const el = win.element, txt = el.textContent.replace(/\s+/g, " ");
+              const note = el.querySelector(`[data-draft="${d.id}"] [data-guard=difficulty]`)?.textContent.replace(/\s+/g, " ").trim() ?? "";
+              must(note === "The AI said difficulty 9; by the rules it's 7 (standard 6, Heavy rain +1).", `draft note: "${note}"`);
+              must(/difficulty 7/.test(el.querySelector(`[data-draft="${d.id}"]`)?.textContent ?? ""), "the draft doesn't show the system's 7");
+              must(/Difficulty: Judgement call/.test(el.querySelector(`[data-draft="${d.id}"] [data-guard=source]`)?.textContent ?? ""), "the uncited difficulty isn't a Judgement call");
+              must(el.querySelectorAll(".mta-ruling.cited").length === 1 && /Source: Mage Reference: Magick › Difficulty/.test(txt), "the cited ruling doesn't show its source");
+              must(el.querySelectorAll(".mta-ruling.judgement").length === 1 && /Does the rain hide the sigil\?.*Judgement call/.test(txt), "the uncited ruling isn't a Judgement call");
+              must(el.querySelectorAll(".mta-ruling.storyteller").length === 1 && /The AI's view: I'd call it coincidental.*Storyteller's call/.test(txt), "the Storyteller's call isn't flagged as theirs");
+            };
+            look();
+            await win.detachWindow(); await until(() => away(win), "the Co-GM window didn't move to its own window"); await sleep(500);
+            look();
+            await win.attachWindow(); await until(() => win.element?.ownerDocument === document, "the Co-GM window didn't come back");
+            // Posted, the roll asks for the system's 7, with the note on the card.
+            await B.postDraft(d.id); await sleep(300);
+            const card = game.messages.contents.filter(m => !had.has(m.id) && m.getFlag("mta20", "kind") === "rollRequest").at(-1);
+            must(card && /data-difficulty="7"/.test(card.content) && /by the rules it's 7/.test(card.content), `roll card: ${card?.content?.slice(0, 200)}`);
+            // A difficulty the Storyteller typed into the draft stands as theirs.
+            must(B.prepareRoll({ character: mage.name, traits: ["Perception", "Alertness"], difficulty: 9, st_difficulty: true }).diff === 9, "the Storyteller's own difficulty was replaced");
+            // Through the bridge (Claude Desktop): a ruling is whispered to the Storyteller, labelled.
+            await B.runTool("give_ruling", { question: "Smoke ruling", ruling: "The fog lifts at dawn.", source: "" }, { source: "claude" });
+            await B.runTool("give_ruling", { question: "Smoke cited ruling", ruling: "Six is standard.", source: "M20 p. 386" }, { source: "claude" });
+            const notes = game.messages.contents.filter(m => !had.has(m.id) && m.getFlag("mta20", "kind") === "cogmNote");
+            must(notes.length === 2 && notes.every(m => m.whisper?.length), `whispers: ${notes.length}`);
+            must(/Judgement call/.test(notes[0].content) && /Source: M20 p\. 386/.test(notes[1].content) && !/Judgement call/.test(notes[1].content), "the bridge's rulings aren't labelled");
+            return "9 → 7 with the note; cited, Judgement call and Storyteller's call shown; detached; card at 7; bridge whispers labelled";
+          } finally {
+            if (win && away(win)) await win.attachWindow().catch(() => {});
+            await win?.close();
+            for (const x of B.draftList().filter(x => x.status === "pending")) B.discardDraft(x.id);
+            G.newSession();
+            const mine = game.messages.contents.filter(m => !had.has(m.id)).map(m => m.id);
+            if (mine.length) await ChatMessage.implementation.deleteDocuments(mine);
+          }
         });
         await check("AI (mock): an AI-planned chase", async () => {
           const C = await import("/systems/mta20/module/apps/chase.mjs");
@@ -2016,7 +2138,7 @@ try {
           return MOCK ? "none in English; es, fr, ja, pt-BR each get one line, and it reaches the AI request" : "none in English; es, fr, ja, pt-BR each get one line";
         } finally { game.i18n.lang = was; window.fetch = realFetch; }
       });
-      await check("Localization: es, fr, ja and pt-BR have every English key with matching placeholders, and a mage sheet in each shows no raw MTA20 keys", async () => {
+      await check("Localization: every key es, fr, ja and pt-BR have is in English, non-empty, with matching placeholders (missing keys fall back to English), and a mage sheet in each shows no raw MTA20 keys", async () => {
         const LANGS = [["es", "Spanish"], ["fr", "French"], ["ja", "Japanese"], ["pt-BR", "Brazilian Portuguese"]];
         const reg = [...(game.system.languages ?? [])];
         const load = async l => (await fetch(`/systems/mta20/lang/${l}.json`, { cache: "no-store" })).json();
@@ -2024,14 +2146,19 @@ try {
         const ph = s => [...String(s).matchAll(/\{[^{}]*\}/g)].map(m => m[0]).sort().join("|");
         // Only this check sees the translations: each is swapped in and put back, so the other checks stay English.
         const wasLang = game.i18n.lang, wasTr = game.i18n.translations;
+        const fallback = {};
         try {
           for (const [lang, name] of LANGS) {
             must(reg.some(l => l.lang === lang && new RegExp(`lang/${lang}\\.json$`).test(l.path ?? "")), `${lang} isn't registered in system.json: ${JSON.stringify(reg)}`);
             const tr = await load(lang), S = foundry.utils.flattenObject(tr);
-            const missing = Object.keys(E).filter(k => typeof S[k] !== "string" || !S[k].trim()), extra = Object.keys(S).filter(k => !(k in E));
-            must(!missing.length, `${lang}.json lacks ${missing.length}: ${missing.slice(0, 5).join(", ")}`);
+            // New text goes into en.json only for now (translations are out of scope): a key a translation lacks falls back
+            // to English, and is only counted. What a translation does have must be an English key, filled in, with the same placeholders.
+            fallback[lang] = Object.keys(E).filter(k => S[k] === undefined).length;
+            const extra = Object.keys(S).filter(k => !(k in E));
             must(!extra.length, `${lang}.json has keys en.json hasn't: ${extra.slice(0, 5).join(", ")}`);
-            const badPh = Object.keys(E).filter(k => ph(E[k]) !== ph(S[k]));
+            const empty = Object.keys(S).filter(k => typeof S[k] !== "string" || !S[k].trim());
+            must(!empty.length, `${lang}.json has empty values: ${empty.slice(0, 5).join(", ")}`);
+            const badPh = Object.keys(S).filter(k => ph(E[k]) !== ph(S[k]));
             must(!badPh.length, `${lang}: placeholders differ: ${badPh.slice(0, 5).join(", ")}`);
             game.i18n.lang = lang; game.i18n.translations = foundry.utils.mergeObject(foundry.utils.deepClone(wasTr), tr, { inplace: false });
             try {
@@ -2045,7 +2172,7 @@ try {
           }
         } finally { game.i18n.lang = wasLang; game.i18n.translations = wasTr; }
         must(game.i18n.localize("MTA20.Sheet.Tab.Traits") === en.MTA20.Sheet.Tab.Traits, "English didn't come back");
-        return `${Object.keys(E).length} keys in en and in each of ${LANGS.map(l => l[0]).join(", ")}, placeholders match; the sheet renders in each`;
+        return `${Object.keys(E).length} keys in en; falling back to English: ${LANGS.map(([l]) => `${l} ${fallback[l]}`).join(", ")}; placeholders match; the sheet renders in each`;
       });
 
     window.__smokeRun = async idx => { const c = window.__smokeChecks[idx]; window.__smokeCheck = c.name; await runOne(c.name, c.fn); return results.at(-1); };

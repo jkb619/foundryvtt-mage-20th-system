@@ -201,7 +201,7 @@ export async function runTool(name, args = {}, { source = "foundry" } = {}) {
     draftsChanged(d);
     return { drafted: true, draftId: d.id, note: "Drafted. The Storyteller reviews it in the Co-GM window and approves, edits or discards it; it has not happened yet, so don't assume its result." };
   }
-  return act(() => tool(args));
+  return act(() => tool(args, { source }));
 }
 
 /** Post a draft (with the Storyteller's edits), or throw if it no longer works (a token was deleted, say). */

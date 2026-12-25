@@ -691,8 +691,7 @@
         "Hint": "Era Victoriana (M20 Victorian Age): la magia es Elegante, Inquietante o Catastrófica según el Territorio de la escena, la Paradoja se llama los Apuros, la Quietud llega antes y Finanzas sustituye a Informática. Los personajes y las Esferas no cambian."
       },
       "victorianResonance": {
-        "Name": "Era Victoriana: Resonancia en lugar de los Apuros (opcional)",
-        "Hint": "Regla opcional (M20 Victorian Age p. 133): un lanzamiento Inquietante o Catastrófico con éxito da al lanzador un punto de Resonancia, que se desvanece en un día, en lugar de puntos de Apuros. Los fracasos siguen dando Apuros."
+        "Name": "Era Victoriana: Resonancia en lugar de los Apuros (opcional)"
       },
       "featureTier": {
         "Name": "Nivel de funciones"
@@ -736,8 +735,7 @@
         "Hint": "M20 p. 538: los éxitos por encima de la base del Efecto compran objetivos adicionales (1 cada uno), daño (2 niveles de salud cada uno) o duración (un paso cada uno); con esta regla un Efecto no hace daño y dura solo un turno salvo que se gasten éxitos. El daño con duración se repite (liberación prolongada). Lanzar magia obtiene un planificador y la tarjeta de tirada un botón Dividir éxitos."
       },
       "sorcSimplifiedAspects": {
-        "Name": "Hechiceros: Aspectos simplificados",
-        "Hint": "Regla opcional (M20 Sorcerer p. 14): cada Aspecto de un hechizo cuesta un solo éxito y funciona al valor de Senda del hechicero, así que la dificultad es el coste principal."
+        "Name": "Hechiceros: Aspectos simplificados"
       },
       "autoParadox": {
         "Name": "Aplicar la Paradoja automáticamente",
@@ -2344,11 +2342,7 @@
         "Rank5": "Crea vida y transformaciones perfectas; remodela poblaciones enteras de seres vivos."
       },
       "matter": {
-        "Rank1": "Percibe la materia: de qué están hechas las cosas, su estructura y su contenido oculto.",
-        "Rank2": "Moldea y cambia materiales simples en otros similares (madera en madera, metal en metal).",
-        "Rank3": "Transmuta un material en otro, moldea libremente y combina materiales.",
-        "Rank4": "Cambia las propiedades básicas de un material (sólido, líquido, gas; peso, dureza).",
-        "Rank5": "Materia a gran escala: remodela edificios, paisajes o enormes cantidades a la vez."
+        "Rank1": "Percibe la materia: de qué están hechas las cosas, su estructura y su contenido oculto."
       },
       "mind": {
         "Rank1": "Percibe mentes y estados de ánimo; autocontrol y concentración perfectos; haz dos cosas a la vez.",
@@ -2356,13 +2350,6 @@
         "Rank3": "Telepatía: lee pensamientos más profundos, habla de mente a mente, implanta ilusiones.",
         "Rank4": "Controla la mente y los actos de otros; viaja fuera del cuerpo.",
         "Rank5": "Reescribe personalidades y recuerdos; afecta a muchas mentes a la vez."
-      },
-      "prime": {
-        "Rank1": "Percibe la Quintaesencia: magia, Nodos, Tass y cosas encantadas.",
-        "Rank2": "Canaliza Quintaesencia: alimenta Efectos, crea Tass, refuerza Patrones, haz que la magia perdure.",
-        "Rank3": "Crea cosas de la nada (con la Esfera adecuada); drena o carga Quintaesencia; encanta.",
-        "Rank4": "Trabaja con la energía en bruto de los Patrones: desencanta, despoja de magia, potencia cosas de forma permanente.",
-        "Rank5": "Crea, mueve o destruye Nodos; Quintaesencia a una escala que cambia el mundo."
       },
       "spirit": {
         "Rank1": "Percibe el mundo espiritual: espíritus, la fuerza de la Celosía y ecos umbrales.",
@@ -2830,7 +2817,6 @@
       "Where": {
         "DividingSuccesses": "Planificador de Lanzar magia; Dividir éxitos y Aplicar daño en la tarjeta de la tirada",
         "ParadoxRevised": "Paradoja ganada por magia vulgar con éxito",
-        "HedgeSimplifiedAspects": "Lanzamiento de hechiceros",
         "VaResonanceInsteadOfStraits": "Tarjetas de lanzamiento victorianas",
         "RaisingBackgroundsXp": "Gasto de experiencia en Trasfondos",
         "InitiativeEachTurn": "Registro de combate",
@@ -6238,7 +6224,6 @@
         "QuintessenceSpent": "<b>Quintaesencia gastada:</b> {n}",
         "WillpowerSpent": "<b>Fuerza de Voluntad gastada:</b> 1 éxito automático",
         "ResonanceOne": "<b>Resonancia en lugar de Apuros</b> (regla opcional): {n} punto de Resonancia que se desvanece en un día (M20 Victorian Age p. 133).",
-        "ResonanceOther": "<b>Resonancia en lugar de Apuros</b> (regla opcional): {n} puntos de Resonancia que se desvanecen en un día (M20 Victorian Age p. 133).",
         "ParadoxGained": "<b>Paradoja obtenida:</b> {n}",
         "ParadoxGainedNotApplied": "<b>Paradoja obtenida:</b> {n} (no aplicada)",
         "ParadoxGainedWhy": "<b>Paradoja obtenida:</b> {n} ({base} {why})",
@@ -6453,7 +6438,6 @@
         "QuintRate": "(2 por −1)",
         "Wounds": "Penalización por heridas ({n})",
         "ExtraWp": "Gastar otro punto de Fuerza de Voluntad: 1 éxito automático",
-        "HangTip": "Prepáralo ahora y libéralo más tarde en un turno: 1 punto más de Fuerza de Voluntad y 1 de Quintaesencia o Tass (p. 15)",
         "Hang": "Dejarlo suspendido para más tarde",
         "RefAspects": "Escalas de Aspectos",
         "RefComplications": "testigos, suspensión, lanzamiento rápido",
@@ -6490,7 +6474,6 @@
         "NoMatchingPath": "{name} no tiene la Senda correspondiente para este ritual.",
         "RitualTooHigh": "{ritual} es de nivel {level}; {path} de {name} es {rating}.",
         "TassInstead": "Quintaesencia gastada como Tass resonante (sin Manipulación de la Quintaesencia no se puede usar Quintaesencia pura).",
-        "HangNeedsQuint": "Dejar suspendido un hechizo también necesita 1 de Quintaesencia o un dracma de Tass adecuado: anotado en la tarjeta.",
         "PhenomenonCap": "{name} no puede usar {phen}: los fenómenos están limitados a la mitad de la Fuerza de Voluntad ({n})."
       },
       "Roll": {

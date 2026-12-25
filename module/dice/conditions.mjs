@@ -81,9 +81,29 @@ export async function pushThroughPain(actor) {
 const WEATHER = { rain: ["Rain", 1], rainStorm: ["Rainstorm", 2], fog: ["Fog", 1], snow: ["Snow", 1], blizzard: ["Blizzard", 3] };
 
 /** The conditions found automatically for this actor right now. */
+/**
+ * Hung spells (M20 Sorcerer p. 15): every two spells a sorcerer holds hung add +1 difficulty to ALL their rolls. This is
+ * the one place that number is worked out: the Path roll and phenomenon maths (dice/sorcery.mjs) use it, and the row
+ * below puts it in the Conditions box of every trait roll and attack window.
+ */
+export const hungSpellPenalty = n => Math.floor(Math.max(0, Number(n) || 0) / 2);
+
+/**
+ * Conditions that weigh on every roll the character makes, even the rolls that otherwise skip the Conditions box
+ * (resisting magick, aborting to a defence): for now, a sorcerer's hung spells.
+ */
+export function alwaysConditions(actor) {
+  const n = actor?.system?.hung?.length ?? 0, v = hungSpellPenalty(n);
+  return v ? [{ id: "hung", label: t("MTA20.Conditions.Auto.HungSpells", { n }), kind: "diff", value: v, page: "M20 Sorcerer p. 15", auto: true, hint: t("MTA20.Conditions.Auto.HungSpellsHint") }] : [];
+}
+
+/**
+ * The rows found automatically for an actor's roll: the shared place a roll's difficulty and dice are set for that
+ * actor (the trait roll window, dice/traits.mjs, and the attack window, dice/combat.mjs, both start from it).
+ */
 export function autoConditions(actor, { attack = false, dex = null, targets = [] } = {}) {
-  // The Storyteller's own modifiers for this character or scene come first.
-  const out = [...storytellerConditions(actor)];
+  // The Storyteller's own modifiers for this character or scene come first, then what weighs on every roll.
+  const out = [...storytellerConditions(actor), ...alwaysConditions(actor)];
   // Armour slows Dexterity rolls (M20 p. 416): ticked when a Dexterity trait is in the roll.
   const armour = actor.items?.filter(i => i.type === "armor" && i.system.equipped && i.system.penalty > 0) ?? [];
   const ap = armour.reduce((t, i) => t + i.system.penalty, 0);

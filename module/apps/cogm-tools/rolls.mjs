@@ -3,9 +3,11 @@
  */
 import { traitChoices, resolveTrait, rollAttack, powerAsWeapon, rollDamage } from "../../dice/rolls.mjs";
 import { rollPool } from "../../dice/pool.mjs";
+import { hungSpellPenalty } from "../../dice/conditions.mjs";
 import { esc, findActor, findToken, npcOnly, diceWord } from "./common.mjs";
 import { t } from "../../i18n.mjs";
 import { MTA } from "../../config.mjs";
+import { checkTraitDifficulty, difficultySource } from "../../rules/guardrails.mjs";
 
 /** A trait's English name (the AI names traits in English, whatever the interface language). */
 function enLabel(c) {
@@ -20,8 +22,13 @@ function enLabel(c) {
 /*  Checks shared by drafting and posting       */
 /* -------------------------------------------- */
 
-/** A roll request's character, traits and numbers, checked (throws a clear error when something is wrong). */
-export function prepareRoll({ character, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "" }) {
+/**
+ * A roll request's character, traits and numbers, checked (throws a clear error when something is wrong).
+ * The difficulty is the system's: the standard difficulty for the traits (6, or 8 for Destiny and Past Lives) plus
+ * the circumstances the AI named (modifiers), checked against the AI's own number; diffNote says when they differ.
+ * A difficulty the Storyteller typed into the draft (st_difficulty) is theirs and is kept as it is.
+ */
+export function prepareRoll({ character, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "", modifiers = [], source = "", st_difficulty = false }) {
   const { actor } = findActor(character);
   const tc = traitChoices(actor);
   const choices = [...tc.attrs, ...tc.abil, ...tc.other];
@@ -34,12 +41,21 @@ export function prepareRoll({ character, traits = [], difficulty = 6, successes_
   const list = (Array.isArray(traits) ? traits : String(traits).split(/\s*\+\s*/)).filter(Boolean).slice(0, 2);
   if (!list.length) throw new Error("Name one or two traits to roll.");
   const chosen = list.map(t => { const c = pick(t); if (!c) throw new Error(`${actor.name} has no trait called "${t}".`); return c; });
-  const diff = Math.min(Math.max(Number(difficulty) || 6, 2), 10);
+  const guard = checkTraitDifficulty({ traits: chosen.map(c => `${c.key} ${c.label} ${enLabel(c) ?? ""}`), modifiers, claimed: difficulty });
+  const mine = !!st_difficulty;
+  const diff = mine ? Math.max(2, Math.round(Number(difficulty) || 6)) : guard.diff;
   const need = Math.min(Math.max(Number(successes_needed) || 1, 1), 20);
   const bonus = Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10);
   return { actor, chosen, diff, need, label: chosen.map(c => `${c.label} (${c.value})`).join(" + "),
+    aiDifficulty: guard.claimed, diffNote: mine ? "" : guard.note, diffWhy: mine ? "" : guard.why, source: difficultySource(source),
     bonus, bonusText: bonus ? (dice_reason ? t("MTA20.CoGM.Dice.WithReason", { dice: diceWord(bonus), reason: dice_reason }) : diceWord(bonus)) : "",
     owners: game.users.filter(u => !u.isGM && actor.testUserPermission(u, "OWNER")), reason: String(reason ?? "") };
+}
+
+/** What the AI hears about the difficulty: the system's correction, and whether it was cited. */
+function guardResult({ diffNote, source }) {
+  return { ...(diffNote ? { difficultyNote: `${diffNote} The system's number is used.` } : {}),
+    difficultySource: source?.cited ? source.label : "Judgement call (no source given): cite the Mage Reference or a book page from lookup_rule in source." };
 }
 
 /** An NPC's attacks: weapon items and natural-weapon powers (Bite, Claw...). */
@@ -62,7 +78,7 @@ function pickAttack(actor, name) {
 export const tools = {
   /** Ask a player to roll: a card in chat with a button that opens the roll for that character, filled in. */
   async request_roll(args) {
-    const { actor, chosen, diff, need, label, owners, reason, bonus, bonusText } = prepareRoll(args);
+    const { actor, chosen, diff, need, label, owners, reason, bonus, bonusText, diffNote, source } = prepareRoll(args);
     // A secret roll (mind reading, a private search): the card and the result go only to the player and the Storyteller.
     const secret = !!args.secret;
     const whisper = secret ? [...new Set([...owners.map(u => u.id), ...game.users.filter(u => u.isGM).map(u => u.id)])] : [];
@@ -71,25 +87,28 @@ export const tools = {
       content: `<div class="mta-card mta-roll-request">${secret ? `<p class="mta-hint"><i class="fa-solid fa-user-secret"></i> ${t("MTA20.CoGM.Rolls.Private")}</p>` : ""}<p>${t(need > 1 ? "MTA20.CoGM.Rolls.RequestNeeded" : "MTA20.CoGM.Rolls.Request", { name: esc(actor.name), label: esc(label), difficulty: diff, n: need })}</p>`
         + `${bonusText ? `<p class="mta-roll-dice"><b>${esc(bonusText)}</b></p>` : ""}`
         + `${reason ? `<p><em>${esc(reason)}</em></p>` : ""}`
+        + `${diffNote ? `<p class="mta-hint mta-guard-note"><i class="fa-solid fa-scale-balanced"></i> ${esc(diffNote)}</p>` : ""}`
         + `<button type="button" class="mta-chat-btn" data-mta-action="rollRequest" data-actor="${actor.uuid}" data-first="${chosen[0]?.key ?? ""}" data-second="${chosen[1]?.key ?? ""}" data-difficulty="${diff}" data-needed="${need}" data-dice="${bonus}"${secret ? ` data-secret="1"` : ""} data-hint="${esc([reason, bonusText].filter(Boolean).join(" · "))}"><i class="fa-solid fa-dice-d10"></i> ${t("MTA20.Common.Roll")}</button></div>`,
       flags: { mta20: { kind: "rollRequest", cogm: true } }
     });
-    return { requested: true, secret, roll: label, difficulty: diff, successesNeeded: need, bonusDice: bonus, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
+    return { requested: true, secret, roll: label, difficulty: diff, ...guardResult({ diffNote, source }), successesNeeded: need, bonusDice: bonus, player: owners.map(u => u.name).join(", ") || "the Storyteller (no player owns this character)",
       note: "When the player rolls, the result appears in chat." };
   },
 
   /** A non-player character rolls traits (Perception + Alertness, Willpower...): rolled now, shown in chat. */
-  async roll_for_npc({ name, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "" }) {
+  async roll_for_npc({ name, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "", modifiers = [], source = "", st_difficulty = false }) {
     const { actor } = findActor(name);
     if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`);
-    const r0 = prepareRoll({ character: actor.name, traits, difficulty, successes_needed, reason, dice, dice_reason });
+    const r0 = prepareRoll({ character: actor.name, traits, difficulty, successes_needed, reason, dice, dice_reason, modifiers, source, st_difficulty });
     const parts = r0.chosen.map(c => { const t = resolveTrait(actor, c.key); return { label: t.label || c.label, value: t.value ?? c.value }; });
     const penalty = actor.system.woundPenalty ?? 0;
     const pool = Math.max(0, parts.reduce((n, p) => n + p.value, 0) + penalty + r0.bonus);
     const r = await rollPool({ actor, title: reason || r0.label, subtitle: `${r0.label}${r0.bonusText ? ` · ${r0.bonusText}` : ""}${penalty ? ` · ${t("MTA20.CoGM.Rolls.Wounds", { n: penalty })}` : ""}`, kind: "standard",
-      pool, difficulty: r0.diff, needed: r0.need, flags: { cogm: true },
+      // A sorcerer's hung spells weigh on all their rolls (M20 Sorcerer p. 15), on top of the difficulty the rules give.
+      pool, difficulty: r0.diff + hungSpellPenalty(actor.system.hung?.length), needed: r0.need, flags: { cogm: true },
+      extraHtml: r0.diffNote ? `<p class="mta-hint mta-guard-note"><i class="fa-solid fa-scale-balanced"></i> ${esc(r0.diffNote)}</p>` : "",
       parts: [...parts, ...(r0.bonus ? [{ label: dice_reason || t(r0.bonus > 0 ? "MTA20.CoGM.Rolls.Bonus" : "MTA20.CoGM.Rolls.Penalty"), value: r0.bonus }] : []), ...(penalty ? [{ label: t("MTA20.CoGM.Rolls.WoundsPart"), value: penalty }] : [])] });
-    return { rolled: actor.name, roll: r0.label, pool, bonusDice: r0.bonus, difficulty: r0.diff, successes: r.successes, outcome: r.outcome };
+    return { rolled: actor.name, roll: r0.label, pool, bonusDice: r0.bonus, difficulty: r.requestedDifficulty, ...guardResult(r0), successes: r.successes, outcome: r.outcome };
   },
 
   /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */

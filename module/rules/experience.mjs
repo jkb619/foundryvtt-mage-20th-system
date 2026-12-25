@@ -5,6 +5,9 @@
  *   New Sphere 10 · affinity Sphere current × 7 · other Sphere current × 8 · Background current × 3 (if the world allows)
  *   Rotes: the core book gives no price, so the world chooses one (free, the rote's highest Sphere, or its total
  *   Sphere dots).
+ * A sorcerer (M20 Sorcerer p. 105) pays the same for Attributes, Abilities, Willpower and Backgrounds, and for Numina:
+ *   New Path or phenomenon 7 · Secondary Numina (the first Path of a psychic, or first phenomenon of a hedge wizard) 21
+ *   Path current × 7 (Affinity Path × 6) · phenomenon current × 7 · new ritual: its level
  * Each character has a switch, "Pay with experience" (flags.mta20.xpSpend). When it hasn't been set, it is on once
  * the character has been awarded any experience, so character creation stays free. Every purchase and refund is added
  * to the experience log. An update that sets experience spent itself (raising Arete after a Seeking) is left alone.
@@ -37,9 +40,12 @@ export function paysXp(actor) {
   return f ?? (xpOf(actor).total ?? 0) > 0;
 }
 
-/** Experience for raising a trait one step from `cur`. */
-function stepCost(kind, cur, { affinity = false } = {}) {
+/** Experience for raising a trait one step from `cur`. secondary: a sorcerer's first Numina of the other kind. */
+function stepCost(kind, cur, { affinity = false, secondary = false } = {}) {
+  const X = MTA.sorcerer.xp;
   switch (kind) {
+    case "path": return cur === 0 ? (secondary ? X.secondaryNumina : X.newNumina) : cur * (affinity ? X.affinityPath : X.numina);
+    case "phenomenon": return cur === 0 ? (secondary ? X.secondaryNumina : X.newNumina) : cur * X.numina;
     case "attribute": return Math.max(1, cur) * 4;
     case "ability": return cur === 0 ? 3 : cur * 2;
     case "sphere": return cur === 0 ? 10 : cur * (affinity ? 7 : 8);
@@ -109,7 +115,22 @@ export function chargeActorUpdate(actor, changed, options) {
   return true;
 }
 
-/** Experience for adding an item to a character (rotes; new Ability and Background items). */
+const lc = s => String(s ?? "").trim().toLowerCase();
+/**
+ * How a sorcerer's Path or phenomenon is priced (M20 Sorcerer p. 105): { affinity, secondary }. The Affinity Path is the
+ * one chosen on the Numina tab (or marked on the Path). Secondary Numina: the sorcerer has Numina of the other kind
+ * and none of this kind yet (the item itself left out), so this is the first of a new kind ("See Above", p. 104).
+ */
+export function numinaPricing(actor, item) {
+  const kind = item.type, other = kind === "path" ? "phenomenon" : "path";
+  const rated = k => (actor?.items ?? []).some(i => i.type === k && i.id !== item.id && Number(i.system?.value ?? 0) > 0);
+  return {
+    affinity: kind === "path" && (!!item.system?.affinity || (!!lc(actor?.system?.casting?.affinity) && lc(actor.system.casting.affinity) === lc(item.name))),
+    secondary: !rated(kind) && rated(other)
+  };
+}
+
+/** Experience for adding an item to a character (rotes; new Ability and Background items; a sorcerer's Numina and rituals). */
 export function itemCost(actor, data) {
   if (!paysXp(actor)) return 0;
   const sys = data.system ?? {};
@@ -120,17 +141,27 @@ export function itemCost(actor, data) {
   }
   if (data.type === "ability") return costBetween("ability", 0, Number(sys.value ?? 0));
   if (data.type === "background") return S("xpBackgrounds", true) ? costBetween("background", 0, Number(sys.value ?? 0)) : 0;
+  if (actor.type !== "sorcerer") return 0;
+  if (data.type === "path" || data.type === "phenomenon") return costBetween(data.type, 0, Number(sys.value ?? 0), numinaPricing(actor, { ...data, system: sys }));
+  // A new ritual costs its level (M20 Sorcerer p. 105).
+  if (data.type === "ritual") return Math.max(1, Number(sys.level ?? 1));
   return 0;
 }
 
-/** Experience for changing an item's rating (Ability and Background items). */
+/** Experience for changing an item's rating (Ability and Background items; a sorcerer's Paths, phenomena and ritual levels). */
 export function itemUpdateCost(item, changed) {
   const actor = item.parent;
-  if (!actor || !paysXp(actor) || !["ability", "background"].includes(item.type)) return 0;
+  const numina = actor?.type === "sorcerer" && ["path", "phenomenon", "ritual"].includes(item.type);
+  if (!actor || !paysXp(actor) || !(["ability", "background"].includes(item.type) || numina)) return 0;
+  // A ritual's price is its level: changing the level pays (or gives back) the difference.
+  if (item.type === "ritual") {
+    const l = foundry.utils.getProperty(changed, "system.level");
+    return l === undefined || l === item.system.level ? 0 : Number(l) - Number(item.system.level ?? 1);
+  }
   const v = foundry.utils.getProperty(changed, "system.value");
   if (v === undefined || v === item.system.value) return 0;
   if (item.type === "background" && !S("xpBackgrounds", true)) return 0;
-  return costBetween(item.type, item.system.value ?? 0, v);
+  return costBetween(item.type, item.system.value ?? 0, v, numina ? numinaPricing(actor, item) : undefined);
 }
 
 /** Pay for an item change after it happened (on the client that made it); one at a time per character. */

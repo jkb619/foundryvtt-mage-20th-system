@@ -691,8 +691,7 @@
         "Hint": "Âge victorien (M20 Victorian Age) : la magie est Élégante, Troublante ou Catastrophique selon le Territoire de la scène, le Paradoxe s'appelle la Mauvaise passe, la Quiétude arrive plus tôt, et Finance remplace Informatique. Les personnages et les Sphères ne changent pas."
       },
       "victorianResonance": {
-        "Name": "Âge victorien : Résonance au lieu de la Mauvaise passe (optionnel)",
-        "Hint": "Règle optionnelle (M20 Victorian Age p. 133) : un lancement Troublant ou Catastrophique réussi donne au lanceur un point de Résonance, qui s'estompe en une journée, au lieu de points de Mauvaise passe. Les échecs critiques donnent toujours la Mauvaise passe."
+        "Name": "Âge victorien : Résonance au lieu de la Mauvaise passe (optionnel)"
       },
       "featureTier": {
         "Name": "Niveau de fonctionnalités"
@@ -736,8 +735,7 @@
         "Hint": "M20 p. 538 : les succès au-delà de la base de l'Effet achètent des cibles supplémentaires (1 chacune), des dégâts (2 niveaux de santé chacun) ou de la durée (un palier chacun) ; avec cette règle, un Effet n'inflige aucun dégât et ne dure qu'un tour sauf si des succès y sont consacrés. Les dégâts avec durée se répètent (effet à retardement). Lancer la magie reçoit un planificateur et le message de jet un bouton Répartir les succès."
       },
       "sorcSimplifiedAspects": {
-        "Name": "Sorciers : Aspects simplifiés",
-        "Hint": "Règle optionnelle (M20 Sorcerer p. 14) : chaque Aspect d'un sort coûte un seul succès et fonctionne au niveau de Voie du sorcier, si bien que la difficulté est le coût principal."
+        "Name": "Sorciers : Aspects simplifiés"
       },
       "autoParadox": {
         "Name": "Appliquer le Paradoxe automatiquement",
@@ -2344,11 +2342,7 @@
         "Rank5": "Créer la vie et réussir des transformations parfaites ; remodeler des populations entières d'êtres vivants."
       },
       "matter": {
-        "Rank1": "Percevoir la matière : de quoi sont faites les choses, leur structure et leur contenu caché.",
-        "Rank2": "Façonner et changer des matériaux simples en matériaux similaires (bois en bois, métal en métal).",
-        "Rank3": "Transmuter un matériau en un autre, remodeler librement et combiner des matériaux.",
-        "Rank4": "Changer les propriétés de base d'un matériau (solide, liquide, gaz ; poids, dureté).",
-        "Rank5": "La matière à grande échelle : remodeler des bâtiments, des paysages ou de vastes quantités d'un coup."
+        "Rank1": "Percevoir la matière : de quoi sont faites les choses, leur structure et leur contenu caché."
       },
       "mind": {
         "Rank1": "Percevoir les esprits et les humeurs ; maîtrise de soi et concentration parfaites ; faire deux choses à la fois.",
@@ -2356,13 +2350,6 @@
         "Rank3": "Télépathie : lire des pensées plus profondes, parler d'esprit à esprit, implanter des illusions.",
         "Rank4": "Contrôler l'esprit et les actes d'autrui ; voyager hors de son corps.",
         "Rank5": "Réécrire personnalités et souvenirs ; affecter de nombreux esprits à la fois."
-      },
-      "prime": {
-        "Rank1": "Percevoir la Quintessence : magie, Nœuds, Tass et objets enchantés.",
-        "Rank2": "Canaliser la Quintessence : alimenter des Effets, créer du Tass, renforcer des Modèles, faire durer la magie.",
-        "Rank3": "Créer à partir de rien (avec la bonne Sphère) ; drainer ou charger la Quintessence ; enchanter.",
-        "Rank4": "Travailler l'énergie brute des Modèles : désenchanter, dépouiller de la magie, renforcer des choses de façon permanente.",
-        "Rank5": "Créer, déplacer ou détruire des Nœuds ; la Quintessence à une échelle qui change le monde."
       },
       "spirit": {
         "Rank1": "Percevoir le monde des esprits : esprits, force du Goulet et échos de l'Umbra.",
@@ -2830,7 +2817,6 @@
       "Where": {
         "DividingSuccesses": "Planificateur Lancer la magie ; Répartir les succès et Appliquer les dégâts sur le message du jet",
         "ParadoxRevised": "Paradoxe gagné par la magie vulgaire réussie",
-        "HedgeSimplifiedAspects": "Incantation des sorciers",
         "VaResonanceInsteadOfStraits": "Messages d'incantation victoriens",
         "RaisingBackgroundsXp": "Dépense d'expérience pour les Historiques",
         "InitiativeEachTurn": "Suivi de combat",
@@ -6238,7 +6224,6 @@
         "QuintessenceSpent": "<b>Quintessence dépensée :</b> {n}",
         "WillpowerSpent": "<b>Volonté dépensée :</b> 1 succès automatique",
         "ResonanceOne": "<b>Résonance au lieu de la Mauvaise passe</b> (règle optionnelle) : {n} point de Résonance qui s'estompe en un jour (M20 Victorian Age p. 133).",
-        "ResonanceOther": "<b>Résonance au lieu de la Mauvaise passe</b> (règle optionnelle) : {n} points de Résonance qui s'estompent en un jour (M20 Victorian Age p. 133).",
         "ParadoxGained": "<b>Paradoxe gagné :</b> {n}",
         "ParadoxGainedNotApplied": "<b>Paradoxe gagné :</b> {n} (non appliqué)",
         "ParadoxGainedWhy": "<b>Paradoxe gagné :</b> {n} ({base} {why})",
@@ -6453,7 +6438,6 @@
         "QuintRate": "(2 pour −1)",
         "Wounds": "Malus de blessure ({n})",
         "ExtraWp": "Dépenser une Volonté de plus : 1 succès automatique",
-        "HangTip": "Préparez-le maintenant, libérez-le plus tard en un tour : 1 Volonté de plus et 1 Quintessence ou Tass (p. 15)",
         "Hang": "Le suspendre pour plus tard",
         "RefAspects": "Échelles des Aspects",
         "RefComplications": "témoins, suspension, lancement rapide",
@@ -6490,7 +6474,6 @@
         "NoMatchingPath": "{name} n'a pas la Voie correspondant à ce rituel.",
         "RitualTooHigh": "{ritual} est de niveau {level} ; {path} de {name} est à {rating}.",
         "TassInstead": "Quintessence dépensée sous forme de Tass résonant (sans Manipulation de la Quintessence, la Quintessence brute ne peut pas être utilisée).",
-        "HangNeedsQuint": "Suspendre un sort demande aussi 1 Quintessence ou une dose de Tass adapté : noté sur le message.",
         "PhenomenonCap": "{name} ne peut pas utiliser {phen} : les phénomènes sont plafonnés à la moitié de la Volonté ({n})."
       },
       "Roll": {

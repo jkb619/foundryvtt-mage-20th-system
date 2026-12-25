@@ -5,7 +5,10 @@
  *    the summary on p. 130 gives +4 for Uncanny, which p. 138 confirms; one line on p. 131 says +3),
  *    decided by the Territory, not by witnesses (pp. 130-131).
  *  - Paradox is called the Straits: Uncanny earns 1 even when it works, Catastrophic 2; an Elegant botch gives 1
- *    (pp. 131-133). A Flux State Territory doubles the Straits gained (p. 138).
+ *    (pp. 130-131). A failed (not botched) Uncanny or Catastrophic casting gains 1, as a failed vulgar Effect does in
+ *    M20, since Paradox rules apply to the Straits unless noted (p. 133). A Flux State Territory doubles the Straits
+ *    gained (p. 139). Optional: 1 dot of Resonance instead of the Straits for a successful Uncanny or Catastrophic
+ *    casting (pp. 133-134).
  *  - Quiet can come from a backlash of 7 or more instead of 10 (p. 135).
  *  - Computer is replaced by Finance, a Knowledge (p. 120).
  * Each scene can name its Territory (Scene configuration); the Cast window shows what it favours.
@@ -27,7 +30,10 @@ export const isVictorian = () => {
 };
 
 /**
- * M20 Victorian Age pp. 137-139: what each Territory favours. label and hint are in Foundry's language (getters);
+ * M20 Victorian Age pp. 137-139: what each Territory favours. Deliberately hints only: the Cast window shows the
+ * Territory's hint (the Heartland's +5 for overt "superstitious" workings in daylight included) and leaves the call to
+ * the Storyteller, who sets the style; no Territory changes a difficulty by itself. Only the Flux State's doubled
+ * Straits is applied (dice/cast.mjs). label and hint are in Foundry's language (getters);
  * labelEn and hintEn are the English, for AI instructions and context.
  */
 const territory = (labelKey, hintKey, labelEn, hintEn) => ({
@@ -35,11 +41,11 @@ const territory = (labelKey, hintKey, labelEn, hintEn) => ({
 });
 export const TERRITORIES = {
   "": territory("MTA20.Era.Territory.None.Label", null, "Not set", ""),
-  heartland: territory("MTA20.Era.Territory.Heartland.Label", "MTA20.Era.Territory.Heartland.Hint", "Heartland of Empire", "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (p. 137)."),
+  heartland: territory("MTA20.Era.Territory.Heartland.Label", "MTA20.Era.Territory.Heartland.Hint", "Heartland of Empire", "Cities and industrial centres. Subtle magick and plausible technology are elegant; theatrical magick is uncanny at best, usually catastrophic. Overt \"superstitious\" workings in daylight and open view are one step harder (highest Sphere + 5) (pp. 137-138)."),
   underworld: territory("MTA20.Era.Territory.Underworld.Label", "MTA20.Era.Territory.Underworld.Hint", "The Occult Underworld", "Séance parlours, catacombs, temples, hidden laboratories. Uncanny magick that suits the place is easier to work here (p. 138)."),
   edges: territory("MTA20.Era.Territory.Edges.Label", "MTA20.Era.Territory.Edges.Hint", "The Edges of Dominion", "Rural lands where the old ways hold. A native practitioner's subtle spells are elegant, obvious ones uncanny, extreme ones catastrophic; foreign Arts and Enlightened technology are uncanny at best, often catastrophic (p. 138)."),
   wild: territory("MTA20.Era.Territory.Wild.Label", "MTA20.Era.Territory.Wild.Hint", "The Wild Lands", "Deep jungle, open plains, high peaks. Enlightened technology and elaborate rituals are catastrophic unless very subtle; the Straits strike as storms, quakes and blizzards (p. 139)."),
-  flux: territory("MTA20.Era.Territory.Flux.Label", "MTA20.Era.Territory.Flux.Hint", "Flux State", "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (p. 138).")
+  flux: territory("MTA20.Era.Territory.Flux.Label", "MTA20.Era.Territory.Flux.Hint", "Flux State", "A contested battleground: all Straits gained here are doubled, and what is acceptable changes from scene to scene (roll a d10: 1-3 Edges of Dominion, 4-6 Heartland of Empire, 7-10 Wild Lands) (pp. 138-139).")
 };
 
 /**

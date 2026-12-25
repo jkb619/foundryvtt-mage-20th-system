@@ -23,7 +23,7 @@ export const SHARED_RULES = `You are a rules assistant for Mage: The Ascension 2
 - Coincidental magick could plausibly be explained by chance or ordinary means; vulgar magick obviously breaks consensual reality. Witnesses means unAwakened people physically present; cameras do not count.
 - Paradox: successful vulgar magick earns 1 point; a botched coincidental Effect earns 1 per dot of the highest Sphere; a botched vulgar Effect earns 1 + 1 per dot; a botched witnessed vulgar Effect earns 2 + 2 per dot.
 - Successes determine scale, duration, damage and range (Base Damage or Duration chart, M20 p. 504). Damage magick inflicts two health levels per success; Forces adds one automatic success to damage; damage is aggravated only when Prime 2 enhances it or the Effect says so. Successes can buy damage or duration, not both, unless divided. Degrees: 1 marginal, 2 moderate, 3 complete, 4 exceptional, 5+ phenomenal.
-- Combining Spheres: an Effect uses every Sphere needed for each part. Affecting something distant needs Correspondence; affecting the past or future needs Time; creating something from nothing needs Prime (Quintessence) at rank 2 alongside the creating Sphere; affecting spirits needs Spirit; affecting minds needs Mind; living Patterns need Life; dead matter needs Matter; energy needs Forces; probability and decay need Entropy.
+- Combining Spheres: an Effect uses every Sphere needed for each part. Affecting something distant needs Correspondence; affecting the past or future needs Time; creating something from nothing needs Prime (Quintessence) at rank 2 alongside the creating Sphere (M20 p. 520), and turning one simple substance into another is Matter 2 (p. 518); affecting spirits needs Spirit; affecting minds needs Mind; living Patterns need Life; dead matter needs Matter; energy needs Forces; probability and decay need Entropy.
 - Rank 1 is perception; rank 2 is minor manipulation of the self or small things; rank 3 is real control and transformation of the subject; rank 4 affects others and bigger targets; rank 5 is mastery and creation on a large scale. Living targets other than the caster usually need one rank more than the caster alone.
 - Arete 1-2 mages need a paradigm, practice and instruments for every Effect; Technocrats always use their tools.
 
@@ -35,6 +35,7 @@ Turn the player's description of what their character wants to do into an M20 ma
 - Use the fewest Spheres and the lowest ranks that actually achieve the stated result, but include every Sphere the result genuinely requires. Explain each Sphere's role in a short phrase.
 - Decide whether it is coincidental or vulgar as the player described it, and say how they could make it coincidental if it is vulgar (or "" if it already is).
 - Give concrete guidance on successes needed for the described scale, and duration/range notes.
+- difficulty: the casting difficulty for the style you chose, by the rules above (no modifiers, no Quintessence). The system works it out again from your Spheres and style, uses its own number and shows both when they differ.
 - If the caster's traits are supplied, judge feasibility against their Sphere ratings and Arete, suggest instruments that fit their practice, and mention a lower-rank alternative when they fall short.
 - Alternatives are other ways to get a similar result (a cheaper, subtler or stronger version). Each needs a short rote-style name, its Spheres as text and as exact levels, whether it is coincidental or vulgar, and a one-sentence note on how it differs.
 - Mark Storyteller-option rulings as such. Cite M20 page numbers only when you are confident of them.
@@ -85,7 +86,7 @@ export const TRANSLATE_SCHEMA = obj({
   title: str, summary: str,
   spheres: arr(obj({ sphere: sphereEnum, rank: int, purpose: str })),
   style: { type: "string", enum: ["coincidental", "vulgar"] }, style_reason: str, coincidental_version: str,
-  suggested_successes: int, successes: str, duration_and_range: str,
+  difficulty: int, suggested_successes: int, successes: str, duration_and_range: str,
   quintessence_needed: bool, quintessence_note: str, focus_suggestions: str,
   alternatives: arr(obj({ name: str, spheres: str, levels: arr(obj({ sphere: sphereEnum, rank: int })), style: { type: "string", enum: ["coincidental", "vulgar"] }, note: str })),
   feasible: bool, feasibility_note: str, rules_notes: str

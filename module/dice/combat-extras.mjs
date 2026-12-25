@@ -9,6 +9,7 @@
  */
 import { MTA } from "../config.mjs";
 import { t, hasT } from "../i18n.mjs";
+import { hungSpellPenalty } from "./conditions.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -116,7 +117,7 @@ export async function rollAmbush(actor) {
   if (!atk) return;
   const T = target.actor;
   const per = (T.system.attributes?.perception?.value ?? 0) + (T.system.abilities?.alertness?.value ?? 0);
-  const def = await R().rollPool({ actor: T, title: t("MTA20.Combat.Ambush.Spotting"), subtitle: `${MTA.attributeLabels.perception} + ${MTA.abilityLabels.alertness}`, pool: per, difficulty: 6,
+  const def = await R().rollPool({ actor: T, title: t("MTA20.Combat.Ambush.Spotting"), subtitle: `${MTA.attributeLabels.perception} + ${MTA.abilityLabels.alertness}`, pool: per, difficulty: 6 + hungSpellPenalty(T.system.hung?.length),
     parts: [{ label: MTA.attributeLabels.perception, value: T.system.attributes?.perception?.value ?? 0 }, { label: MTA.abilityLabels.alertness, value: T.system.abilities?.alertness?.value ?? 0 }] });
   const net = (atk.botch ? 0 : atk.successes) - (def.botch ? 0 : def.successes);
   let text;

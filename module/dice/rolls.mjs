@@ -15,7 +15,7 @@ import * as Turn from "./turn.mjs";
 
 export { traitChoices, resolveTrait, rollTrait, rollWillpower } from "./traits.mjs";
 export { naturalAttack, naturalDamage, powerAsWeapon } from "./natural.mjs";
-export { magickDifficulty, paradoxGained, divideCost, successesNeeded, ROTE_STYLES, roteParadox, improvisedList, recordImprovised, castImprovised, forgetImprovised,
+export { magickDifficulty, paradoxGained, victorianResonanceDots, divideCost, successesNeeded, ROTE_STYLES, roteParadox, improvisedList, recordImprovised, castImprovised, forgetImprovised,
   castMagick, useWonder, pushBackQuiet, rollBacklash } from "./cast.mjs";
 export { REFERENCE_ENTRY, referencePack, referenceDoc, openReference } from "./reference.mjs";
 export { rollAttack, damagePool, rollDamage, soakParts, soakPool, soakAndApply, rollRage, promptDamage } from "./combat.mjs";

@@ -164,7 +164,8 @@ export class MtaItem extends Item {
     if (user.id === game.user.id && options.mtaXp !== false) {
       const cost = XP.itemUpdateCost(this, changed);
       if (cost) {
-        const what = `${this.name} ${this.system.value} → ${foundry.utils.getProperty(changed, "system.value")}`;
+        const field = this.type === "ritual" ? "level" : "value";
+        const what = `${this.name} ${this.system[field]} → ${foundry.utils.getProperty(changed, `system.${field}`)}`;
         if (!XP.canAfford(this.parent, cost, what)) return false;
         this._mtaXpCost = cost; this._mtaXpWhat = what;
       }

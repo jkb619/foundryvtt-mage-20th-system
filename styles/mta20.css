@@ -1077,6 +1077,18 @@ body.mta-glitching:has(#mta-glitch.still) #board { animation: none; }
 /* Co-GM: advice whispered to the Storyteller, and roll requests with a Roll button. */
 .mta-cogm-note { border-left: 3px solid #8fd3ff; padding-left: 6px; }
 .mta-roll-request .mta-chat-btn { margin-top: 4px; width: 100%; }
+/* Rules guardrails: the system's difficulty when the AI's differs, the Sphere check, and rulings with their source. */
+.mta-guard-note { font-style: normal; }
+.mta20 .mta-guard-fit { font-style: normal; border-left: 3px solid #ffb36b; padding: 2px 0 2px 8px; }
+.mta20 .mta-guard-fit ul { margin: 2px 0 2px 16px; padding: 0; }
+.mta-ruling { border-left: 3px solid #8fd3ff; padding: 2px 0 2px 8px; margin: 4px 0; }
+.mta-ruling p { margin: 2px 0; }
+.mta-ruling-q { font-weight: bold; }
+.mta-ruling.judgement { border-left-color: #ffb36b; }
+.mta-ruling.storyteller { border-left-color: #e3c46d; }
+.mta-ruling-src small, .mta-guard-src { opacity: .85; }
+.mta-ruling.judgement .mta-ruling-src b, .mta-guard-src.judgement { color: #ffb36b; }
+.mta-ruling.storyteller .mta-ruling-src b { color: #e3c46d; }
 .mta-cogm-setup .mta-cogm-body { padding: 4px 8px 10px; }
 .mta-cogm-setup h3 { margin: 12px 0 4px; font-size: 15px; border-bottom: none; }
 .mta-cogm-state { padding: 6px 8px; border-radius: 4px; }

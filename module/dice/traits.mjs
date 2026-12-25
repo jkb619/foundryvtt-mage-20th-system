@@ -7,7 +7,7 @@ import { rollPool, messageOptions } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
 import { FDE, num, formDialog, queued, inFight, boostOf, setBoost, clearBoost, appendToMessage } from "./helpers.mjs";
 import { naturalAttack } from "./natural.mjs";
-import { autoConditions, mountConditions, readConditions, showConditionTotal, painPushed, pushThroughPain } from "./conditions.mjs";
+import { autoConditions, alwaysConditions, mountConditions, readConditions, showConditionTotal, painPushed, pushThroughPain } from "./conditions.mjs";
 import { useUpStorytellerMods } from "./st-mods.mjs";
 import { t } from "../i18n.mjs";
 
@@ -164,7 +164,7 @@ export async function rollTrait(actor, preset = {}) {
         const line = el.querySelector("[data-preview=spec]");
         line.innerHTML = specs.length ? t("MTA20.Roll.Spec.List", { list: specs.join(" · ") }) : t("MTA20.Roll.Spec.None");
       };
-      mountConditions(el, preset.noConditions ? [] : [...autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity" }), ...(preset.extraConds ?? [])], update);
+      mountConditions(el, preset.noConditions ? alwaysConditions(actor) : [...autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity" }), ...(preset.extraConds ?? [])], update);
       el.querySelector(".mta-cond-list")?.addEventListener("click", ev => { const r = ev.target.closest?.(".mta-cond[data-dex]"); if (r && ev.target.type === "checkbox") r.dataset.touched = "1"; });
       el.addEventListener("change", update);
       el.addEventListener("input", update);

@@ -677,7 +677,7 @@ export const OPTIONAL_RULES = [
   "id": "hedge-countermagic",
   "name": "Hedge Countermagic and Unweaving",
   "book": "M20 Sorcerer",
-  "page": "p. 15",
+  "page": "pp. 14-15",
   "summary": "Hedge magicians can resist or dispel magic with their Paths (listed under Complications, which the book calls largely optional).",
   "kind": "casting",
   "mechanics": "Counter: Affinity Path pool diff 8, each success removes one; zero successes cancels. Unweave: needs the same or a relevant Path, diff 8, must beat the original successes, can be extended. Works vs hedge and Awakened magic; other supernatural powers need Lore 2 + 3 XP each.",
@@ -717,7 +717,7 @@ export const OPTIONAL_RULES = [
   "id": "hedge-fast-casting",
   "name": "Fast Casting and Extended Hedge Rolls",
   "book": "M20 Sorcerer",
-  "page": "p. 15",
+  "page": "pp. 15-16",
   "summary": "Trade difficulty for speed, or take time to build successes.",
   "kind": "casting",
   "mechanics": "Fast cast: +1 difficulty per turn removed from the casting time (Conveyance 3 in 1 turn = +2). Taking time: cast as an extended action, each extra roll one turn.",
@@ -750,7 +750,7 @@ export const OPTIONAL_RULES = [
   "page": "pp. 133-134",
   "summary": "Successful reality-bending magick marks the caster with Resonance instead of building Straits.",
   "kind": "paradox",
-  "mechanics": "On a SUCCESSFUL uncanny or catastrophic Effect, give 1 dot of fitting Resonance instead of the Straits points; these dots fade in about a day. Botches still earn Straits normally.",
+  "mechanics": "On a SUCCESSFUL uncanny or catastrophic Effect, give 1 dot of fitting Resonance instead of the Straits points (1 dot for either style); these dots fade in about a day. Botches still earn Straits normally, and so do failures (1 point, as in M20).",
   "touches": "Straits (Paradox) gained on successful uncanny/catastrophic magick"
  },
  {
