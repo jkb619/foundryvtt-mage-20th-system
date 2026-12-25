@@ -89,6 +89,11 @@
   .mta-check { min-height: 44px; }
   input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
 
+  /* Dialogs: their buttons (Roll, Cast, Cancel) stay at the bottom of the screen while the fields scroll. */
+  form.dialog-form > footer.form-footer, .window-content > footer.form-footer {
+    position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 6px 0 4px;
+    background: linear-gradient(0deg, rgba(14, 7, 24, 0.98) 70%, rgba(14, 7, 24, 0.75));
+  }
   /* Casting and dice dialogs: one field per line. */
   .mta-form-row { flex-wrap: wrap; display: flex; gap: 6px; }
   .mta-form-row > * { flex: 1 1 100%; }
@@ -116,8 +121,9 @@
 
 /* ---------- A phone screen: windows fill it ---------- */
 @media (max-width: 600px) {
-  .application.mta20:not(.minimized) {
-    left: 0 !important; top: 0 !important; width: 100vw !important; max-width: 100vw !important;
+  /* min-width 0: other modules may give windows a wider minimum on small screens; ours must fit the phone. */
+  .application.mta20:not(.minimized):not(.minimizing) {
+    left: 0 !important; top: 0 !important; width: 100vw !important; min-width: 0 !important; max-width: 100vw !important;
     height: 100dvh !important; max-height: 100dvh !important; border-radius: 0;
   }
   .application.mta20 .window-header { min-height: 44px; }

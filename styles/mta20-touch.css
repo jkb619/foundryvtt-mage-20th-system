@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Mage: The Ascension (M20) — touch and phone mode (module/touch.mjs).
+   Nothing here applies until a player turns on Touch and phone mode (body.mta20-touch);
+   the bottom bar and the drawers only on a phone-sized screen (body.mta20-touch-phone).
+   ========================================================================== */
+
+body.mta20-touch { --mta-touchbar: calc(58px + env(safe-area-inset-bottom, 0px)); }
+
+/* The map takes the fingers itself (pinch and pan); sheet pages scroll up and down and leave sideways swipes to us. */
+body.mta20-touch #board { touch-action: none; }
+body.mta20-touch .application.mta20 .mta-tab-body { touch-action: pan-y; }
+body.mta20-touch .application .window-header .header-control { min-width: 40px; min-height: 40px; }
+body.mta20-touch .mta-dot:hover { transform: none; }
+
+/* ---------- The bottom bar ---------- */
+#mta20-touchbar { display: none; }
+body.mta20-touch-phone #mta20-touchbar {
+  display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 200;
+  height: var(--mta-touchbar); padding: 0 4px env(safe-area-inset-bottom, 0px);
+  background: linear-gradient(180deg, rgba(30, 14, 50, 0.97), rgba(10, 5, 18, 0.99));
+  border-top: 1px solid rgba(155, 106, 214, 0.55); box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.6);
+}
+#mta20-touchbar button {
+  flex: 1 1 0; min-width: 44px; min-height: 44px; margin: 4px 1px; padding: 2px 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: transparent; border: 1px solid transparent; border-radius: 10px; box-shadow: none;
+  color: #e2d6f5; font-family: "Cinzel", serif; font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.1;
+}
+#mta20-touchbar button i { font-size: 18px; color: #c39bff; }
+#mta20-touchbar button[aria-pressed="true"] { background: rgba(155, 106, 214, 0.28); border-color: #c39bff; }
+#mta20-touchbar button:focus-visible { outline: 2px solid #ffd166; outline-offset: 1px; }
+
+/* ---------- Phone: Foundry's panels make way for the bar ---------- */
+body.mta20-touch-phone #ui-left,
+body.mta20-touch-phone #ui-right,
+body.mta20-touch-phone #hotbar { display: none; }
+body.mta20-touch-phone #ui-bottom { padding-bottom: var(--mta-touchbar); }
+body.mta20-touch-phone #notifications { margin-bottom: var(--mta-touchbar); }
+
+/* Map tools: the scene controls (and scenes, for the GM) over the map's left edge. */
+body.mta20-touch-phone.mta20-tools-open #ui-left {
+  display: flex; position: fixed; left: 0; top: 0; bottom: var(--mta-touchbar); z-index: 150; max-width: 100vw; overflow: auto;
+}
+body.mta20-touch-phone.mta20-tools-open #ui-left #players { display: none; }
+
+/* Chat drawer: the sidebar on its chat tab, sliding up from the bar. */
+body.mta20-touch-phone.mta20-chat-open #ui-right {
+  display: flex; position: fixed; left: 0; right: 0; top: auto; bottom: var(--mta-touchbar); height: 70dvh; max-height: none; z-index: 150;
+  animation: mta20-drawer 0.18s ease-out;
+}
+body.mta20-touch-phone.mta20-chat-open #ui-right #sidebar { width: 100%; flex: 1 1 auto; max-width: none; --sidebar-width: calc(100vw - 56px); }
+body.mta20-touch-phone.mta20-chat-open #ui-right-column-1 { display: none; }
+body.mta20-touch-phone.mta20-chat-open #sidebar #chat-message,
+body.mta20-touch-phone.mta20-chat-open #sidebar .chat-form textarea { font-size: 16px; } /* 16px keeps phones from zooming in */
+@keyframes mta20-drawer { from { transform: translateY(30%); opacity: 0.4; } to { transform: none; opacity: 1; } }
+
+/* Every window fits the screen above the bar (Foundry's own windows too). */
+body.mta20-touch-phone .application:not(.minimized):not(.minimizing):not(#sidebar):not(.sidebar-popout) {
+  left: 0 !important; top: 0 !important; width: 100vw !important; min-width: 0 !important; max-width: 100vw !important;
+  max-height: calc(100dvh - var(--mta-touchbar)) !important; border-radius: 0;
+}
+body.mta20-touch-phone .application.mta20:not(.minimized):not(.minimizing) { height: calc(100dvh - var(--mta-touchbar)) !important; }
+body.mta20-touch-phone .application.dialog:not(.mta20):not(.minimized):not(.minimizing) { height: auto !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  body.mta20-touch-phone.mta20-chat-open #ui-right { animation: none; }
+}

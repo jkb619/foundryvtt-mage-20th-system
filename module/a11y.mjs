@@ -2,7 +2,7 @@
  * Accessibility for every mta20 window and chat card, applied after each render:
  *
  *  - Dot and box ratings become one keyboard slider each ("Forces 3 of 5"): Tab to it, then the arrow keys
- *    (or Home / End) set the rating and Enter adds one, wrapping back to the lowest. The single dots are hidden
+ *    (or Home / End) set the rating and Enter or Space adds one, stopping at the top. The single dots are hidden
  *    from screen readers; the row speaks for them. Focus comes back to the same row after the sheet redraws.
  *  - Icon-only controls get a spoken name (their tooltip, else their title), and links that act as buttons
  *    become focusable buttons that Enter and Space press.
@@ -84,7 +84,7 @@ function onKey(ev, root) {
     if (step) target = value + step;
     else if (ev.key === "Home") target = min;
     else if (ev.key === "End") target = max;
-    else if (ev.key === "Enter" || ev.key === " ") target = value >= max ? min : value + 1;
+    else if (ev.key === "Enter" || ev.key === " ") target = Math.min(max, value + 1);   // stops at the top: lowering is the arrows and Home
     if (target === null) return;
     ev.preventDefault(); ev.stopPropagation();
     return setSlider(el, target, root.id);

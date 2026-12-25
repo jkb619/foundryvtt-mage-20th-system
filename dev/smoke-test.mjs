@@ -423,7 +423,7 @@ try {
         } finally { await d.close(); await p.catch(() => {}); }
         return out.join("; ");
       });
-      await check("Accessibility: dot ratings are sliders (\"Forces 3 of 5\"), arrow keys set them and keep focus; icon buttons have names; the roll card's dice say what they are", async () => {
+      await check("Accessibility: dot ratings are sliders (\"Forces 3 of 5\"), arrow keys set them and keep focus, Enter adds one and stops at the top; icon buttons have names; the roll card's dice say what they are", async () => {
         const sheet = mage.sheet; await sheet.render({ force: true }); await sleep(900);
         try {
           sheet.changeTab("magick", "primary"); await sleep(300);
@@ -439,6 +439,17 @@ try {
           row().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
           for (let i = 0; i < 30 && mage.system.spheres.forces.value !== 3; i++) await sleep(100);
           must(mage.system.spheres.forces.value === 3, "ArrowLeft didn't take Forces back to 3");
+          // Enter (or Space) on a full row stays at the top: it never wraps round and clears the rating.
+          await mage.update({ "system.spheres.forces.value": 5 }); await sleep(500);
+          row().focus(); row().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await sleep(600);
+          must(mage.system.spheres.forces.value === 5, `Enter on a full Forces row changed it to ${mage.system.spheres.forces.value}`);
+          row().dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })); await sleep(600);
+          must(mage.system.spheres.forces.value === 5, `Space on a full Forces row changed it to ${mage.system.spheres.forces.value}`);
+          await mage.update({ "system.spheres.forces.value": 3 }); await sleep(500);
+          row().focus(); row().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          for (let i = 0; i < 30 && mage.system.spheres.forces.value !== 4; i++) await sleep(100);
+          must(mage.system.spheres.forces.value === 4, `Enter on Forces 3 left it at ${mage.system.spheres.forces.value}`);
+          await mage.update({ "system.spheres.forces.value": 3 }); await sleep(500);
           const iconOnly = [...sheet.element.querySelectorAll("a, button")].filter(b => b.offsetParent && !b.textContent.trim() && !b.getAttribute("aria-label"));
           must(!iconOnly.length, `icon-only controls with no name: ${iconOnly.slice(0, 4).map(b => b.outerHTML.slice(0, 80)).join(" | ")}`);
           must(sheet.element.getAttribute("aria-label") || sheet.element.querySelector(".window-title")?.textContent, "the sheet window has no title");
@@ -449,6 +460,96 @@ try {
         const die = li?.querySelector(".mta-die"); must(die, "no die in the chat card");
         must(/success/.test(die.getAttribute("aria-label") ?? ""), `the die reads "${die.getAttribute("aria-label")}"`);
         return `Forces slider, keys, focus; die "${die.getAttribute("aria-label")}"`;
+      });
+      await check("Touch and phone mode: off by default (no bar, no gestures); on, one finger pans the map, two pinch to zoom, a double tap opens a sheet, a long press right-clicks (clears a dot row) and a swipe changes tab; on a phone the bar opens the sheet, chat and map tools; off again leaves nothing", async () => {
+        const Tm = await import("/systems/mta20/module/touch.mjs");
+        const S = (k, v) => game.settings.set("mta20", k, v);
+        must(game.settings.settings.get("mta20.touchMode")?.default === false, "touchMode isn't off by default");
+        const wasOn = game.settings.get("mta20", "touchMode");
+        if (wasOn) await S("touchMode", false);
+        must(!document.body.classList.contains("mta20-touch") && !document.getElementById("mta20-touchbar") && !Tm._test.listening(), "touch mode left something behind while off");
+        const board = document.querySelector("#board");
+        const ptr = (type, el, x, y, id = 1) => el.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: id, isPrimary: id === 1, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        const rect = board.getBoundingClientRect();
+        const emptyAt = () => { for (let y = rect.top + 60; y < rect.bottom - 60; y += 30) for (let x = rect.left + 60; x < rect.right - 60; x += 30) { const p = canvas.canvasCoordinatesFromClient({ x, y }); if (!canvas.tokens.placeables.some(t => t.bounds.contains(p.x, p.y))) return [x, y]; } return null; };
+        const out = [];
+        let sheet;
+        try {
+          await S("touchMode", true); await sleep(300);
+          must(document.body.classList.contains("mta20-touch") && Tm._test.listening(), "touch mode didn't turn on");
+          canvas.tokens.activate();
+          const e = emptyAt(); must(e, "no empty map to touch");
+          const before = { x: canvas.stage.pivot.x, y: canvas.stage.pivot.y };
+          ptr("pointerdown", board, e[0], e[1]); for (let i = 1; i <= 6; i++) ptr("pointermove", board, e[0] + i * 12, e[1] + i * 8); ptr("pointerup", board, e[0] + 72, e[1] + 48);
+          await sleep(100); must(Math.abs(canvas.stage.pivot.x - before.x) > 20, `one finger didn't pan (pivot ${Math.round(before.x)} → ${Math.round(canvas.stage.pivot.x)})`); out.push("pan");
+          const e2 = emptyAt(); must(e2, "no empty map to pinch on");
+          const s0 = canvas.stage.scale.x, cx = e2[0] + 40, cy = e2[1];
+          ptr("pointerdown", board, cx - 40, cy, 1); ptr("pointerdown", board, cx + 40, cy, 2);
+          for (let i = 1; i <= 6; i++) { ptr("pointermove", board, cx - 40 - i * 10, cy, 1); ptr("pointermove", board, cx + 40 + i * 10, cy, 2); }
+          ptr("pointerup", board, cx - 100, cy, 1); ptr("pointerup", board, cx + 100, cy, 2); await sleep(100);
+          must(canvas.stage.scale.x > s0 * 1.3 || canvas.stage.scale.x >= (CONFIG.Canvas?.maxZoom ?? 3) - 0.01, `pinch didn't zoom (${s0.toFixed(2)} → ${canvas.stage.scale.x.toFixed(2)})`); out.push("pinch");
+          // Lock View's scene locks (a stand-in: the module isn't installed here): a locked pan isn't taken, a locked zoom doesn't zoom.
+          try {
+            Tm._test.locks({ pan: true, zoom: false });
+            const e3 = emptyAt(); const px0 = canvas.stage.pivot.x;
+            ptr("pointerdown", board, e3[0], e3[1], 21); for (let i = 1; i <= 5; i++) ptr("pointermove", board, e3[0] + i * 12, e3[1], 21); ptr("pointerup", board, e3[0] + 60, e3[1], 21);
+            await sleep(100); must(!Tm._test.state().pan && Math.abs(canvas.stage.pivot.x - px0) < 1, "a one-finger drag panned with Lock View's pan lock on");
+            Tm._test.locks({ pan: false, zoom: true });
+            const sz = canvas.stage.scale.x;
+            ptr("pointerdown", board, e3[0], e3[1], 22); ptr("pointerdown", board, e3[0] + 60, e3[1], 23);
+            for (let i = 1; i <= 5; i++) { ptr("pointermove", board, e3[0] - i * 10, e3[1], 22); ptr("pointermove", board, e3[0] + 60 + i * 10, e3[1], 23); }
+            ptr("pointerup", board, e3[0] - 50, e3[1], 22); ptr("pointerup", board, e3[0] + 110, e3[1], 23); await sleep(100);
+            must(Math.abs(canvas.stage.scale.x - sz) < 0.001, `a pinch zoomed with Lock View's zoom lock on (${sz.toFixed(2)} → ${canvas.stage.scale.x.toFixed(2)})`);
+            out.push("Lock View locks");
+          } finally { Tm._test.locks(null); }
+          // Double tap a token: its sheet.
+          const [doc] = await place([mage, 300, 300]); await sleep(300);
+          const tk = canvas.tokens.get(doc.id); canvas.animatePan?.({ x: tk.center.x, y: tk.center.y, duration: 0 }); canvas.pan({ x: tk.center.x, y: tk.center.y }); await sleep(200);
+          const c = canvas.clientCoordinatesFromCanvas(tk.center);
+          for (let n = 0; n < 2; n++) { ptr("pointerdown", board, c.x, c.y, 5); ptr("pointerup", board, c.x, c.y, 5); await sleep(60); }
+          for (let i = 0; i < 30 && !mage.sheet.rendered; i++) await sleep(100);
+          must(mage.sheet.rendered, "a double tap on the token didn't open its sheet"); out.push("double tap");
+
+          await canvas.scene.deleteEmbeddedDocuments("Token", [doc.id]);
+          // Long press on a dot row: a right-click, which clears it to its lowest.
+          sheet = mage.sheet; await sheet.render({ force: true }); sheet.changeTab("traits", "primary"); await sleep(500);
+          const str = mage.system.attributes.strength.value;
+          await mage.update({ "system.attributes.strength.value": 3 }); await sleep(500);
+          const dot = sheet.element.querySelector('.mta-dots[data-path="system.attributes.strength.value"] .mta-dot'); dot.scrollIntoView({ block: "center" });
+          const q = dot.getBoundingClientRect();
+          ptr("pointerdown", dot, q.x + 5, q.y + 5, 7); await sleep(800); ptr("pointerup", dot, q.x + 5, q.y + 5, 7); await sleep(600);
+          must(mage.system.attributes.strength.value === 1, `a long press didn't clear Strength (${mage.system.attributes.strength.value})`); out.push("long press");
+          await mage.update({ "system.attributes.strength.value": str }); await sleep(500);
+          const name = sheet.element.querySelector('.mta-tab-body.active .mta-trait-name'); const nq = name.getBoundingClientRect();
+          ptr("pointerdown", name, nq.x + 120, nq.y + 4, 8); for (let i = 1; i <= 5; i++) ptr("pointermove", name, nq.x + 120 - i * 25, nq.y + 5, 8); ptr("pointerup", name, nq.x - 5, nq.y + 5, 8); await sleep(400);
+          must(sheet.tabGroups.primary === "magick", `a swipe left didn't move to the next tab (${sheet.tabGroups.primary})`); out.push("swipe");
+          await sheet.close();
+          // A phone: the bar.
+          Tm._test.phone(true); await sleep(200);
+          const bar = document.getElementById("mta20-touchbar");
+          must(bar && getComputedStyle(bar).display === "flex", "no bottom bar on a phone");
+          must(getComputedStyle(document.getElementById("ui-right")).display === "none", "the sidebar still shows on a phone");
+          const press = async id => { bar.querySelector(`[data-touch="${id}"]`).click(); await sleep(500); };
+          const char = game.user.character; await game.user.update({ character: mage.id });
+          try { canvas.tokens.releaseAll(); await sleep(100); await press("sheet"); for (let i = 0; i < 20 && !mage.sheet.rendered; i++) await sleep(100); must(mage.sheet.rendered, `the bar's Character didn't open the sheet (my actor: ${Tm.myActor()?.name}; user character ${game.user.character?.name}; controlled ${canvas.tokens.controlled.map(t => t.name)}; sheet state ${mage.sheet._state ?? mage.sheet.state})`); await mage.sheet.close(); }
+          finally { await game.user.update({ character: char?.id ?? null }); }
+          await press("chat"); must(document.body.classList.contains("mta20-chat-open") && getComputedStyle(document.getElementById("ui-right")).display !== "none" && ui.sidebar.tabGroups?.primary === "chat", "the chat drawer didn't open on chat");
+          await press("tools"); must(document.body.classList.contains("mta20-tools-open") && !document.body.classList.contains("mta20-chat-open"), "the map tools didn't replace the chat drawer");
+          await press("tools"); out.push(`bar (${bar.querySelectorAll("button").length} buttons)`);
+          // A closing window animates away (Foundry shrinks its max-height); held full-screen it would linger a second, catching taps.
+          const dlg = new foundry.applications.api.DialogV2({ window: { title: "Smoke Test closing" }, classes: ["mta20"], content: "<p>closing</p>", buttons: [{ action: "ok", label: "OK", default: true }] });
+          await dlg.render({ force: true }); await sleep(400);
+          const t0 = performance.now(); await dlg.close(); const took = Math.round(performance.now() - t0);
+          must(took < 900, `a closing window took ${took} ms to go on a phone (its closing animation was blocked)`); out.push(`closes in ${took} ms`);
+          must([...bar.querySelectorAll("button")].every(b => b.textContent.trim()), "a bar button has no label");
+        } finally {
+          Tm._test.phone(null);
+          try { await mage.sheet.close(); } catch { /* closed */ }
+          await S("touchMode", wasOn); await sleep(200);
+          canvas.pan({ scale: 1 });
+        }
+        must(wasOn || (!document.getElementById("mta20-touchbar") && !document.body.className.includes("mta20-touch") && !Tm._test.listening()), "turning touch mode off left the bar, a class or the listeners");
+        return out.join(", ");
       });
       await check("Characters: a Secondary Ability from the Book of Secrets list", async () => {
         await mage.sheet.render({ force: true }); await sleep(1200);

@@ -874,6 +874,14 @@
       "helpTips": {
         "Name": "First-time tips",
         "Hint": "Show a short tip the first time you open each main window. Turn off to hide all tips. Tips you've seen don't come back either way."
+      },
+      "touchMode": {
+        "Name": "Touch and phone mode",
+        "Hint": "For playing on a phone or tablet (this browser only). On the map: one finger pans, two fingers on open map pinch to zoom, a double tap opens a token’s sheet, a tap targets a token you don’t own, press and hold for your token’s controls; with the Ruler, a second finger adds a waypoint. In windows: press and hold to right-click; swipe a sheet sideways to change tab. On a phone, a bar at the bottom replaces Foundry’s side panels."
+      },
+      "touchWake": {
+        "Name": "Keep the screen on (touch mode)",
+        "Hint": "While Touch and phone mode is on, ask the browser to keep the screen from going dark. Some browsers allow it only over HTTPS."
       }
     },
     "CoGM": {
@@ -7873,6 +7881,19 @@
       "WheelQuint": "Quintessence",
       "WheelParadox": "Paradox",
       "WheelEmpty": "empty"
+    },
+    "Touch": {
+      "NoCharacter": "No character to open: select your token, or ask the Storyteller to assign you a character.",
+      "Bar": {
+        "Label": "Touch controls",
+        "Character": "Character",
+        "Roll": "Roll",
+        "Cast": "Cast",
+        "Chat": "Chat",
+        "Map": "Map tools",
+        "Storyteller": "Storyteller",
+        "Help": "Help"
+      }
     }
   }
 }

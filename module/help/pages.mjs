@@ -604,8 +604,26 @@ export const PAGES = {
       "A setting a feature tier controls shows what the tier recommends, with Reset to tier default.",
       "Settings marked for this browser only change your own computer."
     ],
-    settings: ["uiTheme", "mageCursor", "chatZoom", "helpTips"],
-    links: ["advanced", "tiers", "ai-settings"]
+    settings: ["uiTheme", "mageCursor", "chatZoom", "helpTips", "touchMode"],
+    links: ["advanced", "tiers", "ai-settings", "touch"]
+  },
+  touch: {
+    title: "Touch and phone mode", group: "settings", keys: "touch phone tablet mobile pinch zoom swipe finger screen awake target ruler measure waypoint lock view",
+    open: () => globalThis.game?.settings?.sheet?.render({ force: true }),
+    purpose: "Play from a phone or a tablet. Off until you turn it on with [[setting:touchMode]], and only for your own browser.",
+    steps: [
+      "Turn on [[setting:touchMode]] in System Settings on the phone or tablet you play on.",
+      "On the map: drag one finger on empty ground to move around, pinch with two fingers on empty ground to zoom, and press and hold to ping.",
+      "Tap your own token to select it, tap any token twice for its sheet, and press and hold a token you own for its token controls.",
+      "Tap a token you don't own to target it (for an attack or an Effect); tap it again to clear the target.",
+      "To measure, pick the Ruler in the map tools and drag one finger; touch the screen with a second finger to add a waypoint where the first one is.",
+      "If the Storyteller has locked the view with the Lock View module, the map won't pan or zoom where it's locked.",
+      "In a window, press and hold where you would right-click (it clears a row of dots, for example). On a character sheet, swipe sideways across the page to change tab.",
+      "On a phone, the bar at the bottom has your character, a roll, Cast, the chat drawer, the map tools and this help. The Storyteller also gets the Storyteller tools.",
+      "[[setting:touchWake]] keeps the screen from going dark while the game is open, where the browser allows it."
+    ],
+    settings: ["touchMode", "touchWake"],
+    links: ["character-sheet", "casting", "settings"]
   },
   advanced: {
     title: "Advanced settings", group: "settings", gm: true, keys: "advanced chase film book rumours house style limits",

@@ -11,6 +11,10 @@
  *
  * Tiers (--tier, or PLAYTEST_TIER):
  *   full   (default) the world at the Full tier; the AI is the mock (dev/mock_ai.mjs), the co-GM and speech to chat on.
+ *          P2 plays from a phone (390x844, touch, Touch and phone mode on) throughout, and step 11 drives it with real
+ *          touch input: the bottom bar, a tapped roll, the chat drawer, pan and pinch on the map, a second finger on a
+ *          token (ignored, with no errors), a tap to target someone else's token, and the Ruler with a waypoint.
+ *          The double tap on a token is in the smoke test.
  *   basic  the world at the Basic tier, and no AI set up in any browser (every AI provider and key blank, not even the
  *          mock running). The same session, minus what is AI by nature: chat in character with the Storyteller's own /w,
  *          /mod rolls, magick and Paradox, combat with damage rolled from the attack card, a chase written by hand on
@@ -309,13 +313,16 @@ const S = {};   // ids shared between steps
 
 async function login(who, user) {
   const page = pages[who];
-  page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext|404 \(Not Found\)/i.test(m.text())) consoleErrors[who].push(m.text()); });
+  // Foundry's own warning that a phone's screen is small is expected on the phone client (P2 at Full).
+  page.on("console", m => { if (m.type() === "error" && !/favicon|WebSocket|ERR_ABORTED|net::|AudioContext|404 \(Not Found\)/i.test(m.text()) && !(who === "P2" && !BASIC && /requires a (screen resolution|usable window dimensions) of/.test(m.text()))) consoleErrors[who].push(m.text()); });
   page.on("pageerror", e => consoleErrors[who].push(`pageerror: ${e.message} [${cur?.name?.split(":")[0] ?? ""}] ${String(e.stack ?? "").split("\n").slice(1, 4).map(l => l.trim()).join(" < ")}`));
   await page.goto(`${URL}/join`);
   await page.waitForSelector("select[name=userid], select[name=userId]", { timeout: 60000 });
   await page.selectOption("select[name=userid], select[name=userId]", { label: user });
   const pass = await page.$("input[name=password]"); if (pass) await pass.fill("");
-  await page.click("button[name=join]");
+  // On the phone, Foundry's join page shows its small-window warning over the form: clear it, then press Join.
+  await page.evaluate(() => document.querySelectorAll("#notifications li, #notifications .notification").forEach(n => n.remove()));
+  await page.$eval("button[name=join]", b => b.click());
   await page.waitForURL(/\/game/, { timeout: 60000 });
   await page.waitForFunction(() => window.game?.ready === true && window.canvas, null, { timeout: 120000 });
   await page.waitForTimeout(1500);
@@ -341,7 +348,10 @@ try {
       ...(headless ? ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] : [])] });
   const ctx = {};
   for (const [i, who] of CLIENTS.entries()) {
-    ctx[who] = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+    // At Full, P2 plays from a phone: a 390x844 touch screen, Touch and phone mode on (step 11).
+    const phone = !BASIC && who === "P2";
+    ctx[who] = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["microphone"] }
+      : { viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
     if (BASIC) await ctx[who].addInitScript(aiGuard, AI_RE_SRC);
     pages[who] = await ctx[who].newPage();
     if (BASIC) pages[who].on("request", r => { if (AI_RE.test(r.url())) netAi[who].push(`${r.method()} ${r.url().slice(0, 120)}`); });
@@ -417,6 +427,15 @@ try {
       try { await login(who, user); record(who, true, `logged in as ${user} (no password)`); }
       catch (err) { record(who, false, `login as ${user}: ${err.message.split("\n")[0]}`); throw new StepFailed(); }
       await keepAi(who);
+      if (!BASIC && who === "P2") await check("P2", "on a phone (390x844, touch): turns on Touch and phone mode; the bar replaces Foundry's side panels", async () => {
+        await game.settings.set("mta20", "touchMode", true);
+        const bar = await PT.until(() => document.getElementById("mta20-touchbar"), "the touch bar");
+        PT.must(document.body.classList.contains("mta20-touch-phone"), "not in phone layout");
+        PT.must(getComputedStyle(bar).display === "flex", "the bar isn't showing");
+        PT.must(getComputedStyle(document.getElementById("ui-right")).display === "none", "Foundry's sidebar still shows");
+        PT.must(document.documentElement.scrollWidth <= window.innerWidth + 1, "the page scrolls sideways");
+        return `${bar.querySelectorAll("button").length} buttons`;
+      });
       if (BASIC) {
         await blankAi(who);
         await check(who, "no AI kind is ready in this browser", async () => {
@@ -1079,6 +1098,147 @@ try {
         PT.must(!re.test(d), `${what} can be seen here`);
       return `${game.journal.filter(j => j.visible).length} journals listed, none secret`;
     }, S);
+  });
+
+  /* ---------- 11. Phone (Full only): P2 plays from a phone, with fingers ---------- */
+  if (ready && !BASIC) await step("11. Phone: P2 plays from a phone with touch: the bar opens Bram's sheet, a tapped roll, a line typed in the chat drawer, pan and pinch the map, a second finger on Bram's token", async () => {
+    const P = pages.P2;
+    const cdp = await ctx.P2.newCDPSession(P);
+    const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: i })) });
+    const centre = async sel => { const el = P.locator(sel).first(); await el.scrollIntoViewIfNeeded(); const b = await el.boundingBox(); if (!b) throw new Error(`nothing to tap at ${sel}`); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const tap = async sel => { const [x, y] = await centre(sel); await P.touchscreen.tap(x, y); await sleep(500); };
+    const fail = (what, err) => { record("P2", false, `${what}: ${String(err?.message ?? err).split("\n")[0]}`); throw new StepFailed(); };
+    // Which touch action a page error came after (each is named on the step's last check).
+    let errSeen = consoleErrors.P2.length; const errAfter = [];
+    const mark = async what => { await sleep(150); if (consoleErrors.P2.length > errSeen) { errAfter.push(`${what} (${consoleErrors.P2.slice(errSeen).map(e => e.slice(0, 80)).join("; ")})`); errSeen = consoleErrors.P2.length; } };
+    // The bar's Character: Bram's sheet, filling the screen above the bar, nothing wider than the phone.
+    try { await tap('#mta20-touchbar [data-touch="sheet"]'); } catch (err) { fail("tap Character", err); }
+    await mark('tap Character');
+    await check("P2", "Character on the bar opens Bram's sheet, full width, no sideways scrolling on any tab", async S => {
+      const sh = await PT.until(() => game.actors.get(S.bram)?.sheet?.rendered && game.actors.get(S.bram).sheet, "Bram's sheet");
+      const r = sh.element.getBoundingClientRect();
+      PT.must(r.width >= window.innerWidth - 2 && r.bottom <= document.getElementById("mta20-touchbar").getBoundingClientRect().top + 2, `the sheet is ${Math.round(r.width)}px wide, bottom ${Math.round(r.bottom)}`);
+      for (const tab of [...sh.element.querySelectorAll(".mta-tabs [data-tab]")].map(a => a.dataset.tab)) {
+        sh.changeTab(tab, "primary"); await PT.sleep(200);
+        const b = sh.element.querySelector(`.mta-tab-body[data-tab="${tab}"]`);
+        if (b) PT.must(b.scrollWidth <= b.clientWidth + 2, `the ${tab} tab scrolls sideways`);
+      }
+      sh.changeTab("traits", "primary"); await PT.sleep(300);
+      return "";
+    }, S);
+    // A tapped roll: Dexterity on the sheet, then the roll window's Roll.
+    const before = await on("GM", () => game.messages.size);
+    try {
+      await tap('.mta-trait-name[data-first="attribute.dexterity"]');
+      await P.waitForFunction(() => [...foundry.applications.instances.values()].some(a => a.rendered && /roll/i.test(a.title ?? "") && a.element.querySelector("footer button")), null, { timeout: 15000 });
+      const [x, y] = await P.evaluate(() => { const d = [...foundry.applications.instances.values()].filter(a => a.rendered && /roll/i.test(a.title ?? "")).pop(); const b = (d.element.querySelector("footer button[data-action=roll], footer button.default, footer button")).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+      await P.touchscreen.tap(x, y);
+    } catch (err) { fail("tap Dexterity and Roll", err); }
+    await mark('tap Dexterity and Roll');
+    for (const who of CLIENTS) await check(who, "sees Bram's tapped roll card, from P2", async ({ before, bram, p2 }) => {
+      const m = await PT.until(() => game.messages.contents.slice(before - 1).find(x => x.speaker?.actor === bram && x.flags?.mta20?.successes != null), "Bram's roll card");
+      PT.must(m.author?.id === p2, `rolled by ${m.author?.name}`);
+      await PT.until(() => PT.chatHas(m.id), "the card in chat");
+      return `${m.flags.mta20.successes} successes`;
+    }, { before, bram: S.bram, p2: S.p2 });
+    // Close the sheet with its X, then a line typed into the chat drawer.
+    try {
+      await P.evaluate(() => document.querySelectorAll("#notifications li").forEach(n => n.remove()));
+      const sid = await P.evaluate(bram => game.actors.get(bram).sheet.id, S.bram);
+      await tap(`[id="${sid}"] .window-header [data-action="close"]`);
+      await P.waitForFunction(bram => !game.actors.get(bram).sheet.rendered, S.bram, { timeout: 10000 });
+    } catch (err) { await P.screenshot({ path: join(tmpdir(), "mta20-playtest-phone-fail.png") }).catch(() => {});
+      const why = await P.evaluate(async bram => { const sh = game.actors.get(bram).sheet; const log = []; const btn = sh.element.querySelector('.window-header [data-action="close"]'); btn.addEventListener("click", () => log.push("click seen"), { once: true }); btn.click(); await new Promise(r => setTimeout(r, 1500)); log.push(`after click(): rendered ${sh.rendered} state ${sh.state}`); if (sh.rendered) { try { await sh.close(); log.push(`after close(): rendered ${sh.rendered}`); } catch (e) { log.push(`close() threw ${e.message}`); } } return log.join("; "); }, S.bram).catch(e => `? ${e.message}`);
+      fail(`tap the sheet's close button [${why}] (under the finger: ${await P.evaluate(sid => { const b = document.querySelector(`[id="${sid}"] .window-header [data-action="close"]`)?.getBoundingClientRect(); return b ? document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.outerHTML.slice(0, 140) : "no button"; }, await P.evaluate(bram => game.actors.get(bram).sheet.id, S.bram)).catch(() => "?")}; open: ${await P.evaluate(() => [...foundry.applications.instances.values()].filter(a => a.rendered && a.element?.classList.contains("mta20")).map(a => a.title).join(" | ")).catch(() => "?")})`, err); }
+    try {
+      await tap('#mta20-touchbar [data-touch="chat"]');
+      await P.waitForFunction(() => document.body.classList.contains("mta20-chat-open") && getComputedStyle(document.getElementById("ui-right")).display !== "none", null, { timeout: 10000 });
+    } catch (err) { fail(`tap Chat on the bar (${await P.evaluate(() => JSON.stringify([document.body.className.match(/mta20-\S+/g), getComputedStyle(document.getElementById("ui-right")).display, [...foundry.applications.instances.values()].filter(a => a.rendered && a.element?.getBoundingClientRect().width > 50 && !/Sidebar|Hud|HeadsUp|GamePause/.test(a.constructor.name)).map(a => a.constructor.name)])).catch(() => "?")})`, err); }
+    try {
+      await tap("#ui-right #chat-message, #ui-right .chat-form textarea, #ui-right #chat-message-input, #ui-right prose-mirror, #ui-right .chat-form [contenteditable]");
+      await P.keyboard.type("/ic Play test: typed on a phone.");
+      await P.keyboard.press("Enter"); await sleep(800);
+    } catch (err) { fail("type a line in the chat drawer", err); }
+    await mark('the chat drawer');
+    for (const who of CLIENTS) await check(who, "P2's line from the chat drawer shows as Play Test Bram", async ({ bram }) => {
+      const m = await PT.until(() => game.messages.contents.findLast(x => /typed on a phone/.test(x.content)), "the phone's chat line");
+      PT.must(m.speaker.actor === bram || /Bram/.test(m.speaker.alias ?? ""), `speaker ${m.speaker.alias}`);
+      return "";
+    }, { bram: S.bram });
+    try { await tap('#mta20-touchbar [data-touch="chat"]'); } catch (err) { fail("close the chat drawer", err); }
+    // The map: one finger pans, two pinch; the Storyteller's view doesn't move.
+    const gmView = await on("GM", () => ({ x: canvas.stage.pivot.x, s: canvas.stage.scale.x }));
+    const view = () => P.evaluate(() => ({ x: canvas.stage.pivot.x, y: canvas.stage.pivot.y, s: canvas.stage.scale.x }));
+    const spot = await P.evaluate(() => { for (let y = 140; y < 700; y += 35) for (let x = 30; x < 360; x += 35) { const el = document.elementFromPoint(x, y); if (!el?.closest("#board")) continue; const q = canvas.canvasCoordinatesFromClient({ x, y }); if (!canvas.tokens.placeables.some(t => t.bounds.contains(q.x, q.y))) return [x, y]; } return null; });
+    if (!spot) fail("find empty map to touch", "none on screen");
+    let v0 = await view();
+    await touch("touchStart", [spot]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[spot[0] + i * 9, spot[1] + i * 6]]); await sleep(16); } await touch("touchEnd", []);
+    await sleep(300); let v1 = await view();
+    await mark('one-finger pan');
+    await check("P2", "one finger on empty map pans it", async ({ v0, v1 }) => { PT.must(Math.hypot(v1.x - v0.x, v1.y - v0.y) > 20, `moved ${Math.round(v1.x - v0.x)}, ${Math.round(v1.y - v0.y)}`); return ""; }, { v0, v1 });
+    v0 = v1;
+    // From open map: a pinch whose first finger lands on a token is left to the token (Foundry's press or drag).
+    const sp2 = await P.evaluate(() => { for (let y = 160; y < 680; y += 35) for (let x = 40; x < 260; x += 35) { const el = document.elementFromPoint(x, y); if (!el?.closest("#board")) continue; const q = canvas.canvasCoordinatesFromClient({ x, y }); if (!canvas.tokens.placeables.some(t => t.bounds.contains(q.x, q.y))) return [x, y]; } return null; });
+    if (!sp2) fail("find open map to pinch on", "none on screen");
+    const [px, py] = sp2;
+    await touch("touchStart", [[px, py]]); await sleep(60);
+    await touch("touchStart", [[px, py], [px + 90, py]]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[px - i * 4, py], [px + 90 + i * 9, py]]); await sleep(16); } await touch("touchEnd", []);
+    await sleep(300); v1 = await view();
+    await mark('pinch');
+    await check("P2", "two fingers pinch to zoom", async ({ v0, v1 }) => { PT.must(v1.s > v0.s * 1.2 || v1.s >= (CONFIG.Canvas?.maxZoom ?? 3) - 0.01, `zoom ${v0.s.toFixed(2)} → ${v1.s.toFixed(2)}`); return `zoom ${v0.s.toFixed(2)} → ${v1.s.toFixed(2)}`; }, { v0, v1 });
+    await check("GM", "the Storyteller's own view didn't move", async g => { PT.must(Math.abs(canvas.stage.pivot.x - g.x) < 1 && Math.abs(canvas.stage.scale.x - g.s) < 0.001, "the Storyteller's map moved"); return ""; }, gmView);
+    // A second finger while the first presses Bram's token: ignored; the token is left as it was, no errors.
+    const bt = await P.evaluate(id => { const t = canvas.tokens.get(id); canvas.pan({ x: t.center.x, y: t.center.y }); const c = canvas.clientCoordinatesFromCanvas(t.center); return { c: [c.x, c.y], at: [t.document.x, t.document.y] }; }, S.bramTok);
+    await sleep(300);
+    await touch("touchStart", [bt.c]); await sleep(60);
+    await touch("touchStart", [bt.c, [bt.c[0] + 120, bt.c[1] + 80]]); for (let i = 1; i <= 5; i++) { await touch("touchMove", [bt.c, [bt.c[0] + 120 + i * 8, bt.c[1] + 80]]); await sleep(16); } await touch("touchEnd", []);
+    await sleep(400); await mark("second finger on Bram's token");
+    await check("P2", "a second finger while pressing Bram's token is ignored; the token stays and Foundry's handling is intact", async ({ id, at }) => {
+      const d = canvas.scene.tokens.get(id);
+      PT.must(Math.abs(d.x - at[0]) <= 1 && Math.abs(d.y - at[1]) <= 1, `the token moved to ${d.x},${d.y}`);
+      PT.must(!canvas.tokens._draggedToken, "a token is still being dragged");
+      PT.must((canvas.tokens.get(id)?.mouseInteractionManager?.state ?? 0) <= 1, `Foundry is stuck mid-drag on the token (state ${canvas.tokens.get(id)?.mouseInteractionManager?.state})`);
+      return "";
+    }, { id: S.bramTok, at: bt.at });
+    // A tap on a token P2 doesn't own (the Nephandus) targets it; a second tap clears it. (Foundry's own tap on
+    // someone else's token does nothing on touch.)
+    const nt = await P.evaluate(id => { const t = canvas.tokens.get(id); canvas.pan({ x: t.center.x, y: t.center.y }); const c = canvas.clientCoordinatesFromCanvas(t.center); return [c.x, c.y]; }, S.nephTok);
+    await sleep(300);
+    await touch("touchStart", [nt]); await touch("touchEnd", []); await sleep(900);
+    await check("P2", "a tap on the Nephandus (not P2's) targets him", async id => { PT.must(canvas.tokens.get(id)?.isTargeted, "not targeted"); PT.must(game.user.targets.size === 1, `${game.user.targets.size} targets`); return ""; }, S.nephTok);
+    await check("GM", "sees P2's target on the Nephandus", async ({ id, p2 }) => { await PT.until(() => canvas.tokens.get(id)?.targeted.has(game.users.get(p2)), "P2's target"); return ""; }, { id: S.nephTok, p2: S.p2 });
+    await touch("touchStart", [nt]); await touch("touchEnd", []); await sleep(900);
+    await check("P2", "a second tap clears the target", async id => { PT.must(!canvas.tokens.get(id)?.isTargeted, "still targeted"); return ""; }, S.nephTok);
+    await mark("tap to target");
+    // The Ruler: one finger measures (the map doesn't pan); a second finger touching down adds a waypoint; lifting ends it.
+    await P.evaluate(() => { ui.controls.activate({ control: "tokens", tool: "ruler" }); });
+    await sleep(400);
+    const rs = await P.evaluate(() => { for (let y = 200; y < 650; y += 35) for (let x = 40; x < 200; x += 35) { const el = document.elementFromPoint(x, y); if (!el?.closest("#board")) continue; const q = canvas.canvasCoordinatesFromClient({ x, y }); if (!canvas.tokens.placeables.some(t => t.bounds.contains(q.x, q.y))) return [x, y]; } return null; });
+    if (!rs) fail("find open map to measure on", "none on screen");
+    const pv0 = await P.evaluate(() => ({ x: canvas.stage.pivot.x, y: canvas.stage.pivot.y, tool: game.activeTool }));
+    await touch("touchStart", [rs]); for (let i = 1; i <= 6; i++) { await touch("touchMove", [[rs[0] + i * 15, rs[1] + i * 10]]); await sleep(20); }
+    const mid = [rs[0] + 90, rs[1] + 60];
+    const rb = await P.evaluate(() => ({ active: canvas.controls.ruler.active, n: canvas.controls.ruler.path?.length ?? 0, x: canvas.stage.pivot.x }));
+    await touch("touchStart", [mid, [mid[0] + 100, mid[1] - 120]]); await sleep(300);
+    const wp = await P.evaluate(() => ({ active: canvas.controls.ruler.active, n: canvas.controls.ruler.path?.length ?? 0 }));
+    for (let i = 1; i <= 4; i++) { await touch("touchMove", [[mid[0] + i * 15, mid[1] - i * 5], [mid[0] + 100, mid[1] - 120]]); await sleep(20); }
+    await touch("touchEnd", []); await sleep(400);
+    const ra = await P.evaluate(() => ({ active: canvas.controls.ruler.active, x: canvas.stage.pivot.x }));
+    await P.evaluate(() => ui.controls.activate({ control: "tokens", tool: "select" }));
+    await check("P2", "with the Ruler, one finger measures (no pan), a second finger touching down adds a waypoint, lifting ends it", async ({ pv0, rb, wp, ra }) => {
+      PT.must(pv0.tool === "ruler", `the tool is ${pv0.tool}`);
+      PT.must(rb.active, "dragging one finger with the Ruler didn't measure");
+      PT.must(Math.abs(rb.x - pv0.x) < 1, "the map panned while measuring");
+      PT.must(wp.active && wp.n > rb.n, `no waypoint added (${rb.n} → ${wp.n} points)`);
+      PT.must(!ra.active, "the measurement didn't end when the finger lifted");
+      return `${rb.n} → ${wp.n} points`;
+    }, { pv0, rb, wp, ra });
+    await mark("the ruler");
+    // (The double tap on a token is in the smoke test: this headless browser takes over half a second per real tap,
+    // slower than any double tap, so it can't be done with real touches here.)
+
+    await check("P2", "no page errors from any of the phone's touches", async list => { PT.must(!list.length, `errors after: ${list.join(" | ")}`); return ""; }, errAfter);
+    await cdp.detach().catch(() => {});
   });
 } catch (err) {
   if (!cur) { cur = { name: "harness", clients: {} }; steps.push(cur); }
