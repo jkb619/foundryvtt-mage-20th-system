@@ -25,6 +25,11 @@ import { fmt as storyDate } from "./clock.mjs";
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
+/** Prompts the co-GM window's buttons send, shared with the AI Storyteller window (apps/ai-session.mjs). */
+export const PROMPTS = {
+  createAdventure: "Create a new adventure for this group with create_adventure. If I've given you an idea in this conversation, use it; otherwise invent one around the player characters. Tell me in two sentences what you're making.",
+  startSession: "Start the session. If this world has no adventure yet, create one first and wait until it's ready. Otherwise: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start."
+};
 /** Tool rounds per question: a Game master setting a whole scene needs more steps than a quick answer. */
 const maxRounds = () => (cogmLevel() >= 3 ? 16 : 10);
 const NOTHING = "(nothing)";
@@ -100,6 +105,9 @@ function saveNow() {
   return game.user.setFlag("mta20", "cogmSession", { history: h, cost: session.cost, started: session.started });
 }
 const save = foundry.utils.debounce(saveNow, 800);
+
+/** Forget the conversation held in memory, so the next use reads it again from the Storyteller's flag. */
+export function reloadSession() { session = null; refresh(); }
 
 export function newSession() {
   busy?.abort();
@@ -223,17 +231,34 @@ function onChat(m) {
   const roll = f.successes !== undefined || f.outcome;
   // Players' messages and everyone's rolls; the Storyteller's own chat lines are left alone.
   // (Spoken lines count even from the Storyteller's account: at a shared computer the players talk through it.)
-  if (!roll && m.author?.isGM && !f.spoken) return;
+  // Solo in one window: the Storyteller's own in-character lines as their chosen character count too (soloLine).
+  const solo = soloLine(m);
+  if (!roll && m.author?.isGM && !f.spoken && !solo) return;
   const who = m.speaker?.alias || game.actors.get(m.speaker?.actor)?.name || m.author?.name || "Someone";
   const body = `${m.flavor ?? ""} ${m.content ?? ""}`;
   const textOnly = (f.spoken ? m.content ?? "" : body).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
   const toGM = m.whisper?.length && m.whisper.every(id => game.users.get(id)?.isGM);
-  const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : f.spoken && !f.unnamed ? " (spoken at the shared computer)" : "";
+  const player = m.author && !m.author.isGM ? ` (player ${m.author.name})` : solo ? " (played by the Storyteller, solo)" : f.spoken && !f.unnamed ? " (spoken at the shared computer)" : "";
   listenQueue.push(roll ? `${who}${player} rolled: ${textOnly} (${f.successes ?? 0} successes${f.outcome ? `, ${f.outcome}` : ""}).`
     : toGM ? `${who}${player} whispered privately to the Storyteller: ${textOnly} (answer with whisper_player)` : f.spoken && f.unnamed ? `Someone at the table, spoken without saying who (speech to text; "I" is unknown${f.voice?.name ? `; by voice it's probably ${f.voice.name} (${f.voice.score}% alike), not certain` : ""}: ask which character, or work it out from the situation): ${textOnly}`
     : f.spoken ? `${who}${player}, spoken${f.voice?.sure ? " (recognised by voice)" : ""} (speech to text; their words in character, or what they do: "I…" is ${who} acting): ${textOnly}`
     : `${who}${player}: ${textOnly}`);
   scheduleListen();
+}
+
+/**
+ * Solo in one window: is this the Storyteller speaking in character as the character they play (setting cogmSolo)?
+ * Only their own message, as that actor, in character or an emote, to everyone: not out of character, not a whisper,
+ * not a command, and never anything the co-GM made (those carry flags.mta20.cogm, skipped before this).
+ */
+export function soloLine(m) {
+  const id = S("cogmSolo", "");
+  if (!id || !m || m.author?.id !== game.user.id || m.speaker?.actor !== id) return false;
+  const ST = CONST.CHAT_MESSAGE_STYLES ?? {};
+  if (![ST.IC, ST.EMOTE].includes(m.style)) return false;
+  if (m.whisper?.length || m.blind) return false;
+  if (/^\s*\//.test((m.content ?? "").replace(/<[^>]+>/g, ""))) return false;
+  return true;
 }
 
 function scheduleListen() {
@@ -285,6 +310,8 @@ export function registerCogm() {
   game.settings.register("mta20", "cogmSeedsUsed", { scope: "world", config: false, type: Array, default: [] });
   game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
+  // Solo in one window: the actor the Storyteller plays themself; their in-character lines as it reach the co-GM.
+  game.settings.register("mta20", "cogmSolo", { scope: "client", config: false, type: String, default: "" });
   Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
   // Drafts (from this window's AI or from Claude Desktop) appear in the window.
   Hooks.on("mta20CogmDrafts", d => {
@@ -415,9 +442,9 @@ export class CogmWindow extends ApplicationV2 {
         <button type="button" data-q="Describe the scene for the players, as a narration draft.">${t("MTA20.CoGM.Quick.Describe")}</button>
         <button type="button" data-q="What should the NPCs here do next? Draft their lines if they speak${cogmLevel() >= 2 ? ", and their moves and actions" : ""}.">${t("MTA20.CoGM.Quick.NpcsNext")}</button>
         ${cogmLevel() >= 2 && game.combat?.started ? `<button type="button" data-q="Run the current NPC's turn in this fight.">${t("MTA20.CoGM.Quick.RunNpcTurn")}</button>` : ""}
-        ${cogmLevel() >= 3 ? `<button type="button" data-q="Create a new adventure for this group with create_adventure. If I've given you an idea in this conversation, use it; otherwise invent one around the player characters. Tell me in two sentences what you're making.">${t("MTA20.CoGM.Quick.CreateAdventure")}</button>` : ""}
+        ${cogmLevel() >= 3 ? `<button type="button" data-q="${esc(PROMPTS.createAdventure)}">${t("MTA20.CoGM.Quick.CreateAdventure")}</button>` : ""}
         ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">${t("MTA20.CoGM.Quick.PrepareBible")}</button>
-        <button type="button" data-q="Start the session. If this world has no adventure yet, create one first and wait until it's ready. Otherwise: read the story bible and the latest recap, then open the scene for the players with a short narration (read aloud) and end by asking what they do. Log the session start.">${t("MTA20.CoGM.Quick.StartSession")}</button>` : ""}
+        <button type="button" data-q="${esc(PROMPTS.startSession)}">${t("MTA20.CoGM.Quick.StartSession")}</button>` : ""}
       </div>
       <form class="cg-input"><textarea name="q" rows="2" placeholder="${esc(t("MTA20.CoGM.Window.Placeholder"))}" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
         <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="${esc(t("MTA20.CoGM.Window.SendTip"))}"><i class="fa-solid fa-paper-plane"></i></button></form>`;

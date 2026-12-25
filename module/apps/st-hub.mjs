@@ -37,6 +37,7 @@ const SECTIONS = [
     tool("AiCosts", { icon: "fa-coins", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),
   section("MTA20.StHub.Section.RunScene", { icon: "fa-masks-theater", tools: [
+    tool("AiStoryteller", { icon: "fa-dice-d20", run: () => M().aiStoryteller(), needs: "text", tier: "cogm" }),
     tool("Cogm", { icon: "fa-hat-wizard", run: () => M().cogm(), needs: "text", tier: "cogm" }),
     tool("RollMods", { icon: "fa-scale-unbalanced", run: () => import("../dice/st-mods.mjs").then(m => m.openStorytellerMods()) }),
     tool("Chase", { icon: "fa-person-running", run: () => M().chase() }),

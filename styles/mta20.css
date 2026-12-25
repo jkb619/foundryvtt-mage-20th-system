@@ -1449,3 +1449,18 @@ section[data-category="system"] > .mta20-setting-find { padding: 0 0 .5em; }
 .mta-card.mta20-help-card ul { margin: .2em 0; padding-left: 1.1em; }
 .mta-card.mta20-help-card h4 { margin: .5em 0 .1em; }
 .mta-card.mta20-help-card a.mta20-help-link { cursor: pointer; }
+
+/* ---------- The AI Storyteller (apps/ai-session.mjs) ---------- */
+.mta20.mta-ai-session .window-content { padding: 12px 16px; }
+.mta-ai-session-body h3 { margin: 12px 0 6px; font-family: var(--mta-font-head); font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mta-violet-bright); border-bottom: 1px solid var(--mta-line); }
+.mta-ai-session-checks, .mta-ai-session-who { list-style: none; margin: 0; padding: 0; }
+.mta-ai-session-checks li, .mta-ai-session-who li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.mta-ai-session-checks li span { flex: 1; }
+.mta-ai-session-checks li.ok i { color: var(--mta-good); }
+.mta-ai-session-checks li.missing i { color: var(--mta-paradox); }
+.mta-ai-session-who li.here i { color: var(--mta-good); font-size: 10px; }
+.mta-ai-session-who li.away { opacity: 0.6; }
+.mta-ai-session-who li.away i { font-size: 10px; }
+.mta-ai-session-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.mta-ai-session-advbtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.mta-ai-session-card h3 { margin: 0 0 4px; }

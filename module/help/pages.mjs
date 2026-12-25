@@ -532,6 +532,20 @@ export const PAGES = {
   },
 
   /* ---------------- AI ---------------- */
+  "ai-storyteller": {
+    title: "AI Storyteller", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "ai storyteller game master gm start game playing solo alone players join",
+    open: () => M().aiStoryteller(),
+    purpose: "Run a game with the AI as Game master, for a group or for one player alone. Start game gets everything ready and lets the players join; Start playing opens the scene.",
+    steps: [
+      "Open it from the Storyteller tools (AI Storyteller). It lists what's missing, each with a button to fix it: the Full tier, an AI text key, a player with an assigned character.",
+      "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
+      "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
+      "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
+      "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. Type in chat as them and the AI answers; out-of-character lines (/ooc), whispers and commands are left alone.",
+      "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
+    ],
+    links: ["cogm", "ai-settings", "tiers"]
+  },
   cogm: {
     title: "Co-GM", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "co-gm cogm assistant drafts listen narrate npc",
     open: () => M().cogm(),
@@ -677,7 +691,7 @@ export const CLASS_PAGES = {
   CueBoard: "cues", HandoutMaker: "handouts", CharacterBuilder: "builder", CharacterGenerator: "generator",
   ItemGenerator: "item-creator", JournalGenerator: "journal-generator", JournalBuilder: "journal-build",
   SceneBuilder: "scene-builder", EffectTranslator: "translator", TarotReader: "tarot", SeekingApp: "seekings",
-  FilmCustomMaker: "films", CogmWindow: "cogm", CogmSetup: "cogm-setup",
+  FilmCustomMaker: "films", CogmWindow: "cogm", CogmSetup: "cogm-setup", AiSessionApp: "ai-storyteller",
   VoiceCastApp: "npc-voices", NpcTalkApp: "npc-voices", VoiceDesignApp: "npc-voices",
   AiSettingsApp: "ai-settings", AiCostTracker: "ai-cost", PdfLibraryApp: "pdf-library", PdfPage: "rule-lookup",
   AdvancedSettingsApp: "advanced", OptionalRulesApp: "optional-rules", SphereSoundApp: "sphere-sounds",

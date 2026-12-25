@@ -15,7 +15,8 @@
  *          P2 plays from a phone (390x844, touch, Touch and phone mode on) throughout, and step 11 drives it with real
  *          touch input: the bottom bar, a tapped roll, the chat drawer, pan and pinch on the map, a second finger on a
  *          token (ignored, with no errors), a tap to target someone else's token, and the Ruler with a waypoint.
- *          The double tap on a token is in the smoke test.
+ *          The double tap on a token is in the smoke test. Step 12 runs the AI Storyteller: Start game with both players
+ *          joining, Start playing, and the Storyteller playing a character alone in one window.
  *   basic  the world at the Basic tier, and no AI set up in any browser (every AI provider and key blank, not even the
  *          mock running). The same session, minus what is AI by nature: chat in character with the Storyteller's own /w,
  *          /mod rolls, magick and Paradox, combat with damage rolled from the attack card, a chase written by hand on
@@ -1250,6 +1251,60 @@ try {
 
     await check("P2", "no page errors from any of the phone's touches", async list => { PT.must(!list.length, `errors after: ${list.join(" | ")}`); return ""; }, errAfter);
     await cdp.detach().catch(() => {});
+  });
+
+  /* ---------- 12. The AI Storyteller (Full only): Start game, Start playing, and solo in one window ---------- */
+  if (ready && !BASIC) await step("12. AI Storyteller: Start game shows both players joining with their characters and posts the waiting card; Start playing has the co-GM open the session; solo in one window: the Storyteller's in-character line reaches the co-GM", async () => {
+    Object.assign(S, await act("GM", "keep the co-GM's settings and conversation to put back", async () => ({
+      aisWas: { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"), session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null), t0: Date.now() }
+    })));
+    try {
+      await check("GM", "the AI Storyteller: ready (tier, key, players), and both players listed as joined with their characters", async () => {
+        await game.settings.set("mta20", "cogmDrafts", true);
+        const A = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const ready = A.readiness(); PT.must(ready.every(c => c.ok), `not ready: ${ready.filter(c => !c.ok).map(c => c.id).join(", ")}`);
+        const app = await A.openAiSession(); await PT.until(() => app.rendered, "the window");
+        const who = app.element.querySelector("[data-who]")?.textContent ?? "";
+        for (const [p, c] of [["Play Test P1", "Play Test Ada"], ["Play Test P2", "Play Test Bram"]]) PT.must(who.includes(p) && who.includes(c), `${p} (${c}) isn't listed: ${who.slice(0, 160)}`);
+        PT.must(!app.element.querySelector("[data-solo]"), "the solo option shows though players are connected");
+        app.element.querySelector('[data-action="startGame"]').click();
+        await PT.until(() => app.phase === "waiting", `Start game (${app.error})`);
+        PT.must(game.settings.get("mta20", "cogmLevel") === 3, "the co-GM isn't the Game master");
+        return "";
+      });
+      for (const who of ["P1", "P2"]) await check(who, "sees the AI Storyteller's waiting card", async () => {
+        const m = await PT.until(() => game.messages.contents.findLast(x => x.flags?.mta20?.kind === "aiSessionWaiting"), "the waiting card");
+        await PT.until(() => PT.chatHas(m.id), "the card in chat"); return "";
+      });
+      await check("GM", "Start playing: the co-GM is asked to open the session for the two players", async ({ t0 }) => {
+        const A = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const app = A.AiSessionApp.instance;
+        app.element.querySelector('[data-action="startPlaying"]').click();
+        await PT.until(() => app.phase === "playing" || app.error, "Start playing", 60000);
+        PT.must(app.phase === "playing", app.error);
+        const asked = (game.user.getFlag("mta20", "cogmSession")?.history ?? []).find(h => h.role === "user" && (h.time ?? 0) >= t0 && /Start the session/.test(h.text));
+        PT.must(asked && /Play Test Ada/.test(asked.text) && /Play Test Bram/.test(asked.text), "the start didn't name who's at the table");
+        await app.close(); return "";
+      }, S.aisWas);
+      await check("GM", "solo in one window: the Storyteller's in-character line as their character reaches the co-GM; out of character doesn't", async ({ t0, ada }) => {
+        await game.settings.set("mta20", "cogmSolo", ada);
+        const ST = CONST.CHAT_MESSAGE_STYLES;
+        const a = game.actors.get(ada);
+        await ChatMessage.implementation.create({ speaker: { actor: ada, alias: a.name }, style: ST.OOC, content: "Play test solo OOC: one sec" });
+        await ChatMessage.implementation.create({ speaker: { actor: ada, alias: a.name }, style: ST.IC, content: "Play test solo: I knock twice." });
+        const hist = () => (game.user.getFlag("mta20", "cogmSession")?.history ?? []).filter(h => h.role === "user" && (h.time ?? 0) >= t0 && /Table update/.test(h.text));
+        await PT.until(() => hist().some(h => /knock twice/.test(h.text)), "the solo line at the co-GM", 30000);
+        PT.must(hist().some(h => /knock twice/.test(h.text) && /solo/.test(h.text)), "not marked as the Storyteller playing solo");
+        PT.must(!hist().some(h => /one sec/.test(h.text)), "the out-of-character line reached the co-GM");
+        return "";
+      }, { t0: S.aisWas.t0, ada: S.ada });
+    } finally {
+      await act("GM", "put back the co-GM's settings and conversation", async w => {
+        await game.settings.set("mta20", "cogmLevel", w.level); await game.settings.set("mta20", "cogmSolo", w.solo); await game.settings.set("mta20", "cogmDrafts", w.drafts);
+        if (w.session) await game.user.setFlag("mta20", "cogmSession", w.session); else await game.user.unsetFlag("mta20", "cogmSession");
+        (await import("/systems/mta20/module/apps/cogm.mjs")).reloadSession();
+      }, S.aisWas);
+    }
   });
 } catch (err) {
   if (!cur) { cur = { name: "harness", clients: {} }; steps.push(cur); }

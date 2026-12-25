@@ -1266,6 +1266,10 @@
         "Tarot": {
           "Label": "Tarot",
           "Hint": "A reading for the story"
+        },
+        "AiStoryteller": {
+          "Label": "AI Storyteller",
+          "Hint": "Start a game with the AI as Game master: check the setup, wait for players (or play alone), then start playing."
         }
       },
       "Tier": {
@@ -7893,6 +7897,59 @@
         "Map": "Map tools",
         "Storyteller": "Storyteller",
         "Help": "Help"
+      }
+    },
+    "AiSession": {
+      "Title": "AI Storyteller",
+      "GmOnly": "Only the Storyteller can start a game.",
+      "NeedsFull": "The AI Storyteller needs the Full tier (the co-GM). At Basic or Assisted you run the game yourself.",
+      "Intro": "Run a game with the AI as Game master, for a group or for one player. Start game gets everything ready and lets players join; Start playing opens the scene.",
+      "Ready": "Ready to play?",
+      "Check": {
+        "Tier": "The Full tier (the co-GM)",
+        "Key": "An AI text key",
+        "Players": "A player with an assigned character",
+        "Solo": "A character for you to play"
+      },
+      "Missing": "(missing)",
+      "Fix": {
+        "tier": "Feature tier…",
+        "ai": "AI Assistant…",
+        "users": "Assign a character…"
+      },
+      "MakePlayer": "Make a player in Foundry's User Management first (Game Settings → Users), then assign them a character.",
+      "DraftsOn": "Drafts first is on: you approve each step the AI takes in the co-GM window. Turn it off there to let it act at once.",
+      "DraftsOff": "Drafts first is off: the AI acts at once. Turn it on in the co-GM window to approve each step.",
+      "Adventure": {
+        "Title": "The adventure",
+        "Continue": "Carrying on: {name}.",
+        "None": "No adventure yet.",
+        "NoneOpen": "No adventure in progress.",
+        "Make": "Make a new adventure",
+        "FollowUp": "Follow up “{name}”",
+        "Making": "The adventure is being made…",
+        "Asking": "Asking the AI for an adventure…"
+      },
+      "Who": "Who's here",
+      "Joined": "joined",
+      "NotYet": "not here yet",
+      "NoCharacter": "no character assigned",
+      "NoPlayers": "No players yet.",
+      "SoloToggle": "Nobody else is connected: I'll play a character myself (solo, in this window)",
+      "SoloCharacter": "I play",
+      "SoloHint": "Type in chat as your character (Start playing selects their token); the AI answers. Out-of-character lines (/ooc), whispers and commands are left alone.",
+      "StartGame": "Start game",
+      "StartPlaying": "Start playing",
+      "OpenCogm": "Open the co-GM",
+      "Waiting": "Waiting for players: the list above updates as they join. Press Start playing when everyone's here.",
+      "WaitingSolo": "Ready when you are: press Start playing.",
+      "Playing": "The game is on. Follow the AI in the co-GM window and in chat.",
+      "Opening": "The AI is opening the scene…",
+      "Speaker": "AI Storyteller",
+      "Card": {
+        "Title": "The game is about to begin",
+        "Text": "Join when you can: the Storyteller starts play once everyone's here.",
+        "Solo": "A solo game is about to begin."
       }
     }
   }

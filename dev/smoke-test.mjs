@@ -716,6 +716,65 @@ try {
           await N.narrate(lastMsg()); await sleep(800);
           must(game.messages.contents.slice(-3).some(m => /Vex came in low/.test(m.content)), "no narration posted"); return "prose posted";
         });
+        await check("AI Storyteller (mock): what's missing and its fixes; Start game (level 3, the waiting card, who's here); Start playing (the co-GM starts the session); solo in one window: the Storyteller's in-character line as their character reaches the co-GM, while out of character, whispers, commands and the AI's own posts don't", async () => {
+          const A = await import("/systems/mta20/module/apps/ai-session.mjs");
+          const C = await import("/systems/mta20/module/apps/cogm.mjs");
+          const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"), session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null) };
+          const made = [];
+          const out = [];
+          try {
+            await game.settings.set("mta20", "cogmDrafts", true);
+            const t0 = Date.now();
+            const ready = A.readiness();
+            must(ready.length === 3 && ready.find(c => c.id === "tier") && ready.find(c => c.id === "key")?.ok, `readiness: ${JSON.stringify(ready.map(c => [c.id, c.ok]))}`);
+            out.push(`checks ${ready.map(c => `${c.id}:${c.ok ? "ok" : "missing"}`).join(" ")}`);
+            const app = await A.openAiSession(); await sleep(900);
+            for (let i = 0; i < 20 && !app.rendered; i++) await sleep(100);
+            const players = A.playersWithCharacters();
+            app.solo = !players.length;
+            if (app.solo) await game.settings.set("mta20", "cogmSolo", mage.id);
+            await app.render(); await sleep(500);
+            must(app.element.querySelector("[data-who]"), "no list of who's here");
+            const n0 = game.messages.size;
+            app.element.querySelector('[data-action="startGame"]')?.click();
+            for (let i = 0; i < 30 && app.phase !== "waiting"; i++) await sleep(100);
+            must(app.phase === "waiting", `Start game didn't start (phase ${app.phase}, ${app.error})`);
+            must(game.settings.get("mta20", "cogmLevel") === 3, "the co-GM isn't the Game master (level 3)");
+            const card = game.messages.contents.slice(n0).find(m => m.flags?.mta20?.kind === "aiSessionWaiting"); must(card, "no waiting card in chat"); made.push(card);
+            out.push("Start game");
+            app.element.querySelector('[data-action="startPlaying"]')?.click();
+            for (let i = 0; i < 150 && app.phase !== "playing" && !app.error; i++) await sleep(100);
+            must(app.phase === "playing", `Start playing: ${app.error || app.phase}`);
+            const hist = () => (game.user.getFlag("mta20", "cogmSession")?.history ?? []).filter(h => (h.time ?? 0) >= t0);
+            must(hist().some(h => h.role === "user" && /Start the session/.test(h.text)), "the co-GM wasn't asked to start the session");
+            out.push("Start playing");
+            // Solo: the Storyteller plays the mage in this window.
+            await game.settings.set("mta20", "cogmSolo", mage.id);
+            const ST = CONST.CHAT_MESSAGE_STYLES;
+            const say = async (content, extra = {}) => { const m = await ChatMessage.implementation.create({ speaker: { actor: mage.id, alias: mage.name }, style: ST.IC, content, ...extra }); made.push(m); return m; };
+            const ic = await say("Smoke solo: I check the back door.");
+            must(C.soloLine(ic), "the Storyteller's in-character line as their character isn't a solo line");
+            for (const [what, m] of [
+              ["out of character", await say("Smoke solo OOC: brb", { style: ST.OOC })],
+              ["a whisper", await say("Smoke solo whisper", { whisper: [game.user.id] })],
+              ["a command", await say("/roll 1d10")],
+              ["the AI's own post", await say("Smoke solo: the AI's own line", { flags: { mta20: { cogm: true } } })]]) {
+              must(!(C.soloLine(m) && !m.flags?.mta20?.cogm), `${what} counted as a solo line`);
+            }
+            for (let i = 0; i < 120 && !hist().some(h => h.role === "user" && /Table update/.test(h.text) && /check the back door/.test(h.text)); i++) await sleep(100);
+            const upd = hist().filter(h => h.role === "user" && /Table update/.test(h.text));
+            must(upd.some(h => /check the back door/.test(h.text) && /played by the Storyteller, solo/.test(h.text)), "the solo line didn't reach the co-GM");
+            must(!upd.some(h => /brb|whisper|AI's own line/.test(h.text)), "an out-of-character line, a whisper or the AI's own post reached the co-GM");
+            out.push("solo in one window");
+            await app.close();
+          } finally {
+            await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts);
+            if (was.session) await game.user.setFlag("mta20", "cogmSession", was.session); else await game.user.unsetFlag("mta20", "cogmSession");
+            C.reloadSession();
+            for (const m of made) await m.delete().catch(() => {});
+          }
+          return out.join(", ");
+        });
         await check("AI (mock): the co-GM drafts a narration", async () => {
           const G = await import("/systems/mta20/module/apps/cogm.mjs"); const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
           await game.settings.set("mta20", "cogmDrafts", true);

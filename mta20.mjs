@@ -79,6 +79,7 @@ import { registerPaintArt } from "./module/apps/paint-art.mjs";
 import { registerImprovLog, openImprovLog } from "./module/apps/improv-log.mjs";
 import { registerCogmBridge } from "./module/apps/cogm-bridge.mjs";
 import { registerCogm, openCogm, askCogm } from "./module/apps/cogm.mjs";
+import { registerAiSession, openAiSession } from "./module/apps/ai-session.mjs";
 import { registerTiers, featureTier, applyTier } from "./module/tiers.mjs";
 import { registerAdvanced, openAdvanced } from "./module/advanced.mjs";
 import { registerSetupWizard, openSetupWizard } from "./module/apps/setup-wizard.mjs";
@@ -156,6 +157,7 @@ Hooks.once("init", () => {
   registerImprovLog();
   registerCogmBridge();
   registerCogm();
+  registerAiSession();
   registerDiceSoNice();
   registerNarrate();
   registerNarrateVideo();
@@ -210,6 +212,8 @@ Hooks.once("init", () => {
     reference: (page = "spheres") => rolls.openReference(page),
     improvised: () => openImprovLog(),
     cogm: () => openCogm(),
+    /** The AI Storyteller: Start game, then Start playing (the co-GM as Game master, for a group or solo). */
+    aiStoryteller: () => openAiSession(),
     askCogm: (q) => askCogm(q),
     paysXp,
     journal: () => new JournalGenerator().render(true),
