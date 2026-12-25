@@ -7,7 +7,8 @@ const str = (initial = "") => new F.StringField({ required: true, blank: true, i
 const html = () => new F.HTMLField({ required: true, blank: true });
 const bool = (initial = false) => new F.BooleanField({ initial });
 /** description: the general rules text; detail: what this item is for this particular character (who the Ally is, what the Resources are). */
-const base = () => ({ description: html(), source: str(), detail: str() });
+/** sound: the item's own sound (a file in the Data folder), played when it's used, cast, fired or soaks a blow; empty = the usual one. */
+const base = () => ({ description: html(), source: str(), detail: str(), sound: str() });
 const sphereLevels = () => {
   const s = {};
   for (const k of MTA.spheres) s[k] = int(0, 0, 5);
@@ -61,8 +62,8 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       damage: new F.SchemaField({ base: int(0, 0, 30), strength: bool(true), type: str("lethal") }),
       range: int(0, 0, 2000), rate: int(1, 0, 30), clip: int(0, 0, 500), ammo: int(0, 0, 500),
       conceal: str(), equipped: bool(true),
-      // Its own attack sound (a file in the Data folder; empty = its kind's), and a status a hit that gets through soak leaves.
-      sound: str(), onHit: str()
+      // A status a hit that gets through soak leaves (its own sound is base()'s).
+      onHit: str()
     };
   }
   prepareDerivedData() {

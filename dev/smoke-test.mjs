@@ -191,6 +191,32 @@ try {
           return `${cm.label}: 3 dice`;
         } finally { await sleep(800); await op.delete(); }   // let the held-defence flag updates land first
       });
+      await check("Item sounds: gear plays its own sound when used, a rote's replaces the Sphere sound, armour's plays when it soaks; the Items sidebar shows the button", async () => {
+        const snd = CONFIG.sounds.dice;   // a file Foundry ships, so nothing is missing
+        const [gearIt, rote, armour] = await mage.createEmbeddedDocuments("Item", [
+          { name: "Smoke Stim", type: "gear", system: { sound: snd } },
+          { name: "Smoke Chime", type: "rote", system: { spheres: { forces: 1 }, style: "coincidental", sound: snd } },
+          { name: "Smoke Vest", type: "armor", system: { rating: 3, equipped: true, sound: snd } }]);
+        const [world] = await Item.implementation.createDocuments([{ name: "Smoke Sidebar Gear", type: "gear", system: { sound: snd } }]);
+        try {
+          globalThis.__mtaLastItemSound = null; await gearIt.use(); await sleep(400);
+          must(globalThis.__mtaLastItemSound?.item === gearIt.uuid, `gear: ${JSON.stringify(globalThis.__mtaLastItemSound)}`);
+          globalThis.__mtaLastItemSound = null; globalThis.__mtaLastSphereSound = null;
+          dice([9]); const p = go(R.castMagick(mage, { rote })); const d = await dialog(/Cast Magick/); submit(d); await p;
+          for (let i = 0; i < 30 && !globalThis.__mtaLastItemSound; i++) await sleep(100);
+          must(globalThis.__mtaLastItemSound?.item === rote.uuid, `rote: ${JSON.stringify(globalThis.__mtaLastItemSound)}`);
+          must(!globalThis.__mtaLastSphereSound, "the Sphere sound played as well");
+          globalThis.__mtaLastItemSound = null;
+          dice([8]); const ps = go(R.soakAndApply(mage, 1, "bashing", { soak: true, source: "Smoke" })); const sd = await dialog(/Soak/); submit(sd); await ps; await sleep(400);
+          must(globalThis.__mtaLastItemSound?.item === armour.uuid, `armour: ${JSON.stringify(globalThis.__mtaLastItemSound)}`);
+          ui.items.render({ force: true }); await sleep(800);
+          const li = document.querySelector(`#items [data-entry-id="${world.id}"], .items-sidebar [data-entry-id="${world.id}"], [data-entry-id="${world.id}"]`);
+          must(li?.querySelector(".mta-item-sound-btn.has"), "no sound button on the item in the Items sidebar");
+          return "gear, rote (no Sphere sound), armour; sidebar button";
+        } finally {
+          await mage.deleteEmbeddedDocuments("Item", [gearIt.id, rote.id, armour.id]); await world.delete();
+        }
+      });
       await check("Vehicle: drive capped by Maneuverability, speed penalty", async () => {
         await car.update({ "system.speed": 100 }); dice([8]);
         const p = go(V.driveVehicle(mage, car, { direct: true })); const d = await dialog(/Roll Dice/); set(d, "dice", 6); submit(d); await p; await sleep(300);

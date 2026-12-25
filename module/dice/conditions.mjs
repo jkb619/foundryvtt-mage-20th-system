@@ -62,6 +62,14 @@ export function registerConditionStatuses() {
   // Drugged or sedated (a dart, a gas, a needle): the system's own status, two dice off every roll until removed.
   if (!CONFIG.statusEffects.some(s => s.id === "sedated"))
     CONFIG.statusEffects.push({ id: "sedated", name: "MTA20.Conditions.SedatedStatus", img: "icons/svg/daze.svg" });
+  // Sedated wears off when the fight ends (the Storyteller can remove it sooner from the token).
+  if (!registerConditionStatuses.hooked) {
+    registerConditionStatuses.hooked = true;
+    Hooks.on("deleteCombat", combat => {
+      if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return;
+      for (const c of combat.combatants) if (c.actor?.statuses?.has("sedated")) c.actor.toggleStatusEffect("sedated", { active: false }).catch(() => {});
+    });
+  }
 }
 
 /** Has this character spent Willpower to ignore wound penalties this turn (M20 p. 330)? */

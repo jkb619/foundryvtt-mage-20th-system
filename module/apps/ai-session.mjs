@@ -17,10 +17,12 @@
  *      character (/ooc), whispers, commands or the AI's own posts). A bar by the chat box says so, with Stop. Solo turns
  *      off by itself when a player connects, when the world loads again, or when the character is gone.
  *
- *  Fight sounds
- *    - At level 3 the AI Game Master makes the sounds a fight needs: when the game starts (the scene's characters) and
- *      when a combat starts (its combatants), each equipped weapon without a sound of its own gets one made from its
- *      name and description (apps/combat-sound.mjs), if there is a Sound effects key. A note to the Storyteller says which.
+ *  Item sounds for the AI's own adventures
+ *    - When the AI Game Master builds an adventure (create_adventure), the NPCs and items it made are marked as its own
+ *      (flags.mta20.aiMade) and get sounds: each item with none reuses a sound that already exists for the same type and
+ *      name (the shared library, the world, the compendium), and only the rest are made with the AI (apps/combat-sound.mjs),
+ *      at most 25 a run. When a fight starts at level 3, the AI's own NPCs in it get the same catch-up. Players' and the
+ *      Storyteller's items are never touched. Needs a Sound effects key; a note to the Storyteller gives the count and cost.
  *
  * At a tier without the co-GM the window says so and nothing calls the AI; without a key it calls nothing either.
  */
@@ -165,9 +167,6 @@ export class AiSessionApp extends ApplicationV2 {
     });
     this.phase = "waiting";
     this.render();
-    // The fight's sounds, made in the background (the scene's characters and the ones being played).
-    const solo = S("cogmSolo", "") ? game.actors.get(S("cogmSolo", "")) : null;
-    makeFightSounds([...(canvas?.scene?.tokens ?? []).map(tk => tk.actor), ...game.users.map(u => u.character), solo]).catch(err => console.warn("mta20 | fight sounds", err));
   }
 
   /** Start playing: the co-GM opens the session for whoever is here (or the one character played alone). */
@@ -204,24 +203,57 @@ export class AiSessionApp extends ApplicationV2 {
   }
 }
 
-/**
- * The AI Game Master's sounds: at level 3, on the active Storyteller's computer, make a sound for every equipped weapon
- * of these characters that has none, and tell the Storyteller which. Returns the weapons' names.
- */
-export async function makeFightSounds(actors) {
-  if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return [];
-  if (!tierAllows("cogm")) return [];
+/** May the AI Game Master make sounds now: the active Storyteller's computer, the co-GM tier, level 3. */
+async function aiGmSounds() {
+  if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return false;
+  if (!tierAllows("cogm")) return false;
   const { cogmLevel } = await import("./cogm-bridge.mjs");
-  if (cogmLevel() < 3) return [];
+  return cogmLevel() >= 3;
+}
+
+/**
+ * Sounds for these items (the AI's own): reuse what exists, make the rest (capped), and tell the Storyteller the count
+ * and the cost in a whisper. Returns the result of makeMissingItemSounds.
+ */
+export async function soundsForAiItems(items, why = "") {
   const CS = await import("./combat-sound.mjs");
-  const list = [...new Set(actors.filter(Boolean))];
-  const made = await CS.makeMissingWeaponSounds(list, { feature: "AI Storyteller" });
-  if (made.length) await ChatMessage.implementation.create({
+  const r = await CS.makeMissingItemSounds(items, { max: 25, feature: "AI Storyteller" });
+  if (r.made.length || r.reused.length) await ChatMessage.implementation.create({
     speaker: { alias: t("MTA20.AiSession.Speaker") }, whisper: game.users.filter(u => u.isGM).map(u => u.id),
-    content: `<div class="mta-card mta-ai-session-card"><p><i class="fa-solid fa-gun"></i> ${esc(t("MTA20.CombatSound.AutoMade", { names: made.join(", ") }))}</p></div>`,
-    flags: { mta20: { kind: "aiFightSounds" } }
+    content: `<div class="mta-card mta-ai-session-card"><p><i class="fa-solid fa-volume-high"></i> ${esc(t("MTA20.ItemSound.AutoCard", { why, made: r.made.length, reused: r.reused.length, cost: r.cost.toFixed(2), left: r.left }))}</p>${r.made.length ? `<p class="mta-hint">${esc(r.made.join(", "))}</p>` : ""}</div>`,
+    flags: { mta20: { kind: "aiItemSounds" } }
   });
-  return made;
+  return r;
+}
+
+/** The actors and world items an adventure's build made: its Actors and Items folders, named after the adventure. */
+function builtFor(journal) {
+  let f = journal?.folder ?? null;
+  while (f && !f.getFlag?.("mta20", "adventure")) f = f.folder;
+  if (!f) return { actors: [], items: [] };
+  const under = (type) => { const top = game.folders.find(x => x.type === type && x.name === f.name); if (!top) return null; return new Set([top.id, ...top.getSubfolders(true).map(x => x.id)]); };
+  const a = under("Actor"), i = under("Item");
+  return { actors: a ? game.actors.filter(x => a.has(x.folder?.id) && !x.hasPlayerOwner) : [], items: i ? game.items.filter(x => i.has(x.folder?.id)) : [] };
+}
+
+/** After the AI built an adventure: mark what it made as its own, and give its items sounds. */
+export async function afterAiAdventure({ ok, uuid } = {}) {
+  if (!ok || !(await aiGmSounds())) return null;
+  const journal = uuid ? await fromUuid(uuid).catch(() => null) : null;
+  const { actors, items } = builtFor(journal);
+  for (const d of [...actors, ...items]) if (!d.getFlag("mta20", "aiMade")) await d.setFlag("mta20", "aiMade", true).catch(() => {});
+  const all = [...items, ...actors.flatMap(a => [...a.items])];
+  if (!all.length) return null;
+  return soundsForAiItems(all, journal?.name ?? "");
+}
+
+/** A fight starting at level 3: a catch-up for the AI's own NPCs in it whose items still have no sound. */
+export async function fightCatchUp(combat) {
+  if (!(await aiGmSounds())) return null;
+  const mine = combat.combatants.map(c => c.actor).filter(a => a?.getFlag?.("mta20", "aiMade") && !a.hasPlayerOwner);
+  const items = mine.flatMap(a => [...a.items]);
+  if (!items.length) return null;
+  return soundsForAiItems(items, combat.scene?.name ?? "");
 }
 
 export function openAiSession() {
@@ -281,7 +313,8 @@ export function registerAiSession() {
   Hooks.on("userConnected", (user, connected) => { if (connected && !user.isGM && game.user.isGM && S("cogmSolo", "")) { stopSolo(); ui.notifications.info(t("MTA20.AiSession.SoloOffJoined", { name: user.name })); } });
   Hooks.once("ready", () => { if (game.user.isGM && S("cogmSolo", "")) stopSolo(); });
   Hooks.on("mta20SoloChanged", () => soloReminder());
-  Hooks.on("combatStart", combat => { makeFightSounds(combat.combatants.map(c => c.actor)).catch(err => console.warn("mta20 | fight sounds", err)); });
+  Hooks.on("combatStart", combat => { fightCatchUp(combat).catch(err => console.warn("mta20 | item sounds", err)); });
+  Hooks.on("mta20CogmAdventure", r => { afterAiAdventure(r).catch(err => console.warn("mta20 | item sounds", err)); });
   for (const h of ["renderChatLog", "renderChatInput", "renderSidebar", "collapseSidebar"]) Hooks.on(h, () => setTimeout(soloReminder, 50));
   Hooks.on("chatMessage", (log, message) => { try { return soloChat(message); } catch (err) { console.warn("mta20 | solo chat", err); return true; } });
   const refresh = () => { const a = AiSessionApp.instance; if (a?.rendered) a.render(); };

@@ -402,3 +402,10 @@ body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-hea
 .camera-view .video-container .mta-cam-portrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; z-index: 1; }
 /* The name, controls and notices stay above the character portrait. */
 .camera-view:has(.mta-cam-portrait) :is(.bottom, .control-bar, .notification-bar) { z-index: 3; }
+
+/* Items sidebar: an item's own sound (make one with the AI, or hear it). */
+.directory-item .mta-item-sound-btn { flex: 0 0 auto; margin-left: auto; padding: 0 6px; opacity: 0.55; cursor: pointer; align-self: center; }
+.directory-item .mta-item-sound-btn.has { opacity: 0.95; color: var(--mta-gold, #d8b25a); }
+.directory-item .mta-item-sound-btn:hover, .directory-item .mta-item-sound-btn:focus-visible { opacity: 1; }
+.directory-item .mta-item-sound-btn.disabled:not(.has) { display: none; }
+.mta20 .mta-item-sound { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

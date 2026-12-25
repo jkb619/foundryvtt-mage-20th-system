@@ -165,8 +165,9 @@ export const PAGES = {
       "Fill in its values. Rotes show what they cost in Paradox each way they can be cast.",
       "Drag it onto a character sheet to give it to that character.",
       "Identity items (Affiliation, Archetype, Paradigm…) fill in the matching field when dropped on a sheet.",
-      "Weapons: On a hit leaves a status when the damage gets through soak (a sedative dart: Sedated, two dice off). Sound gives the weapon its own attack sound: a file, or Make sound with AI.",
-      "Wonders that counter magick: give one its own Arete (Enlightenment for a Technocratic Device) and Prime 2. Whoever carries it can then hold countermagick in reserve with its dice, mage or not; its Prime counters any Sphere."
+      "Weapons: On a hit leaves a status when the damage gets through soak (a sedative dart: Sedated, two dice off until the fight ends; the system's own ruling, since M20 has no sedative status). ",
+      "Sound: weapons, armour, Wonders, rotes, gear, powers and sorcery can each have their own sound, played for everyone when the item is used, fired, cast or soaks a blow, in place of the usual one. Choose a file or press Make sound (AI, about a cent). Left empty, the usual sound plays. The Items sidebar has the same button on each item, and on its right-click menu; an Items folder's menu has Make missing sounds.",
+      "Wonders that counter magick: give one its own Arete (Enlightenment for a Technocratic Device) and Prime 2. Whoever carries it can then hold countermagick with its dice, mage or not, as a held defence for that turn; its Prime counters any Sphere. This is the system's reading for Devices, after Primium's countermagick (M20 p. 545), not the basic rule, which needs a dot in one of the Effect's Spheres."
     ],
     links: ["character-sheet", "item-creator", "descriptions", "combat-sounds"]
   },
@@ -543,7 +544,7 @@ export const PAGES = {
       "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
       "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
       "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
-      "Fight sounds: with a Sound effects key, the AI Game Master makes a sound for each weapon that has none when the game starts and when a fight starts, and tells you which (see Combat sounds).",
+      "Item sounds: with a Sound effects key, the AI Game Master gives sounds to the items in the adventures it builds (reusing any that already exist for the same item, at most 25 new a time) and catches up its own NPCs' items when a fight starts. It tells you how many and the cost. Your items and the players' are never touched.",
       "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. While it's on, what you type in chat is spoken in character as them and the AI answers; a bar by the chat box says so, with Stop. /ooc lines, whispers and commands are left alone. Solo turns off by itself when a player connects or the world reloads.",
       "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
     ],
@@ -659,11 +660,12 @@ export const PAGES = {
     links: ["casting"]
   },
   "combat-sounds": {
-    title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot hit miss dodge armour audio",
+    title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot hit miss dodge armour audio item sounds",
     open: menu("combatSoundMenu"),
     purpose: "The sound of each attack when it's rolled, and of how it turned out: a wound, a miss, a dodge, armour taking it, a botch. Built in, your own files, or made with AI; any weapon can have its own.",
     steps: ["Preview a sound.", "Pick a file for it, or make one with AI (needs a Sound effects key).", "For one weapon: its sheet's Sound field, or the Weapons list here. Make sound fills in a description from the weapon for you to change.",
-      "Playing with the AI Game Master (level 3)? It makes the missing weapon sounds itself when the game or a fight starts.", "Turn the sounds off for yourself with [[setting:combatSounds]]."],
+      "Any item can have a sound of its own too (its sheet's Sound field, or the button by it in the Items sidebar): see the Item sheet page.",
+      "Playing with the AI Game Master (level 3)? It gives sounds to the items it puts in its own adventures, reusing any that already exist for the same item; yours and the players' are left alone.", "Turn the sounds off for yourself with [[setting:combatSounds]]."],
     settings: ["combatSounds", "combatSoundMenu"],
     links: ["sphere-sounds", "ai-storyteller"]
   }

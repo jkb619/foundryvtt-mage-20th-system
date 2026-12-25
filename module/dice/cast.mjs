@@ -717,7 +717,7 @@ export async function castMagick(actor, opts = {}) {
   // Paradox package (apps/paradox.mjs): nudges, glitch, Consensus watch.
   Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "",
     successes: r.successes ?? 0, lead, spheres: Object.fromEntries(MTA.spheres.map((k, i) => [k, c.lv[i]]).filter(([, v]) => v > 0)),
-    targets: [...game.user.targets].map(t => t.document.uuid) });
+    targets: [...game.user.targets].map(t => t.document.uuid), item: (roteItem ?? wonder)?.uuid ?? "" });
   return r;
   };
   if (toTray) return Turn.add(actor, { label: title, detail: t("MTA20.Cast.TurnDetail", { n: full, arete: areteWord, diff: c.diff, spheres: sphereText }), full, kind: "magick", willpower: !!form.willpower, exec });

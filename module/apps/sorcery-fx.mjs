@@ -19,9 +19,12 @@ export function registerSorceryFx() {
   Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "sorcery-fx") play(msg); }));
 }
 
-function onSorcery({ actor, kind, name, level = 1, outcome, looks = [], targets = [] }) {
+async function onSorcery({ actor, kind, name, level = 1, outcome, looks = [], targets = [], item = "" }) {
   const msg = { action: "sorcery-fx", kind, name, level, looks, botch: outcome === "botch", fizzle: outcome !== "success" && outcome !== "botch",
     sceneId: canvas?.scene?.id ?? null, caster: null, targets: [] };
+  // A Path, ritual or power with a sound of its own plays that instead of the built-in one (not on a botch or a fizzle).
+  const own = item && !msg.botch && !msg.fizzle ? fromUuidSync(item) : null;
+  if (own) { const CS = await import("./combat-sound.mjs"); if (CS.itemSound(own)) msg.silent = true; }
   if (canvas?.ready) {
     const onScene = d => d && d.parent?.id === canvas.scene?.id;
     const targetDocs = targets.map(u => fromUuidSync(u)).filter(onScene);
@@ -34,7 +37,7 @@ function onSorcery({ actor, kind, name, level = 1, outcome, looks = [], targets 
 
 /** Play it here: the sound always (if this player wants sounds), the look if the caster is on the scene being viewed. */
 export function play(msg) {
-  import("./sphere-sound.mjs").then(m => m.playSorcerySound(msg));
+  if (!msg.silent) import("./sphere-sound.mjs").then(m => m.playSorcerySound(msg));
   globalThis.__mtaLastSorceryFx = { kind: msg.kind, name: msg.name, drawn: false };   // for the smoke test
   if (!S("sphereEffects") || !canvas?.ready || (msg.sceneId && msg.sceneId !== canvas.scene?.id)) return;
   const cTok = canvas.tokens.get(msg.caster);

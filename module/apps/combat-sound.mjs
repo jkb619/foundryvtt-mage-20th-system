@@ -6,7 +6,8 @@
  *  - The Storyteller can give any kind of attack or result a sound file of their own, or have the AI make one with
  *    a Sound effects key (Hub → Combat sounds). A weapon can have a sound of its own (its sheet's Sound field), which
  *    plays instead of its kind's.
- *  - The AI Game Master (AI Storyteller, level 3) makes the missing weapon sounds itself when a game or a fight starts.
+ *  - Any item that makes sense (Wonders, rotes, armour, gear, sorcery…) can have its own sound too, played when it's used
+ *    or cast; the Items sidebar has a button for it. The AI Game Master gives the items it puts in its own adventures sounds.
  *  - Everyone hears them; each player can turn them off ("Combat sounds"); they play at Foundry's interface volume.
  * Fed by the attack, defence and soak code (dice/combat.mjs), shared over the system socket. Each client looks the
  * file up itself (the message carries only the slot and the weapon's UUID), so no one can make others play a URL.
@@ -48,7 +49,12 @@ export function registerCombatSounds() {
     name: "MTA20.Settings.combatSoundMenu.Name", label: "MTA20.Settings.combatSoundMenu.Label", icon: "fa-solid fa-gun",
     hint: "MTA20.Settings.combatSoundMenu.Hint", type: CombatSoundApp, restricted: true
   });
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "combat-sound") playCombatSound(msg); }));
+  game.settings.register("mta20", "itemSoundLibrary", { scope: "world", config: false, type: Object, default: {} });
+  Hooks.once("ready", () => game.socket.on(SOCKET, msg => {
+    if (msg?.action === "combat-sound") playCombatSound(msg);
+    if (msg?.action === "item-sound") playItemSound(msg);
+  }));
+  registerItemDirectorySounds();
 }
 
 /** Send a sound to everyone and play it here. slot: an attack or result slot; weapon: the weapon's UUID, if any. */
@@ -63,7 +69,7 @@ export function combatSound(slot, { weapon = "", delay = 0 } = {}) {
 /** The file for a slot (and weapon), or "" for the built-in sound. */
 export function soundFileFor(slot, weapon = "") {
   const w = weapon ? fromUuidSync(weapon) : null;
-  const own = ATTACK_SLOTS.includes(slot) && w?.type === "weapon" ? w.system.sound : "";
+  const own = ATTACK_SLOTS.includes(slot) && w?.system?.sound ? w.system.sound : "";
   const f = own || S("combatSoundFiles")?.[slot] || "";
   return f && localSrc(f) ? f : "";
 }
@@ -143,19 +149,212 @@ export async function canMakeSounds() {
   return sfxReady() && canUpload();
 }
 
-/**
- * The AI Game Master's sounds: every equipped weapon of these actors that has no sound of its own gets one (at most
- * `max`, to keep the cost small). Returns the names of the weapons it made sounds for.
- */
-export async function makeMissingWeaponSounds(actors, { max = 8, feature = "AI Storyteller" } = {}) {
-  if (!(await canMakeSounds())) return [];
-  const seen = new Set(), made = [];
-  for (const a of actors) for (const w of a?.items?.filter(i => i.type === "weapon" && i.system.equipped !== false && !i.system.sound) ?? []) {
-    if (made.length >= max || seen.has(w.uuid)) continue;
-    seen.add(w.uuid);
-    try { await makeWeaponSound(w, { feature }); made.push(w.name); } catch (err) { console.warn("mta20 | weapon sound", err); break; }
+/* ---------------- any item's own sound ---------------- */
+/** The item types that can have a sound of their own (on the item sheet and in the Items sidebar). */
+export const SOUND_TYPES = ["weapon", "armor", "wonder", "rote", "gear", "power", "ritual", "path", "phenomenon", "tool", "vehicle"];
+export const canHaveSound = item => SOUND_TYPES.includes(item?.type);
+
+/** An item's own sound file (a file in the Data folder), or "". */
+export function itemSoundFile(item) {
+  const it = typeof item === "string" ? fromUuidSync(item) : item;
+  const f = it?.system?.sound ?? "";
+  return f && localSrc(f) ? f : "";
+}
+
+/** Play an item's own sound for everyone (and here). Returns false when the item has none, so the caller plays the usual one. */
+export function itemSound(item, { delay = 0 } = {}) {
+  if (!item?.uuid || !itemSoundFile(item)) return false;
+  const msg = { action: "item-sound", item: item.uuid, delay: Math.max(0, Math.min(2000, Number(delay) || 0)) };
+  try { game.socket.emit(SOCKET, msg); } catch { /* offline */ }
+  playItemSound(msg);
+  return true;
+}
+
+/** Play an item's sound on this computer (each client looks the file up itself). */
+export function playItemSound(msg) {
+  const file = itemSoundFile(msg?.item);
+  globalThis.__mtaLastItemSound = { item: msg?.item ?? "", file };   // for the smoke test
+  if (!file || S("combatSounds") === false) return file;
+  const vol = (() => { try { return game.settings.get("core", "globalInterfaceVolume"); } catch { return 0.5; } })();
+  if (vol <= 0) return file;
+  const go = () => foundry.audio.AudioHelper.play({ src: file, volume: vol * 0.7, loop: false }, false);
+  if (msg.delay) setTimeout(go, msg.delay); else go();
+  return file;
+}
+
+const TYPE_PROMPT = { weapon: null, armor: "armour taking a blow", wonder: "a magical or technological device activating", rote: "a spell being cast",
+  gear: "the object being used", power: "a supernatural power being used", ritual: "a hedge-magic ritual being worked", path: "hedge magic being worked",
+  phenomenon: "a psychic power being used", tool: "a magical tool being used", vehicle: "the vehicle starting and moving off" };
+
+/** What to ask for, for any item: its name, what kind of thing it is and a line of its description. */
+export function itemPrompt(item) {
+  if (item.type === "weapon") return weaponPrompt(item);
+  const desc = String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+  const tech = item.system?.technocratic ? " (Technocratic technology, not mystical)" : "";
+  return `Short sound effect for ${item.name}${tech}: ${TYPE_PROMPT[item.type] ?? "the object being used"}${desc ? `. ${desc}` : ""}. No music, no voice.`;
+}
+
+/** The shared library's key for an item: the same type and name share one sound. */
+const libKey = item => `${item.type}:${String(item.name).trim().toLowerCase()}`;
+
+/** A sound that already exists for an item of the same type and name: the library, the world's items, the compendium's. */
+export async function existingSoundFor(item) {
+  const lib = S("itemSoundLibrary")?.[libKey(item)];
+  if (lib && localSrc(lib)) return lib;
+  const same = i => i !== item && i.type === item.type && i.name.trim().toLowerCase() === item.name.trim().toLowerCase() && itemSoundFile(i);
+  const w = game.items?.find(same) ?? game.actors?.find(a => a.items.find(same))?.items.find(same);
+  if (w) return itemSoundFile(w);
+  for (const pack of game.packs?.filter(p => p.documentName === "Item") ?? []) {
+    const idx = await pack.getIndex({ fields: ["system.sound"] }).catch(() => null);
+    const hit = idx?.find(e => e.type === item.type && e.name?.trim().toLowerCase() === item.name.trim().toLowerCase() && e.system?.sound && localSrc(e.system.sound));
+    if (hit) return hit.system.sound;
   }
-  return made;
+  return "";
+}
+
+/** Make a sound for any item with the AI and put it on the item (and in the shared library). Returns the file path. */
+export async function makeItemSound(item, { prompt = "", feature = "Item sounds" } = {}) {
+  const path = await makeSound(prompt || itemPrompt(item), item.name, feature);
+  await item.update({ "system.sound": path });
+  if (game.user.isGM) await game.settings.set("mta20", "itemSoundLibrary", { ...(S("itemSoundLibrary") ?? {}), [libKey(item)]: path });
+  return path;
+}
+
+/**
+ * Sounds for items that have none: reuse one that already exists for the same type and name; make the rest with the
+ * AI, at most `max` this time (what's left over is made next time). Returns { made: [names], reused: [names], left, cost }.
+ */
+export async function makeMissingItemSounds(items, { max = 25, feature = "AI Storyteller" } = {}) {
+  const out = { made: [], reused: [], left: 0, cost: 0 };
+  const todo = [...new Set(items.filter(i => canHaveSound(i) && !i.system.sound))];
+  if (!todo.length) return out;
+  const ai = await canMakeSounds();
+  const { sfxCost } = await import("../ai/audio-gen.mjs");
+  for (const it of todo) {
+    const have = await existingSoundFor(it);
+    if (have) { await it.update({ "system.sound": have }); out.reused.push(it.name); continue; }
+    if (!ai || out.made.length >= max) { out.left++; continue; }
+    try { await makeItemSound(it, { feature }); out.made.push(it.name); out.cost += sfxCost(1.5); }
+    catch (err) { console.warn("mta20 | item sound", err); out.left++; break; }
+  }
+  out.cost = Math.round(out.cost * 1000) / 1000;
+  return out;
+}
+
+/** Ask what an item should sound like, filled in from the item; null when cancelled. */
+export async function itemSoundPrompt(item) {
+  const filled = itemPrompt(item).replace(/( One attack only\.)? No music, no voice\.$/, "");
+  const what = await foundry.applications.api.DialogV2.prompt({
+    window: { title: t("MTA20.CombatSound.DescribeTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"],
+    content: `<p class="mta-hint">${t("MTA20.CombatSound.DescribeHint")}</p><textarea name="what" rows="3" style="width:100%">${esc(filled)}</textarea>`,
+    ok: { label: "MTA20.CombatSound.Make", icon: "fa-solid fa-wand-magic-sparkles", callback: (e, b) => b.form.elements.what.value },
+    rejectClose: false
+  }).catch(() => null);
+  if (what == null) return null;
+  return `${String(what).trim().slice(0, 400)}${item.type === "weapon" ? ". One attack only" : ""}. No music, no voice.`;
+}
+
+/** Make a sound for an item by hand (sheet or sidebar): asks before replacing one, then what it should sound like. */
+export async function makeItemSoundByHand(item) {
+  if (item.system.sound) {
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("MTA20.ItemSound.ReplaceTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"],
+      content: `<p>${t("MTA20.ItemSound.ReplaceText", { name: esc(item.name) })}</p>`, rejectClose: false }).catch(() => false);
+    if (!ok) return null;
+  }
+  const prompt = await itemSoundPrompt(item);
+  if (prompt == null) return null;
+  try { const path = await makeItemSound(item, { prompt }); ui.notifications.info(t("MTA20.SphereSound.Made", { name: item.name })); return path; }
+  catch (err) { ui.notifications.error(t("MTA20.SphereSound.Failed", { error: err.message })); return null; }
+}
+
+/** The usual sound an item plays when it has none of its own (for the sheet's label). */
+export function usualSoundLabel(item) {
+  const s = item.system ?? {};
+  if (item.type === "weapon") return t(`MTA20.CombatSound.Slot.${attackSlot({ kind: s.kind, damageType: s.damage?.type, base: s.damage?.base, clip: s.clip })}`);
+  if (item.type === "armor") return t("MTA20.CombatSound.Slot.armour");
+  if (["rote", "wonder"].includes(item.type)) return t("MTA20.ItemSound.SphereSound");
+  if (["ritual", "path", "phenomenon"].includes(item.type)) return t("MTA20.ItemSound.SorcerySound");
+  return t("MTA20.ItemSound.None");
+}
+
+/* ---------------- the Items sidebar: a button on each item, and the right-click menu ---------------- */
+const sidebarCan = (item, user = game.user) => !!item && canHaveSound(item) && (!!user?.isGM || !!item.testUserPermission?.(user, "OWNER"));
+
+/**
+ * The Items sidebar's sound button for an item and a user: null (none: can't edit it, or no AI and no sound yet), or
+ * { has, make } (has a sound; can make one with the AI). Pure apart from the permission check, for the tests.
+ */
+export function sidebarButton(item, { user = game.user, ai = false } = {}) {
+  if (!sidebarCan(item, user)) return null;
+  const has = !!item.system?.sound;
+  if (!ai && !has) return null;
+  return { has, make: !!ai };
+}
+
+function registerItemDirectorySounds() {
+  Hooks.on("renderItemDirectory", async (app, html) => {
+    const root = html?.nodeType === 1 ? html : html?.[0];
+    if (!root) return;
+    const ai = await canMakeSounds();
+    for (const li of root.querySelectorAll("li.directory-item.entry, li.directory-item[data-entry-id]")) {
+      const item = game.items.get(li.dataset.entryId ?? li.dataset.documentId);
+      li.querySelector(".mta-item-sound-btn")?.remove();
+      const state = sidebarButton(item, { ai });
+      if (!state) continue;
+      const has = state.has;
+      const b = document.createElement("a");
+      b.className = `mta-item-sound-btn${has ? " has" : ""}${ai ? "" : " disabled"}`;
+      b.setAttribute("role", "button"); b.tabIndex = 0;
+      const tip = has ? (ai ? t("MTA20.ItemSound.SidebarHas") : t("MTA20.ItemSound.SidebarHasNoAi")) : t("MTA20.ItemSound.SidebarMake");
+      b.dataset.tooltip = tip; b.setAttribute("aria-label", tip);
+      b.innerHTML = `<i class="fa-solid ${has ? "fa-volume-high" : "fa-volume-off"}"></i>`;
+      const run = async ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (ev.altKey || !ai) { if (has) itemSound(item); return; }
+        b.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>`;
+        await makeItemSoundByHand(item);
+        app.render?.();
+      };
+      b.addEventListener("click", run);
+      b.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") run(ev); });
+      li.append(b);
+    }
+  });
+  Hooks.on("getItemContextOptions", (app, options) => {
+    const itemOf = li => game.items.get(li?.dataset?.entryId ?? li?.dataset?.documentId);
+    options.push({ label: "MTA20.ItemSound.MenuMake", icon: "fa-solid fa-wand-magic-sparkles", visible: li => sidebarCan(itemOf(li)) && sfxOk(),
+      onClick: async (ev, li) => { await makeItemSoundByHand(itemOf(li)); ui.items?.render?.(); } });
+    options.push({ label: "MTA20.ItemSound.MenuPlay", icon: "fa-solid fa-play", visible: li => !!itemSoundFile(itemOf(li)),
+      onClick: (ev, li) => itemSound(itemOf(li)) });
+  });
+  Hooks.on("getFolderContextOptions", (app, options) => {
+    const folderOf = h => fromUuidSync(h.closest?.(".directory-item")?.dataset.uuid);
+    options.push({ label: "MTA20.ItemSound.MenuFolder", icon: "fa-solid fa-volume-high",
+      visible: h => { const f = folderOf(h); return f?.type === "Item" && !f.pack && game.user.isGM && sfxOk(); },
+      onClick: (ev, h) => folderSounds(folderOf(h)) });
+  });
+}
+
+/** Synchronous check for menus (the AI tier and a Sound effects key); the button checks upload rights too. */
+let _sfxOk = false;
+const sfxOk = () => { canMakeSounds().then(v => { _sfxOk = v; }); return _sfxOk; };
+Hooks.once("ready", () => sfxOk());
+
+/** "Make missing sounds" on an Items folder: counts first, says the rough cost, makes them on a yes. */
+export async function folderSounds(folder) {
+  if (!folder) return;
+  const ids = new Set([folder.id, ...folder.getSubfolders(true).map(f => f.id)]);
+  const items = game.items.filter(i => ids.has(i.folder?.id) && canHaveSound(i) && !i.system.sound);
+  if (!items.length) return ui.notifications.info(t("MTA20.ItemSound.FolderNone", { name: folder.name }));
+  const { sfxCost } = await import("../ai/audio-gen.mjs");
+  const n = Math.min(25, items.length);
+  const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("MTA20.ItemSound.FolderTitle", { name: folder.name }) }, classes: ["mta20", "mta-dialog"],
+    content: `<p>${t("MTA20.ItemSound.FolderText", { n: items.length, make: n, cost: (n * sfxCost(1.5)).toFixed(2) })}</p>`, rejectClose: false }).catch(() => false);
+  if (!ok) return;
+  ui.notifications.info(t("MTA20.ItemSound.FolderWorking", { n }));
+  const r = await makeMissingItemSounds(items, { max: 25, feature: "Item sounds" });
+  ui.notifications.info(t("MTA20.ItemSound.FolderDone", { made: r.made.length, reused: r.reused.length, left: r.left, cost: r.cost.toFixed(2) }));
+  ui.items?.render?.();
 }
 
 /* ---------------- the Storyteller's window ---------------- */

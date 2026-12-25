@@ -5750,7 +5750,7 @@
         "Aspects": "Comma-separated: {keys}",
         "RitualDifficulty": "0: the usual level + 4",
         "Describe": "Have the AI write the description from the name and traits",
-        "OnHit": "A status the target gets when this weapon's damage gets through soak: a sedative dart, a stun baton, a blinding flare. The roll conditions read it from the token."
+        "OnHit": "A status the target gets when this weapon's damage gets through soak: a sedative dart, a stun baton, a blinding flare. The roll conditions read it from the token. Sedated (two dice off, until the fight ends) is the system's own ruling."
       },
       "Placeholder": {
         "PowerPool": "e.g. Gnosis",
@@ -5819,7 +5819,7 @@
       "DeleteTitle": "Delete Item",
       "DeleteContent": "Delete <b>{name}</b> from {actor}?",
       "DeleteContentNoActor": "Delete <b>{name}</b> from this character?",
-      "SoundBuiltIn": "built in ({kind})"
+      "SoundBuiltIn": "usual: {kind}"
     },
     "Print": {
       "ItemType": {
@@ -7383,7 +7383,7 @@
         "HungSpells": "Hung spells: {n} held (M20 Sorcerer p. 15)",
         "HungSpellsHint": "Every two spells or rituals a sorcerer holds hung add +1 difficulty to all their rolls. Release or drop them on the Numina tab.",
         "Sedated": "Sedated",
-        "SedatedHint": "Drugged or sedated: two dice off until the Storyteller removes the status."
+        "SedatedHint": "Drugged or sedated: two dice off. The system's own ruling (M20 has no sedative status). It wears off when the fight ends; the Storyteller can remove it sooner."
       },
       "Fmt": {
         "DiceOne": "{n} die",
@@ -7592,7 +7592,7 @@
         "OneCasting": "Only one casting roll per turn (M20 p. 535).",
         "NoDice": "{label} has no dice to roll.",
         "NotEnough": "Not enough dice for another action: the shared pool is {n} and each action needs at least one die. Tick \"Extra action (Time)\" on an action gained from Time magick, or remove one.",
-        "MagesOnly": "Only mages, or someone carrying a Wonder with its own Arete and Prime 2, can use countermagick.",
+        "MagesOnly": "Only mages, or someone carrying a Wonder with its own Arete and Prime 2 (the system's reading for Devices), can use countermagick.",
         "NoDiceLeft": "That would leave an action without dice.",
         "AlreadyActed": "This character already acted this turn, so a desperate defence is no longer possible."
       },
@@ -8011,8 +8011,28 @@
         "dodge": "Dodged or blocked",
         "armour": "Armour takes it",
         "botch": "Botch"
-      },
-      "AutoMade": "Made combat sounds for {names}."
+      }
+    },
+    "ItemSound": {
+      "MakeTip": "Make this item's sound with the AI (about a cent)",
+      "ClearTip": "Back to the usual sound",
+      "SphereSound": "its Sphere's sound",
+      "SorcerySound": "its Path's sound",
+      "None": "none",
+      "ReplaceTitle": "Replace the sound of {name}?",
+      "ReplaceText": "{name} already has a sound. Make a new one with the AI in its place?",
+      "SidebarMake": "Make a sound for this item with the AI",
+      "SidebarHas": "Has its own sound. Click to make a new one; Alt-click to hear it.",
+      "SidebarHasNoAi": "Has its own sound. Click to hear it.",
+      "MenuMake": "Make sound with AI",
+      "MenuPlay": "Play its sound",
+      "MenuFolder": "Make missing sounds",
+      "FolderNone": "Every item in {name} that can have a sound already has one.",
+      "FolderTitle": "Sounds for {name}",
+      "FolderText": "{n} items here have no sound. Items that share a name with one that has a sound reuse it for free; up to {make} new ones are made now with the AI, about ${cost} at most. The rest are made next time.",
+      "FolderWorking": "Making up to {n} sounds…",
+      "FolderDone": "Made {made} sounds, reused {reused} (about ${cost}); {left} left for next time.",
+      "AutoCard": "Sounds for the AI's own items ({why}): {made} made, {reused} reused, about ${cost}. {left} left for next time."
     }
   }
 }

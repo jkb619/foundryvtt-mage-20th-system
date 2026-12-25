@@ -50,13 +50,6 @@
         <label><span>{{localize "MTA20.ItemSheet.Field.Conceal"}}</span><input type="text" name="system.conceal" value="{{system.conceal}}"/></label>
         <label class="mta-check"><input type="checkbox" name="system.equipped" {{checked system.equipped}}/><span>{{localize "MTA20.ItemSheet.Field.Equipped"}}</span></label>
         <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.OnHit'}}"><span>{{localize "MTA20.ItemSheet.Field.OnHit"}}</span><select name="system.onHit">{{selectOptions onHitOptions selected=system.onHit}}</select></label>
-        <div class="wide mta-weapon-sound"><span>{{localize "MTA20.ItemSheet.Field.Sound"}}</span>
-          <small>{{#if system.sound}}{{soundName}}{{else}}{{localize "MTA20.ItemSheet.SoundBuiltIn" kind=soundKind}}{{/if}}</small>
-          <a class="mta-btn small" data-action="soundPlay" data-tooltip="{{localize 'MTA20.SphereSound.Preview'}}" aria-label="{{localize 'MTA20.SphereSound.Preview'}}" role="button" tabindex="0"><i class="fa-solid fa-play"></i></a>
-          {{#if editable}}<a class="mta-btn small" data-action="soundPick" data-tooltip="{{localize 'MTA20.SphereSound.Pick'}}" aria-label="{{localize 'MTA20.SphereSound.Pick'}}" role="button" tabindex="0"><i class="fa-solid fa-folder-open"></i></a>
-          {{#if soundAi}}<a class="mta-btn small mta-ai" data-action="soundMake" data-tooltip="{{localize 'MTA20.CombatSound.WeaponGenerate'}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.CombatSound.Make"}}</a>{{/if}}
-          {{#if system.sound}}<a class="mta-btn small" data-action="soundClear" data-tooltip="{{localize 'MTA20.CombatSound.WeaponClear'}}" aria-label="{{localize 'MTA20.CombatSound.WeaponClear'}}" role="button" tabindex="0"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}{{/if}}
-        </div>
       {{/if}}
       {{#if is_armor}}
         <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><input type="number" name="system.rating" value="{{system.rating}}"/></label>
@@ -182,6 +175,15 @@
         <label><span>{{localize "MTA20.ItemSheet.Field.BonusDice"}}</span><input type="number" name="system.dice" value="{{system.dice}}"/></label>
         <label><span>{{localize "MTA20.ItemSheet.Field.DifficultyChange"}}</span><input type="number" name="system.difficulty" value="{{system.difficulty}}"/></label>
         <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.EffectInBrief"}}</span><input type="text" name="system.effect" value="{{system.effect}}"/></label>
+      {{/if}}
+      {{#if soundable}}
+        <div class="wide mta-item-sound"><span>{{localize "MTA20.ItemSheet.Field.Sound"}}</span>
+          <small>{{#if system.sound}}{{soundName}}{{else}}{{localize "MTA20.ItemSheet.SoundBuiltIn" kind=soundKind}}{{/if}}</small>
+          <a class="mta-btn small" data-action="soundPlay" data-tooltip="{{localize 'MTA20.SphereSound.Preview'}}" aria-label="{{localize 'MTA20.SphereSound.Preview'}}" role="button" tabindex="0"><i class="fa-solid fa-play"></i></a>
+          {{#if editable}}<a class="mta-btn small" data-action="soundPick" data-tooltip="{{localize 'MTA20.SphereSound.Pick'}}" aria-label="{{localize 'MTA20.SphereSound.Pick'}}" role="button" tabindex="0"><i class="fa-solid fa-folder-open"></i></a>
+          {{#if soundAi}}<a class="mta-btn small mta-ai" data-action="soundMake" data-tooltip="{{localize 'MTA20.ItemSound.MakeTip'}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.CombatSound.Make"}}</a>{{/if}}
+          {{#if system.sound}}<a class="mta-btn small" data-action="soundClear" data-tooltip="{{localize 'MTA20.ItemSound.ClearTip'}}" aria-label="{{localize 'MTA20.ItemSound.ClearTip'}}" role="button" tabindex="0"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}{{/if}}
+        </div>
       {{/if}}
       {{#if showDetail}}<label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Details"}}</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
       <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Source"}}</span><input type="text" name="system.source" value="{{system.source}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.Source'}}"/></label>

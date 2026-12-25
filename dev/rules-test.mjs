@@ -186,6 +186,19 @@ test("combat sounds: each weapon's kind of sound", () => {
   assert.ok(CSnd.ON_HIT.includes("sedated") && CSnd.ON_HIT.includes("stun"));
 });
 
+test("item sounds: which items can have one, and the Items sidebar button (GM with a key: make; a player who can't edit it: none)", () => {
+  for (const ty of ["weapon", "armor", "wonder", "rote", "gear", "power", "ritual", "path", "phenomenon", "tool", "vehicle"]) assert.ok(CSnd.canHaveSound({ type: ty }), ty);
+  for (const ty of ["ability", "merit", "archetype", "sphere"]) assert.ok(!CSnd.canHaveSound({ type: ty }), ty);
+  const gm = { isGM: true }, player = { isGM: false };
+  const gear = (sound = "", owner = false) => ({ type: "gear", name: "Stim Injector", system: { sound }, testUserPermission: () => owner });
+  assert.deepEqual(CSnd.sidebarButton(gear(), { user: gm, ai: true }), { has: false, make: true });
+  assert.equal(CSnd.sidebarButton(gear(), { user: gm, ai: false }), null);
+  assert.deepEqual(CSnd.sidebarButton(gear("sounds/x.ogg"), { user: gm, ai: false }), { has: true, make: false });
+  assert.equal(CSnd.sidebarButton(gear("", false), { user: player, ai: true }), null);
+  assert.deepEqual(CSnd.sidebarButton(gear("", true), { user: player, ai: true }), { has: false, make: true });
+  assert.equal(CSnd.sidebarButton({ type: "merit", system: {} }, { user: gm, ai: true }), null);
+});
+
 const TurnM = await import("../module/dice/turn.mjs");
 test("countermagick gadget: a Wonder with its own Arete and Prime 2 counters for whoever carries it", () => {
   const items = list => ({ filter: f => list.filter(f) });

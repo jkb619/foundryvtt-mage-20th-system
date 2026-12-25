@@ -32,7 +32,7 @@ export function registerSphereFx() {
   }));
 }
 
-function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], successes = 0, sorcery = null }) {
+function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], successes = 0, sorcery = null, item = "" }) {
   // Hedge magic and psychic powers have their own look and sound (apps/sorcery-fx.mjs).
   if (sorcery) return;
   // The sound first: everyone hears it, even with the visual effects off or the caster off the map.
@@ -40,8 +40,13 @@ function onCast({ actor, style, outcome, spheres = {}, lead, targets = [], succe
     const keys = Object.entries(spheres).sort((a, b) => b[1] - a[1]).map(([k]) => k);
     if (lead && keys.includes(lead)) keys.splice(keys.indexOf(lead), 1), keys.unshift(lead);
     const sound = { action: "sphere-sound", spheres: keys.length ? keys.slice(0, 3) : ["prime"], level: spheres[keys[0]] ?? 1, style, botch: outcome === "botch", fizzle: outcome !== "success" && outcome !== "botch" };
-    game.socket.emit(SOCKET, sound);
-    import("./sphere-sound.mjs").then(m => m.playSphereSound(sound));
+    // A rote or Wonder with a sound of its own plays that instead (a botch or a fizzle still sounds like one).
+    const own = item && !sound.botch && !sound.fizzle ? fromUuidSync(item) : null;
+    import("./combat-sound.mjs").then(CS => {
+      if (own && CS.itemSound(own)) return;
+      game.socket.emit(SOCKET, sound);
+      import("./sphere-sound.mjs").then(m => m.playSphereSound(sound));
+    });
   }
   if (!canvas?.ready) return;
   // Where the magick starts: the caster's token on this scene; failing that, one the caster's player controls,
