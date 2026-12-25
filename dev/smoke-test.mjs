@@ -86,14 +86,15 @@ try {
     /** Start an action that opens a window; a failure before the window shows up is reported by dialog(). */
     let started = null;
     const go = p => { started = { err: null }; const st = started; p?.catch?.(e => { st.err = e; }); return p; };
-    const dialog = async re => { for (let i = 0; i < 120; i++) { if (started?.err) throw new Error(`failed before its window: ${started.err?.message ?? started.err}`); const d = [...foundry.applications.instances.values()].filter(a => re.test(a.title ?? "") && a.element?.isConnected).pop(); if (d) return d; await sleep(100); } throw new Error(`no dialog ${re}; open: ${[...foundry.applications.instances.values()].map(a => a.title || a.id).join(" | ")}; last notice: ${[...document.querySelectorAll("#notifications li")].map(n => n.textContent).slice(-2).join(" / ")}`); };
+    const dialog = async re => { for (let i = 0; i < 120; i++) { if (started?.err) throw new Error(`failed before its window: ${started.err?.message ?? started.err}${started.err?.stack ? ` [at ${String(started.err.stack).split("\n").slice(1, 4).map(l => l.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+/, "")).join(" < ")}]` : ""}`); const d = [...foundry.applications.instances.values()].filter(a => re.test(a.title ?? "") && a.element?.isConnected).pop(); if (d) return d; await sleep(100); } throw new Error(`no dialog ${re}; open: ${[...foundry.applications.instances.values()].map(a => a.title || a.id).join(" | ")}; last notice: ${[...document.querySelectorAll("#notifications li")].map(n => n.textContent).slice(-2).join(" / ")}`); };
     const submit = d => (d.element.querySelector("footer button[data-action=roll], footer button[data-action=ok], footer button.default, footer button") ?? d.element.querySelector("button[type=submit]")).click();
     const set = (d, name, v) => { const el = d.element.querySelector(`[name="${name}"]`); if (!el) throw new Error(`no field ${name}`); if (el.type === "checkbox") el.checked = !!v; else el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); };
     window.__smokeChecks = [];
     async function check(name, fn) { window.__smokeChecks.push({ name, fn }); }
     async function runOne(name, fn) {
       try { const note = await fn(); results.push({ name, ok: true, note: note ?? "" }); }
-      catch (err) { results.push({ name, ok: false, note: String(err?.message ?? err) }); }
+      // A code error (not a failed expectation) carries where it happened, so a rare one can be traced.
+      catch (err) { const where = err instanceof TypeError || err instanceof ReferenceError ? ` [at ${String(err.stack ?? "").split("\n").slice(1, 4).map(l => l.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+/, "")).join(" < ")}]` : ""; results.push({ name, ok: false, note: String(err?.message ?? err) + where }); }
       for (const a of [...foundry.applications.instances.values()]) if (/^dialog-|Roll Dice|Cast Magick|Damage|ram or crash/.test(a.id + a.title)) try { await a.close(); } catch { /* gone */ }
     }
     const must = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -781,6 +782,23 @@ try {
             must(upd.some(h => /check the back door/.test(h.text) && /played by the Storyteller, solo/.test(h.text)), "the solo line didn't reach the co-GM");
             must(!upd.some(h => /brb|whisper|AI's own line/.test(h.text)), "an out-of-character line, a whisper or the AI's own post reached the co-GM");
             out.push("solo in one window");
+            // The reminder by the chat box; a player joining turns solo off and the Storyteller's chat is theirs again.
+            const bar = await (async () => { for (let i = 0; i < 20; i++) { const b = document.querySelector(".mta20-solo-bar"); if (b) return b; await sleep(100); } return null; })();
+            must(bar && bar.textContent.includes(mage.name), "no 'Speaking as' reminder by the chat box while solo is on");
+            const joiner = game.users.find(u => !u.isGM);
+            if (joiner) {
+              Hooks.callAll("userConnected", joiner, true);
+              for (let i = 0; i < 30 && game.settings.get("mta20", "cogmSolo"); i++) await sleep(100);
+              must(!game.settings.get("mta20", "cogmSolo"), "a player joining didn't turn solo off");
+              await sleep(300); must(!document.querySelector(".mta20-solo-bar"), "the solo reminder stayed after solo turned off");
+              const nA = game.messages.size;
+              await ui.chat.processMessage("Smoke after solo: just me talking.");
+              await sleep(500);
+              const after = game.messages.contents.slice(nA); made.push(...after);
+              const mine = after.find(m => /just me talking/.test(m.content));
+              must(mine && mine.speaker.actor !== mage.id && mine.style !== ST.IC, "after solo ended, the Storyteller's plain chat was still the character's");
+              out.push("a player joining turns solo off");
+            }
             await app.close();
           } finally {
             await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts);

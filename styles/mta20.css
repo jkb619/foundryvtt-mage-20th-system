@@ -1464,3 +1464,6 @@ section[data-category="system"] > .mta20-setting-find { padding: 0 0 .5em; }
 .mta-ai-session-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
 .mta-ai-session-advbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .mta-ai-session-card h3 { margin: 0 0 4px; }
+.mta20-solo-bar { display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 5px 10px; border: 1px solid #e3c46d; border-radius: 6px; background: rgba(227, 196, 109, 0.12); color: #fff6dc; font-size: 13px; }
+.mta20-solo-bar span { flex: 1; }
+.mta20-solo-bar i { color: #e3c46d; }

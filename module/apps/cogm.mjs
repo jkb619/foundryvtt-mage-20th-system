@@ -311,7 +311,7 @@ export function registerCogm() {
   game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
   // Solo in one window: the actor the Storyteller plays themself; their in-character lines as it reach the co-GM.
-  game.settings.register("mta20", "cogmSolo", { scope: "client", config: false, type: String, default: "" });
+  game.settings.register("mta20", "cogmSolo", { scope: "client", config: false, type: String, default: "", onChange: () => Hooks.callAll("mta20SoloChanged") });
   Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
   // Drafts (from this window's AI or from Claude Desktop) appear in the window.
   Hooks.on("mta20CogmDrafts", d => {

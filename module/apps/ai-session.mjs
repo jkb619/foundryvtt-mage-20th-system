@@ -14,7 +14,8 @@
  *  Solo in one window
  *    - with no player connected, the Storyteller can play a character themself: what they type in chat is spoken in
  *      character as that character (soloChat) and reaches the AI (setting cogmSolo; soloLine in cogm.mjs: never out of
- *      character (/ooc), whispers, commands or the AI's own posts). Untick the solo box to stop.
+ *      character (/ooc), whispers, commands or the AI's own posts). A bar by the chat box says so, with Stop. Solo turns
+ *      off by itself when a player connects, when the world loads again, or when the character is gone.
  *
  * At a tier without the co-GM the window says so and nothing calls the AI; without a key it calls nothing either.
  */
@@ -210,6 +211,7 @@ export function soloChat(message) {
   if (!game.user.isGM || !tierAllows("cogm")) return true;
   const id = S("cogmSolo", "");
   const actor = id ? game.actors.get(id) : null;
+  if (id && !actor) { stopSolo(); return true; }   // the character is gone: solo is over
   // Foundry's chat box sends HTML (its editor's paragraphs): read the words for "/", post the HTML as Foundry would.
   const raw = String(message ?? "");
   const text = raw.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
@@ -222,8 +224,36 @@ export function soloChat(message) {
   return false;
 }
 
+/** Solo off: the Storyteller's chat is their own again. */
+export async function stopSolo() {
+  if (S("cogmSolo", "")) await game.settings.set("mta20", "cogmSolo", "");
+  const a = AiSessionApp.instance; if (a) { a.solo = false; if (a.rendered) a.render(); }
+}
+
+/** While solo is on, a reminder by the chat box: who the Storyteller is speaking as, and Stop. */
+export function soloReminder() {
+  const id = game.user?.isGM ? S("cogmSolo", "") : "";
+  const actor = id ? game.actors.get(id) : null;
+  for (const form of document.querySelectorAll(".chat-form, #chat-form")) {
+    let bar = form.parentElement?.querySelector(":scope > .mta20-solo-bar");
+    if (!actor) { bar?.remove(); continue; }
+    if (!bar) {
+      bar = document.createElement("div"); bar.className = "mta20 mta20-solo-bar"; bar.setAttribute("role", "status");
+      form.parentElement.insertBefore(bar, form);
+    }
+    bar.innerHTML = `<i class="fa-solid fa-masks-theater" aria-hidden="true"></i> <span>${esc(t("MTA20.AiSession.SoloBar", { name: actor.name }))}</span>
+      <button type="button" class="mta-btn small" data-solo-stop>${esc(t("MTA20.AiSession.SoloStop"))}</button>`;
+    bar.querySelector("[data-solo-stop]").addEventListener("click", () => stopSolo());
+  }
+}
+
 /** The live list: re-render when someone joins or leaves, when characters are assigned, or an adventure is made. */
 export function registerAiSession() {
+  // Solo never outlives its game: a player connecting, or the world loading again, turns it off.
+  Hooks.on("userConnected", (user, connected) => { if (connected && !user.isGM && game.user.isGM && S("cogmSolo", "")) { stopSolo(); ui.notifications.info(t("MTA20.AiSession.SoloOffJoined", { name: user.name })); } });
+  Hooks.once("ready", () => { if (game.user.isGM && S("cogmSolo", "")) stopSolo(); });
+  Hooks.on("mta20SoloChanged", () => soloReminder());
+  for (const h of ["renderChatLog", "renderChatInput", "renderSidebar", "collapseSidebar"]) Hooks.on(h, () => setTimeout(soloReminder, 50));
   Hooks.on("chatMessage", (log, message) => { try { return soloChat(message); } catch (err) { console.warn("mta20 | solo chat", err); return true; } });
   const refresh = () => { const a = AiSessionApp.instance; if (a?.rendered) a.render(); };
   Hooks.on("userConnected", refresh);

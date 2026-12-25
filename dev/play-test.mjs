@@ -1299,8 +1299,20 @@ try {
         await PT.until(() => hist().some(h => /knock twice/.test(h.text)), "the solo line at the co-GM", 30000);
         PT.must(hist().some(h => /knock twice/.test(h.text) && /solo/.test(h.text)), "not marked as the Storyteller playing solo");
         PT.must(!hist().some(h => /one sec/.test(h.text)), "the out-of-character line reached the co-GM");
+        PT.must(document.querySelector(".mta20-solo-bar")?.textContent.includes(a.name), "no 'Speaking as' reminder by the chat box");
         return "";
       }, { t0: S.aisWas.t0, ada: S.ada });
+      // A player joins (P1 reconnects): solo turns off, and the Storyteller's plain chat is theirs again.
+      await pages.P1.reload(); await pages.P1.waitForFunction(() => window.game?.ready === true, null, { timeout: 120000 }); await sleep(1500);
+      await pages.P1.evaluate(installHelpers).catch(() => {});
+      await check("GM", "a player joining turns solo off; the Storyteller's plain chat is out of character again", async ({ ada }) => {
+        await PT.until(() => !game.settings.get("mta20", "cogmSolo"), "solo to turn off when P1 joined", 20000);
+        PT.must(!document.querySelector(".mta20-solo-bar"), "the solo reminder stayed");
+        await ui.chat.processMessage("Play test after solo: the Storyteller speaking.");
+        const m = await PT.until(() => game.messages.contents.findLast(x => /the Storyteller speaking/.test(x.content)), "the line");
+        PT.must(m.speaker.actor !== ada && m.style !== CONST.CHAT_MESSAGE_STYLES.IC, "the plain line was still Ada's");
+        return "";
+      }, { ada: S.ada });
     } finally {
       await act("GM", "put back the co-GM's settings and conversation", async w => {
         await game.settings.set("mta20", "cogmLevel", w.level); await game.settings.set("mta20", "cogmSolo", w.solo); await game.settings.set("mta20", "cogmDrafts", w.drafts);

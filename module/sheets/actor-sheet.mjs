@@ -132,7 +132,7 @@ function sorcererContext(actor) {
       known: (p.system.known ?? []).map(k => ({ id: k.id, name: k.name, intent: k.intent,
         level: Math.max(0, ...Object.values(k.dots ?? {}).map(Number)),
         aspects: Object.entries(k.dots ?? {}).map(([a, v]) => `${S.aspects[a]?.label ?? (p.system.special?.[Number(a.replace("special", ""))]?.name ?? a)} ${v}`).join(", ") })),
-      rituals: rituals.filter(r => r.system.path.toLowerCase() === p.name.toLowerCase()).map(r => {
+      rituals: rituals.filter(r => String(r.system?.path ?? "").toLowerCase() === String(p.name ?? "").toLowerCase()).map(r => {
         const tip = `<div class="mta-sphere-tip"><b>${e(r.name)}</b> <small>(${t("MTA20.Sheet.Numina.Level", { n: r.system.level })})</small><p>${e(r.system.effect || "")}</p><p><small>${e(r.system.time || t("MTA20.Sheet.Numina.RitualMinutes", { n: r.system.level * 10 }))} · ${e(S.ritualBoosts[r.system.boost] ?? "")}${r.system.successes > 1 ? ` · ${t("MTA20.Sheet.Numina.Successes", { n: r.system.successes })}` : ""}</small></p></div>`;
         return { id: r.id, name: r.name, img: r.img, system: r.system, tip };
       }) };
@@ -143,7 +143,7 @@ function sorcererContext(actor) {
     styles: S.styles, hedge: s.style !== "psychic", psychic: s.style !== "hedge",
     attributes: Object.fromEntries(Object.entries(MTA.attributeLabels)),
     pathNames: Object.fromEntries(paths.map(p => [p.item.name, p.item.name])),
-    paths, loose: rituals.filter(r => !named.has(r.system.path.toLowerCase())),
+    paths, loose: rituals.filter(r => !named.has(String(r.system?.path ?? "").toLowerCase())),
     phenomena: items("phenomenon").map(p => ({ item: p, over: p.system.value > psyCap,
       tip: numinaTip(p, Math.min(p.system.value, psyCap), [t("MTA20.Sheet.Numina.PhenomenonUse", { n: s.willpower?.max ?? 0 }),
         p.system.botch ? t("MTA20.Sheet.Numina.Botch", { text: foundry.utils.escapeHTML(p.system.botch) }) : ""]) })), psyCap,

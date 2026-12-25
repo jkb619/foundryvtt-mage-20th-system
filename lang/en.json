@@ -7937,7 +7937,7 @@
       "NoPlayers": "No players yet.",
       "SoloToggle": "Nobody else is connected: I'll play a character myself (solo, in this window)",
       "SoloCharacter": "I play",
-      "SoloHint": "While solo is on, what you type in chat is spoken in character as your character, and the AI answers. /ooc for out of character; whispers and commands are left alone. Untick the box to stop.",
+      "SoloHint": "While solo is on, what you type in chat is spoken in character as your character, and the AI answers; a bar by the chat box says so, with Stop. /ooc for out of character; whispers and commands are left alone. Solo turns off when a player connects or the world reloads.",
       "StartGame": "Start game",
       "StartPlaying": "Start playing",
       "OpenCogm": "Open the co-GM",
@@ -7950,7 +7950,10 @@
         "Title": "The game is about to begin",
         "Text": "Join when you can: the Storyteller starts play once everyone's here.",
         "Solo": "A solo game is about to begin."
-      }
+      },
+      "SoloBar": "Speaking as {name} (solo): what you type is in character.",
+      "SoloStop": "Stop",
+      "SoloOffJoined": "{name} joined, so solo is off: your chat is your own again."
     }
   }
 }

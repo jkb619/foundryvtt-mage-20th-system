@@ -19,9 +19,9 @@ const simplified = () => { try { return game.settings.get("mta20", "sorcSimplifi
 /** The Path's Ability for this sorcerer: a primary Ability key, or a secondary Ability item by name. */
 export function pathAbility(actor, path) {
   const want = String(path.system.ability ?? "").trim();
-  const k = want.toLowerCase().replace(/\s+/g, "");
+  const k = String(want ?? "").toLowerCase().replace(/\s+/g, "");
   if (actor.system.abilities?.[k]) return { key: `ability.${k}`, label: MTA.abilityLabels[k] ?? want, value: actor.system.abilities[k].value };
-  const sec = actor.items.find(i => i.type === "ability" && i.name.toLowerCase().replace(/\s+/g, "") === k);
+  const sec = actor.items.find(i => i.type === "ability" && String(i.name ?? "").toLowerCase().replace(/\s+/g, "") === k);
   if (sec) return { key: `item.${sec.id}`, label: sec.name, value: sec.system.value };
   return { key: null, label: want || t("MTA20.Sorcery.NoAbility"), value: 0 };
 }
@@ -349,7 +349,7 @@ export function forgetKnown(path, id) {
 
 /** Perform a ritual. */
 export async function castRitual(actor, ritual) {
-  const path = actor.items.find(i => i.type === "path" && i.name.toLowerCase() === ritual.system.path.toLowerCase());
+  const path = actor.items.find(i => i.type === "path" && String(i.name ?? "").toLowerCase() === String(ritual.system?.path ?? "").toLowerCase());
   if (!path) return ui.notifications.warn(ritual.system.path ? t("MTA20.Sorcery.Warn.NoPath", { name: actor.name, path: ritual.system.path }) : t("MTA20.Sorcery.Warn.NoMatchingPath", { name: actor.name }));
   const rating = usableRating(actor, path);
   const can = ritualCastable({ level: ritual.system.level, rating, boost: ritual.system.boost });
@@ -439,7 +439,7 @@ export async function releaseHung(actor, id) {
     content: `<div class="mta-card"><h3>${badge()} ${t("MTA20.Sorcery.Release.Released", { name: esc(h.name) })}</h3><p>${t(h.successes === 1 ? "MTA20.Sorcery.Release.TextOne" : "MTA20.Sorcery.Release.TextOther", { path: esc(h.path), level: h.level, note: esc(h.note), n: h.successes })}</p></div>`,
     flags: { mta20: { kind: "sorcery-release" } } });
   // A released ritual does what it would have done when it was performed.
-  const path = ritual && actor.items.find(i => i.type === "path" && i.name.toLowerCase() === String(h.path).toLowerCase());
+  const path = ritual && actor.items.find(i => i.type === "path" && String(i.name ?? "").toLowerCase() === String(h.path ?? "").toLowerCase());
   if (ritual && path) await ritualFollowUp(actor, path, ritual, { successes: h.successes });
   return msg;
 }
@@ -500,12 +500,12 @@ const RITUAL_SCHEMA = { type: "object", additionalProperties: false, required: [
 
 /** Sample rituals of a Path, from the sheet and the Sorcerer compendium, to calibrate the AI. */
 async function sampleRituals(actor, path) {
-  const out = actor.items.filter(i => i.type === "ritual" && i.system.path.toLowerCase() === path.name.toLowerCase()).map(r => r.toObject());
+  const out = actor.items.filter(i => i.type === "ritual" && String(i.system?.path ?? "").toLowerCase() === String(path.name ?? "").toLowerCase()).map(r => r.toObject());
   const pack = game.packs.get("mta-compendium.sorc-paths");
   if (pack) {
     try {
       const docs = await pack.getDocuments({ type: "ritual" });
-      out.push(...docs.filter(r => r.system.path.toLowerCase() === path.name.toLowerCase() && !/^Store Spell/.test(r.name)).map(r => r.toObject()));
+      out.push(...docs.filter(r => String(r.system?.path ?? "").toLowerCase() === String(path.name ?? "").toLowerCase() && !/^Store Spell/.test(r.name)).map(r => r.toObject()));
     } catch (err) { console.warn("mta20 | sample rituals", err); }
   }
   const seen = new Set();
@@ -582,7 +582,7 @@ export async function createRitual(actor, path) {
 /* -------------------------------------------- */
 
 const PRODUCT = { alchemy: "potion", enchantment: "creation" };
-const productKind = path => PRODUCT[Object.keys(PRODUCT).find(k => path.name.toLowerCase().includes(k))] ?? null;
+const productKind = path => PRODUCT[Object.keys(PRODUCT).find(k => String(path?.name ?? "").toLowerCase().includes(k))] ?? null;
 
 /** After a successful Store Spell: choose the object, the trigger and the spell, then cast the spell into it. */
 async function storeSpellFollowUp(actor, path) {
@@ -610,7 +610,7 @@ async function storeInObject(actor, path, c, roll, name, aspectText) {
   const stored = { path: path.name, name: c.spellName || path.name, level: c.level, successes: roll.successes,
     note: [aspectText, c.intent].filter(Boolean).join(" · "), trigger: c.store.trigger, by: actor.name };
   const effect = t("MTA20.Sorcery.Store.Holds", { name: stored.name, path: path.name, level: c.level, n: roll.successes, aspects: aspectText });
-  const have = actor.items.find(i => i.type === "tool" && i.system.kind === "stored" && i.name.toLowerCase() === c.store.object.toLowerCase());
+  const have = actor.items.find(i => i.type === "tool" && i.system.kind === "stored" && String(i.name ?? "").toLowerCase() === String(c.store?.object ?? "").toLowerCase());
   if (have) {
     if (have.system.stored?.path) ui.notifications.info(t("MTA20.Sorcery.Store.Lost", { item: have.name, spell: have.system.stored.name }));
     await have.update({ "system.stored": stored, "system.effect": effect, "system.rating": c.level });
