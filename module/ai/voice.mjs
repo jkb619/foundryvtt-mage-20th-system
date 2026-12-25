@@ -5,23 +5,29 @@
  *    No delivery instructions; the voice and speed set the tone.
  *  - OpenAI: POST /audio/speech { model, voice, input, instructions, speed, response_format: "mp3" } → MP3.
  *    `instructions` steers accent, emotion and pace in plain words.
- *  - Google (Gemini TTS): :generateContent with responseModalities ["AUDIO"] and a prebuilt voice; the delivery notes
- *    go in front of the text. Answers 24 kHz 16-bit PCM, wrapped here as WAV.
+ *    OpenAI shuts the Speech API's models down on 6 January 2027 (its successor runs only over the Realtime API).
+ *  - Google (Gemini TTS): gemini-3.8-flash-tts through the Interactions API: POST /interactions { model, input:
+ *    [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
+ *    response_format: { type: "audio" }, generation_config: { speech_config: [{ voice }] } } → a WAV (24 kHz, 16-bit)
+ *    in steps[].content[]. The delivery notes are the style; there's no speed setting, so pace goes in the style too.
+ *    The older gemini-2.5-*-preview-tts models (shut down 30 January 2027) still use :generateContent.
+ *    Voice design: POST /voices { store, voice: { model, type: "prompted", display_name, prompted: { input } } } →
+ *    { id: "voice_…", sample_audio }; the id is then used as the voice. DELETE /voices/{id} removes one.
  *  - ElevenLabs: POST /text-to-speech/{voice_id}?output_format=mp3_44100_128 (header xi-api-key) { text, model_id,
  *    voice_settings } → MP3. Voices (with accent, age and gender labels): GET /voices.
  * Each provider's key is its Voice key, or a key for the same company from Text, Pictures or Video.
  */
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
-import { imageConfig } from "./images.mjs";
-import { videoConfig } from "./video.mjs";
+import { findPart } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
+import { companyKey, providerUrl } from "./defaults.mjs";
 import { tierAllows } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const VOICE_PROVIDERS = {
   grok: { get label() { return t("MTA20.Voice.Provider.Grok"); }, short: "xAI", url: PROVIDERS.grok.url, model: "", voice: "altair", instructions: false, keyHint: "xai-…" },
   openai: { label: "OpenAI", short: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini-tts", voice: "onyx", instructions: true, keyHint: "sk-…" },
-  gemini: { get label() { return t("MTA20.Voice.Provider.Gemini"); }, short: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash-preview-tts", voice: "Charon", instructions: true, keyHint: "AIza…" },
+  gemini: { get label() { return t("MTA20.Voice.Provider.Gemini"); }, short: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash-tts", voice: "Charon", instructions: true, keyHint: "AIza…" },
   elevenlabs: { label: "ElevenLabs", short: "ElevenLabs", url: "https://api.elevenlabs.io/v1", model: "eleven_multilingual_v2", voice: "", instructions: false, keyHint: "sk_…" }
 };
 /** Voices offered before a provider's list is loaded (OpenAI and Google publish fixed sets). Labels help the AI choose. */
@@ -60,16 +66,28 @@ export function registerVoiceSettings() {
 /** The key for a provider: its own Voice key, the older single key, or the same company's key elsewhere. */
 export function voiceKey(provider) {
   if (!VOICE_PROVIDERS[provider]) return "";
-  const own = S(`aiVoiceKey_${provider}`) || (provider === S("aiVoiceProvider") ? S("aiVoiceKey") : "");
-  if (own) return own;
-  return [aiConfig(), imageConfig(), videoConfig()].find(c => c.provider === provider && c.apiKey)?.apiKey ?? "";
+  return companyKey(provider);
+}
+
+/**
+ * Estimated price of speaking `chars` characters, in dollars (published prices, Dec 2026), or null when unknown.
+ * xAI and OpenAI tts-1 $15 per million characters; ElevenLabs $0.08 per 1,000 (Flash and Turbo $0.04); Gemini 3.8
+ * Flash TTS about $0.0045 per 10 s of speech from 2027 (Flash-Lite $0.003), at about 15 characters a second.
+ */
+export function speechCost(provider, model, chars) {
+  const n = Math.max(0, Number(chars) || 0);
+  if (provider === "grok") return n * 15 / 1e6;
+  if (provider === "openai") return /^tts-1$/.test(model) ? n * 15 / 1e6 : /^tts-1-hd$/.test(model) ? n * 30 / 1e6 : null;
+  if (provider === "elevenlabs") return n * (/flash|turbo/i.test(model) ? 0.04 : 0.08) / 1000;
+  if (provider === "gemini") { const per10 = /gemini-3\.8-flash-lite-tts/.test(model) ? 0.003 : /gemini-3\.8-flash-tts/.test(model) ? 0.0045 : null; return per10 == null ? null : per10 * n / 150; }
+  return null;
 }
 
 /** Settings for one provider (default: the narrator's), with the narrator's voice, speed and notes. */
 export function voiceConfig(provider = S("aiVoiceProvider")) {
   const def = VOICE_PROVIDERS[provider] ?? null;
   const text = aiConfig();
-  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
+  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : providerUrl(provider, def?.url ?? "");
   const narrator = provider === S("aiVoiceProvider");
   const model = S("aiVoiceModels")?.[provider] || (narrator ? S("aiVoiceModel") : "") || def?.model || "";
   return { provider, def, apiKey: voiceKey(provider), url: base.replace(/\/+$/, ""), model,
@@ -145,6 +163,19 @@ export async function speak(text, { provider = null, voice = null, notes = null,
     const res = await post(cfg, `/text-to-speech/${encodeURIComponent(v)}?output_format=mp3_44100_128`, {
       text: input, model_id: cfg.model, voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true, speed: Math.max(0.7, Math.min(1.2, sp)) } }, signal);
     blob = new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
+  } else if (!/^gemini-2\.5-/i.test(cfg.model)) {
+    // Gemini 3.8 TTS: the Interactions API; delivery and pace are the turn's style.
+    const pace = sp < 0.95 ? "Speak a little slowly." : sp > 1.05 ? "Speak a little quickly." : "";
+    const style = [how, pace].filter(Boolean).join(" ");
+    const res = await post(cfg, "/interactions", { model: cfg.model,
+      input: [{ type: "user_input", content: [{ type: "text", text: input, ...(style ? { annotations: [{ type: "speech_metadata", style }] } : {}) }] }],
+      response_format: { type: "audio" }, generation_config: { speech_config: [{ voice: v }] } }, signal);
+    const data = await res.json();
+    const d = findPart(data?.steps ?? data, "audio") ?? findPart(data, "audio");
+    if (!d?.data) throw new AiError(t("MTA20.Voice.Error.GoogleNoAudio"), { kind: "request", detail: data });
+    const mime = d.mime_type ?? d.mimeType ?? "audio/wav";
+    blob = /l16|pcm/i.test(mime) ? pcmToWav(d.data, Number(mime.match(/rate=(\d+)/)?.[1]) || 24000) : new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: /mpeg|mp3/.test(mime) ? "audio/mpeg" : "audio/wav" });
+    ext = /mpeg|mp3/.test(mime) ? "mp3" : "wav";
   } else {
     const prompt = how ? `Read the following aloud. Delivery: ${how}${sp < 0.95 ? " Speak a little slowly." : sp > 1.05 ? " Speak a little quickly." : ""}\n\n${input}` : input;
     const res = await post(cfg, `/models/${cfg.model}:generateContent`, {
@@ -160,7 +191,7 @@ export async function speak(text, { provider = null, voice = null, notes = null,
     blob = /wav|mpeg|mp3/.test(mime) ? new Blob([Uint8Array.from(atob(d.data), c => c.charCodeAt(0))], { type: mime }) : pcmToWav(d.data, rate);
     ext = /mpeg|mp3/.test(mime) ? "mp3" : "wav";
   }
-  addUsage({ provider: cfg.provider, feature, cost: null, speech: 1 });
+  addUsage({ provider: cfg.provider, feature, cost: speechCost(cfg.provider, cfg.model, input.length), speech: 1 });
   return { blob, ext };
 }
 
@@ -197,49 +228,83 @@ export function voiceOptions(provider) {
 }
 
 /* -------------------------------------------- */
-/*  ElevenLabs Voice Design                     */
+/*  Voice design (ElevenLabs, Google)           */
 /* -------------------------------------------- */
 
+/** The companies that design voices from a description, with a key here (ElevenLabs first). */
+export const designProviders = () => ["elevenlabs", "gemini"].filter(p => voiceKey(p) && tierAllows("ai"));
+
+const audioBlob = (b64data, type) => {
+  const bin = atob(b64data); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+};
+
 /**
- * Design new voices from a description (ElevenLabs text-to-voice): POST /text-to-voice/design returns a few previews,
- * each { generated_voice_id, audio_base_64, media_type }. `text` (100-1000 characters) is what the previews say; without
- * it ElevenLabs writes its own. Returns { text, previews: [{ id, blob, url }] } (object URLs: revoke them when done).
+ * Design new voices from a description.
+ *  - ElevenLabs (text-to-voice): POST /text-to-voice/design returns a few previews, each { generated_voice_id,
+ *    audio_base_64, media_type }. `text` (100-1000 characters) is what the previews say; without it ElevenLabs writes its own.
+ *  - Google: POST /voices with store: true makes one stored voice and its sample; asked twice for two to choose from.
+ *    The ones not kept are deleted again (discardDesignedVoices).
+ * Returns { text, provider, previews: [{ id, blob, url }] } (object URLs: revoke them when done).
  */
-export async function designVoices(description, { text = "", signal = null } = {}) {
+export async function designVoices(description, { text = "", signal = null, provider = designProviders()[0] ?? "elevenlabs", name = "" } = {}) {
   const feature = featureFromStack();
-  const cfg = voiceConfig("elevenlabs");
+  const cfg = voiceConfig(provider);
   if (!cfg.apiKey) throw new AiError(t("MTA20.Voice.Error.DesignNeedsKey"), { kind: "config" });
   const desc = String(description ?? "").trim().slice(0, 1000);
   if (desc.length < 20) throw new AiError(t("MTA20.Voice.Error.DescribeMore"), { kind: "request" });
   const say = String(text ?? "").trim();
-  const body = { voice_description: desc, model_id: "eleven_multilingual_ttv_v2",
-    ...(say.length >= 100 ? { text: say.slice(0, 1000) } : { auto_generate_text: true }) };
-  const res = await post(cfg, "/text-to-voice/design?output_format=mp3_44100_128", body, signal);
-  const data = await res.json();
-  const previews = (data?.previews ?? []).filter(p => p.audio_base_64 && p.generated_voice_id).map(p => {
-    const bin = atob(p.audio_base_64); const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: p.media_type || "audio/mpeg" });
-    return { id: p.generated_voice_id, blob, url: URL.createObjectURL(blob) };
-  });
+  let previews = [], said = say;
+  if (provider === "gemini") {
+    for (let i = 0; i < 2; i++) {
+      const res = await post(cfg, "/voices", { store: true, voice: { model: /^gemini-3\.8-/.test(cfg.model) ? cfg.model : "gemini-3.8-flash-tts", type: "prompted", display_name: String(name || "mta20 voice").slice(0, 60), prompted: { input: desc } } }, signal);
+      const v = await res.json();
+      if (!v?.id || !v.sample_audio?.data) continue;
+      const blob = audioBlob(v.sample_audio.data, v.sample_audio.mime_type || "audio/wav");
+      previews.push({ id: v.id, blob, url: URL.createObjectURL(blob) });
+    }
+  } else {
+    const body = { voice_description: desc, model_id: "eleven_multilingual_ttv_v2",
+      ...(say.length >= 100 ? { text: say.slice(0, 1000) } : { auto_generate_text: true }) };
+    const res = await post(cfg, "/text-to-voice/design?output_format=mp3_44100_128", body, signal);
+    const data = await res.json();
+    said = data.text ?? say;
+    previews = (data?.previews ?? []).filter(p => p.audio_base_64 && p.generated_voice_id).map(p => {
+      const blob = audioBlob(p.audio_base_64, p.media_type || "audio/mpeg");
+      return { id: p.generated_voice_id, blob, url: URL.createObjectURL(blob) };
+    });
+  }
   if (!previews.length) throw new AiError(t("MTA20.Voice.Error.DesignNoVoices"), { kind: "request" });
-  addUsage({ provider: "elevenlabs", feature, cost: null, speech: previews.length });
-  return { text: data.text ?? say, previews };
+  addUsage({ provider, feature, cost: null, speech: previews.length });
+  return { text: said, provider, previews };
+}
+
+/** Google's designed voices that weren't kept: deleted from the account again (ElevenLabs previews aren't stored). */
+export async function discardDesignedVoices(provider, ids) {
+  if (provider !== "gemini" || !ids?.length) return;
+  const cfg = voiceConfig("gemini");
+  for (const id of ids) await fetch(`${cfg.url}/voices/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "x-goog-api-key": cfg.apiKey } }).catch(() => null);
 }
 
 /**
- * Keep one designed voice: it is saved in the ElevenLabs account's voice library (POST /text-to-voice) and added to
- * the cached voice list. Returns its voice_id.
+ * Keep one designed voice. ElevenLabs: saved in the account's voice library (POST /text-to-voice). Google: already
+ * stored; the others are deleted. Either way it is added to the cached voice list. Returns its voice id.
  */
-export async function saveDesignedVoice({ name, description, id, rejected = [] }) {
-  const cfg = voiceConfig("elevenlabs");
-  const res = await post(cfg, "/text-to-voice", { voice_name: String(name).slice(0, 100), voice_description: String(description).trim().slice(0, 1000),
-    generated_voice_id: id, labels: { source: "mta20" }, ...(rejected.length ? { played_not_selected_voice_ids: rejected } : {}) });
-  const v = await res.json();
-  if (!v?.voice_id) throw new AiError(t("MTA20.Voice.Error.DesignNotSaved"), { kind: "request" });
+export async function saveDesignedVoice({ name, description, id, rejected = [], provider = "elevenlabs" }) {
+  let voiceId = id, label = name;
+  if (provider === "gemini") await discardDesignedVoices("gemini", rejected);
+  else {
+    const cfg = voiceConfig("elevenlabs");
+    const res = await post(cfg, "/text-to-voice", { voice_name: String(name).slice(0, 100), voice_description: String(description).trim().slice(0, 1000),
+      generated_voice_id: id, labels: { source: "mta20" }, ...(rejected.length ? { played_not_selected_voice_ids: rejected } : {}) });
+    const v = await res.json();
+    if (!v?.voice_id) throw new AiError(t("MTA20.Voice.Error.DesignNotSaved"), { kind: "request" });
+    voiceId = v.voice_id; label = v.name ?? name;
+  }
   const cache = foundry.utils.deepClone(S("aiVoiceList") ?? {});
-  const list = cache.elevenlabs?.length ? cache.elevenlabs : voiceOptions("elevenlabs");
-  cache.elevenlabs = [{ id: v.voice_id, label: t("MTA20.Voice.DesignedLabel", { name: v.name ?? name }) }, ...list.filter(o => o.id !== v.voice_id)];
+  const list = cache[provider]?.length ? cache[provider] : voiceOptions(provider);
+  cache[provider] = [{ id: voiceId, label: t("MTA20.Voice.DesignedLabel", { name: label }) }, ...list.filter(o => o.id !== voiceId)];
   await game.settings.set("mta20", "aiVoiceList", cache);
-  return v.voice_id;
+  return voiceId;
 }

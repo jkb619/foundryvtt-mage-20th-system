@@ -8,14 +8,14 @@
  *  - Each player can turn living portraits off (System Settings); anyone whose system asks for reduced motion sees
  *    the still picture.
  */
-import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage } from "../ai/video.mjs";
+import { videoReady, videoConfig, videoCost, generateVideoOrRetry, referenceImage, smallestResolution } from "../ai/video.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 import { t } from "../i18n.mjs";
 
 const DIR = "mta20-portraits";
 const SECONDS = 6;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
-const lowRes = () => videoConfig().provider === "grok" ? "480p" : "360p";
+const lowRes = () => smallestResolution();
 const busy = new Set();
 
 const PROMPT = `Bring this portrait to life as a seamless loop. The same person (or creature) in exactly the same pose, framing and lighting, with natural, unhurried motion: slow breathing, one natural blink, a glance to one side and back, a slight turn of the head and back, hair and clothing stirring, the light flickering softly. The camera does not move. No talking, no gestures, no new objects or people, no text. Every movement returns to where it started: in the last second the figure settles back into exactly the starting pose and expression, so the last frame matches the first and the clip loops without a jump.`;

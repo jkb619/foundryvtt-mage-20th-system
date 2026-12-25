@@ -4438,7 +4438,7 @@
           "ClaudeSonnet": "Claude Sonnet 5.5（バランス型）",
           "ClaudeHaiku": "Claude Haiku 5.5（最安）",
           "Gpt5Mini": "GPT-5 mini（安価）",
-          "GeminiFlashLite": "Gemini 2.5 Flash-Lite（最安）"
+          "GeminiFlashLite": "Gemini 3.5 Flash-Lite（最安）"
         },
         "Also": "（ほかに{names}）",
         "Vision": "· 画像認識",

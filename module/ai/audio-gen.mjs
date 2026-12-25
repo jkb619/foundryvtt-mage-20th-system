@@ -9,12 +9,13 @@
  *    { text, duration_seconds (0.5–30), loop, prompt_influence, model_id } → MP3 bytes. ~$0.12 a minute.
  *  - Suno has no official public API (checked December 2026), so it isn't offered. Syrinscape is a library, not a
  *    generator: soundscape.mjs drives it through the "Syrinscape Controller" module when that is installed.
+ *  - OpenAI, xAI and Anthropic offer no music or sound-effect generation (checked December 2026).
  * Keys come from the other AI sections: the ElevenLabs key from Voice, the Gemini key from Text, Pictures, Video or Voice.
  */
-import { aiConfig, AiError, creditError } from "./providers.mjs";
-import { imageConfig } from "./images.mjs";
-import { videoConfig } from "./video.mjs";
-import { voiceKey } from "./voice.mjs";
+const ELEVEN = () => providerUrl("elevenlabs", "https://api.elevenlabs.io/v1");
+const GEMINI = () => providerUrl("gemini", "https://generativelanguage.googleapis.com/v1beta");
+import { AiError, creditError } from "./providers.mjs";
+import { companyKey as anyKey, providerUrl } from "./defaults.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { tierAllows } from "../tiers.mjs";
@@ -36,9 +37,7 @@ export function registerAudioGenSettings() {
 
 /** The key for a company, from wherever the user entered it. */
 export function companyKey(provider) {
-  if (provider === "elevenlabs") return voiceKey("elevenlabs");
-  if (provider === "gemini") return [aiConfig(), imageConfig(), videoConfig()].find(c => c.provider === "gemini" && c.apiKey)?.apiKey || voiceKey("gemini") || "";
-  return "";
+  return provider === "elevenlabs" || provider === "gemini" ? anyKey(provider) : "";
 }
 export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: companyKey(p) }; };
 export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: companyKey(p) }; };
@@ -88,11 +87,11 @@ async function makeMusic({ prompt, seconds = 120, signal = null }) {
   prompt = eraMusic(prompt);
   if (!c.def || !c.apiKey) throw new AiError(t("MTA20.AudioGen.Error.MusicNotConfigured"), { kind: "config" });
   if (c.provider === "elevenlabs") {
-    const res = await post("https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
+    const res = await post(`${ELEVEN()}/music?output_format=mp3_44100_128`, { "xi-api-key": c.apiKey },
       { prompt, music_length_ms: Math.round(Math.max(10, Math.min(300, seconds)) * 1000), force_instrumental: true, model_id: c.model }, c.def.label, signal);
     return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
   }
-  const res = await post(`https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(c.apiKey)}`, {},
+  const res = await post(`${GEMINI()}/interactions?key=${encodeURIComponent(c.apiKey)}`, {},
     { model: c.model, input: `${prompt}\nInstrumental only: no vocals, no lyrics. About ${Math.round(seconds)} seconds long, ending where it began so it can loop.`,
       response_format: { type: "audio", mime_type: "audio/mp3" } }, c.def.label, signal);
   const data = await res.json();
@@ -116,7 +115,7 @@ async function makeSfx({ prompt, seconds = 5, loop = false, signal = null }) {
   const c = sfxConfig();
   prompt = eraSfx(prompt);
   if (!c.def || !c.apiKey) throw new AiError(t("MTA20.AudioGen.Error.SfxNotConfigured"), { kind: "config" });
-  const res = await post("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", { "xi-api-key": c.apiKey },
+  const res = await post(`${ELEVEN()}/sound-generation?output_format=mp3_44100_128`, { "xi-api-key": c.apiKey },
     { text: prompt, duration_seconds: Math.max(0.5, Math.min(30, seconds)), loop, prompt_influence: 0.4, model_id: "eleven_text_to_sound_v2" }, c.def.label, signal);
   return new Blob([await res.arrayBuffer()], { type: "audio/mpeg" });
 }

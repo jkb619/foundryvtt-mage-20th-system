@@ -10,6 +10,7 @@ import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { withEra } from "../era.mjs";
 import { withLanguage, t } from "../i18n.mjs";
 import { tierAllows } from "../tiers.mjs";
+import { companyKey } from "./defaults.mjs";
 const S = k => game.settings.get("mta20", k);
 
 export const PROVIDERS = {
@@ -19,8 +20,9 @@ export const PROVIDERS = {
   grok: { label: "xAI (Grok)", url: "https://api.grok.com/v1", model: "grok-4.7", models: { "grok-4.7": "Grok 4.7" } },
   // Defaults only; "Load models" (automatic the first time) lists what the key can actually use.
   openai: { label: "OpenAI (ChatGPT)", url: "https://api.openai.com/v1", model: "gpt-5", models: { "gpt-5": "GPT-5", get "gpt-5-mini"() { return t("MTA20.AI.Provider.Model.Gpt5Mini"); } } },
-  gemini: { label: "Google (Gemini)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash",
-    models: { "gemini-2.5-pro": "Gemini 2.5 Pro", "gemini-2.5-flash": "Gemini 2.5 Flash", get "gemini-2.5-flash-lite"() { return t("MTA20.AI.Provider.Model.GeminiFlashLite"); } } }
+  // Gemini 2.5 Flash and Pro were retired on 1 December 2026 (Google routes them on); their named successors are the defaults.
+  gemini: { label: "Google (Gemini)", url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-3.8-flash",
+    models: { "gemini-3.8-flash": "Gemini 3.8 Flash", get "gemini-3.5-flash-lite"() { return t("MTA20.AI.Provider.Model.GeminiFlashLite"); } } }
 };
 const PROVIDER_NAME = { anthropic: "Anthropic", grok: "Grok", openai: "OpenAI", gemini: "Gemini" };
 
@@ -57,7 +59,8 @@ export function aiConfig() {
   const def = PROVIDERS[provider] ?? null;
   return {
     provider, def,
-    apiKey: S("aiApiKey"),
+    // The Text key, or this company's key from another AI section.
+    apiKey: S("aiApiKey") || companyKey(provider),
     url: (S("aiBaseUrl") || def?.url || "").replace(/\/+$/, ""),
     model: S("aiModel") || def?.model || "",
     lightModel: S("aiLightModel") || "",

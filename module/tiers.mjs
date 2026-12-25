@@ -71,8 +71,36 @@ export async function applyTier(tier) {
   if (!game.user.isGM) throw new Error(t("MTA20.Tiers.Error.NotGM"));
   if (tier !== "custom" && !TIERS[tier]) throw new Error(t("MTA20.Tiers.Error.Unknown", { tier }));
   await game.settings.set("mta20", "featureTier", tier);
+  if (TIERS[tier] && S("lastTier") !== tier) await game.settings.set("mta20", "lastTier", tier);
   for (const [k, , v] of tierChanges(tier)) await game.settings.set("mta20", k, v);
   return tier;
+}
+
+/** Every setting some tier sets. */
+export const TIER_SETTINGS = () => [...new Set(Object.values(TIERS).flatMap(x => Object.keys(x.settings)))];
+
+/**
+ * What the tier says a setting should be: { tier, value, current } for the world's tier, or (in a world made Custom by
+ * changing one of its settings by hand) the tier it last had, with current false. Null when no tier says.
+ */
+export function tierDefault(key) {
+  const now = featureTier();
+  const tier = TIERS[now] ? now : TIERS[S("lastTier")] ? S("lastTier") : null;
+  if (!tier || !(key in TIERS[tier].settings)) return null;
+  return { tier, value: TIERS[tier].settings[key], current: tier === now };
+}
+
+/**
+ * Reset to tier default: the setting goes back to what its tier says. In a world made Custom by hand, once every one
+ * of the last tier's settings matches it again, the world is back on that tier.
+ */
+export async function resetToTierDefault(key) {
+  if (!game.user.isGM) throw new Error(t("MTA20.Tiers.Error.NotGM"));
+  const d = tierDefault(key);
+  if (!d) return null;
+  if (S(key) !== d.value) await game.settings.set("mta20", key, d.value);
+  if (!d.current && tierChanges(d.tier).length === 0) await applyTier(d.tier);
+  return d;
 }
 
 /** Windows and sidebars whose buttons follow the tier. */
@@ -86,6 +114,8 @@ export function registerTiers() {
     name: "MTA20.Settings.featureTier.Name", scope: "world", config: false, type: String, default: "",
     onChange: v => { refreshUi(); Hooks.callAll("mta20FeatureTier", featureTier(), v); }
   });
+  // The last tier the world had (not Custom), for Reset to tier default once a hand-made change made it Custom.
+  game.settings.register("mta20", "lastTier", { scope: "world", config: false, type: String, default: "" });
   // "Not now" in the setup wizard: it isn't shown by itself again in this world (the Storyteller tools still have it).
   game.settings.register("mta20", "setupWizardDismissed", { scope: "world", config: false, type: Boolean, default: false });
 
@@ -96,7 +126,12 @@ export function registerTiers() {
     if (!key.startsWith("mta20.")) return;
     const name = key.slice(6), spec = TIERS[featureTier()]?.settings;
     if (!spec || !(name in spec)) return;
-    if (S(name) !== spec[name]) game.settings.set("mta20", "featureTier", "custom").catch(err => console.warn("mta20 | feature tier", err));
+    if (S(name) === spec[name]) return;
+    const was = featureTier();
+    (async () => {
+      if (S("lastTier") !== was) await game.settings.set("mta20", "lastTier", was);
+      await game.settings.set("mta20", "featureTier", "custom");
+    })().catch(err => console.warn("mta20 | feature tier", err));
   };
   Hooks.on("updateSetting", (setting, changes, options, userId) => watch(setting, userId));
   Hooks.on("createSetting", (setting, options, userId) => watch(setting, userId));

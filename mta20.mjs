@@ -82,6 +82,7 @@ import { registerCogm, openCogm, askCogm } from "./module/apps/cogm.mjs";
 import { registerTiers, featureTier, applyTier } from "./module/tiers.mjs";
 import { registerAdvanced, openAdvanced } from "./module/advanced.mjs";
 import { registerSetupWizard, openSetupWizard } from "./module/apps/setup-wizard.mjs";
+import { registerHelp, openHelp, helpCommand } from "./module/help/help.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -131,6 +132,7 @@ Hooks.once("init", () => {
   registerSettings();
   registerTiers();
   registerAdvanced();
+  registerHelp();
   registerEra();
   registerTokenRingSettings();
   registerHub();
@@ -235,6 +237,9 @@ Hooks.once("init", () => {
     cues: { open: openCues, play: playCue, stop: stopCue, make: makeCue, makeAll, create: createCue, narration: playNarration, narrationCue },
     hub: () => openHub(),
     setup: () => openSetupWizard(),
+    /** The Help window at a page ("chase", "player-guide"…), or the answer /help <words> gives. */
+    help: (page = "help") => openHelp(page),
+    askHelp: (words = "") => helpCommand(words),
     tier: { get: featureTier, set: tier => applyTier(tier) },
     /** Hotbar and macro entry point: use an owned item by UUID. */
     useItem: async uuid => (await fromUuid(uuid))?.use(),

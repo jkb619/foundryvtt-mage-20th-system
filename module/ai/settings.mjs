@@ -4,7 +4,8 @@ import { MUSIC_PROVIDERS, SFX_PROVIDERS, musicConfig, sfxConfig, registerAudioGe
 import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak, registerVoiceSettings } from "./voice.mjs";
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { showCostTracker } from "./session-usage.mjs";
-import { STT_PROVIDERS, sttConfig, sttKeyNote, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
+import { STT_PROVIDERS, sttConfig, sttKeyNote, sttPerHour, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
+import { registerDefaultSettings, applyDefaultProviders, markChosen, gapHints, picksText, keyedCompanies, SUPPORT } from "./defaults.mjs";
 import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, minLines } from "../apps/voice-learn.mjs";
 import { advancedFold, groupKeys, saveAdvanced, resetField, bindAdvanced } from "../advanced.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
@@ -41,6 +42,7 @@ export function registerAiSettings() {
   registerVoiceSettings();
   registerAudioGenSettings();
   registerSttSettings();
+  registerDefaultSettings();
 
   game.settings.registerMenu("mta20", "pdfLibraryMenu", {
     name: "MTA20.Settings.pdfLibraryMenu.Name", label: "MTA20.Settings.pdfLibraryMenu.Label", icon: "fa-solid fa-book",
@@ -144,7 +146,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
           sttProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneStt")], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
           sttProvider: c.provider, sttModel: g("aiSttModel"), sttModelPlaceholder: c.def?.model ?? "", sttLanguage: g("aiSttLanguage"),
-          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: c.def?.perHour ? t("MTA20.AI.Settings.SttPrice", { cost: c.def.perHour.toFixed(2) }) : "", micProblem: micProblem(),
+          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: sttPerHour(c) ? t("MTA20.AI.Settings.SttPrice", { cost: sttPerHour(c).toFixed(2) }) : "", micProblem: micProblem(),
           voiceLearn: !!g("voiceLearn"), voiceModelSize: MODEL_SIZE, voiceMinLines: minLines(),
           sttAdvanced: advancedFold(["stt", "voice"], { name: "stt", editable: g => g !== "stt" || game.user.isGM }),
           voicesKnown: knownVoices().map(v => t(v.lines === 1 ? "MTA20.AI.Settings.VoiceLines.One" : "MTA20.AI.Settings.VoiceLines.Other", { name: v.name, n: v.lines })).join(", ")
@@ -160,6 +162,13 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return { requests: u.requests, input: f((u.input ?? 0) + (u.cached ?? 0) + (u.cacheWrite ?? 0)), cached: f(u.cached), output: f(u.output),
           reasoning: f(u.reasoning), cost: money(u.cost ?? 0), unpriced: u.unpriced ?? 0, since: String(u.since ?? "").slice(0, 16).replace("T", " ") };
       })(),
+      // Provider-side gaps: a line in each section where a company with a key here can't do that feature.
+      gaps: {
+        text: gapHints("text", provider), images: gapHints("images", imageConfig().provider), video: gapHints("video", videoConfig().provider),
+        voice: [...gapHints("voice", voiceConfig().provider), ...(keyedCompanies().includes("openai") ? [t("MTA20.AI.Gap.openaiSpeechEnds")] : [])],
+        design: game.settings.get("mta20", "aiVoiceForNew") === "design" && !keyedCompanies().some(p => SUPPORT.design.includes(p)) ? [t("MTA20.AI.Gap.designNone")] : [],
+        stt: gapHints("stt", sttConfig().provider), music: gapHints("music", musicConfig().provider), sfx: gapHints("sfx", sfxConfig().provider)
+      },
       isGM: game.user.isGM
     };
   }
@@ -186,6 +195,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const icustom = this.element.querySelector("[data-custom-image-model]");
     isel?.addEventListener("change", () => { if (icustom) icustom.hidden = isel.value !== "__other"; });
     this.element.querySelector("select[name=aiImageProvider]")?.addEventListener("change", async ev => {
+      await markChosen("images");
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", "aiImageProvider", ev.target.value);
       await game.settings.set("mta20", "aiImageModel", "");
@@ -195,6 +205,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render();
     });
     for (const n of ["aiMusicProvider", "aiSfxProvider", "aiSttProvider"]) this.element.querySelector(`select[name=${n}]`)?.addEventListener("change", async ev => {
+      await markChosen({ aiMusicProvider: "music", aiSfxProvider: "sfx", aiSttProvider: "stt" }[n]);
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", n, ev.target.value);
       if (n === "aiMusicProvider") await game.settings.set("mta20", "aiMusicModel", "");
@@ -202,6 +213,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render();
     });
     this.element.querySelector("select[name=aiVoiceProvider]")?.addEventListener("change", async ev => {
+      await markChosen("voice");
       await AiSettingsApp.#save(this.element);
       // The older single key belonged to the previous narrator provider: keep it as that provider's key.
       const prev = game.settings.get("mta20", "aiVoiceProvider"), old = game.settings.get("mta20", "aiVoiceKey");
@@ -212,6 +224,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this.render();
     });
     this.element.querySelector("select[name=aiVideoProvider]")?.addEventListener("change", async ev => {
+      await markChosen("video");
       await AiSettingsApp.#save(this.element);
       await game.settings.set("mta20", "aiVideoProvider", ev.target.value);
       await game.settings.set("mta20", "aiVideoModel", "");
@@ -222,6 +235,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const custom = this.element.querySelector("[data-custom-model]");
     sel?.addEventListener("change", () => { if (custom) custom.hidden = sel.value !== "__other"; });
     this.element.querySelector("select[name=aiProvider]")?.addEventListener("change", async ev => {
+      await markChosen("text");
       await game.settings.set("mta20", "aiProvider", ev.target.value);
       await game.settings.set("mta20", "aiModel", "");
       await game.settings.set("mta20", "aiLightModel", "");
@@ -256,7 +270,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   }
   static async #onSubmit(event, form) {
     await AiSettingsApp.#save(form);
-    ui.notifications.info(t("MTA20.AI.Settings.Saved")); for (const d of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) d?.render?.();   // AI buttons appear or go with the keys
+    // Sections still empty (and never chosen) get the best provider for the keys entered.
+    const picked = await applyDefaultProviders();
+    if (picked.length) ui.notifications.info(t("MTA20.AI.Settings.DefaultsPicked", { list: picksText(Object.fromEntries(picked.map(p => [p.section, p.provider]))) }));
+    ui.notifications.info(t("MTA20.AI.Settings.Saved"));
+    foundry.applications.instances.get("mta20-setup-wizard")?.render(); for (const d of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) d?.render?.();   // AI buttons appear or go with the keys
     this.close();
   }
   /** Fetch the picture models for the chosen picture provider and remember them (with when). */

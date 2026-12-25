@@ -7,6 +7,7 @@
  */
 import { TIERS, CUSTOM, featureTier, tierChosen, applyTier, tierChanges, tierLabel } from "../tiers.mjs";
 import { aiCaps, AI_KINDS } from "../ai/caps.mjs";
+import { applyDefaultProviders, defaultPicks, keyedCompanies, picksText, SECTION_SETTING, COMPANY_NAME } from "../ai/defaults.mjs";
 import { t } from "../i18n.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -83,6 +84,13 @@ export class SetupWizard extends ApplicationV2 {
         <p>${t("MTA20.Setup.Step2.Need")}</p>
         <p>${t("MTA20.Setup.Step2.Keys")}</p>
         <p><button type="button" class="mta-btn" data-action="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Setup.Step2.OpenAi")}</button></p>
+        ${(() => {
+          // What the keys entered so far would set up, for the sections still empty (the user's own picks stay).
+          const keyed = keyedCompanies(), picks = defaultPicks(keyed);
+          const open = Object.fromEntries(Object.entries(picks).filter(([sec, p]) => p && !S(SECTION_SETTING[sec])));
+          return keyed.length ? `<p class="mta-hint" data-defaults>${t("MTA20.Setup.Step2.Keyed", { list: esc(keyed.map(k => COMPANY_NAME[k]).join(", ")) })}
+            ${Object.keys(open).length ? t("MTA20.Setup.Step2.Defaults", { list: esc(picksText(open)) }) : ""}</p>` : "";
+        })()}
         <p class="mta-hint" data-caps>${t("MTA20.Setup.Step2.SetUpNow", { list: Object.entries(AI_KINDS).map(([k, l]) => `<span class="${caps[k] ? "mta-good" : "mta-off"}">${caps[k] ? "✓" : "–"} ${l}</span>`).join(" · ") })}</p>`;
       footer = `${back}<button type="button" class="mta-btn active" data-action="next">${caps.any ? t("MTA20.Common.Next") : t("MTA20.Setup.SkipForNow")} <i class="fa-solid fa-arrow-right"></i></button>`;
     } else if (this.step === 3) {
@@ -114,6 +122,11 @@ export class SetupWizard extends ApplicationV2 {
 
   static #onPick(event, el) { this.tier = el.dataset.tier; this.render(); }
   static async #onNext() {
+    if (this.step === 2) {
+      // Fill the empty AI sections with the best provider for the keys entered (never one the user chose).
+      const picked = await applyDefaultProviders();
+      if (picked.length) ui.notifications.info(t("MTA20.AI.Settings.DefaultsPicked", { list: picksText(Object.fromEntries(picked.map(p => [p.section, p.provider]))) }));
+    }
     if (this.step === 1) {
       if (!this.tier) return;
       if (this.tier !== S("featureTier")) {

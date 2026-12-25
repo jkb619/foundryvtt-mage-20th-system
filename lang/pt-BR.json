@@ -4438,7 +4438,7 @@
           "ClaudeSonnet": "Claude Sonnet 5.5 (equilibrado)",
           "ClaudeHaiku": "Claude Haiku 5.5 (mais barato)",
           "Gpt5Mini": "GPT-5 mini (mais barato)",
-          "GeminiFlashLite": "Gemini 2.5 Flash-Lite (mais barato)"
+          "GeminiFlashLite": "Gemini 3.5 Flash-Lite (mais barato)"
         },
         "Also": "(também {names})",
         "Vision": "· visão",

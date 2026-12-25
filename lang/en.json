@@ -695,7 +695,8 @@
         "Hint": "Optional rule (M20 Victorian Age pp. 133-134): a successful Uncanny or Catastrophic casting gives the caster 1 dot of Resonance, which fades within a day, instead of Straits points. Botches still give the Straits, and so does a failed casting (1 point)."
       },
       "featureTier": {
-        "Name": "Feature tier"
+        "Name": "Feature tier",
+        "Hint": "How much of the system the table sees: Basic (no AI), AI-assisted, Full co-GM, or Custom. Change it in Feature tier."
       },
       "optionalRulesMenu": {
         "Name": "Optional rules",
@@ -869,6 +870,10 @@
       "trackerDetails": {
         "Name": "Mage details in the combat tracker",
         "Hint": "Under each fighter you can see (your own characters, or everyone for the Storyteller): health, Willpower, Paradox, defences held in reserve and zone; and under the acting character, its planned actions."
+      },
+      "helpTips": {
+        "Name": "First-time tips",
+        "Hint": "Show a short tip the first time you open each main window. Turn off to hide all tips. Tips you've seen don't come back either way."
       }
     },
     "CoGM": {
@@ -1305,7 +1310,7 @@
         "NothingToRead": "Nothing to read.",
         "GoogleNoAudio": "Google returned no audio.",
         "ElevenLabsNoList": "ElevenLabs didn't list voices ({status}). Check the key.",
-        "DesignNeedsKey": "Designing a voice needs an ElevenLabs key: Configure AI Assistant → Voice.",
+        "DesignNeedsKey": "Designing a voice needs an ElevenLabs or Google key: Configure AI Assistant → Voice.",
         "DescribeMore": "Describe the voice in a little more detail (at least 20 characters).",
         "DesignNoVoices": "ElevenLabs returned no voices for that description. Try wording it differently.",
         "DesignNotSaved": "ElevenLabs didn't return the new voice."
@@ -1352,8 +1357,8 @@
         "Preview": "Preview (only you hear it)",
         "PickAvatar": "Pick a voice from the mage's Essence and description (AI)",
         "Pick": "Pick a voice from the description (AI)",
-        "DesignAvatar": "Design a new voice for the Avatar (ElevenLabs AI)",
-        "Design": "Design a new voice for this character (ElevenLabs AI)",
+        "DesignAvatar": "Design a new voice for the Avatar (ElevenLabs or Google AI)",
+        "Design": "Design a new voice for this character (ElevenLabs or Google AI)",
         "NotesPlaceholderAvatar": "How the Avatar speaks, e.g. a child's voice, very calm, as if from underwater",
         "NotesPlaceholder": "Manner of speaking, e.g. slow, gravelly, old Boston accent; never answers directly",
         "NotActedAvatar": "{provider} doesn't act out these notes.",
@@ -1407,11 +1412,11 @@
         "Title": "Design a voice",
         "TitleFor": "Design a voice: {who}",
         "Avatar": "{name}'s Avatar",
-        "Hint": "ElevenLabs makes new voices from this description. Listen, then keep the one that fits: it is saved in your ElevenLabs voice library (each design uses credits, and saved voices count toward your plan's voice limit).",
+        "Hint": "ElevenLabs (or Google, without an ElevenLabs key) makes new voices from this description. Listen, then keep the one that fits: it is saved in that company's voice library (each design uses credits, and saved voices count toward your plan's voice limit; Google's that you don't keep are deleted again).",
         "HowSounds": "How {who} sounds",
         "DescriptionPlaceholder": "e.g. A woman in her sixties with a soft Louisiana drawl; low, smoky and unhurried, amused, never quite telling you everything.",
         "SampleLabel": "What the samples say",
-        "SampleHint": "(optional; at least 100 characters, otherwise ElevenLabs writes its own)",
+        "SampleHint": "(optional; at least 100 characters, otherwise ElevenLabs writes its own; Google makes its own sample)",
         "WriteAvatar": "Write from the mage's Avatar",
         "Write": "Write from the character",
         "MakeNew": "Make new voices",
@@ -1419,10 +1424,11 @@
         "VoiceN": "Voice {n}",
         "Keep": "Keep",
         "Writing": "Writing a description…",
-        "Making": "ElevenLabs is making voices (about 10 to 30 seconds)…",
+        "Making": "Making voices (about 10 to 30 seconds)…",
         "WritingThenMaking": "Writing a description, then making voices…",
-        "Saving": "Saving the voice in your ElevenLabs library…",
-        "Saved": "{who} now speaks with the designed voice."
+        "Saving": "Saving the voice in your voice library…",
+        "Saved": "{who} now speaks with the designed voice.",
+        "FailedPicking": "Couldn't design a voice for {name} ({message}); a voice was picked from the lists instead."
       }
     },
     "VoiceInput": {
@@ -2179,7 +2185,7 @@
     },
     "Portrait": {
       "Error": {
-        "NoPicture": "xAI returned no picture.",
+        "NoPicture": "The picture service returned no picture.",
         "NeedsGM": "Saving the portrait needs the Storyteller online (or permission to upload files)."
       }
     },
@@ -3445,10 +3451,12 @@
       },
       "Step2": {
         "Heading": "AI keys",
-        "Need": "The AI tools need an account and a key with an AI company: Grok, Claude, ChatGPT or Gemini for text. Pictures, voices and video can use other companies.",
+        "Need": "The AI tools need an account and a key with an AI company: Anthropic (Claude), OpenAI (ChatGPT), Google (Gemini) or xAI (Grok) for text. Pictures, voices and video can use other companies; each empty section gets the best one you have a key for.",
         "Keys": "Keys are kept in this browser only, never in the world. Every AI request is paid by you, on your key. The cost panel shows what you've spent.",
         "OpenAi": "Open the AI Assistant settings",
-        "SetUpNow": "Set up in this browser now: {list}."
+        "SetUpNow": "Set up in this browser now: {list}.",
+        "Keyed": "Keys in this browser: {list}.",
+        "Defaults": "Next sets up the empty sections with the best provider for them: {list}."
       },
       "Step3": {
         "Heading": "Your PDFs",
@@ -4313,7 +4321,7 @@
         "AutoHandouts": "Make player handouts when the AI builds a scene or writes an adventure",
         "Midjourney": "Midjourney isn't offered: it has no official API, and the services that resell access to it work against its terms.",
         "Voice": "Voice",
-        "VoiceHint": "Reads narration aloud and gives characters their own voices. Enter a key for each company you want to use: the narrator uses one of them, and each character's voice can come from any of them. OpenAI and Google act out delivery notes (accent, mood, pace); ElevenLabs voices come with their own accents; xAI sets the tone through the voice and speed.",
+        "VoiceHint": "Reads narration aloud and gives characters their own voices. Enter a key for each company you want to use: the narrator uses one of them, and each character's voice can come from any of them. OpenAI and Google act out delivery notes (accent, mood, pace); ElevenLabs voices come with their own accents; xAI sets the tone through the voice and speed. A key entered here also serves the other AI sections for that company.",
         "Company": "Company",
         "Ready": "Ready",
         "UsesKeyAbove": "Uses your key above",
@@ -4329,7 +4337,7 @@
         "VoiceForNew": {
           "Label": "Characters the AI creates",
           "pick": "Pick a voice and write delivery notes (accent, pace, attitude)",
-          "design": "Design a new ElevenLabs voice for each (uses credits and voice slots)",
+          "design": "Design a new voice for each (ElevenLabs, else Google; uses credits and voice slots)",
           "off": "No voice until I choose one"
         },
         "Music": "Music",
@@ -4361,7 +4369,7 @@
         "ForgetAll": "Forget all voices",
         "Knows": "Knows: {names}",
         "Video": "Video",
-        "VideoHint": "Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni).",
+        "VideoHint": "Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni); OpenAI's video API was shut down in September 2026.",
         "VideoProvider": "Video provider",
         "UseSameCompanyKey": "Leave empty to use the same company's key above",
         "VideoModel": "Video model",
@@ -4377,8 +4385,8 @@
         "ProviderHint": {
           "anthropic": "Claude Opus gives the best rules judgement; Claude Haiku is much cheaper. Requests use structured output and prompt caching.",
           "grok": "Uses the Grok Responses API with structured output; xAI caches repeated prompts and reports exact costs.",
-          "openai": "Uses the OpenAI Responses API with structured output. OpenAI doesn't publish prices to the system, so costs show as unknown.",
-          "gemini": "Uses the Gemini API with a JSON response schema. Google doesn't publish prices to the system, so costs show as unknown."
+          "openai": "Uses the OpenAI Responses API with structured output. OpenAI doesn't publish prices to the system, so text costs show as unknown (pictures and speech to text are estimated from published prices).",
+          "gemini": "Uses the Gemini API with a JSON response schema. Google doesn't publish prices to the system, so text costs show as unknown (pictures, speech and video are estimated from published prices)."
         },
         "DefaultModel": "{model} (default)",
         "NoneImages": "None (no AI pictures)",
@@ -4445,7 +4453,8 @@
         "Speaking": "Speaking…",
         "SampleLine": "The rain had not stopped for three days, and the chantry's wards hummed like a struck bell. Somewhere below, something was listening.",
         "Testing": "Testing…",
-        "Connected": "Connected. {usage}"
+        "Connected": "Connected. {usage}",
+        "DefaultsPicked": "Set up for the keys you entered: {list}. You can change any of them in Configure AI Assistant."
       },
       "Provider": {
         "Model": {
@@ -4453,7 +4462,7 @@
           "ClaudeSonnet": "Claude Sonnet 5.5 (balanced)",
           "ClaudeHaiku": "Claude Haiku 5.5 (cheapest)",
           "Gpt5Mini": "GPT-5 mini (cheaper)",
-          "GeminiFlashLite": "Gemini 2.5 Flash-Lite (cheapest)"
+          "GeminiFlashLite": "Gemini 3.5 Flash-Lite (cheapest)"
         },
         "Also": "(also {names})",
         "Vision": "· vision",
@@ -4527,6 +4536,20 @@
         "KeepPictures": "Keep using it for pictures until this page is reloaded",
         "TryButton": "Try {name}",
         "ThisRequest": "this AI request"
+      },
+      "Gap": {
+        "SttLabel": "Speech to text",
+        "text": "{who} has no text model: choose another provider for text and rules ({can}).",
+        "images": "{who} has no image model: choose another provider for pictures ({can}).",
+        "voice": "{who} has no text-to-speech voices: choose another provider for voices ({can}).",
+        "stt": "{who} has no speech to text: choose another provider for it ({can}).",
+        "stt_anthropic": "Anthropic's models don't take audio: choose another provider for speech to text (xAI, ElevenLabs, OpenAI, Google).",
+        "video": "{who} has no video model: choose another provider for video ({can}).",
+        "video_openai": "OpenAI shut down its video API (Sora 2) on 24 September 2026, with no replacement: choose xAI or Google for video.",
+        "music": "{who} has no music model: choose another provider for music ({can}).",
+        "sfx": "{who} has no sound-effect model: choose another provider for sound effects ({can}).",
+        "openaiSpeechEnds": "OpenAI shuts down its speech models (gpt-4o-mini-tts, tts-1) on 6 January 2027; its replacement only works over the Realtime API, which this system doesn't use. After that, give OpenAI voices to another company.",
+        "designNone": "Designing voices needs an ElevenLabs or Google key; without one, characters get a voice picked from the lists."
       }
     },
     "PdfLibrary": {
@@ -4627,7 +4650,8 @@
         "Cues": "Cues",
         "Describe": "Descriptions and narration",
         "Other": "Other",
-        "Earlier": "Earlier"
+        "Earlier": "Earlier",
+        "Help": "Help"
       },
       "Earlier": "Earlier",
       "UnknownProvider": "Unknown",
@@ -7697,6 +7721,134 @@
       },
       "Draft": {
         "Difficulty": "Difficulty: {label}"
+      }
+    },
+    "Help": {
+      "Title": "Help",
+      "ButtonTip": "Help for this window",
+      "NoCharacter": "You have no character yet: ask the Storyteller to assign you one (User Configuration), or select your token.",
+      "Back": "Back",
+      "AllPages": "All pages",
+      "PlayerGuide": "Player guide",
+      "SearchPlaceholder": "Search the help…",
+      "NoMatch": "No page matches. Try fewer or other words.",
+      "IndexTitle": "All help pages",
+      "IndexHint": "The pages for what you can use at this table (feature tier: {tier}).",
+      "OpenWindow": "Open the window",
+      "Speaker": "Help",
+      "Error": "Help couldn't answer: {error}",
+      "Group": {
+        "start": "Getting started",
+        "play": "Playing",
+        "story": "Running the story",
+        "scene": "The scene",
+        "create": "Making things",
+        "ai": "AI",
+        "settings": "Settings"
+      },
+      "Page": {
+        "GmOnly": "Storyteller only",
+        "NeedsAi": "AI",
+        "NeedsCogm": "Full co-GM tier",
+        "NeedsStt": "Speech to chat",
+        "HiddenByTier": "The feature tier ({tier}) hides this. Choose a bigger tier to use it.",
+        "Steps": "Common steps",
+        "Settings": "Settings that change it",
+        "Commands": "Chat commands",
+        "SeeAlso": "See also",
+        "WhereMenu": "a settings window in System Settings",
+        "WhereClient": "System Settings, this browser only",
+        "WhereWorld": "System Settings, the whole world",
+        "WhereIn": "in {menu}"
+      },
+      "TipMore": "More",
+      "TipOff": "Don't show again",
+      "TipClose": "Close this tip",
+      "Tip": {
+        "help": "Tip: search for any page at the top, and use Back to return. The ? in any window's title bar opens its page here.",
+        "hub": "Tip: type what you want to do in What can I do here? and press the result. First steps lists what a new chronicle needs.",
+        "character-sheet": "Tip: click a trait's name to roll it, and the dots to set it. The ? in the title bar explains the sheet.",
+        "chase": "Tip: put people in the chase from their tokens (the running figure in the Token HUD), then Plan the chase.",
+        "chronicle": "Tip: closing an adventure adds it here. The clock bar moves the story's date; what comes due is shown to you first.",
+        "cues": "Tip: drag a cue to the hotbar to play it in one click, or put @Cue[uuid]{label} in a journal.",
+        "cogm": "Tip: with Drafts first on, nothing reaches the table until you post it. /cogm <question> asks from chat.",
+        "scene-builder": "Tip: describe the place, pick a map from the candidates, then Build scene. You can also start from an image you have.",
+        "builder": "Tip: the builder counts dots and freebie points for you. Drag items from compendia straight onto a step.",
+        "ledger": "Tip: Refresh gives every character their Willpower back at the end of a session."
+      },
+      "Settings": {
+        "Find": "Find a Mage setting…",
+        "None": "No setting matches.",
+        "On": "on",
+        "Off": "off",
+        "Recommends": "{tier} recommends: {value}",
+        "RecommendsLast": "{tier} (the last tier) recommends: {value}",
+        "Reset": "Reset to tier default"
+      },
+      "Chat": {
+        "IndexTitle": "What you can use here",
+        "ForGm": "For the Storyteller, at the {tier} tier.",
+        "ForPlayer": "For players, at the {tier} tier.",
+        "PlayerStart": "New here? Start with the {link}.",
+        "Commands": "Chat commands",
+        "Windows": "Windows (each link opens its help page and the window)",
+        "SearchHint": "Type /help and a few words to search the help, for example /help chase.",
+        "Matches": "These help pages match. Each link opens the page and its window:",
+        "NoMatch": "No help page matches those words. Try fewer words, or see {link}.",
+        "FromPage": "From the help page: {link}",
+        "AiNote": "Answered by the AI from the help pages only. Check the page if something doesn't fit.",
+        "OtherPages": "Other pages that may help"
+      },
+      "Hub": {
+        "FindTitle": "What can I do here?",
+        "FindPlaceholder": "Type what you want to do: chase, handout, new character, music…",
+        "FindNone": "Nothing here matches. Try other words, or /help in chat.",
+        "StepsTitle": "First steps for a new chronicle ({done} of {n} done)",
+        "StepAuto": "Done: the world shows it",
+        "StepManual": "Tick it by hand when it's done",
+        "StepOpen": "Open"
+      },
+      "Steps": {
+        "tier": {
+          "Label": "Choose a feature tier",
+          "Hint": "how much of the system the table sees"
+        },
+        "pdf": {
+          "Label": "Add your PDFs to the PDF library",
+          "Hint": "the core book is enough"
+        },
+        "characters": {
+          "Label": "Make the player characters",
+          "Hint": "with the Character Builder, owned by their players"
+        },
+        "players": {
+          "Label": "Give each player their character",
+          "Hint": "User Configuration, from the player list"
+        },
+        "clock": {
+          "Label": "Set the clock",
+          "Hint": "the story's date, in the Chronicle"
+        },
+        "scene": {
+          "Label": "Build a scene",
+          "Hint": "a map for the first scene"
+        },
+        "npcs": {
+          "Label": "Add some NPCs",
+          "Hint": "the people the characters will meet"
+        },
+        "adventure": {
+          "Label": "Prepare an adventure",
+          "Hint": "a story in its own Journal folder"
+        },
+        "roll": {
+          "Label": "Try a roll",
+          "Hint": "the Dice Roller, or a trait on a sheet"
+        },
+        "guide": {
+          "Label": "Share the player guide",
+          "Hint": "players type /help to find it"
+        }
       }
     }
   }

@@ -669,6 +669,179 @@ try {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
           }
         });
+        /* ---------- Every provider path, each against its mock endpoint shaped like that company's API ---------- */
+        const M = `http://localhost:${MOCK_PORT}`;
+        const URLS = { grok: `${M}/v1`, openai: `${M}/openai/v1`, gemini: `${M}/gemini/v1beta`, elevenlabs: `${M}/elevenlabs/v1` };
+        const AI_ALL = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVideoProvider", "aiVideoKey", "aiVideoModel",
+          "aiVideoResolution", "aiVideoSeconds", "aiVoiceProvider", "aiVoiceKey", "aiVoiceKey_grok", "aiVoiceKey_openai", "aiVoiceKey_gemini", "aiVoiceKey_elevenlabs", "aiVoiceModels", "aiVoiceNarrator",
+          "aiVoiceList", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiMusicProvider", "aiMusicModel", "aiSfxProvider", "aiProviderUrls", "aiChosenSections", "aiVoiceForNew"];
+        /** Run with these AI settings (every company's address pointed at the mock), then put everything back. */
+        const withAi = async (vals, fn) => {
+          const kept = Object.fromEntries(AI_ALL.map(k => [k, game.settings.get("mta20", k)]));
+          try {
+            await game.settings.set("mta20", "aiProviderUrls", URLS);
+            for (const [k, v] of Object.entries(vals)) await game.settings.set("mta20", k, v);
+            return await fn();
+          } finally { for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v); }
+        };
+        const REF = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        await check("AI (mock): pictures through each provider (xAI, OpenAI GPT Image, Google Nano Banana and Gemini 2.5 Flash Image), from words and from a reference picture, with costs", async () => {
+          const I = await import("/systems/mta20/module/ai/images.mjs");
+          const out = [];
+          for (const [p, model] of [["grok", ""], ["openai", ""], ["gemini", ""], ["gemini", "gemini-2.5-flash-image"], ["gemini", "imagen-4.0-generate-001"]]) await withAi({ aiImageProvider: p, aiImageKey: "mock-key", aiImageBaseUrl: URLS[p], aiImageModel: model }, async () => {
+            must(I.imagesReady(), `${p}: not ready`);
+            const plain = model.startsWith("imagen") ? null : await I.generateImages({ prompt: "A rain-soaked laundromat at midnight", n: 1, aspect: "16:9", feature: "Smoke" });
+            if (plain) must(plain.images[0]?.src?.startsWith("data:image/"), `${p} ${model}: no picture`);
+            const ref = await I.generateImages({ prompt: "The same person, three-quarter view", n: 1, aspect: "1:1", reference: REF, feature: "Smoke" });
+            must(ref.images[0]?.src?.startsWith("data:image/"), `${p} ${model}: no picture from the reference`);
+            if (p === "openai") must(plain.cost > 0 && ref.cost > 0, `OpenAI: no cost estimate (${plain.cost}, ${ref.cost})`);
+            if (p === "gemini" && !model) must(Math.abs(plain.cost - 0.0336) < 1e-6, `Nano Banana: cost ${plain.cost}`);
+            if (p === "grok") must(plain.cost > 0, "xAI: no billed cost");
+            out.push(`${p}${model ? ` ${model}` : ""}${plain?.cost != null ? ` $${plain.cost.toFixed(3)}` : ""}`);
+          });
+          return out.join("; ");
+        });
+        await check("AI (mock): voices through each provider (xAI, OpenAI, Google Gemini 3.8 TTS and 2.5 TTS, ElevenLabs): speech, voice lists, costs", async () => {
+          const Vo = await import("/systems/mta20/module/ai/voice.mjs");
+          return withAi({ aiVoiceKey_grok: "mock-key", aiVoiceKey_openai: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceKey_elevenlabs: "mock-key", aiVoiceProvider: "gemini", aiVoiceModels: {}, aiVoiceList: {} }, async () => {
+            must(Vo.voiceProviders().length === 4, `providers with a key: ${Vo.voiceProviders().join(",")}`);
+            must((await Vo.loadVoices("elevenlabs")).some(v => /female/.test(v.label)), "ElevenLabs voices have no labels");
+            must((await Vo.loadVoices("grok")).some(v => /\(male\)/.test(v.label)), "xAI voices have no gender");
+            const out = [];
+            for (const [p, voice] of [["grok", "altair"], ["openai", "onyx"], ["gemini", "Charon"], ["elevenlabs", "el_mock_ada"]]) {
+              const { blob, ext } = await Vo.speak("The dryers never stop turning.", { provider: p, voice, notes: "low and slow", speed: 0.9, feature: "Smoke" });
+              must(blob.size > 4, `${p}: no audio`); out.push(`${p} .${ext}`);
+            }
+            await game.settings.set("mta20", "aiVoiceModels", { gemini: "gemini-2.5-flash-preview-tts" });
+            const old = await Vo.speak("Older Gemini TTS.", { provider: "gemini", voice: "Kore" });
+            must(old.ext === "wav" && old.blob.size > 44, "Gemini 2.5 TTS: no WAV");
+            const near = (a, b) => Math.abs(a - b) < 1e-9;
+            must(near(Vo.speechCost("grok", "", 1e6), 15) && near(Vo.speechCost("elevenlabs", "eleven_multilingual_v2", 1000), 0.08) && near(Vo.speechCost("gemini", "gemini-3.8-flash-tts", 150), 0.0045) && Vo.speechCost("openai", "gpt-4o-mini-tts", 100) === null, "speech prices");
+            return `${out.join(", ")}; gemini 2.5 .wav`;
+          });
+        });
+        await check("AI (mock): voice design through ElevenLabs and Google: previews, keep one, Google's others deleted; a taken voice's stand-in keeps the gender", async () => {
+          const Vo = await import("/systems/mta20/module/ai/voice.mjs");
+          const NV = await import("/systems/mta20/module/apps/npc-voice.mjs");
+          const desc = "A woman in her sixties with a soft Louisiana drawl; low, smoky and unhurried.";
+          const r = await withAi({ aiVoiceKey_elevenlabs: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceList: {} }, async () => {
+            must(Vo.designProviders().join(",") === "elevenlabs,gemini", `design providers ${Vo.designProviders()}`);
+            const el = await Vo.designVoices(desc, { provider: "elevenlabs" });
+            must(el.previews.length === 3 && el.provider === "elevenlabs", `ElevenLabs previews ${el.previews.length}`);
+            const elId = await Vo.saveDesignedVoice({ name: "Smoke", description: desc, id: el.previews[0].id, provider: "elevenlabs" });
+            const go = await Vo.designVoices(desc, { provider: "gemini", name: "Smoke" });
+            must(go.previews.length === 2 && go.previews.every(p => /^voice_/.test(p.id)), "Google previews");
+            const gId = await Vo.saveDesignedVoice({ name: "Smoke", description: desc, id: go.previews[0].id, rejected: [go.previews[1].id], provider: "gemini" });
+            must(Vo.voiceOptions("gemini")[0].id === gId && Vo.voiceOptions("elevenlabs")[0].id === elId, "designed voices not in the lists");
+            for (const p of [...el.previews, ...go.previews]) URL.revokeObjectURL(p.url);
+            return `${elId}, ${gId}`;
+          });
+          const pool = [{ provider: "gemini", id: "Kore", label: "Kore (firm)" }, { provider: "openai", id: "coral", label: "coral (female, warm, friendly)" }, { provider: "grok", id: "luna", label: "Luna (female)" }];
+          must(NV.nearestVoice({ provider: "openai", label: "nova (female, bright)" }, pool).id === "coral", "OpenAI label: gender not matched");
+          must(NV.nearestVoice({ provider: "grok", label: "Eve (female)" }, pool).id === "luna", "xAI label: gender and company not matched");
+          must(NV.nearestVoice({ provider: "gemini", label: "Puck (upbeat)" }, pool).id === "Kore", "no gender: same company not preferred");
+          return `${r}; stand-ins by gender across providers`;
+        });
+        await check("AI (mock): speech to text through each provider (xAI, OpenAI, Google via Interactions and 2.5 generateContent, ElevenLabs), with costs", async () => {
+          const T = await import("/systems/mta20/module/ai/stt.mjs");
+          const clip = new Blob([new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4])], { type: "audio/webm;codecs=opus" });
+          const out = [];
+          for (const [p, model] of [["grok", ""], ["openai", ""], ["gemini", ""], ["gemini", "gemini-2.5-flash"], ["elevenlabs", ""]]) await withAi({ aiVoiceKey_grok: "mock-key", aiVoiceKey_openai: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceKey_elevenlabs: "mock-key", aiSttProvider: p, aiSttModel: model, aiSttLanguage: "en" }, async () => {
+            must(T.sttReady(), `${p}: not ready`);
+            const text = await T.transcribe(clip, { seconds: 2.5, hints: ["Pip", "Sera"] });
+            must(/door for wards/.test(text), `${p} ${model}: heard "${text}"`);
+            const rate = T.sttPerHour(T.sttConfig());
+            if (!model) must(rate > 0, `${p}: no price`);
+            out.push(`${p}${model ? ` ${model}` : ""}${rate ? ` $${rate}/h` : ""}`);
+          });
+          return out.join("; ");
+        });
+        await check("AI (mock): video through each provider (xAI Grok Imagine, Google Gemini Omni); the smallest size follows the provider", async () => {
+          const Vd = await import("/systems/mta20/module/ai/video.mjs");
+          const out = [];
+          for (const p of ["grok", "gemini"]) await withAi({ aiVideoProvider: p, aiVideoKey: "mock-key", aiVideoModel: "", aiVideoResolution: "720p", aiVideoSeconds: 4 }, async () => {
+            must(Vd.videoReady(), `${p}: not ready`);
+            must(Vd.smallestResolution() === (p === "grok" ? "480p" : "360p"), `${p}: smallest ${Vd.smallestResolution()}`);
+            const r = await Vd.generateVideo({ prompt: "Rain on the laundromat window.", images: [], seconds: 4, resolution: "360p", feature: "Smoke" });
+            must((r.blob?.size ?? 0) > 8 || r.url, `${p}: no clip`);
+            must(r.cost > 0, `${p}: no cost`);
+            out.push(`${p} $${r.cost.toFixed(2)}`);
+          });
+          return out.join("; ");
+        });
+        await check("AI (mock): music (ElevenLabs, Google Lyria) and sound effects (ElevenLabs) through each provider", async () => {
+          const A = await import("/systems/mta20/module/ai/audio-gen.mjs");
+          const out = [];
+          for (const p of ["elevenlabs", "gemini"]) await withAi({ aiVoiceKey_elevenlabs: "mock-key", aiVoiceKey_gemini: "mock-key", aiMusicProvider: p, aiMusicModel: "", aiSfxProvider: "elevenlabs" }, async () => {
+            must(A.musicReady() && A.sfxReady(), `${p}: not ready`);
+            const music = await A.generateMusic({ prompt: "Low strings, rain", seconds: 20 });
+            must(music.size > 4, `${p}: no music`); out.push(`music ${p}`);
+            if (p === "elevenlabs") { const sfx = await A.generateSfx({ prompt: "A dryer door slams", seconds: 2 }); must(sfx.size > 4, "no sound effect"); out.push("sfx elevenlabs"); }
+          });
+          return out.join(", ");
+        });
+        await check("AI (mock): default picks follow the keys entered (one key, two keys), never change a provider the user chose, leave an older set-up alone, and the settings and wizard say so (detached too)", async () => {
+          const D = await import("/systems/mta20/module/ai/defaults.mjs");
+          const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+          const W = await import("/systems/mta20/module/apps/setup-wizard.mjs");
+          const P = D.defaultPicks;
+          const eq = (a, b, what) => must(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)}`);
+          eq(P(["openai"]), { text: "openai", images: "openai", voice: "openai", stt: "openai", video: "", music: "", sfx: "" }, "OpenAI only");
+          eq(P(["anthropic", "elevenlabs"]), { text: "anthropic", images: "", voice: "elevenlabs", stt: "elevenlabs", video: "", music: "elevenlabs", sfx: "elevenlabs" }, "Anthropic and ElevenLabs");
+          eq(P(["grok", "gemini"]), { text: "gemini", images: "grok", voice: "gemini", stt: "grok", video: "grok", music: "gemini", sfx: "" }, "xAI and Google");
+          eq(P(["gemini"]), { text: "gemini", images: "gemini", voice: "gemini", stt: "gemini", video: "gemini", music: "gemini", sfx: "" }, "Google only");
+          const empty = Object.fromEntries([...Object.values(D.SECTION_SETTING), "aiApiKey", "aiImageKey", "aiVideoKey", "aiVoiceKey", "aiVoiceKey_grok", "aiVoiceKey_openai", "aiVoiceKey_gemini", "aiVoiceKey_elevenlabs"].map(k => [k, ""]));
+          const prov = () => Object.fromEntries(Object.entries(D.SECTION_SETTING).map(([s, k]) => [s, game.settings.get("mta20", k)]));
+          const notes = [];
+          // 1. Only an OpenAI key (in the company table): every section OpenAI can do gets OpenAI, with its key.
+          await withAi({ ...empty, aiChosenSections: { _v: 1 }, aiVoiceKey_openai: "mock-key" }, async () => {
+            const set = await D.applyDefaultProviders();
+            eq(prov(), { text: "openai", images: "openai", voice: "openai", stt: "openai", video: "", music: "", sfx: "" }, "applied, OpenAI only");
+            const C = await import("/systems/mta20/module/ai/providers.mjs"), I = await import("/systems/mta20/module/ai/images.mjs");
+            must(C.aiConfig().apiKey === "mock-key" && I.imageConfig().apiKey === "mock-key", "the OpenAI key isn't used for text and pictures");
+            notes.push(`OpenAI key: ${set.length} sections`);
+            // Applying again changes nothing.
+            must(!(await D.applyDefaultProviders()).length, "a second pass changed something");
+          });
+          // 2. Two keys, a provider chosen and a section set to None by the user: those stay.
+          await withAi({ ...empty, aiChosenSections: { _v: 1 }, aiVoiceKey_openai: "mock-key", aiVoiceKey_grok: "mock-key", aiImageProvider: "openai" }, async () => {
+            await D.markChosen("stt");   // chose None
+            await D.applyDefaultProviders();
+            const now = prov();
+            must(now.images === "openai" && now.stt === "" && now.text === "openai" && now.video === "grok" && now.voice === "openai", `chosen ones changed: ${JSON.stringify(now)}`);
+            notes.push("chosen kept");
+          });
+          // 3. A browser set up before default picks: nothing is filled in.
+          await withAi({ ...empty, aiChosenSections: {}, aiProvider: "grok", aiApiKey: "mock-key" }, async () => {
+            must(!(await D.applyDefaultProviders()).length && game.settings.get("mta20", "aiImageProvider") === "", "an older set-up was changed");
+            notes.push("older set-up untouched");
+          });
+          // 4. Hints in the settings (detached) and the wizard's preview, with an Anthropic key only.
+          await withAi({ ...empty, aiChosenSections: { _v: 1 }, aiProvider: "anthropic", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}` }, async () => {
+            const app = new AiSettingsApp();
+            try {
+              await app.render(true); await sleep(900);
+              if (app.detachWindow) { await app.detachWindow(); for (let i = 0; i < 60 && app.element.ownerDocument === document; i++) await sleep(150); }
+              const gap = s => app.element.querySelector(`[data-gap=${s}]`)?.textContent ?? "";
+              must(/Anthropic has no image model: choose another provider for pictures/.test(gap("images")), `pictures hint "${gap("images")}"`);
+              must(/Anthropic/.test(gap("video")) && /audio/.test(gap("stt")), "no video or speech-to-text hint");
+              must(!app.element.querySelector("[data-gap=text]"), "a text hint for a company that does text");
+              notes.push("hints shown (detached)");
+            } finally { await app.close(); }
+            await game.settings.set("mta20", "aiVoiceKey_elevenlabs", "mock-key");
+            const dismissed = game.settings.get("mta20", "setupWizardDismissed");
+            const w = await W.openSetupWizard();
+            try {
+              w.step = 2; await w.render(); await sleep(400);
+              must(/Voice → ElevenLabs/.test(w.element.querySelector("[data-defaults]")?.textContent ?? ""), `wizard preview: ${w.element.querySelector("[data-defaults]")?.textContent}`);
+              w.element.querySelector("[data-action=next]").click();
+              for (let i = 0; i < 30 && game.settings.get("mta20", "aiVoiceProvider") !== "elevenlabs"; i++) await sleep(100);
+              must(game.settings.get("mta20", "aiVoiceProvider") === "elevenlabs" && game.settings.get("mta20", "aiSfxProvider") === "elevenlabs" && game.settings.get("mta20", "aiProvider") === "anthropic", "the wizard didn't set the defaults");
+              notes.push("wizard set Voice, Music, Sound effects → ElevenLabs");
+            } finally { await w.close(); await game.settings.set("mta20", "setupWizardDismissed", dismissed); }
+          });
+          return notes.join("; ");
+        });
         await check("AI (mock): speech to chat: hold the key (not Foundry's voice-chat key) or the chat mic, speak, and it's words in chat as the character", async () => {
           const V = await import("/systems/mta20/module/apps/voice-input.mjs");
           const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "sttEnabled", "sttSendNow"];
@@ -1631,7 +1804,7 @@ try {
       });
 
       /** The world settings the tiers and the wizard touch, to put back after each check. */
-      const TIER_KEYS = ["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "setupWizardDismissed", "welcomeShown"];
+      const TIER_KEYS = ["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "setupWizardDismissed", "welcomeShown", "lastTier"];
       const keepTier = () => Object.fromEntries(TIER_KEYS.map(k => [k, game.settings.get("mta20", k)]));
       const putBackTier = async kept => {
         // The windows first (closing the wizard without a tier marks it dismissed), then the tier (so putting a setting
@@ -2053,6 +2226,220 @@ try {
         for (const it of made) { await it.sheet.render({ force: true }); await sleep(250); must(it.sheet.element?.isConnected, `${it.type} sheet`); await it.sheet.close(); }
         for (const a of [mage, npc]) { await a.sheet.render({ force: true }); await sleep(800); must(a.sheet.element?.isConnected, `${a.type} sheet`); await a.sheet.close(); }
         return `${types.length} item types`;
+      });
+      /* ---------------- help (module/help): the pages can't go stale ---------------- */
+      const HELP = () => import("/systems/mta20/module/help/help.mjs");
+      const HELP_PAGES = () => import("/systems/mta20/module/help/pages.mjs");
+      const lastText = () => { const m = game.messages.contents.at(-1); return { m, html: m?.content ?? "", text: text(m) }; };
+      const until = async (f, what, n = 60) => { for (let i = 0; i < n; i++) { if (await f()) return; await sleep(150); } throw new Error(what); };
+      await check("Help: every system window class has a page, and open windows and dialogs get a ? in their title bar (hub, sheet, a roll dialog, System Settings)", async () => {
+        const H = await HELP(), P = await HELP_PAGES();
+        // The system's ApplicationV2 subclasses, from every system module loaded so far.
+        // Their exact URLs, so each import is the module already loaded (never a second copy).
+        const first = new Map();
+        for (const r of performance.getEntriesByType("resource")) { const path = r.name.split("?")[0]; if (/\/systems\/mta20\/(module\/.*|mta20)\.mjs$/.test(path) && !first.has(path)) first.set(path, r.name); }
+        const urls = [...first.values()];
+        const AppV2 = foundry.applications.api.ApplicationV2, classes = new Set();
+        for (const u of urls) { let mod; try { mod = await import(u); } catch { continue; } for (const v of Object.values(mod)) if (typeof v === "function" && v.prototype instanceof AppV2) classes.add(v.name); }
+        must(classes.size >= 25, `only ${classes.size} window classes found in ${urls.length} modules`);
+        const noPage = [...classes].filter(c => !P.PAGES[P.CLASS_PAGES[c]]);
+        must(!noPage.length, `window classes with no help page: ${noPage.join(", ")}`);
+        const seen = [];
+        const btn = app => app.element?.querySelector(":scope > .window-header .mta20-help-btn");
+        const hub = foundry.applications.instances.get("mta20-st-hub") ?? await (await import("/systems/mta20/module/apps/st-hub.mjs")).openHub(); await sleep(500);
+        must(btn(hub)?.dataset.helpPage === "hub", "no ? on the Storyteller tools"); seen.push("hub");
+        btn(hub).click(); await until(() => H.HelpWindow.instance?.rendered && H.HelpWindow.instance.page === "hub", "the hub's ? didn't open its page");
+        await mage.sheet.render({ force: true }); await sleep(800);
+        must(btn(mage.sheet)?.dataset.helpPage === "character-sheet", "no ? on the character sheet"); seen.push("sheet"); await mage.sheet.close();
+        go(game.mta20.quickRoll()); const roll = await dialog(/Dice Roller/);
+        must(btn(roll)?.dataset.helpPage === "rolling", `the roll dialog's ? is ${btn(roll)?.dataset.helpPage}`); seen.push("roll dialog"); await roll.close();
+        const sc = game.settings.sheet; await sc.render({ force: true }); await sleep(1200);
+        must(btn(sc)?.dataset.helpPage === "settings", "no ? on System Settings"); seen.push("System Settings"); await sc.close();
+        await H.HelpWindow.instance?.close(); await hub.close();
+        return `${classes.size} window classes, all with pages; ? on ${seen.join(", ")}`;
+      });
+      await check("Help: every setting, chat command, link and window the pages name exists in this world", async () => {
+        const H = await HELP(), P = await HELP_PAGES();
+        const bad = [];
+        const marks = [];
+        for (const [id, p] of Object.entries(P.PAGES)) {
+          for (const k of p.settings ?? []) marks.push([id, k]);
+          for (const s of [p.purpose, ...(p.steps ?? []), ...(p.sections ?? []).flatMap(x => [x.text, ...(x.list ?? [])])].filter(Boolean)) {
+            for (const m of s.matchAll(/\[\[setting:([^\]|]+)/g)) marks.push([id, m[1]]);
+            for (const m of s.matchAll(/\[\[page:([^\]|]+)/g)) if (!P.PAGES[m[1]]) bad.push(`${id}: page ${m[1]}`);
+          }
+          for (const l of p.links ?? []) if (!P.PAGES[l]) bad.push(`${id}: link ${l}`);
+          // A window opened through game.mta20 must be there.
+          for (const m of String(p.open ?? "").matchAll(/M\(\)\.(\w+)/g)) if (typeof game.mta20[m[1]] !== "function" && typeof game.mta20[m[1]] !== "object") bad.push(`${id}: game.mta20.${m[1]}`);
+        }
+        for (const [id, k] of marks) {
+          if (!game.settings.settings.has(`mta20.${k}`) && !game.settings.menus.has(`mta20.${k}`)) { bad.push(`${id}: setting ${k}`); continue; }
+          const i = H.settingInfo(k); if (!i?.name || /^MTA20\./.test(i.name) || i.name === k) bad.push(`${id}: ${k} has no name`);
+        }
+        // Each command is handled: the patterns of the chatMessage hooks in the system's loaded code.
+        const urls = [...new Set(performance.getEntriesByType("resource").map(r => r.name.split("?")[0]).filter(u => /\/systems\/mta20\/(module\/.*|mta20)\.mjs$/.test(u)))];
+        const res = [];
+        for (const u of urls) for (const m of (await (await fetch(u)).text()).matchAll(/\/\^\\\/((?:\\.|[^/\n])*)\/([a-z]*)/g)) { try { res.push(new RegExp(`^\\/${m[1]}`, m[2])); } catch { /* not one */ } }
+        for (const c of P.COMMANDS) if (!res.some(r => r.test(`${c.cmd} x`))) bad.push(`command ${c.cmd} isn't handled`);
+        // Every config setting of the system has a plain explanation under it.
+        for (const s of game.settings.settings.values()) if (s.namespace === "mta20" && s.config && (!s.hint || /^MTA20\./.test(game.i18n.localize(s.hint)))) bad.push(`setting ${s.key} has no hint`);
+        must(!bad.length, bad.slice(0, 8).join("; "));
+        return `${Object.keys(P.PAGES).length} pages, ${marks.length} setting names, ${P.COMMANDS.length} commands`;
+      });
+      await check("Help: /help lists by feature tier and by role; /help chase opens the chase window and its page", async () => {
+        const H = await HELP(), C = await import("/systems/mta20/module/apps/chase.mjs"), T = await import("/systems/mta20/module/tiers.mjs");
+        const kept = keepTier();
+        try {
+          await T.applyTier("basic"); await sleep(300);
+          await H.helpCommand(""); await sleep(400);
+          let { html } = lastText();
+          must(/data-help-index/.test(html) && html.includes("<code>/chase</code>") && !html.includes("<code>/cogm</code>") && !html.includes("<code>/cost</code>"), "Basic's /help lists an AI command, or misses /chase");
+          must(!/data-mta-help="(cogm|generator|scene-builder|ai-settings)"/.test(html), "Basic's /help lists an AI window");
+          await H.postHelpIndex({ isGM: false }); await sleep(400); html = lastText().html;
+          must(!html.includes("<code>/chase</code>") && !html.includes("<code>/st</code>") && html.includes("<code>/rule</code>") && html.includes('data-mta-help="player-guide"'), "a player's /help is wrong");
+          await T.applyTier("full"); await sleep(300);
+          await H.helpCommand(""); await sleep(400); html = lastText().html;
+          must(html.includes("<code>/cogm</code>"), "Full's /help has no /cogm");
+          await ui.chat.processMessage("/help chase");
+          await until(() => C.ChaseApp.instance?.rendered && H.HelpWindow.instance?.page === "chase", "/help chase didn't open the chase window and its page");
+          // A chat link opens the page and its window too.
+          await C.ChaseApp.instance.close(); await H.HelpWindow.instance.close(); await sleep(300);
+          const a = document.createElement("a"); a.dataset.mtaHelp = "chase"; a.dataset.mtaHelpOpen = ""; document.body.append(a); a.click(); a.remove();
+          await until(() => C.ChaseApp.instance?.rendered && H.HelpWindow.instance?.page === "chase", "a help link didn't open the chase window and its page");
+          return "Basic: no AI commands or windows; players: no Storyteller commands, the player guide; Full: /cogm; /help chase opens both";
+        } finally { await C.ChaseApp.instance?.close(); await H.HelpWindow.instance?.close(); await putBackTier(kept); }
+      });
+      await check("Help: with AI, /help <question> answers from the pages (mock) and links the page used; without AI (Basic) the keyword search answers, with no AI request", async () => {
+        const H = await HELP(), T = await import("/systems/mta20/module/tiers.mjs");
+        const kept = keepTier(), realFetch = window.fetch;
+        let asked = 0;
+        window.fetch = (url, o) => { if (new RegExp(`localhost:${MOCK_PORT}|api\\.`).test(String(url))) asked++; return realFetch(url, o); };
+        try {
+          const q = "how do I run a chase with cars?";
+          let note = "";
+          if (MOCK) {
+            await T.applyTier("full"); await sleep(300);
+            const r = await H.helpCommand(q); await sleep(400);
+            must(r.answered && r.page === "chase", `the AI answer: ${JSON.stringify(r)}`);
+            const { html } = lastText();
+            must(/data-help-answer/.test(html) && /Mock help answer from the chase page/.test(html) && html.includes('data-mta-help="chase"'), "the answer card doesn't show the answer and link its page");
+            must(asked >= 1, "no AI request was made"); note = "mock answer linked to the chase page; ";
+          }
+          await T.applyTier("basic"); await sleep(300);
+          asked = 0;
+          const r = await H.helpCommand(q); await sleep(400);
+          must(r.results?.[0] === "chase", `Basic's search: ${JSON.stringify(r)}`);
+          must(asked === 0, `Basic made ${asked} AI request(s)`);
+          const { html } = lastText();
+          must(/data-help-search/.test(html) && html.includes('data-mta-help="chase"') && !/data-help-answer/.test(html), "Basic's answer isn't the keyword search");
+          return `${note}Basic: keyword search, no AI request`;
+        } finally { window.fetch = realFetch; await putBackTier(kept); }
+      });
+      await check("Help: a first-time tip shows once per user; Don't show again and the setting turn tips off", async () => {
+        const wasOn = game.settings.get("mta20", "helpTips"), wasSeen = game.user.getFlag("mta20", "tipsSeen")?.ledger;
+        const L = await import("/systems/mta20/module/apps/ledger.mjs");
+        const unsee = () => game.user.update({ "flags.mta20.tipsSeen.ledger": false });
+        const open = async () => { const app = new L.RealityLedger(); await app.render({ force: true }); await sleep(700); return app; };
+        const tip = app => app.element.querySelector(':scope > .mta20-help-tip[data-tip="ledger"]');
+        try {
+          await game.settings.set("mta20", "helpTips", true); await unsee(); await sleep(200);
+          let app = await open();
+          must(tip(app), "no tip the first time"); must(game.user.getFlag("mta20", "tipsSeen")?.ledger, "the tip wasn't remembered for this user");
+          await app.close(); await sleep(300);
+          app = await open(); must(!tip(app), "the tip showed a second time"); await app.close(); await sleep(300);
+          await unsee(); app = await open(); must(tip(app), "no tip after it was forgotten");
+          tip(app).querySelector("[data-tip-off]").click(); await sleep(400);
+          must(!tip(app) && game.settings.get("mta20", "helpTips") === false, "Don't show again didn't turn tips off");
+          await app.close(); await sleep(300);
+          await unsee(); app = await open(); must(!tip(app), "a tip showed with tips off"); await app.close();
+          return "once per user; Don't show again; off means off";
+        } finally {
+          await game.settings.set("mta20", "helpTips", wasOn);
+          await game.user.update({ "flags.mta20.tipsSeen.ledger": !!wasSeen });
+        }
+      });
+      await check("Help: the settings search filters System Settings (the Mage tab) and Advanced settings", async () => {
+        const sc = game.settings.sheet; await sc.render({ force: true }); await sleep(1500);
+        try {
+          const sys = sc.element.querySelector('section[data-category="system"]');
+          const input = sys?.querySelector(".mta20-setting-find input"); must(input, "no search box in the Mage tab");
+          const row = k => sys.querySelector(`[name="mta20.${k}"]`)?.closest(".form-group");
+          input.value = "cursor"; input.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200);
+          must(row("mageCursor") && !row("mageCursor").classList.contains("mta20-find-hidden"), "the cursor setting was hidden");
+          must(row("sceneColor")?.classList.contains("mta20-find-hidden"), "the scene colour setting still shows for 'cursor'");
+          input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200);
+          must(!sys.querySelector(".form-group.mta20-find-hidden"), "clearing the search left settings hidden");
+        } finally { await sc.close(); }
+        const A = await import("/systems/mta20/module/advanced.mjs"); const adv = new A.AdvancedSettingsApp(); await adv.render({ force: true }); await sleep(800);
+        try {
+          const input = adv.element.querySelector(".mta20-setting-find input"); must(input, "no search box in Advanced settings");
+          input.value = "chase"; input.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200);
+          const shown = [...adv.element.querySelectorAll("[data-adv-group]")].filter(f => !f.classList.contains("mta20-find-hidden")).map(f => f.dataset.advGroup);
+          must(shown.includes("chase") && shown.length < 9, `groups shown for 'chase': ${shown.join(", ")}`);
+          await adv.render(); await sleep(500);
+          must(adv.element.querySelector(".mta20-setting-find input").value === "chase" && adv.element.querySelector('[data-adv-group="book"]').classList.contains("mta20-find-hidden"), "the search was lost when the window redrew");
+          return `System Settings and Advanced settings (groups for 'chase': ${shown.join(", ")})`;
+        } finally { await adv.close(); }
+      });
+      await check("Help: a tier's setting shows what the tier recommends; Reset to tier default puts it back, and the world back on its tier", async () => {
+        const T = await import("/systems/mta20/module/tiers.mjs");
+        const kept = keepTier(), sc = game.settings.sheet;
+        try {
+          await T.applyTier("full"); await sleep(300);
+          await sc.render({ force: true }); await sleep(1500);
+          let mark = sc.element.querySelector('[data-tier-mark="sttEnabled"]');
+          must(mark && /Full/.test(mark.textContent) && !mark.querySelector("[data-tier-reset]"), "no Full mark (or a reset button while it matches)");
+          await sc.close();
+          await game.settings.set("mta20", "sttEnabled", false);
+          await until(() => T.featureTier() === "custom" && game.settings.get("mta20", "lastTier") === "full", "a hand-made change didn't make the world Custom (last tier Full)");
+          await sc.render({ force: true }); await sleep(1500);
+          mark = sc.element.querySelector('[data-tier-mark="sttEnabled"]');
+          const reset = mark?.querySelector("[data-tier-reset]"); must(reset, "no Reset to tier default");
+          reset.click();
+          await until(() => game.settings.get("mta20", "sttEnabled") === true && T.featureTier() === "full", "Reset to tier default didn't put the setting and the tier back");
+          await sleep(300);
+          must(sc.element.querySelector('[name="mta20.sttEnabled"]').checked, "the window doesn't show the reset value");
+          return "Full: on; Custom by hand → Reset → Full again";
+        } finally { await sc.close(); await putBackTier(kept); }
+      });
+      await check("Help: the Help window works detached (links, Back and search in its own window)", async () => {
+        const H = await HELP();
+        const app = await H.openHelp("chase"); await sleep(600);
+        const away = () => app.element && app.element.ownerDocument !== document;
+        try {
+          await app.detachWindow(); await until(away, "the Help window didn't move to its own window");
+          await sleep(400);
+          app.element.querySelector('[data-action="page"][data-page="combat"]').click();
+          await until(() => app.page === "combat" && app.element.querySelector('[data-help-page="combat"]'), "a link didn't work in the detached window");
+          must(away(), "it came back to the main window");
+          app.element.querySelector('[data-action="back"]').click();
+          await until(() => app.page === "chase", "Back didn't work in the detached window");
+          const s = app.element.querySelector("[data-help-search]"); s.value = "tarot"; s.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200);
+          must(app.element.querySelector('[data-help-results] [data-page="tarot"]'), "the search didn't work in the detached window");
+          await app.attachWindow(); await until(() => app.element?.ownerDocument === document, "the Help window didn't come back");
+          return "links, Back and search";
+        } finally { await app.close().catch(() => {}); }
+      });
+      await check("Help: the Storyteller tools find a feature and open its window; first steps tick themselves from the world, and by hand", async () => {
+        const C = await import("/systems/mta20/module/apps/chase.mjs");
+        const was = foundry.utils.deepClone(game.settings.get("mta20", "helpChecklist"));
+        const hub = await (await import("/systems/mta20/module/apps/st-hub.mjs")).openHub(); await sleep(600);
+        try {
+          const input = hub.element.querySelector("[data-help-find]"); must(input, "no What can I do here?");
+          input.value = "chase"; input.dispatchEvent(new Event("input", { bubbles: true }));
+          await until(() => hub.element.querySelector('[data-found="chase"]'), "the search didn't offer the chase");
+          hub.element.querySelector('[data-found="chase"]').click();
+          await until(() => C.ChaseApp.instance?.rendered, "the result didn't open the chase window");
+          await C.ChaseApp.instance.close();
+          const tier = hub.element.querySelector('[data-step-tick="tier"]');
+          must(tier && (!game.settings.get("mta20", "featureTier") || (tier.checked && tier.disabled)), "the tier step doesn't follow the world");
+          const roll = hub.element.querySelector('[data-step-tick="roll"]');
+          must(roll?.checked, "the roll step isn't ticked though this test has rolled");
+          const guide = hub.element.querySelector('[data-step-tick="guide"]'); must(guide && !guide.disabled, "the player guide step can't be ticked by hand");
+          guide.checked = !guide.checked; guide.dispatchEvent(new Event("change", { bubbles: true }));
+          await until(() => !!game.settings.get("mta20", "helpChecklist")?.guide === !was?.guide, "ticking a step by hand wasn't kept");
+          return "chase found and opened; tier and roll ticked from the world; guide by hand";
+        } finally { await C.ChaseApp.instance?.close(); await hub.close(); await game.settings.set("mta20", "helpChecklist", was ?? {}); }
       });
       /* ---------------- localization (lang/en.json) ---------------- */
       /** Raw MTA20.* keys showing in an element: its text and the attributes people read. */

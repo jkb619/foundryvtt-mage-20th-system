@@ -10,19 +10,24 @@
  * Reference images (portraits, the place) go in as inline base64 items; the prompt says in words how each is used.
  * The request is tried in background mode first (status polled with GET /interactions/{id}); if the model refuses
  * background mode, it is sent again and waited for.
- * The key is the Video key, or a key for the same company from the Text or Pictures settings.
+ * OpenAI isn't offered: its Videos API (Sora 2) was shut down on 24 September 2026 with no replacement.
+ * The key is the Video key, or that company's key from another AI section.
  */
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
+import { companyKey, providerUrl } from "./defaults.mjs";
 import { eraVisual } from "../era.mjs";
 import { tierAllows } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const VIDEO_PROVIDERS = {
-  grok: { get label() { return t("MTA20.Video.Provider.Grok"); }, url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine" },
-  gemini: { get label() { return t("MTA20.Video.Provider.Gemini"); }, url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash", short: "Gemini Omni" }
+  // sizes: the resolutions each offers, smallest first.
+  grok: { get label() { return t("MTA20.Video.Provider.Grok"); }, url: PROVIDERS.grok.url, model: "grok-imagine-video-1.5", short: "Grok Imagine", sizes: ["480p", "720p", "1080p"] },
+  gemini: { get label() { return t("MTA20.Video.Provider.Gemini"); }, url: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-omni-1.2-flash", short: "Gemini Omni", sizes: ["360p", "720p", "1080p"] }
 };
+/** The smallest resolution a video provider offers (for short, cheap clips such as living portraits). */
+export const smallestResolution = (provider = videoConfig().provider) => VIDEO_PROVIDERS[provider]?.sizes?.[0] ?? "720p";
 /** Published prices in dollars per second of output (Dec 2026), for the estimate; xAI also reports the exact cost. */
 const OMNI_RATES = { "360p": 0.023, "720p": 0.07, "1080p": 0.104 };
 const GROK_RATES = { "grok-imagine-video-1.5-lite": 0.02, "grok-imagine-video-1.5": 0.08, "grok-imagine-video": 0.05 };
@@ -57,12 +62,12 @@ export function videoConfig(only = null) {
   const own = provider === chosen;
   const def = VIDEO_PROVIDERS[provider] ?? null;
   const text = aiConfig(), pics = imageConfig();
-  const apiKey = (own && S("aiVideoKey")) || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || "" : "");
+  const apiKey = (own && S("aiVideoKey")) || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || companyKey(provider) : "");
   const opts = VIDEO_RESOLUTION_OPTIONS[provider] ?? {};
   const resolution = opts[S("aiVideoResolution")] ? S("aiVideoResolution") : "720p";
   const seconds = Math.max(3, Math.min(15, Number(S("aiVideoSeconds")) || 8));
   // The xAI address follows the text settings' address when those use xAI too.
-  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : def?.url ?? "";
+  const base = provider === "grok" && text.provider === "grok" && text.url ? text.url : providerUrl(provider, def?.url ?? "");
   return { provider, def, apiKey, url: base.replace(/\/+$/, ""), model: (own && S("aiVideoModel")) || def?.model || "", resolution, seconds };
 }
 
@@ -93,7 +98,7 @@ export async function generateVideoOrRetry(args) {
     const alt = otherVideoProvider();
     if (!alt) throw err;
     const seconds = args.seconds ?? alt.seconds;
-    const resolution = /^(360|480)p$/.test(args.resolution ?? "") ? (alt.provider === "grok" ? "480p" : "360p") : (args.resolution ?? alt.resolution);
+    const resolution = /^(360|480)p$/.test(args.resolution ?? "") ? smallestResolution(alt.provider) : (args.resolution ?? alt.resolution);
     const cost = videoCost(alt, { seconds, resolution });
     const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
     const again = await foundry.applications.api.DialogV2.confirm({
@@ -263,7 +268,7 @@ export async function generateVideo({ prompt, images = [], onStatus = () => {}, 
   prompt = eraVisual(prompt, 4000);
   // Callers may ask for a shorter or smaller clip (living portraits); the resolution must be one the provider offers
   // (the smallest sizes differ: 360p at Google, 480p at xAI).
-  const sizes = base.provider === "grok" ? ["480p", "720p", "1080p"] : ["360p", "720p", "1080p"];
+  const sizes = base.def?.sizes ?? ["720p"];
   const res = /^(360|480)p$/.test(resolution ?? "") ? sizes[0] : resolution;
   const okRes = res && sizes.includes(res);
   const cfg = { ...base, ...(seconds ? { seconds } : {}), ...(okRes ? { resolution: res } : {}) };

@@ -28,7 +28,7 @@ const FEATURES = {
   portrait: "Portraits", "living-portrait": "Living portraits", narrate: "Narration", "narrate-video": "Narration video",
   "narrate-voice": "Read aloud", "npc-voice": "NPC voices", ambience: "Ambience", soundscape: "Soundscape", diaries: "Diaries",
   paradox: "Paradox", "rule-lookup": "Rule lookup", seeking: "Seekings", "session-recap": "Session recap", tarot: "Tarot",
-  "tarot-draw": "Tarot", sorcery: "Sorcery", settings: "AI settings (tests)", cues: "Cues", describe: "Descriptions and narration"
+  "tarot-draw": "Tarot", sorcery: "Sorcery", settings: "AI settings (tests)", cues: "Cues", describe: "Descriptions and narration", help: "Help"
 };
 /** The AI plumbing: never the feature. */
 const PLUMBING = new Set(["providers", "images", "video", "voice", "audio-gen", "session-usage", "retrieval", "knowledge", "era"]);

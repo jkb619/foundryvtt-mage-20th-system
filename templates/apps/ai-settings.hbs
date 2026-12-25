@@ -6,6 +6,7 @@
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.TextProvider"}} <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
     </div>
+    {{#each gaps.text}}<p class="mta-hint mta-warn" data-gap="text">{{this}}</p>{{/each}}
     {{#if provider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
@@ -54,6 +55,7 @@
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.PictureProvider"}} <select name="aiImageProvider">{{selectOptions imageProviders selected=imageProvider}}</select></label>
     </div>
+    {{#each gaps.images}}<p class="mta-hint mta-warn" data-gap="images">{{this}}</p>{{/each}}
     {{#if imageProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
@@ -99,6 +101,7 @@
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.Narrator"}} <select name="aiVoiceProvider">{{selectOptions voiceProviders selected=voiceProvider}}</select></label>
     </div>
+    {{#each gaps.voice}}<p class="mta-hint mta-warn" data-gap="voice">{{this}}</p>{{/each}}
     {{#if voiceProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.NarratorVoice"}}
@@ -123,7 +126,8 @@
           <option value="off" {{#if (eq voiceForNew "off")}}selected{{/if}}>{{localize "MTA20.AI.Settings.VoiceForNew.off"}}</option>
         </select>
       </label>
-    </div>{{/if}}
+    </div>
+    {{#each gaps.design}}<p class="mta-hint mta-warn" data-gap="design">{{this}}</p>{{/each}}{{/if}}
     <p class="mta-hint" data-voice-result></p>
     {{/if}}
   </fieldset>
@@ -134,6 +138,7 @@
       <label class="grow">{{localize "MTA20.AI.Settings.MusicProvider"}} <select name="aiMusicProvider">{{selectOptions musicProviders selected=musicProvider}}</select></label>
       {{#if musicProvider}}<label class="grow">{{localize "MTA20.AI.Settings.Model"}} <select name="aiMusicModel">{{selectOptions musicModels selected=musicModel}}</select></label>{{/if}}
     </div>
+    {{#each gaps.music}}<p class="mta-hint mta-warn" data-gap="music">{{this}}</p>{{/each}}
     {{#if musicProvider}}<p class="mta-hint">{{#if musicKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=musicKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=musicKeyNote}}</span>{{/if}}</p>{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
@@ -142,6 +147,7 @@
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.SfxProvider"}} <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
     </div>
+    {{#each gaps.sfx}}<p class="mta-hint mta-warn" data-gap="sfx">{{this}}</p>{{/each}}
     {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sfxKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sfxKeyNote}}</span>{{/if}}</p>{{/if}}
     <h4 class="mta-subhead">Syrinscape</h4>
     {{#if syrinscape}}<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.SyrinscapeModule"}}</p>
@@ -163,6 +169,7 @@
       {{#if sttProvider}}<label class="grow">{{localize "MTA20.AI.Settings.Model"}} <input type="text" name="aiSttModel" value="{{sttModel}}" placeholder="{{sttModelPlaceholder}}"/></label>
       <label>{{localize "MTA20.AI.Settings.Language"}} <input type="text" name="aiSttLanguage" value="{{sttLanguage}}" placeholder="{{localize "MTA20.AI.Settings.LanguageAuto"}}" size="4" data-tooltip="{{localize "MTA20.AI.Settings.LanguageTip"}}"/></label>{{/if}}
     </div>
+    {{#each gaps.stt}}<p class="mta-hint mta-warn" data-gap="stt">{{this}}</p>{{/each}}
     {{#if sttProvider}}
     <p class="mta-hint">{{#if sttKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sttKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sttKeyNote}}</span>{{/if}}{{#if sttPrice}} {{localize "MTA20.AI.Settings.Costs" price=sttPrice}}{{/if}}</p>
     {{#if micProblem}}<p class="mta-warn">{{micProblem}}</p>{{/if}}
@@ -186,6 +193,7 @@
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.VideoProvider"}} <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
     </div>
+    {{#each gaps.video}}<p class="mta-hint mta-warn" data-gap="video">{{this}}</p>{{/each}}
     {{#if videoProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}

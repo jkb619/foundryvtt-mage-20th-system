@@ -1,4 +1,9 @@
-// Local mock of the Anthropic Messages API and the Grok Responses API, for testing the mta20 AI features.
+// Local mock of the AI providers' APIs, for testing the mta20 AI features with no cost: the Anthropic Messages API,
+// the xAI and OpenAI Responses API, Gemini generateContent and Interactions, and each company's pictures, speech, speech
+// to text, video, music and sound-effect endpoints, each answering in that API's own shape (see the docs cited in
+// module/ai/*.mjs). Mounts: xAI and Anthropic at /v1, OpenAI at /openai/v1, Gemini at /gemini/v1beta, ElevenLabs at
+// /elevenlabs/v1. New endpoints refuse a request that lacks the fields the real API requires (400), so a test that
+// passes sent the right shape.
 import http from "node:http";
 import fs from "node:fs";
 const LOG = process.argv[2] ?? "mock_ai_log.jsonl";
@@ -61,6 +66,8 @@ const vehicleItem = { type: "vehicle", name: "Mock Courier Van", description: "A
 
 function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
+  // /help with AI: answers from the first help page it was given (a test can see which).
+  if ("help_answer" in p) { const id = String(hint).match(/PAGE id=([\w-]+)/)?.[1] ?? "help"; return { help_answer: `Mock help answer from the ${id} page: open the window and follow its steps.`, page: id }; }
   if ("paragraphs" in p) return { paragraphs: ["A battered brass lighter, warm to the touch even in the cold.", "It catches on the first strike, every time, and the flame leans toward whoever is lying."] };
   if ("narration" in p) return { narration: "You step out of the rain into a hum of dryers. The fluorescent tubes buzz and stutter, and every machine is turning, though no one is here." };
   if ("spoken" in p) return { spoken: "Midnight at the Suds. Every dryer is turning, and not one of them has clothes inside." };
@@ -100,10 +107,29 @@ function answerFor(schema, hint = "") {
   return { ok: true };
 }
 
+/** A few bytes standing in for audio and video files, and a tiny WAV (RIFF header, 24 kHz mono 16-bit). */
+const MP3 = Buffer.from([0xff, 0xfb, 0x90, 0x00, 0, 0, 0, 0]);
+const MP4 = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0, 0, 0, 0, 0x6d, 0x70, 0x34, 0x32, 0x69, 0x73, 0x6f, 0x6d]);
+const wav = () => { const n = 480, b = Buffer.alloc(44 + n); b.write("RIFF", 0); b.writeUInt32LE(36 + n, 4); b.write("WAVE", 8); b.write("fmt ", 12); b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); b.writeUInt32LE(48000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n, 40); return b; };
+const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+/** An Interactions API answer: one model_output step holding the content. */
+const interaction = (content, extra = {}) => ({ id: `int_mock_${Date.now().toString(36)}`, status: "completed", steps: [{ type: "model_output", content }], ...extra });
+const ELEVEN_VOICES = [
+  { voice_id: "el_mock_ada", name: "Ada", labels: { gender: "female", age: "middle aged", accent: "british", description: "warm" } },
+  { voice_id: "el_mock_bram", name: "Bram", labels: { gender: "male", age: "old", accent: "irish", description: "gravelly" } }];
+
 const server = http.createServer((req, res) => {
-  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" };
   if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+  if (req.method === "DELETE") {
+    // Gemini DELETE /voices/{id}, xAI DELETE /files/{id}.
+    fs.appendFileSync(LOG, JSON.stringify({ method: "DELETE", url: req.url }) + "\n");
+    res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end("{}");
+  }
   if (req.method === "GET") {
+    // Binary downloads first: an xAI video file's content.
+    if (/\/v1\/files\/[^/]+\/content/.test(req.url)) { res.writeHead(200, { ...cors, "Content-Type": "video/mp4" }); return res.end(MP4); }
     res.writeHead(200, { ...cors, "Content-Type": "application/json" });
     // OpenAI (mounted at /openai/v1) and Gemini (mounted at /gemini/v1beta) model lists, and xAI picture models.
     if (req.url.startsWith("/openai/v1/models")) return res.end(JSON.stringify({ data: ["gpt-5", "gpt-5-mini", "gpt-image-1", "dall-e-3", "whisper-1", "text-embedding-3-small"].map(id => ({ id, object: "model" })) }));
@@ -111,8 +137,18 @@ const server = http.createServer((req, res) => {
       { name: "models/gemini-2.5-pro", displayName: "Gemini 2.5 Pro", supportedGenerationMethods: ["generateContent"] },
       { name: "models/gemini-2.5-flash", displayName: "Gemini 2.5 Flash", supportedGenerationMethods: ["generateContent"] },
       { name: "models/gemini-2.5-flash-image", displayName: "Gemini 2.5 Flash Image", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-nano-banana-3", displayName: "Nano Banana 3", supportedGenerationMethods: [] },
       { name: "models/imagen-4.0-generate-001", displayName: "Imagen 4", supportedGenerationMethods: ["predict"] },
       { name: "models/text-embedding-004", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] }] }));
+    // xAI video job status: done at once, with the clip as an xAI file and its billed cost.
+    if (/^\/v1\/videos\/[^/?]+/.test(req.url)) return res.end(JSON.stringify({ status: "done", video: { url: `http://localhost:${PORT}/v1/files/file_mock_vid/content`,
+      file_output: { file_id: "file_mock_vid" } }, usage: { cost_in_usd_ticks: 6400000000 } }));
+    // A Gemini interaction polled in background mode: finished, with the video inline.
+    if (/^\/gemini\/v1beta\/interactions\/[^/?]+/.test(req.url)) return res.end(JSON.stringify(interaction([{ type: "video", mime_type: "video/mp4", data: MP4.toString("base64") }])));
+    if (req.url.startsWith("/elevenlabs/v1/voices")) return res.end(JSON.stringify({ voices: ELEVEN_VOICES }));
+    // xAI's voice list (enough voices that a story's characters can each have their own).
+    if (req.url.startsWith("/v1/tts/voices")) return res.end(JSON.stringify({ voices: ["altair", "ara", "atlas", "aurora", "carina", "castor", "celeste", "cosmo", "eve", "helios", "iris", "kepler", "leo", "luna", "orion", "rex"]
+      .map((id, i) => ({ voice_id: id, name: id[0].toUpperCase() + id.slice(1), gender: i % 2 ? "female" : "male" })) }));
     if (req.url.startsWith("/v1/image-generation-models")) return res.end(JSON.stringify({ models: [{ id: "grok-imagine-image", aliases: [] }] }));
     if (req.url.startsWith("/v1/models")) return res.end(JSON.stringify({ data: [
       { type: "model", id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-10-01T00:00:00Z" },
@@ -137,18 +173,60 @@ const server = http.createServer((req, res) => {
       return res.end(JSON.stringify(ok ? { text: "I check the door for wards before anyone touches it.", language: "en", duration: 2.5 } : { error: { message: `bad request: fields ${fields.join(",")}` } }));
     }
     // Speech (xAI TTS): a few bytes of "audio".
-    if (req.url.endsWith("/tts")) { res.writeHead(200, { ...cors, "Content-Type": "audio/mpeg" }); return res.end(Buffer.from([0xff, 0xfb, 0x90, 0x00, 0, 0, 0, 0])); }
-    const body = JSON.parse(raw || "{}");
+    if (req.url.endsWith("/tts")) { res.writeHead(200, { ...cors, "Content-Type": "audio/mpeg" }); return res.end(MP3); }
+    const body = (() => { try { return JSON.parse(raw || "{}"); } catch { return {}; } })();
     fs.appendFileSync(LOG, JSON.stringify({ url: req.url, headers: { "anthropic-version": req.headers["anthropic-version"], "x-api-key": req.headers["x-api-key"] ? "(set)" : undefined, authorization: req.headers.authorization ? "(set)" : undefined, "anthropic-dangerous-direct-browser-access": req.headers["anthropic-dangerous-direct-browser-access"], "anthropic-beta": req.headers["anthropic-beta"] }, body }) + "\n");
+    const json = (code, data) => { res.writeHead(code, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify(data)); };
+    const bad = what => json(400, { error: { message: `mock: bad request (${what})` }, detail: { message: `mock: bad request (${what})` } });
+    const bytes = (type, buf) => { res.writeHead(200, { ...cors, "Content-Type": type }); return res.end(buf); };
+    const bearer = /^Bearer \S+/.test(req.headers.authorization ?? ""), xi = !!req.headers["xi-api-key"];
+    const googleKey = !!req.headers["x-goog-api-key"] || /[?&]key=/.test(req.url);
+    // OpenAI speech: POST /audio/speech { model, voice, input } → MP3 bytes.
+    if (req.url.endsWith("/audio/speech")) return !bearer ? json(401, { error: { message: "no key" } }) : !(body.model && body.voice && body.input) ? bad("model, voice and input") : bytes("audio/mpeg", MP3);
+    // ElevenLabs: speech, voice design, sound effects, music.
+    if (/\/text-to-speech\/[^/?]+/.test(req.url)) return !xi ? json(401, { detail: { message: "no key" } }) : !(body.text && body.model_id) ? bad("text and model_id") : bytes("audio/mpeg", MP3);
+    if (/\/text-to-voice\/design/.test(req.url)) return !xi ? json(401, {}) : !body.voice_description ? bad("voice_description")
+      : json(200, { text: body.text ?? "A sample line the designer wrote for this voice, long enough to hear how it sounds.", previews: [1, 2, 3].map(i => ({ generated_voice_id: `gen_mock_${i}`, audio_base_64: MP3.toString("base64"), media_type: "audio/mpeg" })) });
+    if (/\/text-to-voice$/.test(req.url.split("?")[0])) return !xi ? json(401, {}) : !(body.generated_voice_id && body.voice_name) ? bad("generated_voice_id and voice_name") : json(200, { voice_id: "el_mock_designed", name: body.voice_name });
+    if (/\/sound-generation/.test(req.url)) return !xi ? json(401, {}) : !(body.text && body.duration_seconds) ? bad("text and duration_seconds") : bytes("audio/mpeg", MP3);
+    if (/\/elevenlabs\/v1\/music/.test(req.url)) return !xi ? json(401, {}) : !(body.prompt && body.music_length_ms) ? bad("prompt and music_length_ms") : bytes("audio/mpeg", MP3);
+    // xAI video: POST /videos/generations { model, prompt, ... } → { request_id }.
+    if (req.url.endsWith("/videos/generations")) return !bearer ? json(401, {}) : !(body.model && body.prompt) ? bad("model and prompt") : json(200, { request_id: "vid_mock_1" });
+    // Gemini voice design: POST /voices { store, voice: { model, type: "prompted", prompted: { input } } } → { id, sample_audio }.
+    if (/\/gemini\/v1beta\/voices$/.test(req.url.split("?")[0])) return !googleKey ? json(403, {}) : !(body.voice?.model && body.voice?.type === "prompted" && body.voice?.prompted?.input) ? bad("voice.model, voice.type prompted, voice.prompted.input")
+      : json(200, { id: `voice_mock_${Math.random().toString(36).slice(2, 8)}`, display_name: body.voice.display_name ?? "", type: "prompted", sample_audio: { data: wav().toString("base64"), mime_type: "audio/wav" } });
+    // Gemini Interactions: pictures, speech, music, video and transcription, by what's asked for.
+    if (/\/interactions$/.test(req.url.split("?")[0])) {
+      if (!googleKey) return json(403, { error: { message: "API key missing" } });
+      if (!body.model || !Array.isArray(body.input) && typeof body.input !== "string") return bad("model and input");
+      const kind = body.response_format?.type;
+      if (kind === "image") return !body.input.some?.(i => i.type === "text") ? bad("a text item") : json(200, interaction([{ type: "image", mime_type: "image/png", data: PNG_B64 }]));
+      if (kind === "audio" && body.generation_config?.speech_config) {
+        const turn = body.input?.[0];
+        if (turn?.type !== "user_input" || !turn.content?.[0]?.text || !body.generation_config.speech_config?.[0]?.voice) return bad("a user_input turn with text, and speech_config[0].voice");
+        return json(200, interaction([{ type: "audio", mime_type: "audio/wav", data: wav().toString("base64") }]));
+      }
+      if (kind === "audio") return json(200, interaction([{ type: "audio", mime_type: "audio/mp3", data: MP3.toString("base64") }]));
+      if (kind === "video") return body.background ? json(200, { id: "int_mock_video", status: "in_progress" }) : json(200, interaction([{ type: "video", mime_type: "video/mp4", data: MP4.toString("base64") }]));
+      if (body.input.some?.(i => i.type === "audio" && i.data && i.mime_type)) return json(200, interaction([{ type: "text", text: "I check the door for wards before anyone touches it." }]));
+      return json(200, interaction([{ type: "text", text: "{}" }]));
+    }
     // Pictures: OpenAI-style /images/generations (xAI and OpenAI), Imagen :predict, Gemini image :generateContent.
     const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     if (req.url.endsWith("/images/edits")) {
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      // OpenAI's edits are multipart with image[]; xAI's are JSON with image.url.
+      if (req.url.startsWith("/openai/")) {
+        const fields = [...raw.matchAll(/; name="([^"]+)"/g)].map(m => m[1]);
+        if (!["model", "prompt", "image[]"].every(f => fields.includes(f))) { res.writeHead(400); return res.end(JSON.stringify({ error: { message: `mock: fields ${fields.join(",")}` } })); }
+        return res.end(JSON.stringify({ data: [{ b64_json: PNG }], usage: { input_tokens: 400, input_tokens_details: { text_tokens: 60, image_tokens: 340 }, output_tokens: 1056, total_tokens: 1456 } }));
+      }
       return res.end(JSON.stringify({ data: [{ b64_json: PNG, mime_type: "image/png" }], usage: { cost_in_usd_ticks: 700000000 } }));
     }
     if (req.url.endsWith("/images/generations")) {
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ data: Array.from({ length: body.n ?? 1 }, () => ({ b64_json: PNG })), ...(req.url.startsWith("/v1/") ? { usage: { cost_in_usd_ticks: 700000000 } } : {}) }));
+      return res.end(JSON.stringify({ data: Array.from({ length: body.n ?? 1 }, () => ({ b64_json: PNG })), ...(req.url.startsWith("/v1/") ? { usage: { cost_in_usd_ticks: 700000000 } }
+        : req.url.startsWith("/openai/") ? { usage: { input_tokens: 50, input_tokens_details: { text_tokens: 50, image_tokens: 0 }, output_tokens: 1056, total_tokens: 1106 } } : {}) }));
     }
     if (req.url.includes(":predict")) {
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
@@ -156,6 +234,10 @@ const server = http.createServer((req, res) => {
     }
     if (req.url.includes(":generateContent")) {
       res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      if (body.generationConfig?.responseModalities?.includes("AUDIO"))
+        return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: Buffer.alloc(480).toString("base64") } }] }, finishReason: "STOP" }] }));
+      if (body.contents?.[0]?.parts?.some(p => p.inline_data?.mime_type?.startsWith("audio/")))
+        return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: "I check the door for wards before anyone touches it." }] }, finishReason: "STOP" }] }));
       if (body.generationConfig?.responseModalities?.includes("IMAGE"))
         return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG } }] }, finishReason: "STOP" }] }));
       const data = answerFor(body.generationConfig?.responseJsonSchema, JSON.stringify(body.contents ?? ""));

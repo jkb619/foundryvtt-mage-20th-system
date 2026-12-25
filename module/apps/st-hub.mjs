@@ -7,6 +7,7 @@ import { aiCaps, AI_KINDS } from "../ai/caps.mjs";
 import { tierAllows, featureTier, tierLabel, TIERS } from "../tiers.mjs";
 import { browsingPlayers } from "../gm-store.mjs";
 import { t, tEn } from "../i18n.mjs";
+import { findFeatures, firstSteps, tickStep, runStep, openHelp } from "../help/help.mjs";
 
 const { ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -102,8 +103,28 @@ export class StorytellerHub extends ApplicationV2 {
     id: "mta20-st-hub", classes: ["mta20", "mta-st-hub"],
     window: { title: "MTA20.StHub.Title", icon: "fa-solid fa-chess-king", resizable: true },
     position: { width: 640, height: "auto" },
-    actions: { tool: StorytellerHub.#onTool }
+    actions: { tool: StorytellerHub.#onTool, step: (event, el) => runStep(el.dataset.step), stepHelp: (event, el) => openHelp(el.dataset.page) }
   };
+
+  /** "What can I do here?": a search over every feature, each result opening its window. */
+  #findHtml() {
+    return `<section class="mta-hub-sec mta-hub-find" data-help-find-box><h3><i class="fa-solid fa-compass"></i> ${t("MTA20.Help.Hub.FindTitle")}</h3>
+      <input type="search" data-help-find placeholder="${esc(t("MTA20.Help.Hub.FindPlaceholder"))}" aria-label="${esc(t("MTA20.Help.Hub.FindTitle"))}" value="${esc(this._find ?? "")}">
+      <div class="mta-hub-find-results" data-help-found></div></section>`;
+  }
+
+  /** First steps for a new chronicle, ticked from the world where it can tell, by hand otherwise. */
+  async #stepsHtml() {
+    const steps = await firstSteps();
+    const done = steps.filter(s => s.done).length;
+    const open = this._stepsOpen ?? done < steps.length;
+    return `<details class="mta-hub-steps" data-first-steps ${open ? "open" : ""}><summary><i class="fa-solid fa-list-check"></i> ${t("MTA20.Help.Hub.StepsTitle", { done, n: steps.length })}</summary>
+      <ul>${steps.map(s => `<li data-step="${s.id}" class="${s.done ? "done" : ""}">
+        <input type="checkbox" data-step-tick="${s.id}" ${s.done ? "checked" : ""} ${s.auto ? "disabled" : ""} aria-label="${esc(s.label)}"
+          data-tooltip="${esc(t(s.auto ? "MTA20.Help.Hub.StepAuto" : "MTA20.Help.Hub.StepManual"))}">
+        <span class="mta-step-label"><i class="fa-solid ${s.icon}"></i> ${esc(s.label)} <span class="mta-hint">${esc(s.hint)}</span></span>
+        <button type="button" class="mta-btn small" data-action="step" data-step="${s.id}">${t("MTA20.Help.Hub.StepOpen")}</button></li>`).join("")}</ul></details>`;
+  }
 
   async _renderHTML() {
     const caps = aiCaps();
@@ -114,7 +135,7 @@ export class StorytellerHub extends ApplicationV2 {
     const hidden = all.filter(x => shown(x) && !can(x));
     const tier = featureTier();
     const div = document.createElement("div");
-    div.innerHTML = `${SECTIONS.map((s, si) => `<section class="mta-hub-sec"><h3><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</h3><div class="mta-hub-grid">
+    div.innerHTML = `${this.#findHtml()}${await this.#stepsHtml()}${SECTIONS.map((s, si) => `<section class="mta-hub-sec"><h3><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</h3><div class="mta-hub-grid">
       ${s.tools.map((x, ti) => shown(x) && can(x) ? `<button type="button" class="mta-hub-tool" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(x.hint)}"><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span></button>` : "").join("")}
       </div></section>`).join("")}
       <p class="mta-hint" data-tier="${tier}">${t(`MTA20.StHub.Tier.${TIERS[tier] ? "Line" : "LineCustom"}${byTier.length ? (byTier.length > 1 ? "HidesOther" : "HidesOne") : ""}`, {
@@ -128,6 +149,21 @@ export class StorytellerHub extends ApplicationV2 {
   _onRender() {
     const d = this.element.querySelector("[data-privacy]");
     d?.addEventListener("toggle", () => { this._privacyOpen = d.open; });
+    const steps = this.element.querySelector("[data-first-steps]");
+    steps?.addEventListener("toggle", () => { this._stepsOpen = steps.open; });
+    for (const box of this.element.querySelectorAll("[data-step-tick]")) box.addEventListener("change", () => tickStep(box.dataset.stepTick, box.checked).then(() => this.render()));
+    const input = this.element.querySelector("[data-help-find]"), found = this.element.querySelector("[data-help-found]");
+    let n = 0;
+    const draw = async () => {
+      const q = this._find = input.value, mine = ++n;
+      const hits = q.trim() ? await findFeatures(q) : [];
+      if (mine !== n) return;
+      found.innerHTML = !q.trim() ? "" : hits.length ? hits.map(h => `<span class="mta-hub-found"><button type="button" class="mta-hub-tool" data-found="${h.id}"><span>${esc(h.page.title)}</span></button><a data-action="stepHelp" data-page="${h.id}" data-tooltip="${esc(t("MTA20.Help.ButtonTip"))}"><i class="fa-solid fa-circle-question"></i></a></span>`).join("")
+        : `<p class="mta-hint">${t("MTA20.Help.Hub.FindNone")}</p>`;
+      for (const b of found.querySelectorAll("[data-found]")) b.addEventListener("click", () => import("../help/pages.mjs").then(m => m.PAGES[b.dataset.found]?.open?.()));
+    };
+    input?.addEventListener("input", draw);
+    if (input?.value) draw();
   }
   static #onTool(event, el) { const x = SECTIONS[el.dataset.s]?.tools[el.dataset.t]; return x?.run(); }
 }

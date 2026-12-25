@@ -1450,3 +1450,129 @@ test("every relative import in the system resolves to a file (static and dynamic
   assert.ok(n > 300, `only ${n} relative imports found`);
   assert.deepEqual(broken, [], `imports that point at no file:\n${broken.join("\n")}`);
 });
+
+/* ---------------- help (module/help/pages.mjs, module/help/help.mjs): the pages can't go stale ---------------- */
+const HelpP = await import("../module/help/pages.mjs");
+const HelpH = await import("../module/help/help.mjs");
+const { TIERS: HelpTiers } = await import("../module/tiers.mjs");
+/** The system's own code, as { rel ("apps/chase.mjs"), code (comments removed) }, mta20.mjs as "../mta20.mjs". */
+const helpSources = await (async () => {
+  const fs = await import("node:fs"), path = await import("node:path"), { fileURLToPath } = await import("node:url");
+  const repo = fileURLToPath(new URL("../", import.meta.url)), mod = path.join(repo, "module"), out = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".mjs")) out.push(p); } };
+  walk(mod); out.push(path.join(repo, "mta20.mjs"));
+  return out.map(f => ({ rel: path.relative(mod, f).replace(/\\/g, "/"), code: fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "") }));
+})();
+/** The [[kind:value]] marks in every text of every page. */
+const helpMarks = () => {
+  const out = [];
+  for (const [id, p] of Object.entries(HelpP.PAGES)) {
+    const texts = [p.purpose, ...(p.steps ?? []), ...(p.sections ?? []).flatMap(s => [s.text, ...(s.list ?? [])])].filter(Boolean);
+    for (const s of texts) for (const m of s.matchAll(/\[\[(page|cmd|setting):([^\]|]+)(?:\|[^\]]+)?\]\]/g)) out.push({ id, kind: m[1], value: m[2] });
+  }
+  return out;
+};
+const allowsAt = tier => f => HelpTiers[tier]?.shows[f] !== false;
+
+test("Help: every page has a title, a group, what it's for, and links, marks and commands that resolve", () => {
+  const P = HelpP.PAGES, bad = [];
+  const cmds = new Set(HelpP.COMMANDS.map(c => c.cmd));
+  for (const [id, p] of Object.entries(P)) {
+    if (!p.title || !p.purpose || !HelpP.GROUPS.includes(p.group)) bad.push(`${id}: title, purpose or group`);
+    if (!p.steps?.length && !p.sections?.length) bad.push(`${id}: no steps`);
+    for (const l of p.links ?? []) if (!P[l]) bad.push(`${id} links to ${l}`);
+    for (const c of p.commands ?? []) if (!cmds.has(c)) bad.push(`${id} names ${c}, which isn't in COMMANDS`);
+    if (p.tier && !["ai", "cogm", "stt", "autoHandouts"].includes(p.tier)) bad.push(`${id}: tier ${p.tier}`);
+  }
+  for (const m of helpMarks()) {
+    if (m.kind === "page" && !P[m.value]) bad.push(`${m.id}: [[page:${m.value}]]`);
+    if (m.kind === "cmd" && !cmds.has(m.value)) bad.push(`${m.id}: [[cmd:${m.value}]]`);
+  }
+  for (const c of HelpP.COMMANDS) if (!P[c.page]) bad.push(`${c.cmd} points at ${c.page}`);
+  for (const id of [...HelpP.TIPS, ...HelpP.PLAYER_START]) if (!P[id]) bad.push(`tip or start page ${id}`);
+  assert.deepEqual(bad, []);
+  assert.ok(Object.keys(P).length >= 50, `only ${Object.keys(P).length} pages`);
+});
+
+test("Help: every setting a page names (its list and [[setting:]] marks) is registered by the system", () => {
+  const keys = new Set();
+  for (const { code } of helpSources) {
+    for (const m of code.matchAll(/register(?:Menu)?\(\s*"mta20",\s*"(\w+)"/g)) keys.add(m[1]);
+    for (const m of code.matchAll(/\breg\(\s*"(\w+)"/g)) keys.add(m[1]);
+  }
+  assert.ok(keys.size > 60, `only ${keys.size} settings found in the code`);
+  const named = [...Object.entries(HelpP.PAGES).flatMap(([id, p]) => (p.settings ?? []).map(k => [id, k])),
+    ...helpMarks().filter(m => m.kind === "setting").map(m => [m.id, m.value])];
+  const missing = named.filter(([, k]) => !keys.has(k)).map(([id, k]) => `${id}: ${k}`);
+  assert.deepEqual(missing, [], "pages name settings the system doesn't register");
+  // Each named setting has a name and a plain explanation in English (or is named where it's shown).
+  const S = EN.MTA20.Settings;
+  const unnamed = [...new Set(named.map(([, k]) => k))].filter(k => !(S[k]?.Name) && !["aiAutoHandouts", "aiVoiceAuto", "voiceLearn"].includes(k));
+  assert.deepEqual(unnamed, [], "named settings without a Name in en.json");
+  const noHint = [...new Set(named.map(([, k]) => k))].filter(k => S[k]?.Name && !S[k]?.Hint);
+  assert.deepEqual(noHint, [], "named settings without a Hint in en.json");
+});
+
+test("Help: every chat command the help names is handled by a chatMessage hook", () => {
+  const res = [];
+  for (const { code } of helpSources) for (const m of code.matchAll(/\/\^\\\/((?:\\.|[^/\n])*)\/([a-z]*)/g)) { try { res.push(new RegExp(`^\\/${m[1]}`, m[2])); } catch { /* not a command */ } }
+  assert.ok(res.length >= 15, `only ${res.length} command patterns found`);
+  const unhandled = HelpP.COMMANDS.map(c => c.cmd).filter(c => !res.some(r => r.test(`${c} x`)));
+  assert.deepEqual(unhandled, [], "commands in the help that nothing handles");
+});
+
+test("Help: every window class in module/ has a page, and every file that opens a dialog or picture window", () => {
+  const classes = [], files = [];
+  for (const { rel, code } of helpSources) {
+    for (const m of code.matchAll(/class\s+(\w+)\s+extends\s+([^{]+)\{/g)) if (/ApplicationV2|SheetV2|HandlebarsApplicationMixin|DialogV2/.test(m[2])) classes.push(m[1]);
+    if (/DialogV2\(\)\.|DialogV2\.(wait|prompt|confirm|input|query)\b|new\s+(foundry\.applications\.api\.)?DialogV2\(|ImagePopout\(|\bformDialog\(\{/.test(code) && !rel.startsWith("help/")) files.push(rel);
+  }
+  assert.ok(classes.length >= 35 && files.length >= 35, `${classes.length} classes, ${files.length} dialog files`);
+  assert.deepEqual(classes.filter(c => !HelpP.PAGES[HelpP.CLASS_PAGES[c]]), [], "window classes with no help page (add them to CLASS_PAGES)");
+  assert.deepEqual(files.filter(f => !HelpP.PAGES[HelpP.FILE_PAGES[f]]), [], "files that open dialogs with no help page (add them to FILE_PAGES)");
+  const rels = new Set(helpSources.map(s => s.rel));
+  assert.deepEqual(Object.keys(HelpP.FILE_PAGES).filter(f => !rels.has(f)), [], "FILE_PAGES names files that don't exist");
+  // A dialog made by a shared helper takes the page of the file that called it.
+  assert.equal(HelpH.pageFromStack("at w (http://x/systems/mta20/module/dice/helpers.mjs:18:3)\n    at async castMagick (http://x/systems/mta20/module/dice/cast.mjs:479:9)"), "casting");
+  assert.equal(HelpH.pageFromStack("at w (http://x/systems/mta20/module/dice/helpers.mjs:18:3)"), "rolling");
+  assert.equal(HelpH.pageFromStack("at confirm (http://x/systems/mta20/module/apps/chase.mjs:459:9)"), "chase");
+});
+
+test("Help: /help filters by tier and by role", () => {
+  const cmds = o => HelpH.commandsFor(o).map(c => c.cmd), pages = o => HelpH.pagesFor(o).map(([id]) => id);
+  const gmBasic = { isGM: true, allows: allowsAt("basic") }, gmFull = { isGM: true, allows: allowsAt("full") }, gmAssisted = { isGM: true, allows: allowsAt("assisted") };
+  const player = { isGM: false, allows: allowsAt("full") };
+  // Basic: no AI page or command at all.
+  assert.ok(!cmds(gmBasic).includes("/cogm") && !cmds(gmBasic).includes("/cost"));
+  assert.ok(pages(gmBasic).every(id => !HelpP.PAGES[id].tier), "an AI page is listed in Basic");
+  assert.ok(pages(gmBasic).includes("chase") && pages(gmBasic).includes("chronicle") && pages(gmBasic).includes("handouts"));
+  // AI-assisted: the AI tools, not the co-GM or speech to chat.
+  assert.ok(pages(gmAssisted).includes("generator") && !pages(gmAssisted).includes("cogm") && !pages(gmAssisted).includes("speech"));
+  assert.ok(cmds(gmFull).includes("/cogm") && pages(gmFull).includes("cogm") && pages(gmFull).includes("speech"));
+  // Players: no Storyteller pages or commands; the player guide is there.
+  assert.ok(!cmds(player).includes("/chase") && !cmds(player).includes("/st") && cmds(player).includes("/rule") && cmds(player).includes("/help"));
+  assert.ok(pages(player).includes("player-guide") && !pages(player).includes("hub") && !pages(player).includes("chase"));
+  assert.ok(pages(player).every(id => !HelpP.PAGES[id].gm));
+});
+
+test("Help: the search finds the page for the words; a feature's name opens it outright", () => {
+  const gm = { isGM: true, allows: allowsAt("full") };
+  assert.equal(HelpH.searchPages("how do I run a chase with cars?", gm)[0]?.id, "chase");
+  assert.equal(HelpH.searchPages("cast vulgar magick paradox", gm)[0]?.id, "casting");
+  assert.equal(HelpH.searchPages("make a handout for the players", gm)[0]?.id, "handouts");
+  assert.equal(HelpH.exactPage("chase", gm), "chase");
+  assert.equal(HelpH.exactPage("/chronicle", gm), "chronicle");
+  assert.equal(HelpH.exactPage("the clock", gm), "clock");
+  assert.equal(HelpH.exactPage("chase", { isGM: false, allows: allowsAt("full") }), null, "a player's /help chase opened a Storyteller page");
+  assert.equal(HelpH.exactPage("cogm", { isGM: true, allows: allowsAt("basic") }), null, "Basic opened the co-GM");
+  assert.deepEqual(HelpH.searchPages("", gm), []);
+});
+
+test("Help: tips, first steps and the help window's text are in en.json", () => {
+  const H = EN.MTA20.Help;
+  assert.deepEqual(HelpP.TIPS.filter(id => !H.Tip?.[id]), [], "tips without text");
+  assert.deepEqual(HelpH.FIRST_STEPS.filter(s => !H.Steps?.[s.id]?.Label || !H.Steps?.[s.id]?.Hint), [], "first steps without text");
+  assert.deepEqual(HelpP.GROUPS.filter(g => !H.Group?.[g]), [], "index groups without names");
+  assert.ok(EN.MTA20.Settings.helpTips?.Name && EN.MTA20.Settings.helpTips?.Hint);
+  assert.ok(HelpP.TIPS.length <= 12, "too many tips: keep them to the main windows");
+});

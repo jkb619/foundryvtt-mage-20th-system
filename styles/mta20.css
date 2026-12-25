@@ -1406,3 +1406,46 @@ body.mta20-no-reference .mta-ref-links, body.mta20-no-reference .mta-ref-inline,
    still breaks (overflow-wrap: anywhere) rather than widening a grid column. The letter-spacing of the Latin small caps only widens Japanese labels. */
 :lang(ja) :is(.mta20, .mta-card) :is(button, label, dt, th, h3, h4, legend, .mta-trait-name, .mta-hint, .mta-note) { word-break: auto-phrase; overflow-wrap: anywhere; }
 :lang(ja) .mta-card .mta-chat-btn, :lang(ja) .mta20 .mta-btn, :lang(ja) .mta20 button { letter-spacing: 0; }
+
+/* Help: the ? in title bars, the Help window, first-time tips, settings search and tier marks, the tools' search and first steps */
+.application .window-header .mta20-help-btn { flex: 0 0 auto; }
+.mta20.mta20-help-window .window-content { overflow-y: auto; }
+.mta20 .mta20-help-nav { display: flex; flex-wrap: wrap; gap: .35em; align-items: center; margin-bottom: .4em; }
+.mta20 .mta20-help-nav .mta-btn.small { flex: 0 0 auto; padding: 0 .55em; line-height: 1.8; font-size: .85em; }
+.mta20 .mta20-help-nav input[type=search] { flex: 1 1 10em; min-width: 8em; }
+.mta20 .mta20-help-results, .mta20 .mta-hub-find-results { display: flex; flex-wrap: wrap; gap: .3em .8em; margin: .2em 0 .5em; }
+.mta20 .mta20-help-page h2 { margin: .2em 0 .3em; }
+.mta20 .mta20-help-page h3 { margin: .8em 0 .2em; }
+.mta20 .mta20-help-page ol, .mta20 .mta20-help-page ul { margin: .2em 0; padding-left: 1.3em; }
+.mta20 .mta20-help-page li { margin: .15em 0; }
+.mta20 .mta20-help-purpose { font-size: 1.05em; }
+.mta20 .mta20-help-index { columns: 2; }
+.mta20 .mta20-help-settings li { margin-bottom: .35em; }
+.mta20 .mta20-help-page code, .mta-card.mta20-help-card code { font-family: monospace; font-size: .9em; padding: 0 .25em; border-radius: 3px; background: rgba(155, 106, 214, .18); }
+.mta20-help-tip { display: flex; align-items: center; flex-wrap: wrap; gap: .4em; margin: 0; padding: .35em .6em; font-size: 13px;
+  background: rgba(227, 196, 109, .14); border-bottom: 1px solid rgba(227, 196, 109, .45); color: var(--mta-ink, #ede5f7); }
+.mta20-help-tip > .fa-lightbulb { color: #e3c46d; }
+.mta20-help-tip .mta20-tip-text { flex: 1 1 14em; }
+.mta20-help-tip a { cursor: pointer; }
+.mta20-help-tip .mta-btn.small { flex: 0 0 auto; padding: 0 .5em; line-height: 1.6; font-size: .85em; }
+.mta20-help-tip .mta20-tip-close { flex: 0 0 auto; width: auto; min-width: 0; padding: 0 .3em; background: none; border: none; color: inherit; }
+.mta20-setting-find { display: flex; align-items: center; gap: .4em; padding: .3em .6em; }
+.mta20-setting-find input { flex: 1 1 auto; }
+section[data-category="system"] > .mta20-setting-find { padding: 0 0 .5em; }
+.mta20-find-hidden { display: none !important; }
+.mta20-tier-mark { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; flex-basis: 100%; font-size: 12px; font-style: italic; opacity: .9; margin: .15em 0 .3em; }
+.mta20-tier-mark button { flex: 0 0 auto; width: auto; font-style: normal; padding: 0 .5em; line-height: 1.6; font-size: 12px; }
+.mta20.mta-st-hub .mta-hub-find input[type=search] { width: 100%; }
+.mta20.mta-st-hub .mta-hub-found { display: inline-flex; align-items: center; gap: .3em; }
+.mta20.mta-st-hub .mta-hub-found .mta-hub-tool { width: auto; }
+.mta20.mta-st-hub .mta-hub-steps { margin: .2em 0 .6em; border: 1px solid rgba(201, 179, 234, .3); border-radius: 8px; padding: .3em .7em; }
+.mta20.mta-st-hub .mta-hub-steps summary { cursor: pointer; color: #e3c46d; font-weight: 700; }
+.mta20.mta-st-hub .mta-hub-steps ul { list-style: none; margin: .3em 0; padding: 0; }
+.mta20.mta-st-hub .mta-hub-steps li { display: flex; align-items: center; gap: .5em; margin: .2em 0; }
+.mta20.mta-st-hub .mta-hub-steps li.done .mta-step-label { opacity: .6; text-decoration: line-through; }
+.mta20.mta-st-hub .mta-hub-steps .mta-step-label { flex: 1 1 auto; }
+.mta20.mta-st-hub .mta-hub-steps input[type=checkbox] { flex: 0 0 auto; }
+.mta20.mta-st-hub .mta-hub-steps .mta-btn.small { flex: 0 0 auto; padding: 0 .5em; line-height: 1.6; font-size: .85em; }
+.mta-card.mta20-help-card ul { margin: .2em 0; padding-left: 1.1em; }
+.mta-card.mta20-help-card h4 { margin: .5em 0 .1em; }
+.mta-card.mta20-help-card a.mta20-help-link { cursor: pointer; }

@@ -22,7 +22,7 @@
  * Characters the AI creates (generator, builder, Build everything, tarot) get a voice straight away: autoVoice().
  */
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
-import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, designVoices, saveDesignedVoice, VOICE_PROVIDERS } from "../ai/voice.mjs";
+import { anyVoiceReady, voiceConfig, voiceOptions, voiceProviders, loadVoices, speak, designVoices, saveDesignedVoice, discardDesignedVoices, designProviders, VOICE_PROVIDERS } from "../ai/voice.mjs";
 import { storeImage } from "../ai/images.mjs";
 import { t } from "../i18n.mjs";
 
@@ -116,11 +116,21 @@ export async function pickProfile(actor, { slot = "voice" } = {}) {
   const d = res.data ?? {};
   const pool = free.length ? free : list;
   let hit = pool.find(v => v.key === d.voice) ?? pool.find(v => v.id === d.voice);
-  // Asked for a taken voice anyway: the nearest free one of the same kind (by the label's gender).
-  if (!hit) { const want = list.find(v => v.key === d.voice || v.id === d.voice); const g = want?.label.match(/\((male|female)\)/i)?.[1]?.toLowerCase(); hit = (g && pool.find(v => v.label.toLowerCase().includes(`(${g})`))) ?? pool[0]; }
+  // Asked for a taken voice anyway: the nearest free one of the same kind: the same gender where the labels say
+  // (xAI "(male)", OpenAI "(male, deep…)", ElevenLabs "(female, young…)"), from the same company where possible.
+  if (!hit) hit = nearestVoice(list.find(v => v.key === d.voice || v.id === d.voice), pool);
   const profile = { provider: hit.provider, voice: hit.id, notes: String(d.notes ?? "").slice(0, 300), speed: Math.max(0.7, Math.min(1.3, Number(d.speed) || 1)), sample: String(d.sample ?? "") };
   await saveProfile(actor, profile, slot);
   return profile;
+}
+
+/** A voice's gender from its label, any provider's style ("(male)", "(male, deep)", "(female, young, British)"), or "". */
+export const voiceGender = label => String(label ?? "").match(/\(\s*(male|female)\b/i)?.[1]?.toLowerCase() ?? "";
+/** The best stand-in from `pool` for a wanted voice: same gender and company, then same gender, then same company, then the first. */
+export function nearestVoice(want, pool) {
+  const g = voiceGender(want?.label), same = v => v.provider === want?.provider;
+  const byGender = g ? (pool.find(v => voiceGender(v.label) === g && same(v)) ?? pool.find(v => voiceGender(v.label) === g)) : null;
+  return byGender ?? (want ? pool.find(same) : null) ?? pool[0];
 }
 
 /** The profile to speak with: the saved one, else a new one picked by the AI, else the narrator voice. */
@@ -169,7 +179,7 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
         <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="${t("MTA20.NpcVoice.Editor.Speed")}"/>
         <a class="mta-voice-act" data-v="preview" data-tooltip="${t("MTA20.NpcVoice.Editor.Preview")}"><i class="fa-solid fa-volume-high"></i></a>
         ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.PickAvatar" : "MTA20.NpcVoice.Editor.Pick")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
-        ${providers.includes("elevenlabs") ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.DesignAvatar" : "MTA20.NpcVoice.Editor.Design")}"><i class="fa-solid fa-user-pen"></i></a>` : ""}
+        ${designProviders().length ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.DesignAvatar" : "MTA20.NpcVoice.Editor.Design")}"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
       ${compact ? "" : `<textarea data-v="notes" rows="2" placeholder="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.NotesPlaceholderAvatar" : "MTA20.NpcVoice.Editor.NotesPlaceholder")}">${esc(p.notes ?? "")}</textarea>
       ${cfg.def.instructions ? "" : `<p class="mta-hint">${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.NotActedAvatar" : "MTA20.NpcVoice.Editor.NotActed", { provider: esc(cfg.def.label) })}</p>`}`}
@@ -545,8 +555,8 @@ export class VoiceDesignApp extends ApplicationV2 {
     return this.#run(t("MTA20.NpcVoice.Design.Making"), async () => {
       if (!this.description.trim() && aiReady()) { this.working = t("MTA20.NpcVoice.Design.WritingThenMaking"); this.render(); await this.#writeNow(); }
       this.#forget();
-      const { text, previews } = await designVoices(this.description, { text: this.sample });
-      this.previews = previews;
+      const { text, previews, provider } = await designVoices(this.description, { text: this.sample, name: this.who });
+      this.previews = previews; this.designedWith = provider;
       if (!this.sample.trim()) this.sample = text;
     });
   }
@@ -554,16 +564,25 @@ export class VoiceDesignApp extends ApplicationV2 {
     const pick = this.previews[i];
     if (!pick) return;
     return this.#run(t("MTA20.NpcVoice.Design.Saving"), async () => {
-      const voice = await saveDesignedVoice({ name: this.who, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id) });
+      const provider = this.designedWith ?? "elevenlabs";
+      const voice = await saveDesignedVoice({ name: this.who, description: this.description, id: pick.id, rejected: this.previews.filter(p => p !== pick).map(p => p.id), provider });
+      this.previews = this.previews.filter(p => p !== pick);   // the others are gone now; nothing left to discard
+      URL.revokeObjectURL(pick.url);
+      this.kept = true;
       const prev = voiceProfile(this.actor, this.slot) ?? {};
-      await saveProfile(this.actor, { ...prev, provider: "elevenlabs", voice, speed: prev.speed ?? 1, notes: prev.notes ?? "",
+      await saveProfile(this.actor, { ...prev, provider, voice, speed: prev.speed ?? 1, notes: prev.notes ?? "",
         sample: prev.sample || this.sample.split(/(?<=[.!?])\s/)[0], designed: { description: this.description, sample: this.sample } }, this.slot);
       ui.notifications.info(t("MTA20.NpcVoice.Design.Saved", { who: this.who }));
       this.onDone?.();
       this.close();
     });
   }
-  #forget() { for (const p of this.previews) URL.revokeObjectURL(p.url); this.previews = []; }
+  /** Let go of the previews; Google's (stored voices) are deleted unless one was just kept. */
+  #forget() {
+    for (const p of this.previews) URL.revokeObjectURL(p.url);
+    if (!this.kept) discardDesignedVoices(this.designedWith, this.previews.map(p => p.id));
+    this.previews = []; this.kept = false;
+  }
   static writeNow(actor) { return writeDesign(actor); }
   _onClose(options) { super._onClose(options); this.#forget(); }
 }
@@ -590,17 +609,21 @@ export async function autoVoice(actor) {
   let mode = "pick";
   try { mode = game.settings.get("mta20", "aiVoiceForNew") || "pick"; } catch { /* default */ }
   if (mode === "off") return null;
-  if (mode === "design" && voiceProviders().includes("elevenlabs")) {
+  if (mode === "design" && designProviders().length) {
     try {
       const { description, sample } = await writeDesign(a);
-      const { previews } = await designVoices(description, { text: sample });
-      const voice = await saveDesignedVoice({ name: a.name, description, id: previews[0].id });
+      const { previews, provider } = await designVoices(description, { text: sample, name: a.name });
+      const voice = await saveDesignedVoice({ name: a.name, description, id: previews[0].id, rejected: previews.slice(1).map(p => p.id), provider });
       for (const p of previews) URL.revokeObjectURL(p.url);
-      const profile = { provider: "elevenlabs", voice, speed: 1, notes: description.slice(0, 300),
+      const profile = { provider, voice, speed: 1, notes: description.slice(0, 300),
         sample: sample.split(/(?<=[.!?])\s/)[0], designed: { description, sample } };
       await saveProfile(a, profile);
       return profile;
-    } catch (err) { console.warn(`mta20 | designing a voice for ${a.name}; picking one instead`, err); }
+    } catch (err) {
+      // Said, not silent: the design failed, so a voice is picked from the lists instead.
+      console.warn(`mta20 | designing a voice for ${a.name}; picking one instead`, err);
+      ui.notifications?.warn(t("MTA20.NpcVoice.Design.FailedPicking", { name: a.name, message: err.message }));
+    }
   }
   return pickProfile(a);
 }
