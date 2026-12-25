@@ -164,9 +164,11 @@ export const PAGES = {
     steps: [
       "Fill in its values. Rotes show what they cost in Paradox each way they can be cast.",
       "Drag it onto a character sheet to give it to that character.",
-      "Identity items (Affiliation, Archetype, Paradigm…) fill in the matching field when dropped on a sheet."
+      "Identity items (Affiliation, Archetype, Paradigm…) fill in the matching field when dropped on a sheet.",
+      "Weapons: On a hit leaves a status when the damage gets through soak (a sedative dart: Sedated, two dice off). Sound gives the weapon its own attack sound: a file, or Make sound with AI.",
+      "Wonders that counter magick: give one its own Arete (Enlightenment for a Technocratic Device) and Prime 2. Whoever carries it can then hold countermagick in reserve with its dice, mage or not; its Prime counters any Sphere."
     ],
-    links: ["character-sheet", "item-creator", "descriptions"]
+    links: ["character-sheet", "item-creator", "descriptions", "combat-sounds"]
   },
   rolling: {
     title: "Rolling dice", group: "play", keys: "roll dice pool difficulty specialty botch willpower successes quick roll",
@@ -541,6 +543,7 @@ export const PAGES = {
       "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
       "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
       "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
+      "Fight sounds: with a Sound effects key, the AI Game Master makes a sound for each weapon that has none when the game starts and when a fight starts, and tells you which (see Combat sounds).",
       "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. While it's on, what you type in chat is spoken in character as them and the AI answers; a bar by the chat box says so, with Stop. /ooc lines, whispers and commands are left alone. Solo turns off by itself when a player connects or the world reloads.",
       "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
     ],
@@ -654,6 +657,15 @@ export const PAGES = {
     steps: ["Preview a sound.", "Pick a file for it, or make one with AI.", "Turn the sounds off for yourself with [[setting:sphereSounds]]."],
     settings: ["sphereSounds", "sphereSoundMenu"],
     links: ["casting"]
+  },
+  "combat-sounds": {
+    title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot hit miss dodge armour audio",
+    open: menu("combatSoundMenu"),
+    purpose: "The sound of each attack when it's rolled, and of how it turned out: a wound, a miss, a dodge, armour taking it, a botch. Built in, your own files, or made with AI; any weapon can have its own.",
+    steps: ["Preview a sound.", "Pick a file for it, or make one with AI (needs a Sound effects key).", "For one weapon: its sheet's Sound field, or the Weapons list here. Make sound fills in a description from the weapon for you to change.",
+      "Playing with the AI Game Master (level 3)? It makes the missing weapon sounds itself when the game or a fight starts.", "Turn the sounds off for yourself with [[setting:combatSounds]]."],
+    settings: ["combatSounds", "combatSoundMenu"],
+    links: ["sphere-sounds", "ai-storyteller"]
   }
 };
 
@@ -694,7 +706,7 @@ export const CLASS_PAGES = {
   FilmCustomMaker: "films", CogmWindow: "cogm", CogmSetup: "cogm-setup", AiSessionApp: "ai-storyteller",
   VoiceCastApp: "npc-voices", NpcTalkApp: "npc-voices", VoiceDesignApp: "npc-voices",
   AiSettingsApp: "ai-settings", AiCostTracker: "ai-cost", PdfLibraryApp: "pdf-library", PdfPage: "rule-lookup",
-  AdvancedSettingsApp: "advanced", OptionalRulesApp: "optional-rules", SphereSoundApp: "sphere-sounds",
+  AdvancedSettingsApp: "advanced", OptionalRulesApp: "optional-rules", SphereSoundApp: "sphere-sounds", CombatSoundApp: "combat-sounds",
   // Foundry's own settings window, where the system's settings live.
   SettingsConfig: "settings"
 };
@@ -707,7 +719,7 @@ export const CLASS_PAGES = {
 export const FILE_PAGES = {
   "ai/describe.mjs": "descriptions", "ai/providers.mjs": "ai-settings", "ai/settings.mjs": "ai-settings", "ai/video.mjs": "ai-settings",
   "apps/adventures.mjs": "adventures", "apps/ambience.mjs": "ambience", "apps/book.mjs": "book", "apps/builder.mjs": "builder",
-  "apps/chase.mjs": "chase", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
+  "apps/chase.mjs": "chase", "apps/combat-sound.mjs": "combat-sounds", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
   "apps/cues.mjs": "cues", "apps/diaries.mjs": "diaries", "apps/film.mjs": "films", "apps/journal-build.mjs": "journal-build",
   "apps/ledger.mjs": "ledger", "apps/living-portrait.mjs": "living-portraits", "apps/narrate-video.mjs": "narration",
   "apps/paint-art.mjs": "paint-art", "apps/paradox.mjs": "paradox", "apps/scene-builder.mjs": "scene-builder",

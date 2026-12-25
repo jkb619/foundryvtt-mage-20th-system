@@ -173,6 +173,34 @@ test("Sphere sounds: the lead Sphere's voice; botch and fizzle win; vulgar loude
   assert.ok(Snd.soundPlan({ spheres: ["forces"], style: "witnessed" }).gain > Snd.soundPlan({ spheres: ["forces"], style: "vulgar" }).gain);
 });
 
+const CSnd = await import("../module/apps/combat-sound.mjs");
+test("combat sounds: each weapon's kind of sound", () => {
+  assert.equal(CSnd.attackSlot({ kind: "ranged", base: 4 }), "gunfire");
+  assert.equal(CSnd.attackSlot({ kind: "ranged", base: 7 }), "heavy");
+  assert.equal(CSnd.attackSlot({ kind: "ranged", base: 4, clip: 30 }), "heavy");
+  assert.equal(CSnd.attackSlot({ kind: "melee", damageType: "lethal" }), "blade");
+  assert.equal(CSnd.attackSlot({ kind: "melee", damageType: "bashing" }), "blunt");
+  assert.equal(CSnd.attackSlot({ kind: "melee", doStrike: true }), "unarmed");
+  assert.equal(CSnd.attackSlot({ kind: "brawl" }), "unarmed");
+  assert.equal(CSnd.attackSlot({ kind: "thrown" }), "thrown");
+  assert.ok(CSnd.ON_HIT.includes("sedated") && CSnd.ON_HIT.includes("stun"));
+});
+
+const TurnM = await import("../module/dice/turn.mjs");
+test("countermagick gadget: a Wonder with its own Arete and Prime 2 counters for whoever carries it", () => {
+  const items = list => ({ filter: f => list.filter(f) });
+  const nf = { id: "nf", name: "Null-Field", type: "wonder", system: { arete: 3, spheres: { prime: 2 } } };
+  const weak = { id: "w", name: "Charm", type: "wonder", system: { arete: 2, spheres: { prime: 1 } } };
+  assert.equal(TurnM.counterWonder({ items: items([weak]) }), null);
+  assert.equal(TurnM.counterWonder({ items: items([weak, nf]) })?.id, "nf");
+  const mortal = { type: "mortal", system: {}, items: items([nf]) };
+  assert.equal(TurnM.defencesFor(mortal).countermagick.first, "item.nf");
+  assert.equal(TurnM.defencesFor({ type: "mortal", system: {}, items: items([]) }).countermagick, undefined);
+  // A mage whose own Arete is as good keeps rolling it.
+  assert.equal(TurnM.defencesFor({ type: "mage", system: { effectiveArete: 4 }, items: items([nf]) }).countermagick.first, "arete");
+  assert.equal(TurnM.defencesFor({ type: "mage", system: { effectiveArete: 2 }, items: items([nf]) }).countermagick.first, "item.nf");
+});
+
 test("sorcery sounds: hedge magic drones, psychic powers ring; each Path and power has its own slot and accent", () => {
   const hell = Snd.sorcerySoundPlan({ kind: "path", name: "Hellfire", looks: ["forces", "entropy"] });
   assert.equal(hell.base, "hedge"); assert.equal(hell.slot, "path:hellfire"); assert.equal(hell.accent, "furnace");

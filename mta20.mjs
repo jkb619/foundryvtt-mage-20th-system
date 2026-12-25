@@ -3,6 +3,7 @@
  */
 import { registerSorceryFx } from "./module/apps/sorcery-fx.mjs";
 import { registerSphereSounds } from "./module/apps/sphere-sound.mjs";
+import { registerCombatSounds } from "./module/apps/combat-sound.mjs";
 import { registerHub, openHub } from "./module/apps/st-hub.mjs";
 import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { registerVoiceInput } from "./module/apps/voice-input.mjs";
@@ -167,6 +168,7 @@ Hooks.once("init", () => {
   registerSessionRecap();
   registerSphereFx();
   registerSphereSounds();
+  registerCombatSounds();
   registerSorceryFx();
   registerLivingPortraits();
   registerTarotReveal();

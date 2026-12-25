@@ -59,6 +59,9 @@ for (const c of CONDITION_CATALOGUE) {
 export function registerConditionStatuses() {
   if (!CONFIG.statusEffects.some(s => s.id === "materialized"))
     CONFIG.statusEffects.push({ id: "materialized", name: "MTA20.Conditions.MaterializedStatus", img: "icons/svg/aura.svg" });
+  // Drugged or sedated (a dart, a gas, a needle): the system's own status, two dice off every roll until removed.
+  if (!CONFIG.statusEffects.some(s => s.id === "sedated"))
+    CONFIG.statusEffects.push({ id: "sedated", name: "MTA20.Conditions.SedatedStatus", img: "icons/svg/daze.svg" });
 }
 
 /** Has this character spent Willpower to ignore wound penalties this turn (M20 p. 330)? */
@@ -133,6 +136,7 @@ export function autoConditions(actor, { attack = false, dex = null, targets = []
   if (has("fear")) out.push({ id: "fear", label: t("MTA20.Conditions.Auto.Fear"), kind: "dice", value: -2, page: "M20 p. 386", auto: true });
   if (has("deaf")) out.push({ id: "deaf", label: t("MTA20.Conditions.Auto.Deaf"), kind: "diff", value: 2, page: "M20 p. 386", auto: true, hint: t("MTA20.Conditions.Auto.DeafHint"), off: true });
   if (has("prone") && attack) out.push({ id: "prone", label: t("MTA20.Conditions.Auto.Prone"), kind: "diff", value: 0, page: "M20 p. 416", auto: true });
+  if (has("sedated")) out.push({ id: "sedated", label: t("MTA20.Conditions.Auto.Sedated"), kind: "dice", value: -2, auto: true, hint: t("MTA20.Conditions.Auto.SedatedHint") });
   if (has("stun")) out.push({ id: "stun", label: t("MTA20.Conditions.Auto.Stun"), kind: "dice", value: 0, page: "M20 p. 417", auto: true });
   const scene = token?.parent ?? canvas?.scene;
   if (scene) {

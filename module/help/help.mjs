@@ -317,7 +317,7 @@ export async function maybeTip(app, id) {
 const ROWS = ".form-group, .mta-form-row, .mta-check, .mta-adv-field, .mta-key-row, tr";
 const BLOCKS = "fieldset, details, table, .mta-voice-keys";
 /** The system's own settings windows that get a search box (by class). */
-const SEARCHABLE = new Set(["AdvancedSettingsApp", "AiSettingsApp", "SphereSoundApp"]);
+const SEARCHABLE = new Set(["AdvancedSettingsApp", "AiSettingsApp", "SphereSoundApp", "CombatSoundApp"]);
 
 /** Show only the rows whose text has every word; hide boxes left empty. Returns how many rows show. */
 export function filterSettings(root, query) {

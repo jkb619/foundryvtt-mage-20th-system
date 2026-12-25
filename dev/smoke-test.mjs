@@ -159,6 +159,38 @@ try {
         const sd = await dialog(/Soak/); submit(sd); await ps; await sleep(400);
         const dmg = JSON.stringify(npc.system.health ?? {}); must(/[1-9]/.test(dmg), "no damage recorded"); return "3 bashing, soak rolled, applied";
       });
+      await check("Combat sounds: an attack plays its kind, a wound and a miss sound, a weapon's On a hit leaves its status; the window lists them", async () => {
+        const CS = await import("/systems/mta20/module/apps/combat-sound.mjs");
+        globalThis.__mtaLastCombatSound = null;
+        dice([9]); const p = go(R.rollAttack(mage, gun)); const d = await dialog(/Smoke pistol/); submit(d); await p; await sleep(400);
+        must(globalThis.__mtaLastCombatSound?.slot === "gunfire", `attack sound ${JSON.stringify(globalThis.__mtaLastCombatSound)}`);
+        dice([2]); const p2 = go(R.rollAttack(mage, knife)); const d2 = await dialog(/Smoke knife/); submit(d2); await p2; await sleep(900);
+        must(["miss", "botch"].includes(globalThis.__mtaLastCombatSound?.slot), `after a miss: ${JSON.stringify(globalThis.__mtaLastCombatSound)}`);
+        await R.soakAndApply(npc, 1, "bashing", { soak: false, source: "Smoke dart", onHit: "sedated" }); await sleep(400);
+        must(globalThis.__mtaLastCombatSound?.slot === "hit", "no wound sound");
+        must(npc.statuses?.has("sedated"), "the dart didn't leave Sedated");
+        await npc.toggleStatusEffect("sedated", { active: false });
+        const app = new (game.settings.menus.get("mta20.combatSoundMenu").type)(); await app.render({ force: true }); await sleep(800);
+        must(app.element?.querySelectorAll("[data-action=preview][data-k]").length === 11, "the window doesn't list the 11 combat sounds");
+        app.element.querySelector("[data-action=preview][data-k=armour]").click(); await sleep(200); must(globalThis.__mtaLastCombatSound?.slot === "armour", "preview didn't play"); await app.close();
+        must(CS.attackSlot({ kind: "ranged", base: 7 }) === "heavy", "heavy weapon slot");
+        return "gunfire, miss, wound + Sedated, window";
+      });
+      await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
+        const Turn = await import("/systems/mta20/module/dice/turn.mjs");
+        const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
+        try {
+          must(!Turn.defencesFor(op).countermagick, "a mortal with no gadget can counter magick");
+          const [nf] = await op.createEmbeddedDocuments("Item", [{ name: "Smoke Null-Field", type: "wonder", system: { kind: "device", technocratic: true, rating: 3, arete: 3, spheres: { prime: 2 } } }]);
+          const cm = Turn.defencesFor(op).countermagick;
+          must(cm && cm.first === `item.${nf.id}`, `countermagick ${JSON.stringify(cm)}`);
+          must(Turn.addDefence(op, "countermagick"), "couldn't reserve it");
+          const held = Turn.plan(op).actions.find(a => a.defence === "countermagick");
+          must(held?.full === 3, `reserved ${held?.full} dice (want the gadget's Arete 3)`);
+          Turn.clear(op);
+          return `${cm.label}: 3 dice`;
+        } finally { await sleep(800); await op.delete(); }   // let the held-defence flag updates land first
+      });
       await check("Vehicle: drive capped by Maneuverability, speed penalty", async () => {
         await car.update({ "system.speed": 100 }); dice([8]);
         const p = go(V.driveVehicle(mage, car, { direct: true })); const d = await dialog(/Roll Dice/); set(d, "dice", 6); submit(d); await p; await sleep(300);

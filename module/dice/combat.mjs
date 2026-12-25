@@ -149,6 +149,13 @@ export async function rollAttack(actor, weapon, opts = {}) {
   });
   if (boost) await clearBoost(actor, "boostAttack");
   await useUpStorytellerMods(actor, cond.stIds);
+  // The attack's sound for everyone, then a miss or a fumble; a hit sounds when the damage lands (soakAndApply).
+  if (r) {
+    const CS = await import("../apps/combat-sound.mjs");
+    CS.combatSound(CS.attackSlot({ kind: w.kind, damageType: doType ?? w.damage?.type, base: w.damage?.base, clip: w.clip, doStrike: useDo }), { weapon: weapon.uuid ?? "" });
+    if (r.botch) CS.combatSound("botch", { delay: 450 });
+    else if (!(r.outcome === "success" && r.successes > 0)) CS.combatSound("miss", { delay: 450 });
+  }
   // Violence enhances magick (M20 p. 414): this act's successes lower the next casting's difficulty.
   if (form.powerMagick && r.successes > 0 && !r.botch) {
     await setBoost(actor, "boostMagick", r.successes, weapon.name);
@@ -168,7 +175,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
     // A maneuver that does no damage (a sweep) gets no damage button, only its effect.
     await appendToMessage(r.message, extra + mv.html, [...defend, ...mv.buttons, ...(w.damage?.none ? [] : [{
       action: "damage", label: t(defend.length ? "MTA20.Combat.RollDamageUndefended" : "MTA20.Combat.RollDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-droplet",
-      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id }
+      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id, onhit: w.onHit ?? "" }
     }])]);
   }
   if (w.kind === "ranged" && w.clip > 0) {
@@ -198,7 +205,9 @@ export function defenceButtons(targets, allowed, data, weaponKind = "") {
     if (!actor) continue;
     // Blinded (M20 p. 416): no dodge, block or parry.
     if (actor.statuses?.has?.("blind") || doc?.hasStatusEffect?.("blind")) { if (allowed.some(a => a !== "countermagick")) continue; }
-    const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres
+    // Countering an Effect needs a Sphere it uses, unless the dice are a counter-Wonder's: its Prime counters any Sphere.
+    const gadget = Turn.defencesFor(actor).countermagick?.wonder;
+    const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres || gadget
       || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0));
     // Nothing reserved in a fight: the target can still abort its declared action to dodge (M20 p. 411).
     if (!offered.length && allowed.includes("dodge") && game.combat?.started && actor.type !== "spirit")
@@ -229,7 +238,7 @@ export function damagePool(actor, weapon, attackSuccesses, called = 0) {
 
 /** Roll damage dice (difficulty 6, 1s ignored, after the adjust window) and offer to apply it. */
 /** Roll damage; `direct` (the co-GM) rolls the pool as the rules give it, without the adjustment window. */
-export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA20.Combat.Damage.DefaultLabel"), targets = [], auto = 0, breakdown = "", exchange = "", direct = false }) {
+export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA20.Combat.Damage.DefaultLabel"), targets = [], auto = 0, breakdown = "", exchange = "", direct = false, onHit = "" }) {
   const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
   const source = actor?.name && !label.startsWith(actor.name) ? t("MTA20.Combat.Damage.Source", { name: actor.name, label }) : label;
   const adj = direct ? { pool, difficulty: 6, auto, needed: 1, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Damage.Title", { label }), pool, auto, breakdown, button: "MTA20.Combat.Damage.RollButton",
@@ -244,8 +253,8 @@ export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA2
   if (r.successes > 0) {
     await appendToMessage(r.message, "", [
       { action: "apply", label: who ? t("MTA20.Combat.Apply.SoakTo", { who }) : t("MTA20.Combat.Apply.Soak"), icon: "fa-solid fa-shield-halved", tooltip: t("MTA20.Combat.Apply.SoakTooltip"),
-        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source, exchange } },
-      { action: "apply", label: t("MTA20.Combat.Apply.NoSoak"), icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source, exchange } }
+        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source, exchange, onhit: onHit } },
+      { action: "apply", label: t("MTA20.Combat.Apply.NoSoak"), icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source, exchange, onhit: onHit } }
     ]);
   }
   return r;
@@ -287,7 +296,7 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "" } = {}) {
   let soaked = 0;
   const from = source ? ` ${t("MTA20.Combat.Soak.FromSource", { source })}` : "";
   const word = dmgWord(type);
@@ -317,6 +326,20 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     }
   }
   const taken = Math.max(0, amount - soaked);
+  {
+    // A wound sounds like one; a blow that armour turned aside clanks.
+    const CS = await import("../apps/combat-sound.mjs");
+    const armoured = actor.items?.some(i => i.type === "armor" && i.system.equipped && i.system.rating);
+    if (taken > 0) CS.combatSound("hit");
+    else if (soak && soaked > 0 && armoured) CS.combatSound("armour");
+    // The weapon's after-effect (a sedative dart, a stun baton): only a hit that gets through soak leaves it.
+    if (taken > 0 && CS.ON_HIT.includes(onHit)) {
+      const tok = actor.getActiveTokens?.()[0];
+      const target = tok?.actor ?? actor;
+      if (!(target.statuses?.has?.(onHit))) await target.toggleStatusEffect?.(onHit, { active: true }).catch(() => {});
+      await actor._postHealthNote?.(t("MTA20.Combat.OnHit.Applied", { name: actor.name, status: t(`MTA20.Combat.OnHit.${onHit}`).toLowerCase(), source: foundry.utils.escapeHTML(source || t("MTA20.Combat.Damage.DefaultLabel")) }), { exchange });
+    }
+  }
   const detail = `${from}${soak ? ` ${t("MTA20.Combat.Soak.DetailSoaked", { amount, soaked })}` : ""}`;
   if (taken > 0) await actor.applyDamage(taken, type, { detail, exchange });
   // One blow that does at least the victim's Stamina in damage stuns them until the end of the next turn (M20 p. 417).
@@ -382,6 +405,7 @@ export async function onDefend(b, attacker) {
   const lines = [`<li><b>${foundry.utils.escapeHTML(b.label)}</b>: ${plural(attackHits)} − ${label} ${blocked}${r.botch ? ` ${t("MTA20.Combat.Defend.Botched")}` : ""} = <b>${plural(left)}</b></li>`];
   const buttons = [];
   if (left <= 0) lines.push(`<li class="mta-good">${t(magick ? "MTA20.Combat.Defend.Unravels" : "MTA20.Combat.Defend.Avoids", { name })}</li>`);
+  if (left <= 0 && !magick) import("../apps/combat-sound.mjs").then(CS => CS.combatSound("dodge"));
   // Rebound (M20 p. 411): a weapon parry that beats a bare-handed attack hits back.
   if (b.type === "parry" && b.wkind === "brawl" && blocked > attackHits) {
     const blade = defender.items.find(i => i.type === "weapon" && i.system.kind === "melee" && i.system.equipped !== false);
@@ -400,7 +424,7 @@ export async function onDefend(b, attacker) {
     else if (weapon && attacker) {
       const dmg = damagePool(attacker, weapon, left, num(b.called));
       buttons.push({ action: "damage", label: t("MTA20.Combat.RollDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-droplet",
-        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack } });
+        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack, onhit: weapon.system?.onHit ?? "" } });
     }
   }
   const what = foundry.utils.escapeHTML(attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label);

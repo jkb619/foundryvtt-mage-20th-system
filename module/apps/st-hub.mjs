@@ -33,6 +33,7 @@ const SECTIONS = [
     tool("Advanced", { icon: "fa-screwdriver-wrench", run: menu("advancedMenu") }),
     tool("CogmSetup", { icon: "fa-plug", run: menu("cogmSetup"), tier: "cogm" }),
     tool("SphereSounds", { icon: "fa-volume-high", run: menu("sphereSoundMenu") }),
+    tool("CombatSounds", { icon: "fa-gun", run: menu("combatSoundMenu") }),
     tool("SystemSettings", { icon: "fa-sliders", run: () => game.settings.sheet.render(true) }),
     tool("AiCosts", { icon: "fa-coins", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),

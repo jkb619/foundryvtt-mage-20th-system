@@ -56,7 +56,7 @@ let _ctx = null;
 const ctx = () => (_ctx ??= new (window.AudioContext || window.webkitAudioContext)());
 
 /** A tiny Web Audio toolkit around an output node. */
-function kit(ac, out, T) {
+export function kit(ac, out, T) {
   const t0 = ac.currentTime + 0.02;
   const env = (node, a = 0.02, peak = 1, end = T, start = 0) => { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0 + start); g.gain.exponentialRampToValueAtTime(peak, t0 + start + a); g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(start + a + 0.01, end)); node.connect(g); g.connect(out); return g; };
   const osc = (type, f, start = 0) => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0 + start); o.start(t0 + start); o.stop(t0 + T + 0.1); return o; };
@@ -64,7 +64,7 @@ function kit(ac, out, T) {
   const filter = (node, type, f, q = 1) => { const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; node.connect(fl); return fl; };
   return { t0, env, osc, noise, filter };
 }
-function output(volume, gain) {
+export function output(volume, gain) {
   const ac = ctx(); if (ac.state === "suspended") ac.resume();
   const out = ac.createGain(); out.gain.value = volume * gain * 0.6; out.connect(ac.destination);
   return { ac, out };

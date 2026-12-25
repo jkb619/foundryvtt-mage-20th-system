@@ -18,6 +18,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       deleteItem: MtaItemSheet.#onDelete,
       exportPdf: MtaItemSheet.#onExportPdf,
       describe: MtaItemSheet.#onDescribe,
+      soundPlay: MtaItemSheet.#onSound, soundPick: MtaItemSheet.#onSound, soundMake: MtaItemSheet.#onSound, soundClear: MtaItemSheet.#onSound,
       vehicleRam: MtaItemSheet.#onVehicle, vehicleHit: MtaItemSheet.#onVehicle, vehicleBoom: MtaItemSheet.#onVehicle, vehicleRepair: MtaItemSheet.#onVehicle
     }
   };
@@ -42,6 +43,23 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     return frame;
   }
 
+  /** A weapon's own sound: hear it, pick a file, make one with the AI, or go back to its kind's. */
+  static async #onSound(event, el) {
+    const CS = await import("../apps/combat-sound.mjs");
+    const w = this.item, a = el.dataset.action;
+    if (a === "soundPlay") return CS.playCombatSound({ slot: CS.attackSlot({ kind: w.system.kind, damageType: w.system.damage?.type, base: w.system.damage?.base, clip: w.system.clip }), weapon: w.uuid });
+    if (a === "soundClear") return w.update({ "system.sound": "" });
+    if (a === "soundPick") {
+      const FP = foundry.applications.apps.FilePicker.implementation;
+      return new FP({ type: "audio", current: w.system.sound ?? "", callback: path => w.update({ "system.sound": path }) }).render(true);
+    }
+    const prompt = await CS.weaponSoundPrompt(w);
+    if (prompt == null) return;
+    el.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>`;
+    try { await CS.makeWeaponSound(w, { prompt }); ui.notifications.info(t("MTA20.SphereSound.Made", { name: w.name })); }
+    catch (err) { ui.notifications.error(t("MTA20.SphereSound.Failed", { error: err.message })); this.render(); }
+  }
+
   static #onExportPdf() { return import("../apps/print-sheet.mjs").then(m => m.exportItemPdf(this.item)); }
 
   async _prepareContext(options) {
@@ -62,6 +80,13 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       damageOptions: MTA.damageTypes, weaponKinds: MTA.weaponKinds, armorSoaks: MTA.armorSoaks, wonderKinds: MTA.wonderKinds,
       powerKinds: MTA.powerKinds, meritCategories: MTA.meritCategories
     });
+    if (item.type === "weapon") {
+      const CS = await import("../apps/combat-sound.mjs");
+      ctx.onHitOptions = Object.fromEntries(["", ...CS.ON_HIT].map(k => [k, t(`MTA20.Combat.OnHit.${k || "none"}`)]));
+      ctx.soundKind = t(`MTA20.CombatSound.Slot.${CS.attackSlot({ kind: s.kind, damageType: s.damage?.type, base: s.damage?.base, clip: s.clip })}`);
+      ctx.soundName = String(s.sound ?? "").split("/").pop();
+      ctx.soundAi = await CS.canMakeSounds();
+    }
     if (item.type === "sphere") {
       ctx.ranks = await Promise.all((s.ranks ?? []).map(async r => ({ ...r, enriched: await TE.enrichHTML(r.html, { relativeTo: item }) })));
     }

@@ -35,7 +35,7 @@ async function onChatButton(event, message) {
   switch (b.mtaAction) {
     case "damage":
       if (actor && !actor.isOwner) return ui.notifications.warn(t("MTA20.Dice.Chat.DamageOwnerOnly"));
-      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto), breakdown: b.breakdown ?? "", exchange: b.exchange ?? "" });
+      return rollDamage({ actor, pool: num(b.pool), type: b.type, label: b.label, targets: b.targets ? b.targets.split(",") : [], auto: num(b.auto), breakdown: b.breakdown ?? "", exchange: b.exchange ?? "", onHit: b.onhit ?? "" });
     case "apply": {
       let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(x => x.actor ?? x) : [];
       if (!targets.length) targets = [...game.user.targets].map(x => x.actor).filter(Boolean);
@@ -43,7 +43,7 @@ async function onChatButton(event, message) {
       if (!targets.length) return ui.notifications.warn(t("MTA20.Dice.Chat.ApplyNoTargets"));
       for (const tg of targets) {
         if (!tg.isOwner) { ui.notifications.warn(t("MTA20.Dice.Chat.ApplyNotOwner", { name: tg.name })); continue; }
-        await soakAndApply(tg, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "", exchange: b.exchange ?? "", rage: b.rage === "1" });
+        await soakAndApply(tg, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "", exchange: b.exchange ?? "", rage: b.rage === "1", onHit: b.onhit ?? "" });
       }
       return;
     }

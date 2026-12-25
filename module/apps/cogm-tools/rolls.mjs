@@ -137,7 +137,7 @@ export const tools = {
     if (!b) throw new Error(`${tok.name}'s latest attack missed: there's no damage to roll.`);
     const d = b.dataset;
     const actor = await fromUuid(d.actor);
-    const r = await rollDamage({ actor, pool: Number(d.pool) || 0, type: d.type, label: d.label, targets: d.targets ? d.targets.split(",") : [], auto: Number(d.auto) || 0, breakdown: d.breakdown ?? "", exchange: d.exchange ?? "", direct: true });
+    const r = await rollDamage({ actor, pool: Number(d.pool) || 0, type: d.type, label: d.label, targets: d.targets ? d.targets.split(",") : [], auto: Number(d.auto) || 0, breakdown: d.breakdown ?? "", exchange: d.exchange ?? "", direct: true, onHit: d.onhit ?? "" });
     await m.setFlag("mta20", "damageRolled", true);
     return { rolled: `${d.pool} dice of ${d.type} damage`, successes: r?.successes ?? null, note: "The damage card lets the target soak and apply it." };
   },

@@ -882,6 +882,15 @@
       "touchWake": {
         "Name": "Keep the screen on (touch mode)",
         "Hint": "While Touch and phone mode is on, ask the browser to keep the screen from going dark. Some browsers allow it only over HTTPS."
+      },
+      "combatSounds": {
+        "Name": "Combat sounds",
+        "Hint": "A short sound for each attack and how it turned out: a shot, a blow, a wound, a miss, a dodge, armour taking it (this computer only)."
+      },
+      "combatSoundMenu": {
+        "Name": "Combat sounds",
+        "Label": "Choose combat sounds",
+        "Hint": "The sound each kind of attack and each result makes: built in, a file of your own, or made by the AI. Weapons can have sounds of their own."
       }
     },
     "CoGM": {
@@ -1270,6 +1279,10 @@
         "AiStoryteller": {
           "Label": "AI Storyteller",
           "Hint": "Start a game with the AI as Game master: check the setup, wait for players (or play alone), then start playing."
+        },
+        "CombatSounds": {
+          "Label": "Combat sounds",
+          "Hint": "The sounds of a fight: built in, your own files, or AI-made, for each kind of attack and each weapon"
         }
       },
       "Tier": {
@@ -5711,7 +5724,9 @@
         "RelatedParadigm": "Common practices and factions",
         "RelatedPractice": "Common paradigms and instruments",
         "RelatedInstrument": "Used by these practices",
-        "WillpowerPerLevel": "1 Willpower per level (Maelstroms)"
+        "WillpowerPerLevel": "1 Willpower per level (Maelstroms)",
+        "OnHit": "On a hit",
+        "Sound": "Sound"
       },
       "SorcererBadge": "Sorcerer",
       "Chat": "Chat",
@@ -5734,7 +5749,8 @@
         "PathAbility": "Rolled with the casting Attribute; caps this Path's rating",
         "Aspects": "Comma-separated: {keys}",
         "RitualDifficulty": "0: the usual level + 4",
-        "Describe": "Have the AI write the description from the name and traits"
+        "Describe": "Have the AI write the description from the name and traits",
+        "OnHit": "A status the target gets when this weapon's damage gets through soak: a sedative dart, a stun baton, a blinding flare. The roll conditions read it from the token."
       },
       "Placeholder": {
         "PowerPool": "e.g. Gnosis",
@@ -5802,7 +5818,8 @@
       },
       "DeleteTitle": "Delete Item",
       "DeleteContent": "Delete <b>{name}</b> from {actor}?",
-      "DeleteContentNoActor": "Delete <b>{name}</b> from this character?"
+      "DeleteContentNoActor": "Delete <b>{name}</b> from this character?",
+      "SoundBuiltIn": "built in ({kind})"
     },
     "Print": {
       "ItemType": {
@@ -7219,6 +7236,16 @@
           "Label": "Blinding (dirt, eyes)",
           "Note": "Blind for a turn per success, losing two dice meanwhile. No damage unless the Storyteller says."
         }
+      },
+      "OnHit": {
+        "none": "Nothing",
+        "stun": "Stunned",
+        "sedated": "Sedated",
+        "prone": "Knocked down",
+        "blind": "Blinded",
+        "fear": "Frightened",
+        "sleep": "Asleep",
+        "Applied": "{name} is {status} by {source}."
       }
     },
     "Conditions": {
@@ -7354,7 +7381,9 @@
         "Darkness": "Darkness (scene)",
         "DarknessHint": "Anything needing sight, where it is dark; untick in light",
         "HungSpells": "Hung spells: {n} held (M20 Sorcerer p. 15)",
-        "HungSpellsHint": "Every two spells or rituals a sorcerer holds hung add +1 difficulty to all their rolls. Release or drop them on the Numina tab."
+        "HungSpellsHint": "Every two spells or rituals a sorcerer holds hung add +1 difficulty to all their rolls. Release or drop them on the Numina tab.",
+        "Sedated": "Sedated",
+        "SedatedHint": "Drugged or sedated: two dice off until the Storyteller removes the status."
       },
       "Fmt": {
         "DiceOne": "{n} die",
@@ -7391,7 +7420,8 @@
         "Dice": "Total: {dice} dice",
         "Diff": "Total: {diff} difficulty",
         "None": "No change to the roll."
-      }
+      },
+      "SedatedStatus": "Sedated"
     },
     "Dice": {
       "Warn": {
@@ -7551,7 +7581,8 @@
         "Dodge": "Dodge",
         "Block": "Block",
         "Parry": "Parry",
-        "Countermagick": "Countermagick"
+        "Countermagick": "Countermagick",
+        "CountermagickWith": "Countermagick ({name})"
       },
       "DesperateDodge": "Desperate dodge",
       "Warn": {
@@ -7561,7 +7592,7 @@
         "OneCasting": "Only one casting roll per turn (M20 p. 535).",
         "NoDice": "{label} has no dice to roll.",
         "NotEnough": "Not enough dice for another action: the shared pool is {n} and each action needs at least one die. Tick \"Extra action (Time)\" on an action gained from Time magick, or remove one.",
-        "MagesOnly": "Only mages can use countermagick.",
+        "MagesOnly": "Only mages, or someone carrying a Wonder with its own Arete and Prime 2, can use countermagick.",
         "NoDiceLeft": "That would leave an action without dice.",
         "AlreadyActed": "This character already acted this turn, so a desperate defence is no longer possible."
       },
@@ -7954,6 +7985,34 @@
       "SoloBar": "Speaking as {name} (solo): what you type is in character.",
       "SoloStop": "Stop",
       "SoloOffJoined": "{name} joined, so solo is off: your chat is your own again."
+    },
+    "CombatSound": {
+      "Title": "Combat sounds",
+      "Hint": "The sound each kind of attack makes when it's rolled, and the sound of how it turned out. Built in unless you choose a file; a weapon with a sound of its own plays that instead. Each player can turn combat sounds off in their own settings.",
+      "GroupAttacks": "Attacks",
+      "GroupResults": "Results",
+      "GroupWeapons": "Weapons on this scene",
+      "NoWeapons": "No one on this scene carries a weapon yet.",
+      "NoAi": "To make sounds with the AI, add a Sound effects key in the AI settings.",
+      "WeaponGenerate": "Make this weapon's sound with the AI (about a cent)",
+      "WeaponClear": "Back to its kind's sound",
+      "Make": "Make sound",
+      "DescribeTitle": "A sound for {name}",
+      "DescribeHint": "Describe what it should sound like. This is filled in from the weapon; change it if you like.",
+      "Slot": {
+        "gunfire": "Gunfire",
+        "heavy": "Heavy weapon",
+        "blade": "Blade",
+        "blunt": "Blunt blow",
+        "unarmed": "Unarmed or martial arts",
+        "thrown": "Thrown or dart",
+        "hit": "A wound",
+        "miss": "A miss",
+        "dodge": "Dodged or blocked",
+        "armour": "Armour takes it",
+        "botch": "Botch"
+      },
+      "AutoMade": "Made combat sounds for {names}."
     }
   }
 }

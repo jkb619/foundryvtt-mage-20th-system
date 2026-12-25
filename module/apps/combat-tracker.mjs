@@ -96,7 +96,7 @@ function bitsFor(c) {
   if (a.type === "sorcerer" && (s.hung?.length ?? 0) >= 2) bits.push(`<span class="hurt" data-tooltip="${t("MTA20.CombatTracker.HungPenaltyTip")}">${t("MTA20.CombatTracker.HungPenalty", { n: Math.floor(s.hung.length / 2) })}</span>`);
   if (a.type === "mage" && s.wheel) bits.push(`<span class="px ${s.wheel.paradox >= 10 ? "high" : s.wheel.paradox >= 5 ? "mid" : ""}" data-tooltip="${t("MTA20.CombatTracker.Paradox")}"><i class="fa-solid fa-burst"></i> ${s.wheel.paradox}</span>`);
   const def = a.flags?.mta20?.defence ?? {};
-  const held = (def.reserved ?? []).map(r => `${Turn.DEFENCES[r.type]?.label ?? r.type} ${r.dice}`);
+  const all = Turn.defencesFor(a); const held = (def.reserved ?? []).map(r => `${all[r.type]?.label ?? Turn.DEFENCES[r.type]?.label ?? r.type} ${r.dice}`);
   if (def.desperate) held.push(t("MTA20.CombatTracker.DesperateDodge", { n: def.desperate }));
   if (held.length) bits.push(`<span class="def" data-tooltip="${t("MTA20.CombatTracker.Reserved")}"><i class="fa-solid fa-shield-halved"></i> ${esc(held.join(", "))}</span>`);
   try {

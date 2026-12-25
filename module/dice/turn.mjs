@@ -28,12 +28,27 @@ export const DEFENCES = {
 
 /** Spirits dodge with Willpower (M20 p. 445, combat summary) and have no block or parry. */
 const SPIRIT_DODGE = { get label() { return t("MTA20.Turn.Defence.Dodge"); }, first: "willpower", second: "", difficulty: 6, icon: "fa-solid fa-person-running" };
+/**
+ * A Wonder that can counter magick for whoever carries it: one with its own Arete (Enlightenment) and Prime 2, the
+ * level at which Prime takes other magick apart. A Technocratic null-field, a warding talisman. Worked out from the
+ * Wonder itself; there is nothing to tick. The one with the most Arete, or null.
+ */
+export function counterWonder(actor) {
+  const ws = actor?.items?.filter?.(i => i.type === "wonder" && (i.system.arete ?? 0) > 0 && (i.system.spheres?.prime ?? 0) >= 2) ?? [];
+  return ws.sort((a, b) => (b.system.arete ?? 0) - (a.system.arete ?? 0))[0] ?? null;
+}
+
 export function defencesFor(actor) {
   if (actor.type === "spirit") return { dodge: SPIRIT_DODGE };
-  const out = Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage"));
+  const gadget = counterWonder(actor);
+  const out = Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage" || gadget));
   // Countermagick is difficulty 7 in M20 (p. 545); 8 under the Revised rules. The p. 445 summary chart prints 8; p. 545
   // explains the two editions and suggests 7, which this follows.
   if (out.countermagick) out.countermagick = { ...out.countermagick, difficulty: game.settings.get("mta20", "paradoxRule") === "revised" ? 8 : 7 };
+  // A carried counter-Wonder rolls its own Arete when that beats the bearer's (or the bearer has none).
+  const own = actor.type === "mage" ? (actor.system.effectiveArete ?? actor.system.arete ?? 0) : 0;
+  if (out.countermagick && gadget && (gadget.system.arete ?? 0) > own)
+    out.countermagick = { ...out.countermagick, first: `item.${gadget.id}`, label: t("MTA20.Turn.Defence.CountermagickWith", { name: gadget.name }), wonder: gadget.id };
   return out;
 }
 
@@ -239,7 +254,7 @@ export function addDefence(actor, type) {
   const R = game.mta20.rolls;
   const a = R.resolveTrait(actor, d.first), b = R.resolveTrait(actor, d.second);
   const pen = actor.system.woundPenalty ?? 0;
-  const full = a.value + b.value + (d.first === "arete" || actor.type === "spirit" ? 0 : pen);
+  const full = a.value + b.value + (d.first === "arete" || d.wonder || actor.type === "spirit" ? 0 : pen);
   return add(actor, {
     label: d.label, detail: [a.label, b.label].filter(Boolean).join(" + "), full, kind: "defence", defence: type,
     exec: ({ pool, willpower, note }) => R.rollTrait(actor, {

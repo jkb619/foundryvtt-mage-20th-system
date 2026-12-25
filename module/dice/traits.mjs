@@ -54,6 +54,8 @@ export function resolveTrait(actor, key) {
     case "gnosis": return { label: t("MTA20.Roll.Trait.Gnosis"), value: s.gnosis.max, spec: "" };
     case "item": {
       const it = actor.items.get(k);
+      // A Wonder rolls with its own Arete (M20 p. 652).
+      if (it?.type === "wonder") return { label: it.name, value: it.system.arete ?? 0, spec: "" };
       return { label: it?.name ?? "?", value: it?.system.value ?? 0, spec: it?.system.spec ?? "" };
     }
   }

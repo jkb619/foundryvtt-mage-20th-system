@@ -60,7 +60,9 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       difficulty: int(6, 2, 10),
       damage: new F.SchemaField({ base: int(0, 0, 30), strength: bool(true), type: str("lethal") }),
       range: int(0, 0, 2000), rate: int(1, 0, 30), clip: int(0, 0, 500), ammo: int(0, 0, 500),
-      conceal: str(), equipped: bool(true)
+      conceal: str(), equipped: bool(true),
+      // Its own attack sound (a file in the Data folder; empty = its kind's), and a status a hit that gets through soak leaves.
+      sound: str(), onHit: str()
     };
   }
   prepareDerivedData() {
