@@ -752,6 +752,21 @@ try {
             await game.settings.set("mta20", "cogmSolo", mage.id);
             const ST = CONST.CHAT_MESSAGE_STYLES;
             const say = async (content, extra = {}) => { const m = await ChatMessage.implementation.create({ speaker: { actor: mage.id, alias: mage.name }, style: ST.IC, content, ...extra }); made.push(m); return m; };
+            // Typed in the chat box: a plain line is spoken in character as the solo character; /ooc stays out of character.
+            const nT = game.messages.size;
+            await ui.chat.processMessage("Smoke solo typed: I listen at the door.");
+            await ui.chat.processMessage("/ooc Smoke solo typed: one sec");
+            await ui.chat.processMessage("<p>Smoke solo typed: as the chat box sends it</p>");
+            await ui.chat.processMessage("<p>/ooc Smoke solo typed: html ooc</p>");
+            await sleep(600);
+            const typed = game.messages.contents.slice(nT); made.push(...typed);
+            const plain = typed.find(m => /I listen at the door/.test(m.content)), ooc = typed.find(m => /one sec/.test(m.content));
+            must(plain && plain.speaker.actor === mage.id && plain.style === ST.IC, `a plain typed line wasn't in character as the solo character (${plain?.speaker?.alias}, style ${plain?.style})`);
+            must(ooc && ooc.style === ST.OOC && ooc.speaker.actor !== mage.id, "an /ooc line was turned into the character's");
+            const html = typed.find(m => /as the chat box sends it/.test(m.content));
+            must(html && html.speaker.actor === mage.id && !/&lt;|<\/?p>.*<\/?p>.*<\/?p>/.test(html.content), `the chat box's HTML line was mangled: ${html?.content}`);
+            const hooc = typed.find(m => /html ooc/.test(m.content));
+            must(!hooc || hooc.speaker.actor !== mage.id, "an /ooc line in the chat box's HTML was turned into the character's");
             const ic = await say("Smoke solo: I check the back door.");
             must(C.soloLine(ic), "the Storyteller's in-character line as their character isn't a solo line");
             for (const [what, m] of [

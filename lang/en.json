@@ -7937,7 +7937,7 @@
       "NoPlayers": "No players yet.",
       "SoloToggle": "Nobody else is connected: I'll play a character myself (solo, in this window)",
       "SoloCharacter": "I play",
-      "SoloHint": "Type in chat as your character (Start playing selects their token); the AI answers. Out-of-character lines (/ooc), whispers and commands are left alone.",
+      "SoloHint": "While solo is on, what you type in chat is spoken in character as your character, and the AI answers. /ooc for out of character; whispers and commands are left alone. Untick the box to stop.",
       "StartGame": "Start game",
       "StartPlaying": "Start playing",
       "OpenCogm": "Open the co-GM",

@@ -12,9 +12,9 @@
  *    - the co-GM's "Start the session": it reads the story notes and the last recap, opens the scene and asks what the
  *      players do. The same for a group and for one player.
  *  Solo in one window
- *    - with no player connected, the Storyteller can play a character themself: their in-character lines as it reach
- *      the AI (setting cogmSolo; see soloLine in cogm.mjs: never out of character, whispers, commands or the AI's own
- *      posts). Start playing selects the character's token so what they type is in character.
+ *    - with no player connected, the Storyteller can play a character themself: what they type in chat is spoken in
+ *      character as that character (soloChat) and reaches the AI (setting cogmSolo; soloLine in cogm.mjs: never out of
+ *      character (/ooc), whispers, commands or the AI's own posts). Untick the solo box to stop.
  *
  * At a tier without the co-GM the window says so and nothing calls the AI; without a key it calls nothing either.
  */
@@ -201,8 +201,30 @@ export function openAiSession() {
   return new AiSessionApp().render({ force: true });
 }
 
+/**
+ * Solo in one window: while the Storyteller plays a character (setting cogmSolo), what they type in chat is spoken in
+ * character as that character, so the AI hears it. A line starting with "/" (/ooc, /w, /roll, any command) is left to
+ * Foundry as usual: out of character stays out of character.
+ */
+export function soloChat(message) {
+  if (!game.user.isGM || !tierAllows("cogm")) return true;
+  const id = S("cogmSolo", "");
+  const actor = id ? game.actors.get(id) : null;
+  // Foundry's chat box sends HTML (its editor's paragraphs): read the words for "/", post the HTML as Foundry would.
+  const raw = String(message ?? "");
+  const text = raw.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+  if (!actor || !text || text.startsWith("/")) return true;
+  const token = canvas?.tokens?.placeables.find(tk => tk.actor?.id === actor.id)?.document ?? null;
+  ChatMessage.implementation.create({
+    speaker: ChatMessage.implementation.getSpeaker({ actor, token }), style: CONST.CHAT_MESSAGE_STYLES.IC,
+    content: /<[a-z][\s\S]*>/i.test(raw) ? raw : foundry.utils.escapeHTML(raw.trim()).replace(/\n/g, "<br>")
+  });
+  return false;
+}
+
 /** The live list: re-render when someone joins or leaves, when characters are assigned, or an adventure is made. */
 export function registerAiSession() {
+  Hooks.on("chatMessage", (log, message) => { try { return soloChat(message); } catch (err) { console.warn("mta20 | solo chat", err); return true; } });
   const refresh = () => { const a = AiSessionApp.instance; if (a?.rendered) a.render(); };
   Hooks.on("userConnected", refresh);
   Hooks.on("updateUser", refresh);

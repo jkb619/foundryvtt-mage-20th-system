@@ -541,7 +541,7 @@ export const PAGES = {
       "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
       "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
       "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
-      "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. Type in chat as them and the AI answers; out-of-character lines (/ooc), whispers and commands are left alone.",
+      "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. While it's on, what you type in chat is spoken in character as them and the AI answers; /ooc lines, whispers and commands are left alone. Untick the box to stop.",
       "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
     ],
     links: ["cogm", "ai-settings", "tiers"]

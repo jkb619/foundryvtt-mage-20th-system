@@ -1290,8 +1290,11 @@ try {
         await game.settings.set("mta20", "cogmSolo", ada);
         const ST = CONST.CHAT_MESSAGE_STYLES;
         const a = game.actors.get(ada);
-        await ChatMessage.implementation.create({ speaker: { actor: ada, alias: a.name }, style: ST.OOC, content: "Play test solo OOC: one sec" });
-        await ChatMessage.implementation.create({ speaker: { actor: ada, alias: a.name }, style: ST.IC, content: "Play test solo: I knock twice." });
+        // Typed in the chat box, as the Storyteller would: /ooc stays out of character, a plain line is the character's.
+        await ui.chat.processMessage("/ooc Play test solo OOC: one sec");
+        await ui.chat.processMessage("Play test solo: I knock twice.");
+        const said = await PT.until(() => game.messages.contents.findLast(m => /knock twice/.test(m.content)), "the typed line");
+        PT.must(said.speaker.actor === ada && said.style === ST.IC, `the typed line wasn't in character as ${a.name}`);
         const hist = () => (game.user.getFlag("mta20", "cogmSession")?.history ?? []).filter(h => h.role === "user" && (h.time ?? 0) >= t0 && /Table update/.test(h.text));
         await PT.until(() => hist().some(h => /knock twice/.test(h.text)), "the solo line at the co-GM", 30000);
         PT.must(hist().some(h => /knock twice/.test(h.text) && /solo/.test(h.text)), "not marked as the Storyteller playing solo");
