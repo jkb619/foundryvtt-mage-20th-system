@@ -1,5 +1,5 @@
 <div class="mta-panel mta-item-list">
-  <h3 class="mta-panel-title">{{localize title}}<a class="mta-add-head" data-action="itemCreate" data-type="{{type}}" {{#if kind}}data-kind="{{kind}}"{{/if}} data-tooltip="{{localize 'MTA20.Common.Add'}}"><i class="fa-solid fa-plus"></i></a></h3>
+  <h3 class="mta-panel-title">{{localize title}}<a class="mta-add-head" data-action="itemCreate" data-type="{{type}}" {{#if kind}}data-kind="{{kind}}"{{/if}} data-tooltip="{{localize 'MTA20.Common.Add'}}" aria-label="{{localize 'MTA20.Common.Add'}}"><i class="fa-solid fa-plus"></i></a></h3>
   {{#if list.length}}
   <ol class="mta-items">
     {{#each list}}
@@ -18,11 +18,11 @@
         {{#if (mtaEq ../cols "vehicle")}}{{system.classLabel}} · {{localize "MTA20.Sheet.List.VehicleStats" maneuver=system.maneuver durability=system.durability value=system.structure.value max=system.structure.max}}{{#if system.wrecked}} · <b>{{localize "MTA20.Sheet.List.Wrecked"}}</b>{{/if}}{{/if}}
       </span>
       <span class="mta-item-ctls">
-        {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Equipped'}}" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
-        {{#if (mtaEq ../cols "armor")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Worn'}}" class="{{#if system.equipped}}on{{/if}}"><i class="fa-solid fa-shirt"></i></a>{{/if}}
-        <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
-        <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
-        <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
+        {{#if (mtaEq ../cols "weapon")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Equipped'}}" class="{{#if system.equipped}}on{{/if}}" aria-label="{{localize 'MTA20.Sheet.List.Equipped'}}"><i class="fa-solid fa-hand-fist"></i></a>{{/if}}
+        {{#if (mtaEq ../cols "armor")}}<a data-action="itemToggle" data-tooltip="{{localize 'MTA20.Sheet.List.Worn'}}" class="{{#if system.equipped}}on{{/if}}" aria-label="{{localize 'MTA20.Sheet.List.Worn'}}"><i class="fa-solid fa-shirt"></i></a>{{/if}}
+        <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}" aria-label="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
+        <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
       </span>
     </li>
     {{/each}}

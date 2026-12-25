@@ -52,7 +52,7 @@
     <label class="mta-check"><input type="checkbox" name="specialty"/><span>{{localize "MTA20.Cast.Form.Specialty"}}</span></label>
   </div>
   <fieldset class="mta-fieldset mta-needs">
-    <legend>{{localize "MTA20.Cast.Form.SuccessesNeeded"}} <small>{{localize "MTA20.Cast.Form.Charts"}}</small> <a data-reference="successes" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <legend>{{localize "MTA20.Cast.Form.SuccessesNeeded"}} <small>{{localize "MTA20.Cast.Form.Charts"}}</small> <a data-reference="successes" class="mta-ref-inline" aria-label="{{localize 'MTA20.A11y.OpenReference'}}"><i class="fa-solid fa-book-open"></i></a></legend>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.Cast.Form.FeatKind"}}
         <select name="need.feat">{{#each needs.feats}}<option value="{{n}}" {{#if (mtaEq n ../needs.feat)}}selected{{/if}} data-tooltip="{{hint}}">{{label}}: {{n}} — {{hint}}</option>{{/each}}</select>
@@ -108,7 +108,7 @@
     </div>
   </fieldset>
   <fieldset class="mta-fieldset mta-violence">
-    <legend>{{localize "MTA20.Cast.Form.Violence"}} <small>{{localize "MTA20.Cast.Form.ViolencePages"}}</small> <a data-reference="casting in brief" class="mta-ref-inline"><i class="fa-solid fa-book-open"></i></a></legend>
+    <legend>{{localize "MTA20.Cast.Form.Violence"}} <small>{{localize "MTA20.Cast.Form.ViolencePages"}}</small> <a data-reference="casting in brief" class="mta-ref-inline" aria-label="{{localize 'MTA20.A11y.OpenReference'}}"><i class="fa-solid fa-book-open"></i></a></legend>
     <div class="mta-form-row checks">
       <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.FastTip'}}"><input type="checkbox" name="fastCast" {{#if fastCast}}checked{{/if}}/><span>{{localize "MTA20.Cast.Form.Fast"}}</span></label>
       <label class="mta-check" data-tooltip="{{localize 'MTA20.Cast.Form.PracticeTip'}}"><input type="checkbox" name="violencePractice" {{#if doFocus}}checked{{/if}}/><span>{{#if doFocus}}{{localize "MTA20.Cast.Form.PracticeDo"}}{{else}}{{localize "MTA20.Cast.Form.Practice"}}{{/if}}</span></label>

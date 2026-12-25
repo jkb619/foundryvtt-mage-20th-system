@@ -12,10 +12,10 @@
     <tr data-actor-id="{{id}}" class="{{danger}}">
       <td><img src="{{img}}" alt=""/></td>
       <td><a data-action="open">{{name}}</a>{{#if isMage}}<small>{{localize "MTA20.Ledger.Arete" n=arete}}</small>{{/if}}</td>
-      <td class="nowrap"><a data-action="willpower" data-op="-"><i class="fa-solid fa-minus"></i></a> <b>{{wp.value}}</b>/{{wp.max}} <a data-action="willpower" data-op="+"><i class="fa-solid fa-plus"></i></a></td>
+      <td class="nowrap"><a data-action="willpower" data-op="-" aria-label="{{localize 'MTA20.A11y.WillpowerMinus'}}"><i class="fa-solid fa-minus"></i></a> <b>{{wp.value}}</b>/{{wp.max}} <a data-action="willpower" data-op="+" aria-label="{{localize 'MTA20.A11y.WillpowerPlus'}}"><i class="fa-solid fa-plus"></i></a></td>
       <td>{{health.status}}</td>
       <td>{{#if isMage}}{{q}}{{else}}—{{/if}}</td>
-      <td class="nowrap">{{#if isMage}}<a data-action="paradox" data-op="-"><i class="fa-solid fa-minus"></i></a> <b class="mta-p">{{p}}</b>{{#if perm}} <small>{{localize "MTA20.Ledger.Permanent" n=perm}}</small>{{/if}} <a data-action="paradox" data-op="+"><i class="fa-solid fa-plus"></i></a>{{else}}—{{/if}}</td>
+      <td class="nowrap">{{#if isMage}}<a data-action="paradox" data-op="-" aria-label="{{localize 'MTA20.A11y.ParadoxMinus'}}"><i class="fa-solid fa-minus"></i></a> <b class="mta-p">{{p}}</b>{{#if perm}} <small>{{localize "MTA20.Ledger.Permanent" n=perm}}</small>{{/if}} <a data-action="paradox" data-op="+" aria-label="{{localize 'MTA20.A11y.ParadoxPlus'}}"><i class="fa-solid fa-plus"></i></a>{{else}}—{{/if}}</td>
       <td>{{#if isMage}}<a class="mta-btn mta-danger small" data-action="backlash"><i class="fa-solid fa-burst"></i> {{localize "MTA20.Ledger.Backlash"}}</a>{{/if}}</td>
     </tr>
     {{/each}}
@@ -25,7 +25,7 @@
   <h3 class="mta-panel-title">{{localize "MTA20.Ledger.ConsensusWatch"}} <small>{{#if (mtaEq notices.length 1)}}{{localize "MTA20.Ledger.NoticesOne" n=notices.length}}{{else}}{{localize "MTA20.Ledger.NoticesOther" n=notices.length}}{{/if}}</small></h3>
   {{#if notices.length}}
   <ul class="mta-notices">
-    {{#each notices}}<li><span class="when">{{when}}</span> <b>{{actor}}</b>: {{effect}} <small>({{spheres}})</small>{{#if botch}} <span class="mta-paradox">{{localize "MTA20.Ledger.Botched"}}</span>{{/if}} {{#if scene}}{{localize "MTA20.Ledger.SeenByAt" witnesses=witnesses scene=scene}}{{else}}{{localize "MTA20.Ledger.SeenBy" witnesses=witnesses}}{{/if}} <a data-action="forget" data-t="{{t}}" data-tooltip="{{localize 'MTA20.Ledger.Forget'}}"><i class="fa-solid fa-xmark"></i></a></li>{{/each}}
+    {{#each notices}}<li><span class="when">{{when}}</span> <b>{{actor}}</b>: {{effect}} <small>({{spheres}})</small>{{#if botch}} <span class="mta-paradox">{{localize "MTA20.Ledger.Botched"}}</span>{{/if}} {{#if scene}}{{localize "MTA20.Ledger.SeenByAt" witnesses=witnesses scene=scene}}{{else}}{{localize "MTA20.Ledger.SeenBy" witnesses=witnesses}}{{/if}} <a data-action="forget" data-t="{{t}}" data-tooltip="{{localize 'MTA20.Ledger.Forget'}}" aria-label="{{localize 'MTA20.Ledger.Forget'}}"><i class="fa-solid fa-xmark"></i></a></li>{{/each}}
   </ul>
   <p class="mta-hint">{{localize "MTA20.Ledger.NoticesHint"}}</p>
   {{else}}<p class="mta-hint">{{localize "MTA20.Ledger.NoNotices"}}</p>{{/if}}

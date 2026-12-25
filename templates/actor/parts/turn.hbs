@@ -6,7 +6,7 @@
     <span class="mta-turn-pool">{{#if turn.dodges}}{{{localize "MTA20.Sheet.Turn.DesperateStatusMade" n=turn.nextDodge made=turn.dodges}}}{{else}}{{{localize "MTA20.Sheet.Turn.DesperateStatus" n=turn.nextDodge}}}{{/if}}</span>
     {{else if turn.actions.length}}
     <span class="mta-turn-pool">{{#if turn.poolMod}}{{{localize "MTA20.Sheet.Turn.PoolMod" used=turn.used pool=turn.pool lowest=turn.lowest mod=(concat '<b class="mta-turn-mod">' turn.poolModText '</b>')}}}{{else}}{{{localize "MTA20.Sheet.Turn.Pool" used=turn.used pool=turn.pool lowest=turn.lowest}}}{{/if}}
-      <a class="mta-turn-adj" data-action="turn" data-op="pool-" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolShrinkTip'}}"><i class="fa-solid fa-minus"></i></a><a class="mta-turn-adj" data-action="turn" data-op="pool+" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolGrowTip'}}"><i class="fa-solid fa-plus"></i></a></span>
+      <a class="mta-turn-adj" data-action="turn" data-op="pool-" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolShrinkTip'}}" aria-label="{{localize 'MTA20.Sheet.Turn.PoolShrinkTip'}}"><i class="fa-solid fa-minus"></i></a><a class="mta-turn-adj" data-action="turn" data-op="pool+" data-tooltip="{{localize 'MTA20.Sheet.Turn.PoolGrowTip'}}" aria-label="{{localize 'MTA20.Sheet.Turn.PoolGrowTip'}}"><i class="fa-solid fa-plus"></i></a></span>
     {{else}}
     <span class="mta-turn-pool">{{localize "MTA20.Sheet.Turn.Empty"}}</span>
     {{/if}}
@@ -28,9 +28,9 @@
       <span class="mta-turn-dice">{{{localize "MTA20.Sheet.Turn.FullPool" n=dice}}}</span>
       {{else}}
       <span class="mta-turn-dice">
-        <a data-action="turn" data-op="minus" class="{{#unless canMinus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieFewer'}}"><i class="fa-solid fa-minus"></i></a>
+        <a data-action="turn" data-op="minus" class="{{#unless canMinus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieFewer'}}" aria-label="{{localize 'MTA20.Sheet.Turn.DieFewer'}}"><i class="fa-solid fa-minus"></i></a>
         <b>{{dice}}</b>
-        <a data-action="turn" data-op="plus" class="{{#unless canPlus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieMore'}}"><i class="fa-solid fa-plus"></i></a>
+        <a data-action="turn" data-op="plus" class="{{#unless canPlus}}disabled{{/unless}}" data-tooltip="{{localize 'MTA20.Sheet.Turn.DieMore'}}" aria-label="{{localize 'MTA20.Sheet.Turn.DieMore'}}"><i class="fa-solid fa-plus"></i></a>
       </span>
       {{/if}}
       {{#if rolled}}
@@ -38,7 +38,7 @@
       {{else}}
       <label class="mta-check mta-turn-extra" data-tooltip="{{localize 'MTA20.Sheet.Turn.ExtraTip'}}"><input type="checkbox" data-turn-extra="{{id}}" {{#if extra}}checked{{/if}}/><span>{{localize "MTA20.Sheet.Turn.Time"}}</span></label>
       <a class="mta-btn mta-turn-roll" data-action="turn" data-op="roll" data-tooltip="{{#if defence}}{{localize 'MTA20.Sheet.Turn.DefendTip'}}{{else}}{{localize 'MTA20.Sheet.Turn.RollTip'}}{{/if}}"><i class="fa-solid fa-dice-d10"></i> {{#if defence}}{{localize "MTA20.Sheet.Turn.Defend"}}{{else}}{{localize "MTA20.Common.Roll"}}{{/if}}</a>
-      <a data-action="turn" data-op="remove" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-xmark"></i></a>
+      <a data-action="turn" data-op="remove" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-xmark"></i></a>
       {{/if}}
     </li>
     {{/each}}

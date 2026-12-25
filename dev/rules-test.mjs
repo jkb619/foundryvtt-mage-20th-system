@@ -1451,6 +1451,32 @@ test("every relative import in the system resolves to a file (static and dynamic
   assert.deepEqual(broken, [], `imports that point at no file:\n${broken.join("\n")}`);
 });
 
+/* ---------------- accessibility (templates, module/a11y.mjs) ---------------- */
+test("Accessibility: every icon-only button or link in the templates has an aria-label, every <img> has alt, and every label key is in en.json", async () => {
+  const fs = await import("node:fs"), path = await import("node:path"), { fileURLToPath } = await import("node:url");
+  const repo = fileURLToPath(new URL("../", import.meta.url));
+  const files = []; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".hbs")) files.push(p); } };
+  walk(path.join(repo, "templates"));
+  const missing = [], noAlt = [], badKey = []; let controls = 0;
+  const has = k => k.split(".").reduce((o, p) => o?.[p], EN) !== undefined;
+  for (const f of files) {
+    const s = fs.readFileSync(f, "utf8"), rel = path.relative(repo, f);
+    for (const m of s.matchAll(/<(a|button)\b([^>]*)>\s*(?:<i\b[^>]*><\/i>|<img\b[^>]*>)\s*<\/\1>/g)) { controls++; if (!/aria-label=/.test(m[2])) missing.push(`${rel}: ${m[0].slice(0, 100)}`); }
+    for (const m of s.matchAll(/<img\b[^>]*>/g)) if (!/\balt=/.test(m[0])) noAlt.push(`${rel}: ${m[0].slice(0, 100)}`);
+    for (const m of s.matchAll(/aria-label="\{\{localize ['"]([^'"]+)['"][^}]*\}\}"/g)) if (!has(m[1])) badKey.push(`${rel}: ${m[1]}`);
+  }
+  assert.ok(controls > 80, `only ${controls} icon-only controls found`);
+  assert.deepEqual(missing, [], `icon-only controls with no aria-label:\n${missing.join("\n")}`);
+  assert.deepEqual(noAlt, [], `images with no alt:\n${noAlt.join("\n")}`);
+  assert.deepEqual(badKey, [], `aria-label keys missing from en.json:\n${badKey.join("\n")}`);
+});
+
+test("Accessibility: the dot readout and the a11y keys are in en.json", () => {
+  for (const k of ["DotValue", "DieHit", "DieOne", "DieTen", "DieMiss", "DieAuto", "Dice", "WheelBox", "WheelQuint", "WheelParadox", "WheelEmpty", "AddRow", "OpenReference"])
+    assert.ok(EN.MTA20.A11y?.[k], `MTA20.A11y.${k}`);
+  assert.match(EN.MTA20.A11y.DotValue, /\{label\}.*\{value\}.*\{max\}/);
+});
+
 /* ---------------- help (module/help/pages.mjs, module/help/help.mjs): the pages can't go stale ---------------- */
 const HelpP = await import("../module/help/pages.mjs");
 const HelpH = await import("../module/help/help.mjs");

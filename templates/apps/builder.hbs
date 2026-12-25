@@ -56,9 +56,9 @@
           <div class="mta-trait"><span class="mta-trait-name">{{label}}</span>{{#if showSpec}}<input class="mta-spec" type="text" data-bind="specs.{{key}}" value="{{spec}}" placeholder="{{localize 'MTA20.Builder.F.Specialty'}}"/>{{else}}<span></span>{{/if}}{{mtaBDots value 5 (concat "abilities." key)}}</div>
           {{/each}}
           {{#each secondary}}
-          <div class="mta-trait mta-secondary"><span class="mta-trait-name">{{name}}</span><span></span>{{mtaBDots value 5 (concat "secondary." i ".value")}}<a class="mta-row-ctl" data-action="remove" data-list="secondary" data-index="{{i}}"><i class="fa-solid fa-trash"></i></a></div>
+          <div class="mta-trait mta-secondary"><span class="mta-trait-name">{{name}}</span><span></span>{{mtaBDots value 5 (concat "secondary." i ".value")}}<a class="mta-row-ctl" data-action="remove" data-list="secondary" data-index="{{i}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>
           {{/each}}
-          <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.SecondaryPlaceholder' group=label}}"/><a class="mta-btn small" data-action="addSecondary" data-group="{{g}}"><i class="fa-solid fa-plus"></i></a></div>
+          <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.SecondaryPlaceholder' group=label}}"/><a class="mta-btn small" data-action="addSecondary" data-group="{{g}}" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
         </div>
         {{/each}}
       </div>
@@ -69,22 +69,22 @@
       <h2 class="mta-step-title">{{localize "MTA20.Builder.Step.Advantages"}} <small>{{localize "MTA20.Builder.H.AdvantagesSub" n=template.backgrounds max=template.flawMax}}</small></h2>
       <div class="mta-columns two">
         <div class="mta-panel mta-drop" data-drop="backgrounds">
-          <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Backgrounds"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-traits" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenTraits'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
-          {{#each spec.backgrounds}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "backgrounds." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="backgrounds" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-          <div class="mta-add-row"><select data-name><option value="">{{localize "MTA20.Builder.F.AddBackground"}}</option>{{#each backgroundNames}}<option>{{this}}</option>{{/each}}</select><a class="mta-btn small" data-action="addCustom" data-list="backgrounds"><i class="fa-solid fa-plus"></i></a></div>
+          <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Backgrounds"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-traits" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenTraits'}}" aria-label="{{localize 'MTA20.Builder.Tip.OpenTraits'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+          {{#each spec.backgrounds}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "backgrounds." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="backgrounds" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+          <div class="mta-add-row"><select data-name><option value="">{{localize "MTA20.Builder.F.AddBackground"}}</option>{{#each backgroundNames}}<option>{{this}}</option>{{/each}}</select><a class="mta-btn small" data-action="addCustom" data-list="backgrounds" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
           <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Backgrounds"}}</p>
         </div>
         <div>
           <div class="mta-panel mta-drop" data-drop="merits">
             <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Merits"}}</h3>
-            {{#each spec.merits}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="merits.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="merits" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomMerit'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="merits"><i class="fa-solid fa-plus"></i></a></div>
+            {{#each spec.merits}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="merits.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="merits" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomMerit'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="merits" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
             <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Merits"}}</p>
           </div>
           <div class="mta-panel mta-drop" data-drop="flaws">
             <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Flaws"}}</h3>
-            {{#each spec.flaws}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="flaws.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="flaws" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomFlaw'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="flaws"><i class="fa-solid fa-plus"></i></a></div>
+            {{#each spec.flaws}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="flaws.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="flaws" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+            <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomFlaw'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="flaws" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
             <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Flaws"}}</p>
           </div>
         </div>
@@ -105,8 +105,8 @@
       {{else}}
       <h2 class="mta-step-title">{{localize "MTA20.Builder.H.Numina"}} <small>{{localize "MTA20.Builder.H.NuminaSub" n=template.paths}}</small></h2>
       <div class="mta-panel">
-        {{#each spec.paths}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "paths." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="paths" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.PathPlaceholder'}}"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths"><i class="fa-solid fa-plus"></i></a></div>
+        {{#each spec.paths}}<div class="mta-list-row"><span>{{name}}</span>{{mtaBDots value 5 (concat "paths." @index ".value") min=1}}<a class="mta-row-ctl" data-action="remove" data-list="paths" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.PathPlaceholder'}}"/><input type="number" data-value value="1" min="1" max="5"/><a class="mta-btn small" data-action="addCustom" data-list="paths" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
         <p class="mta-hint">{{{localize "MTA20.Builder.Hint.Numina"}}}</p>
       </div>
       {{/if}}
@@ -116,22 +116,22 @@
       <h2 class="mta-step-title">{{#if isMage}}{{{localize "MTA20.Builder.H.FocusRotesGear"}}}{{else}}{{{localize "MTA20.Builder.H.StoryGear"}}}{{/if}}</h2>
       {{#if isMage}}
       <div class="mta-panel mta-drop" data-drop="focus">
-        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Focus"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-focus" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenFocus'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Focus"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-focus" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenFocus'}}" aria-label="{{localize 'MTA20.Builder.Tip.OpenFocus'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
         <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{{localize "MTA20.Builder.Drop.Focus"}}}</p>
         <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Paradigm"}}</span><textarea data-bind="focus.paradigm" rows="2">{{spec.focus.paradigm}}</textarea></label>
         <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Practice"}}</span><input type="text" data-bind="focus.practice" value="{{spec.focus.practice}}"/></label>
         <label class="mta-stack"><span>{{localize "MTA20.Builder.F.Instruments"}}</span><textarea data-bind="focus.instruments" rows="2">{{spec.focus.instruments}}</textarea></label>
       </div>
       <div class="mta-panel mta-drop" data-drop="rotes">
-        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Rotes"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-rotes" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenRotes'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
-        {{#each spec.rotes}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="rotes" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+        <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Rotes"}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-rotes" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenRotes'}}" aria-label="{{localize 'MTA20.Builder.Tip.OpenRotes'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        {{#each spec.rotes}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="rotes" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
         <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Rotes"}}</p>
       </div>
       {{/if}}
       <div class="mta-panel mta-drop" data-drop="gear">
-        <h3 class="mta-panel-title">{{{localize "MTA20.Builder.P.Gear"}}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-equipment" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenEquipment'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
-        {{#each spec.gear}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="gear" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.OtherItem'}}"/><a class="mta-btn small" data-action="addCustom" data-list="gear"><i class="fa-solid fa-plus"></i></a></div>
+        <h3 class="mta-panel-title">{{{localize "MTA20.Builder.P.Gear"}}}{{#if hasCompendium}}<a class="mta-add-head" data-action="openPack" data-pack="mta-compendium.m20-equipment" data-tooltip="{{localize 'MTA20.Builder.Tip.OpenEquipment'}}" aria-label="{{localize 'MTA20.Builder.Tip.OpenEquipment'}}"><i class="fa-solid fa-book-atlas"></i></a>{{/if}}</h3>
+        {{#each spec.gear}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="gear" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.OtherItem'}}"/><a class="mta-btn small" data-action="addCustom" data-list="gear" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
         <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Gear"}}</p>
       </div>
       <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Biography"}}</h3><textarea data-bind="biography" rows="6">{{spec.biography}}</textarea></div>
@@ -147,8 +147,8 @@
       <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Essence"}}</h3><input type="number" data-bind="spirit.essence" value="{{spec.spirit.essence}}" min="1" max="200"/></div>
       <div class="mta-panel mta-drop" data-drop="charms">
         <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Charms"}}</h3>
-        {{#each spec.spirit.charms}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="spirit.charms" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
-        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CharmPlaceholder'}}"/><a class="mta-btn small" data-action="addCustom" data-list="spirit.charms"><i class="fa-solid fa-plus"></i></a></div>
+        {{#each spec.spirit.charms}}<div class="mta-list-row"><span>{{name}}</span><a class="mta-row-ctl" data-action="remove" data-list="spirit.charms" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
+        <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CharmPlaceholder'}}"/><a class="mta-btn small" data-action="addCustom" data-list="spirit.charms" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
         <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Charms"}}</p>
       </div>
       <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Common.Description"}}</h3><textarea data-bind="biography" rows="5">{{spec.biography}}</textarea></div>

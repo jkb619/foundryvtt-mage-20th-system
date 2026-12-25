@@ -26,8 +26,8 @@
         </div>
       </div>
       <div class="mta-wheel-controls">
-        <span>{{localize "MTA20.Sheet.Magick.Q"}}</span><a data-action="wheel" data-op="q-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="q+"><i class="fa-solid fa-plus"></i></a>
-        <span>{{localize "MTA20.Sheet.Magick.P"}}</span><a data-action="wheel" data-op="p-"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="p+"><i class="fa-solid fa-plus"></i></a>
+        <span>{{localize "MTA20.Sheet.Magick.Q"}}</span><a data-action="wheel" data-op="q-" aria-label="{{localize 'MTA20.A11y.QuintMinus'}}"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="q+" aria-label="{{localize 'MTA20.A11y.QuintPlus'}}"><i class="fa-solid fa-plus"></i></a>
+        <span>{{localize "MTA20.Sheet.Magick.P"}}</span><a data-action="wheel" data-op="p-" aria-label="{{localize 'MTA20.A11y.ParadoxMinus'}}"><i class="fa-solid fa-minus"></i></a><a data-action="wheel" data-op="p+" aria-label="{{localize 'MTA20.A11y.ParadoxPlus'}}"><i class="fa-solid fa-plus"></i></a>
         <label>{{localize "MTA20.Sheet.Magick.Permanent"}} <input type="number" name="system.wheel.permanent" value="{{system.wheel.permanent}}" min="0" max="20"/></label>
       </div>
       <button type="button" class="mta-btn mta-danger" data-action="backlash"><i class="fa-solid fa-burst"></i> {{localize "MTA20.Sheet.Magick.RollBacklash"}}</button>
@@ -60,7 +60,7 @@
         <input type="text" name="system.resonance.{{@index}}.name" value="{{name}}" placeholder="{{localize 'MTA20.Sheet.Magick.ResonancePlaceholder'}}"/>
         <select name="system.resonance.{{@index}}.kind">{{selectOptions ../resonanceKinds selected=kind}}</select>
         {{mtaDots value 5 (concat "system.resonance." @index ".value")}}
-        <a class="mta-row-ctl" data-action="resonance" data-op="del" data-index="{{@index}}"><i class="fa-solid fa-trash"></i></a>
+        <a class="mta-row-ctl" data-action="resonance" data-op="del" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a>
       </div>
       {{/each}}
       <a class="mta-add" data-action="resonance" data-op="add"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Sheet.Magick.Resonance"}}</a>
@@ -69,7 +69,7 @@
   {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Rotes" type="rote" list=items.rotes use="MTA20.Sheet.List.UseCast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
   {{#if improvised.length}}
   <div class="mta-panel mta-item-list mta-improv-list">
-    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Improvised"}} <a class="mta-improv-all" data-action="improvAll" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovisedAllTip'}}"><i class="fa-solid fa-book"></i></a></h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Improvised"}} <a class="mta-improv-all" data-action="improvAll" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovisedAllTip'}}" aria-label="{{localize 'MTA20.Sheet.Magick.ImprovisedAllTip'}}"><i class="fa-solid fa-book"></i></a></h3>
     <ol class="mta-items">
       {{#each improvised}}
       <li class="mta-item" data-improv-id="{{id}}">
@@ -77,8 +77,8 @@
         <span class="mta-item-main"><a class="mta-item-name" data-action="improvCast" data-tooltip="{{localize 'MTA20.Sheet.Magick.CastAgainShift'}}">{{title}}</a>{{#if summary}}<span class="mta-item-detail">{{summary}}</span>{{/if}}</span>
         <span class="mta-item-meta" data-tooltip="{{tip}}">{{sphereText}} · <span class="mta-rote-style {{#if vulgar}}vulgar{{/if}}">{{styleLabel}}</span></span>
         <span class="mta-item-ctls">
-          <a data-action="improvCast" data-tooltip="{{localize 'MTA20.Sheet.Magick.CastAgain'}}"><i class="fa-solid fa-rotate-right"></i></a>
-          <a data-action="improvForget" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovForgetTip'}}"><i class="fa-solid fa-trash"></i></a>
+          <a data-action="improvCast" data-tooltip="{{localize 'MTA20.Sheet.Magick.CastAgain'}}" aria-label="{{localize 'MTA20.Sheet.Magick.CastAgain'}}"><i class="fa-solid fa-rotate-right"></i></a>
+          <a data-action="improvForget" data-tooltip="{{localize 'MTA20.Sheet.Magick.ImprovForgetTip'}}" aria-label="{{localize 'MTA20.Sheet.Magick.ImprovForgetTip'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </li>
       {{/each}}

@@ -10,7 +10,7 @@
     {{#if provider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
-        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
@@ -59,7 +59,7 @@
     {{#if imageProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
-        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}{{localize "MTA20.AI.Settings.UseTextKey"}}{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}{{localize "MTA20.AI.Settings.UseTextKey"}}{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">
@@ -91,9 +91,9 @@
       {{#each voiceKeys}}
       <tr>
         <td>{{label}}{{#if ready}} <i class="fa-solid fa-check" data-tooltip="{{localize "MTA20.AI.Settings.Ready"}}"></i>{{/if}}</td>
-        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}{{localize "MTA20.AI.Settings.UsesKeyAbove"}}{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></td>
+        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}{{localize "MTA20.AI.Settings.UsesKeyAbove"}}{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></td>
         <td>{{#if hasModel}}<input type="text" name="aiVoiceModel_{{id}}" value="{{model}}" placeholder="{{modelPlaceholder}}"/>{{/if}}</td>
-        <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}"><i class="fa-solid fa-rotate"></i></button></td>
+        <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}" aria-label="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}"><i class="fa-solid fa-rotate"></i></button></td>
       </tr>
       {{/each}}
       </tbody>
@@ -154,7 +154,7 @@
     {{else}}{{#if isGM}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.SyrinscapeToken"}}
-        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="{{localize "MTA20.AI.Settings.SyrinscapeTokenPlaceholder"}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="{{localize "MTA20.AI.Settings.SyrinscapeTokenPlaceholder"}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
       <button type="button" class="mta-btn" data-action="syrinscapeTest"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestButton"}}</button>
     </div>
@@ -197,7 +197,7 @@
     {{#if videoProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
-        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}{{localize "MTA20.AI.Settings.UseSameCompanyKey"}}{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}{{localize "MTA20.AI.Settings.UseSameCompanyKey"}}{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
     <div class="mta-form-row">

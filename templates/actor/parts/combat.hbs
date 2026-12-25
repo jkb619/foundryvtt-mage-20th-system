@@ -4,7 +4,7 @@
     <div class="mta-panel">
       <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Combat.Reference"}}</h3>
       <dl class="mta-stats">
-        <dt>{{localize "MTA20.Sheet.Combat.InitiativeRating"}}</dt><dd>{{initiativeRating}} <a data-action="initiative" class="mta-mini" data-tooltip="{{localize 'MTA20.Common.Roll'}}"><i class="fa-solid fa-dice-d10"></i></a></dd>
+        <dt>{{localize "MTA20.Sheet.Combat.InitiativeRating"}}</dt><dd>{{initiativeRating}} <a data-action="initiative" class="mta-mini" data-tooltip="{{localize 'MTA20.Common.Roll'}}" aria-label="{{localize 'MTA20.Common.Roll'}}"><i class="fa-solid fa-dice-d10"></i></a></dd>
         {{#unless isSpirit}}
         <dt>{{localize "MTA20.Sheet.Combat.SoakBashing"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=soak.bashing}}</dd>
         <dt>{{localize "MTA20.Sheet.Combat.SoakLethal"}}</dt><dd>{{localize "MTA20.Sheet.Combat.Dice" n=soak.lethal}}</dd>

@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Mage: The Ascension (M20) — narrow screens and accessibility.
+   Desktop windows at their usual sizes look the same: the narrow layout starts only when a window's content is
+   under 480px wide (a phone, or a window you shrink or pop out small), and the full-screen fit only on a screen
+   under 600px wide. Window widths are container queries, so a window detached to another monitor follows its own size.
+   ========================================================================== */
+
+/* ---------- Visible keyboard focus (all sizes) ---------- */
+.mta20 :focus-visible,
+.chat-message .mta-card :focus-visible {
+  outline: 2px solid #ffd166; outline-offset: 2px; border-radius: 3px;
+  box-shadow: 0 0 0 4px rgba(13, 6, 22, 0.85);
+}
+.mta20 .mta-dots:focus-visible, .mta20 .mta-boxes:focus-visible { outline-offset: 3px; }
+.mta20 [role="button"] { cursor: var(--cursor-pointer, pointer); }
+
+/* ---------- Meaning not by colour alone (all sizes) ---------- */
+/* Dice: successes are underlined, ones struck through, besides their colour. */
+.mta-die.hit, .mta-die.ten { text-decoration: underline 2px; text-underline-offset: 2px; }
+.mta-die.one { text-decoration: line-through 2px; }
+/* The wheel: Paradox boxes carry a cross, Quintessence a dot. */
+
+.mta-wbox.q::after, .mta-wbox.p::after, .mta-wbox.pp::after {
+  position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; pointer-events: none;
+}
+.mta-wbox.q::after { content: "•"; color: #0d1d33; }
+.mta-wbox.p::after, .mta-wbox.pp::after { content: "×"; color: #fff; text-shadow: 0 0 2px #000; }
+
+/* Screen-reader-only text. */
+.mta-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- Every mta20 window is a size container ---------- */
+.application.mta20 { container: mta-window / inline-size; }
+
+@container mta-window (max-width: 480px) {
+  /* No sideways scrolling. */
+  .mta-tab-body, .mta-roll-form, .mta20-help-page, form { overflow-x: hidden; }
+  .mta-tab-body { padding: 8px 10px 20px; }
+  /* A narrow sheet scrolls as one page (header, tabs, then the tab), not just the tab under a tall header. */
+  .mta-sheet .window-content { overflow-y: auto; }
+  .mta-sheet .window-content > * { flex: none; }
+  .mta-sheet .mta-tab-body { overflow-y: visible; }
+  .mta-tab-body *, .mta-roll-form * { min-width: 0; }
+
+  /* Header: portrait, name and trackers stack. */
+  .mta-header { grid-template-columns: 1fr; gap: 8px; padding: 10px 12px 8px; justify-items: stretch; }
+  .mta-portrait-frame { width: 84px; height: 84px; justify-self: center; }
+  .mta-identity { grid-template-columns: 1fr 1fr; }
+  .mta-header-trackers { flex-direction: row; flex-wrap: wrap; }
+  .mta-header-trackers > * { flex: 1 1 100%; }
+  .mta-header-trackers .mta-dots, .mta-header-trackers .mta-boxes { flex-wrap: wrap; justify-content: center; }
+
+  /* Tabs wrap onto two lines, icons kept. */
+  .mta-tabs { flex-wrap: wrap; padding: 0 4px; }
+  .mta-tabs .mta-tab { padding: 10px 8px 8px; min-height: 44px; letter-spacing: 0.08em; flex: 1 1 auto; justify-content: center; }
+
+  /* Columns become one. */
+  .mta-columns.three, .mta-columns.two, .mta-spheres, .mta-magick-top, .mta-fields, .mta-sphere-grid,
+  .mta-mod-grid, .mta-builder-grid { grid-template-columns: 1fr; }
+  .mta-sphere-inputs { grid-template-columns: 1fr 1fr; }
+  .mta-magick-summary { grid-template-columns: repeat(3, 1fr); }
+  .mta-section-title span { font-size: 17px; padding: 0 16px; }
+
+  /* A trait: name and specialty on one line, the dots below with room for fingers. */
+  .mta-trait, .mta-tab-body .mta-trait:has(> .mta-spec-wrap), .mta-secondary {
+    grid-template-columns: 1fr minmax(70px, 40%); grid-auto-rows: auto; row-gap: 2px; padding: 2px 0;
+  }
+  .mta-trait > .mta-dots { grid-column: 1 / -1; }
+  .mta-secondary .mta-row-ctls { grid-column: 1 / -1; justify-self: end; }
+  .mta-resonance { grid-template-columns: 1fr 1fr; }
+  .mta-item { grid-template-columns: 28px 1fr auto; }
+  .mta-health-track li { grid-template-columns: 1fr 30px 44px; }
+
+  /* Touch targets: about 44px for every dot, box and small control. */
+  .mta-dots, .mta-boxes { gap: 0; flex-wrap: wrap; }
+  .mta-dot, .mta-box {
+    width: 22px; height: 22px; margin: 11px; box-sizing: border-box;
+  }
+  /* Ten-dot rows (Arete, traits above 5) break after the fifth dot: two rows of five, same size. */
+  .mta-dot.high, .mta-trait .mta-dots.wide .mta-dot, .mta-trait .mta-dots.wide .mta-dot.high { width: 22px; height: 22px; margin: 11px; }
+  .mta-dot-gap, .mta-trait .mta-dots.wide .mta-dot-gap { flex-basis: 100%; width: auto; height: 0; }
+  .mta-dot:hover { transform: none; }
+  .mta-row-ctl, .mta-mini-buttons a, .mta-ref-inline, a[data-action="wheel"], a[data-action="spirit"],
+  a[data-action="willpower"], a[data-action="paradox"] {
+    display: inline-grid; place-items: center; min-width: 44px; min-height: 44px;
+  }
+  .mta20 .mta-btn, .mta20 button { min-height: 44px; }
+  .mta20 .mta-btn.small { min-height: 36px; font-size: 12px; padding: 4px 10px; }
+  .mta-check { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+
+  /* Casting and dice dialogs: one field per line. */
+  .mta-form-row { flex-wrap: wrap; display: flex; gap: 6px; }
+  .mta-form-row > * { flex: 1 1 100%; }
+  .mta-form-row.checks > * { flex: 1 1 45%; }
+  .mta-form-row input:not([type=checkbox]):not([type=radio]), .mta-form-row select { min-height: 40px; width: 100%; }
+  .mta-fieldset { padding: 6px 8px; }
+  .mta-stats, .mta-stats.mta-cast-ref { grid-template-columns: 1fr auto; }
+
+  /* Help pages. */
+  .mta20-help-nav input[type=search] { flex: 1 1 100%; }
+  .mta20-help-nav .mta-btn.small { min-height: 40px; }
+  .mta20-help-page { font-size: 15px; line-height: 1.5; word-break: break-word; }
+  .mta20-help-page table { display: block; overflow-x: auto; }
+
+  /* Generic tables and long words. */
+  table { max-width: 100%; }
+  img { max-width: 100%; height: auto; }
+}
+
+/* ---------- Chat cards fit the narrow chat sidebar ---------- */
+.chat-message .mta-card { overflow-wrap: anywhere; }
+.chat-message .mta-card .mta-dice { flex-wrap: wrap; }
+.chat-message .mta-card img { max-width: 100%; height: auto; }
+.chat-message .mta-card .mta-card-params { flex-wrap: wrap; }
+
+/* ---------- A phone screen: windows fill it ---------- */
+@media (max-width: 600px) {
+  .application.mta20:not(.minimized) {
+    left: 0 !important; top: 0 !important; width: 100vw !important; max-width: 100vw !important;
+    height: 100dvh !important; max-height: 100dvh !important; border-radius: 0;
+  }
+  .application.mta20 .window-header { min-height: 44px; }
+  .application.mta20 .window-header .header-control { min-width: 44px; min-height: 44px; }
+  .chat-message .mta-card .mta-die { min-width: 30px; min-height: 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mta-dot, .mta-box { transition: none; }
+}
+
+/* ---------- Contrast (WCAG AA, 4.5:1 for text) ---------- */
+/* The faintest text was 4.2:1 on the sheet's night background; now about 5:1. */
+.mta20, .chat-message .mta-card { --mta-faint: #8f7dab; }
+body.mta20-victorian .mta20, body.mta20-victorian .chat-message .mta-card { --mta-faint: #a28c60; }
+/* Dice numerals: ones and automatic successes were gold on a light face (2–3:1); the faces are deeper now. */
+.mta-die.one { color: #ffe9a8; background: linear-gradient(160deg, #c8344e, #5a0a1a); }
+.mta-die.auto { color: #ffe9a8; background: linear-gradient(160deg, #4f86c4, #1d3d6a); }
+.mta-die.hit::before { background: linear-gradient(160deg, #7d50b8, #42206c); }

@@ -32,8 +32,8 @@
         <span class="mta-spec-wrap"><span class="mta-spec-static">{{system.spec}}</span>{{mtaSpecFlag system.spec system.value}}</span>
         {{mtaDots system.value 5 (concat "items." id ".system.value")}}
         <span class="mta-row-ctls">
-          <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
-          <a class="mta-row-ctl" data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a>
+          <a class="mta-row-ctl" data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+          <a class="mta-row-ctl" data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Delete'}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </div>
       {{/each}}

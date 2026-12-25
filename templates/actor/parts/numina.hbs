@@ -1,7 +1,7 @@
 <section class="tab mta-numina {{tabs.numina.cssClass}}" data-group="primary" data-tab="numina">
   <div class="mta-panel mta-sorc-casting">
     <h3 class="mta-panel-title"><span class="mta-sorc-badge">{{localize "MTA20.Sheet.Numina.Badge"}}</span> {{localize "MTA20.Sheet.Numina.Title"}}
-      <a class="mta-ref-link" data-reference="sorcerer" data-tooltip="{{localize 'MTA20.Sheet.Numina.RulesTip'}}"><i class="fa-solid fa-book-open"></i></a></h3>
+      <a class="mta-ref-link" data-reference="sorcerer" data-tooltip="{{localize 'MTA20.Sheet.Numina.RulesTip'}}" aria-label="{{localize 'MTA20.Sheet.Numina.RulesTip'}}"><i class="fa-solid fa-book-open"></i></a></h3>
     <div class="mta-form-row">
       <label>{{localize "MTA20.Sheet.Numina.Style"}}
         <select name="system.style">{{selectOptions sorc.styles selected=system.style}}</select>
@@ -21,7 +21,7 @@
 
   {{#if sorc.hedge}}
   <div class="mta-panel mta-item-list mta-sorc-paths">
-    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Numina.Paths"}} <a class="mta-add-head" data-action="itemCreate" data-type="path" data-tooltip="{{localize 'MTA20.Sheet.Numina.AddPath'}}"><i class="fa-solid fa-plus"></i></a></h3>
+    <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Numina.Paths"}} <a class="mta-add-head" data-action="itemCreate" data-type="path" data-tooltip="{{localize 'MTA20.Sheet.Numina.AddPath'}}" aria-label="{{localize 'MTA20.Sheet.Numina.AddPath'}}"><i class="fa-solid fa-plus"></i></a></h3>
     {{#each sorc.paths}}
     <div class="mta-sorc-path" data-item-id="{{item.id}}">
       <div class="mta-sorc-path-row">
@@ -33,11 +33,11 @@
         </span>
         {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
         <span class="mta-item-ctls">
-          {{#if item.system.spells}}<a data-action="sorcCast" data-tooltip="{{localize 'MTA20.Sheet.Numina.CastSpell'}}"><i class="fa-solid fa-wand-sparkles"></i></a>{{/if}}
-          {{#if @root.aiText}}<a data-action="sorcNewRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}"><i class="fa-solid fa-scroll"></i></a>{{/if}}
-          <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
-          <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
-          <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
+          {{#if item.system.spells}}<a data-action="sorcCast" data-tooltip="{{localize 'MTA20.Sheet.Numina.CastSpell'}}" aria-label="{{localize 'MTA20.Sheet.Numina.CastSpell'}}"><i class="fa-solid fa-wand-sparkles"></i></a>{{/if}}
+          {{#if @root.aiText}}<a data-action="sorcNewRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}" aria-label="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}"><i class="fa-solid fa-scroll"></i></a>{{/if}}
+          <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}" aria-label="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
+          <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+          <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </div>
       {{#if known.length}}
@@ -48,8 +48,8 @@
           <a class="mta-item-name" data-action="sorcKnown" data-tooltip="{{aspects}}{{#if intent}}: {{intent}}{{/if}}"><i class="fa-solid fa-bookmark"></i> {{name}}</a>
           <span class="mta-item-detail">{{aspects}}</span>
           <span class="mta-item-ctls">
-            <a data-action="sorcKnown" data-tooltip="{{localize 'MTA20.Sheet.Numina.CastIt'}}"><i class="fa-solid fa-wand-sparkles"></i></a>
-            <a data-action="sorcForget" data-tooltip="{{localize 'MTA20.Sheet.Numina.ForgetSpell'}}"><i class="fa-solid fa-trash"></i></a>
+            <a data-action="sorcKnown" data-tooltip="{{localize 'MTA20.Sheet.Numina.CastIt'}}" aria-label="{{localize 'MTA20.Sheet.Numina.CastIt'}}"><i class="fa-solid fa-wand-sparkles"></i></a>
+            <a data-action="sorcForget" data-tooltip="{{localize 'MTA20.Sheet.Numina.ForgetSpell'}}" aria-label="{{localize 'MTA20.Sheet.Numina.ForgetSpell'}}"><i class="fa-solid fa-trash"></i></a>
           </span>
         </li>
         {{/each}}
@@ -63,9 +63,9 @@
           <a class="mta-item-name" data-action="sorcRitual" data-tooltip-html="{{tip}}" data-tooltip-direction="RIGHT">{{name}}</a>
           <span class="mta-item-detail">{{system.effect}}</span>
           <span class="mta-item-ctls">
-            <a data-action="sorcRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.Perform'}}"><i class="fa-solid fa-hourglass-half"></i></a>
-            <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
-            <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
+            <a data-action="sorcRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.Perform'}}" aria-label="{{localize 'MTA20.Sheet.Numina.Perform'}}"><i class="fa-solid fa-hourglass-half"></i></a>
+            <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+            <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
           </span>
         </li>
         {{/each}}
@@ -76,7 +76,7 @@
     {{#if sorc.loose.length}}
     <p class="mta-hint">{{localize "MTA20.Sheet.Numina.LooseRituals"}}</p>
     <ol class="mta-sorc-rituals">{{#each sorc.loose}}<li class="mta-item" data-item-id="{{id}}"><span class="mta-sorc-ritual-level">{{system.level}}</span><a class="mta-item-name" data-action="itemEdit">{{name}}</a><span class="mta-item-detail">{{system.path}}</span>
-      <span class="mta-item-ctls"><a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a></span></li>{{/each}}</ol>
+      <span class="mta-item-ctls"><a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a></span></li>{{/each}}</ol>
     {{/if}}
     <p class="mta-ritual-add"><a data-action="itemCreate" data-type="ritual"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Sheet.Numina.AddRitual"}}</a></p>
   </div>
@@ -89,8 +89,8 @@
       <li class="mta-item" data-hung="{{id}}">
         <span class="mta-item-main"><b>{{name}}</b><span class="mta-item-detail">{{path}} · {{localize "MTA20.Sheet.Numina.Level" n=level}} · {{localize "MTA20.Sheet.Numina.Successes" n=successes}}{{#if note}} · {{note}}{{/if}}</span></span>
         <span class="mta-item-ctls">
-          <a data-action="sorcRelease" data-tooltip="{{localize 'MTA20.Sheet.Numina.ReleaseTip'}}"><i class="fa-solid fa-bolt"></i></a>
-          <a data-action="sorcDrop" data-tooltip="{{localize 'MTA20.Sheet.Numina.DropTip'}}"><i class="fa-solid fa-xmark"></i></a>
+          <a data-action="sorcRelease" data-tooltip="{{localize 'MTA20.Sheet.Numina.ReleaseTip'}}" aria-label="{{localize 'MTA20.Sheet.Numina.ReleaseTip'}}"><i class="fa-solid fa-bolt"></i></a>
+          <a data-action="sorcDrop" data-tooltip="{{localize 'MTA20.Sheet.Numina.DropTip'}}" aria-label="{{localize 'MTA20.Sheet.Numina.DropTip'}}"><i class="fa-solid fa-xmark"></i></a>
         </span>
       </li>
       {{/each}}
@@ -102,7 +102,7 @@
   {{#if sorc.psychic}}
   <div class="mta-panel mta-item-list mta-sorc-phenomena">
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Numina.Phenomena"}} <span class="mta-hint">{{localize "MTA20.Sheet.Numina.PhenomenaCap" n=sorc.psyCap wp=system.willpower.max}}</span>
-      <a class="mta-add-head" data-action="itemCreate" data-type="phenomenon" data-tooltip="{{localize 'MTA20.Sheet.Numina.AddPhenomenon'}}"><i class="fa-solid fa-plus"></i></a></h3>
+      <a class="mta-add-head" data-action="itemCreate" data-type="phenomenon" data-tooltip="{{localize 'MTA20.Sheet.Numina.AddPhenomenon'}}" aria-label="{{localize 'MTA20.Sheet.Numina.AddPhenomenon'}}"><i class="fa-solid fa-plus"></i></a></h3>
     {{#each sorc.phenomena}}
     <div class="mta-sorc-path-row" data-item-id="{{item.id}}">
       <img src="{{item.img}}" alt="" class="mta-item-img"/>
@@ -112,10 +112,10 @@
       </span>
       {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
       <span class="mta-item-ctls">
-        <a data-action="sorcPsychic" data-tooltip="{{localize 'MTA20.Sheet.List.Use'}}"><i class="fa-solid fa-eye"></i></a>
-        <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
-        <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
-        <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
+        <a data-action="sorcPsychic" data-tooltip="{{localize 'MTA20.Sheet.List.Use'}}" aria-label="{{localize 'MTA20.Sheet.List.Use'}}"><i class="fa-solid fa-eye"></i></a>
+        <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}" aria-label="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
+        <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
+        <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
       </span>
     </div>
     {{else}}<p class="mta-empty">{{localize "MTA20.Sheet.Numina.NoPhenomena"}}</p>{{/each}}
@@ -132,10 +132,10 @@
         <span class="mta-item-main"><a class="mta-item-name" data-action="itemEdit">{{name}}</a>
           <span class="mta-item-detail">{{#if (eq system.kind "stored")}}{{#if system.stored.path}}{{localize "MTA20.Sheet.Numina.StoredSpell" name=system.stored.name path=system.stored.path level=system.stored.level n=system.stored.successes}}{{#if system.stored.trigger}} · {{localize "MTA20.Sheet.Numina.Trigger" trigger=system.stored.trigger}}{{/if}}{{else}}{{localize "MTA20.Sheet.Numina.Empty"}}{{/if}}{{else}}{{system.effect}}{{#if (eq system.kind "potion")}} · {{localize "MTA20.Sheet.Numina.Doses" n=system.uses}}{{/if}}{{/if}}</span></span>
         <span class="mta-item-ctls">
-          {{#if (eq system.kind "stored")}}{{#if system.stored.path}}<a data-action="sorcReleaseStored" data-tooltip="{{localize 'MTA20.Sheet.Numina.ReleaseStoredTip'}}"><i class="fa-solid fa-bolt"></i></a>{{/if}}{{/if}}
-          {{#if (eq system.kind "potion")}}<a data-action="sorcUseDose" data-tooltip="{{localize 'MTA20.Sheet.Numina.UseDose'}}"><i class="fa-solid fa-flask"></i></a>{{/if}}
-          <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
-          <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
+          {{#if (eq system.kind "stored")}}{{#if system.stored.path}}<a data-action="sorcReleaseStored" data-tooltip="{{localize 'MTA20.Sheet.Numina.ReleaseStoredTip'}}" aria-label="{{localize 'MTA20.Sheet.Numina.ReleaseStoredTip'}}"><i class="fa-solid fa-bolt"></i></a>{{/if}}{{/if}}
+          {{#if (eq system.kind "potion")}}<a data-action="sorcUseDose" data-tooltip="{{localize 'MTA20.Sheet.Numina.UseDose'}}" aria-label="{{localize 'MTA20.Sheet.Numina.UseDose'}}"><i class="fa-solid fa-flask"></i></a>{{/if}}
+          <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}" aria-label="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
+          <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>
         </span>
       </li>
       {{/each}}

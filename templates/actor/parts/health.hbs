@@ -10,7 +10,7 @@
     <a data-action="damage" data-op="bashing" data-tooltip="{{localize 'MTA20.Sheet.Health.TakeBashing'}}"><span class="mta-hbox bashing">╱</span></a>
     <a data-action="damage" data-op="lethal" data-tooltip="{{localize 'MTA20.Sheet.Health.TakeLethal'}}"><span class="mta-hbox lethal">✕</span></a>
     <a data-action="damage" data-op="aggravated" data-tooltip="{{localize 'MTA20.Sheet.Health.TakeAggravated'}}"><span class="mta-hbox aggravated">✱</span></a>
-    <a data-action="damage" data-op="heal" data-tooltip="{{localize 'MTA20.Sheet.Health.HealTip'}}"><i class="fa-solid fa-hand-holding-medical"></i></a>
+    <a data-action="damage" data-op="heal" data-tooltip="{{localize 'MTA20.Sheet.Health.HealTip'}}" aria-label="{{localize 'MTA20.Sheet.Health.HealTip'}}"><i class="fa-solid fa-hand-holding-medical"></i></a>
     <a data-action="damage" data-op="prompt" data-tooltip="{{localize 'MTA20.Sheet.Health.SoakTip'}}"><i class="fa-solid fa-shield-halved"></i> {{localize "MTA20.Sheet.Health.Soak"}}</a>
   </div>
   {{#if system.health.healText}}<p class="mta-hint mta-heal-time">{{system.health.healText}}{{#if system.health.move}} {{localize "MTA20.Sheet.Health.Movement" move=system.health.move}}{{/if}}</p>{{/if}}

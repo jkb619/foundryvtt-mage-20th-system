@@ -394,6 +394,62 @@ try {
         finally { await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
         return `builder + ${made.length} actor types`;
       });
+      await check("Phone width: the character sheet and the Cast Magick dialog at 400px stack to one column, no sideways scrolling, 44px dots (and at full width they don't)", async () => {
+        const sheet = mage.sheet; await sheet.render({ force: true, position: { width: 860, height: 820 } }); await sleep(900);
+        const cols = el => getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
+        const wide = sheet.element.querySelector(".mta-columns.three"); must(wide && cols(wide) === 3, `at 860px the traits aren't three columns (${wide && cols(wide)})`);
+        const out = [];
+        try {
+          sheet.setPosition({ width: 400 }); await sleep(500);
+          const tabs = [...sheet.element.querySelectorAll(".mta-tabs [data-tab]")].map(a => a.dataset.tab);
+          for (const tab of tabs) {
+            sheet.changeTab(tab, "primary"); await sleep(250);
+            const body = sheet.element.querySelector(`.mta-tab-body[data-tab="${tab}"]`); if (!body) continue;
+            must(body.scrollWidth <= body.clientWidth + 2, `${tab} tab scrolls sideways at 400px (${body.scrollWidth} > ${body.clientWidth})`);
+          }
+          sheet.changeTab("traits", "primary"); await sleep(250);
+          must(cols(sheet.element.querySelector(".mta-columns.three")) === 1, "traits aren't one column at 400px");
+          const dots = [...sheet.element.querySelector(".mta-trait .mta-dots").querySelectorAll(".mta-dot")].map(d => d.getBoundingClientRect());
+          must(dots[1].left - dots[0].left >= 43, `dots ${Math.round(dots[1].left - dots[0].left)}px apart (want 44)`);
+          out.push(`sheet: ${tabs.length} tabs fit`);
+        } finally { await sheet.close(); }
+        const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
+        try {
+          d.setPosition({ width: 400 }); await sleep(500);
+          const c = d.element.querySelector(".window-content");
+          must(c.scrollWidth <= c.clientWidth + 2, `the Cast Magick dialog scrolls sideways at 400px (${c.scrollWidth} > ${c.clientWidth})`);
+          const ins = d.element.querySelector(".mta-sphere-inputs"); must(ins && cols(ins) <= 2, "Sphere inputs aren't stacked");
+          out.push("Cast Magick fits");
+        } finally { await d.close(); await p.catch(() => {}); }
+        return out.join("; ");
+      });
+      await check("Accessibility: dot ratings are sliders (\"Forces 3 of 5\"), arrow keys set them and keep focus; icon buttons have names; the roll card's dice say what they are", async () => {
+        const sheet = mage.sheet; await sheet.render({ force: true }); await sleep(900);
+        try {
+          sheet.changeTab("magick", "primary"); await sleep(300);
+          const row = () => sheet.element.querySelector('.mta-dots[data-path="system.spheres.forces.value"]');
+          must(row()?.getAttribute("role") === "slider", "Forces isn't a slider");
+          must(/Forces 3 of 5/.test(row().getAttribute("aria-valuetext") ?? ""), `Forces reads "${row().getAttribute("aria-valuetext")}"`);
+          const unnamed = [...sheet.element.querySelectorAll("[role=slider]")].filter(r => !r.getAttribute("aria-label")).length;
+          must(!unnamed, `${unnamed} sliders have no name`);
+          row().focus(); row().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+          for (let i = 0; i < 30 && mage.system.spheres.forces.value !== 4; i++) await sleep(100);
+          must(mage.system.spheres.forces.value === 4, `ArrowRight left Forces at ${mage.system.spheres.forces.value}`);
+          await sleep(400); must(document.activeElement === row(), "focus didn't come back to Forces after the redraw");
+          row().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+          for (let i = 0; i < 30 && mage.system.spheres.forces.value !== 3; i++) await sleep(100);
+          must(mage.system.spheres.forces.value === 3, "ArrowLeft didn't take Forces back to 3");
+          const iconOnly = [...sheet.element.querySelectorAll("a, button")].filter(b => b.offsetParent && !b.textContent.trim() && !b.getAttribute("aria-label"));
+          must(!iconOnly.length, `icon-only controls with no name: ${iconOnly.slice(0, 4).map(b => b.outerHTML.slice(0, 80)).join(" | ")}`);
+          must(sheet.element.getAttribute("aria-label") || sheet.element.querySelector(".window-title")?.textContent, "the sheet window has no title");
+        } finally { await sheet.close(); }
+        dice([8]); const p = go(R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true }));
+        const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(500);
+        const li = document.querySelector(`#chat [data-message-id="${lastMsg().id}"], .chat-log [data-message-id="${lastMsg().id}"]`);
+        const die = li?.querySelector(".mta-die"); must(die, "no die in the chat card");
+        must(/success/.test(die.getAttribute("aria-label") ?? ""), `the die reads "${die.getAttribute("aria-label")}"`);
+        return `Forces slider, keys, focus; die "${die.getAttribute("aria-label")}"`;
+      });
       await check("Characters: a Secondary Ability from the Book of Secrets list", async () => {
         await mage.sheet.render({ force: true }); await sleep(1200);
         mage.sheet.element.querySelector('[data-action=itemCreate][data-type=ability][data-group=skill]').click();

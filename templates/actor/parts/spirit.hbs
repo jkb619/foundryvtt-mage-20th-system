@@ -20,10 +20,10 @@
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Spirit.Essence"}}</h3>
     <div class="mta-essence-bar"><div class="fill" style="width: {{essencePct}}%"></div><span>{{system.essence.value}} / {{system.essence.max}}</span></div>
     <div class="mta-essence-ctl">
-      <a data-action="spirit" data-op="essence-"><i class="fa-solid fa-minus"></i></a>
+      <a data-action="spirit" data-op="essence-" aria-label="{{localize 'MTA20.A11y.EssenceMinus'}}"><i class="fa-solid fa-minus"></i></a>
       <input type="number" name="system.essence.value" value="{{system.essence.value}}"/> {{localize "MTA20.Sheet.Spirit.Of"}}
       <input type="number" name="system.essence.max" value="{{system.essence.max}}"/>
-      <a data-action="spirit" data-op="essence+"><i class="fa-solid fa-plus"></i></a>
+      <a data-action="spirit" data-op="essence+" aria-label="{{localize 'MTA20.A11y.EssencePlus'}}"><i class="fa-solid fa-plus"></i></a>
       <label class="mta-inline">{{localize "MTA20.Sheet.Spirit.ExtraSoak"}} <input type="number" name="system.soak.bonus" value="{{system.soak.bonus}}"/></label>
       <label class="mta-inline">{{localize "MTA20.Sheet.Spirit.InitiativeBonus"}} <input type="number" name="system.initiativeBonus" value="{{system.initiativeBonus}}"/></label>
     </div>

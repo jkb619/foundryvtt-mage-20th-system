@@ -7850,6 +7850,29 @@
           "Hint": "players type /help to find it"
         }
       }
+    },
+    "A11y": {
+      "DotValue": "{label} {value} of {max}",
+      "QuintMinus": "Remove a point of Quintessence",
+      "QuintPlus": "Add a point of Quintessence",
+      "ParadoxMinus": "Remove a point of Paradox",
+      "ParadoxPlus": "Add a point of Paradox",
+      "EssenceMinus": "Remove a point of Essence",
+      "EssencePlus": "Add a point of Essence",
+      "WillpowerMinus": "Spend a point of Willpower",
+      "WillpowerPlus": "Regain a point of Willpower",
+      "AddRow": "Add a row",
+      "OpenReference": "Open the rules reference",
+      "DieHit": "success",
+      "DieTen": "ten, success",
+      "DieOne": "one, cancels a success",
+      "DieMiss": "no success",
+      "DieAuto": "automatic success",
+      "Dice": "Dice rolled",
+      "WheelBox": "Wheel box {n}: {what}",
+      "WheelQuint": "Quintessence",
+      "WheelParadox": "Paradox",
+      "WheelEmpty": "empty"
     }
   }
 }

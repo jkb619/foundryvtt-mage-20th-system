@@ -64,7 +64,7 @@
     {{/if}}
 
     <div class="mta-panel mta-prose">
-      <h3 class="mta-panel-title">{{localize "MTA20.Common.Notes"}} {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="{{localize "MTA20.Cue.Sheet.DescribeTip"}}"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Common.Notes"}} {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="{{localize "MTA20.Cue.Sheet.DescribeTip"}}" aria-label="{{localize "MTA20.Cue.Sheet.DescribeTip"}}"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
   </div>

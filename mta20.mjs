@@ -83,6 +83,7 @@ import { registerTiers, featureTier, applyTier } from "./module/tiers.mjs";
 import { registerAdvanced, openAdvanced } from "./module/advanced.mjs";
 import { registerSetupWizard, openSetupWizard } from "./module/apps/setup-wizard.mjs";
 import { registerHelp, openHelp, helpCommand } from "./module/help/help.mjs";
+import { registerA11y } from "./module/a11y.mjs";
 
 /**
  * The theme's page texture in Foundry's own --background and --sidebar-background variables. A relative url() in a CSS
@@ -142,6 +143,7 @@ Hooks.once("init", () => {
   themeTextureVars();
   applyCursors(game.settings.get("mta20", "mageCursor"), { apply: false });
   registerHelpers();
+  registerA11y();
   preloadTemplates();
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();

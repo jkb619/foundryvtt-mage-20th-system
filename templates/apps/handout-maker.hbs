@@ -24,7 +24,7 @@
     <div class="mta-handout-media">
       {{#each media}}<figure class="mta-handout-item">
         {{#if video}}<video src="{{src}}" controls muted preload="metadata"></video>{{else}}<img src="{{src}}" alt=""/>{{/if}}
-        <figcaption><span class="mta-hint">{{src}}</span> <a data-action="clear" data-index="{{i}}" data-tooltip="{{localize 'MTA20.Handouts.Sheet.ClearTooltip'}}"><i class="fa-solid fa-xmark"></i></a></figcaption>
+        <figcaption><span class="mta-hint">{{src}}</span> <a data-action="clear" data-index="{{i}}" data-tooltip="{{localize 'MTA20.Handouts.Sheet.ClearTooltip'}}" aria-label="{{localize 'MTA20.Handouts.Sheet.ClearTooltip'}}"><i class="fa-solid fa-xmark"></i></a></figcaption>
       </figure>{{/each}}
     </div>
     <div class="mta-form-row">
