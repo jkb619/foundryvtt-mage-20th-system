@@ -76,7 +76,7 @@ export async function pickGroupSeed() {
       text: `the ${e.name} (${e.type === "sect" ? "a sect" : FAMOUS.test(e.name) ? "a major faction" : "a Craft or lesser faction"}; see the compendium entry). ${String(e.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 500)}` });
   }
   try {
-    const { journalPassages } = await import("./rule-lookup.mjs");
+    const { journalPassages } = await import("../rule-lookup.mjs");
     const hits = await journalPassages("splinter sect offshoot secret society cabal cult heretics extremists faction order brotherhood hidden group", 40);
     for (const h of hits.filter(h => /guide/i.test(h.journal) || /book/i.test(h.journal))) pool.push({ key: `guide:${h.uuid}`,
       text: `the group described in this passage (${h.journal} › ${h.page}): ${String(h.text).slice(0, 700)}` });

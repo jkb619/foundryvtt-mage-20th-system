@@ -826,3 +826,19 @@ test("every module that checks socket senders imports the guard outside a commen
   }
   assert.ok(n >= 8, `only ${n} uses found`);
 });
+
+test("every relative import in the system resolves to a file (static and dynamic import())", async () => {
+  const fs = await import("node:fs"), path = await import("node:path"), { fileURLToPath } = await import("node:url");
+  const repo = fileURLToPath(new URL("../", import.meta.url));
+  const files = [path.join(repo, "mta20.mjs")];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith(".mjs")) files.push(p); } };
+  walk(path.join(repo, "module"));
+  const broken = []; let n = 0;
+  for (const f of files) {
+    const code = fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    const specs = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'`])(\.{1,2}\/[^"'`$]+)\1/g)].map(m => m[2]);
+    for (const s of specs) { n++; if (!fs.existsSync(path.resolve(path.dirname(f), s))) broken.push(`${path.relative(repo, f)} → ${s}`); }
+  }
+  assert.ok(n > 300, `only ${n} relative imports found`);
+  assert.deepEqual(broken, [], `imports that point at no file:\n${broken.join("\n")}`);
+});
