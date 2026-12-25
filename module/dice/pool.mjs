@@ -4,7 +4,7 @@
  *  - each 1 cancels one success ("rule of one"), except on damage and soak rolls
  *  - no successes and at least one 1 is a botch
  *  - a Willpower point adds one automatic success that 1s cannot cancel, so it prevents a botch
- *  - difficulties above 10 are rolled at 10 and ask for more successes one-to-one, the first point over already covered
+ *  - difficulties above 10 are rolled at 10, and each point over 10 asks for one extra success (M20, Difficulties Above 10)
  *    by the success any roll needs: +3 over 10 needs at least three successes (M20 p. 503)
  */
 import { t } from "../i18n.mjs";
@@ -21,10 +21,11 @@ export function render(path, data) {
 }
 
 /**
- * Successes a difficulty over 10 asks for on top of the one every roll needs (M20 p. 503): a +1 over 10 needs no more,
- * a +3 needs two more (three in all, the book's example).
+ * Extra successes a difficulty over 10 asks for, on top of what the roll needs anyway: one per point over 10, so 11
+ * needs 2 in all, 12 needs 3, 13 needs 4; an Effect needing N needs N + (difficulty − 10). This follows the worked
+ * example in "Difficulties Above 10" and the Thresholds option; the note under the p. 503 chart reads one fewer.
  */
-export function overTenExtra(difficulty) { return Math.max(0, Math.floor(Number(difficulty) || 0) - 11); }
+export function overTenExtra(difficulty) { return Math.max(0, Math.floor(Number(difficulty) || 0) - 10); }
 
 /**
  * Roll a pool and evaluate it. Returns the evaluated result without posting it.
@@ -40,7 +41,7 @@ export async function evaluatePool({ pool, difficulty = 6, specialty = false, wi
   needed = Math.max(1, Math.floor(needed) || 1);
   pool = Math.max(0, Math.floor(pool));
   let diff = Math.max(2, Math.floor(difficulty));
-  // Over 10 (M20 p. 503): each point past the first costs a success, so +1 needs one success, +3 at least three.
+  // Over 10: each point over costs one extra success, so 11 needs two, 13 needs four (see overTenExtra).
   const extraNeeded = overTenExtra(diff);
   diff = Math.min(diff, 10);
   const roll = new Roll(pool > 0 ? `${pool}d10` : "0");

@@ -5,7 +5,7 @@
  * Price of Failure. Psychic phenomena: 1 Willpower; roll Willpower at level + 3.
  */
 import { MTA } from "../config.mjs";
-import { rollPool } from "./pool.mjs";
+import { rollPool, overTenExtra } from "./pool.mjs";
 import { aiReady, generateStructured, usageText } from "../ai/providers.mjs";
 import { isVictorian } from "../era.mjs";
 import { t } from "../i18n.mjs";
@@ -183,7 +183,7 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
         el.querySelector("[data-summary]").innerHTML = `<p>${t("MTA20.Sorcery.Cast.Level", { level: c.level || "—" })} · ${needed}
           · ${diffText} · ${t("MTA20.Sorcery.Cast.Dice", { n: c.pool })} · ${t("MTA20.Sorcery.Cast.Willpower", { n: c.wp })}
           · ${ritual ? esc(ritual.system.time || t("MTA20.Sorcery.Cast.Minutes", { n: ritual.system.level * 10 })) : t(c.turns === 1 ? "MTA20.Sorcery.Cast.TurnOne" : "MTA20.Sorcery.Cast.TurnOther", { n: c.turns })}</p>
-          ${c.diff > 10 ? `<p class="mta-warn">${t(c.diff - 10 > 1 ? "MTA20.Sorcery.Cast.Above10Other" : "MTA20.Sorcery.Cast.Above10One", { n: Math.max(1, c.diff - 10) })}</p>` : ""}
+          ${c.diff > 10 ? `<p class="mta-warn">${t(c.diff - 10 > 1 ? "MTA20.Sorcery.Cast.Above10Other" : "MTA20.Sorcery.Cast.Above10One", { n: overTenExtra(c.diff) })}</p>` : ""}
           ${!ritual && c.level === 0 ? `<p class="mta-warn">${t("MTA20.Sorcery.Cast.ChooseAspect")}</p>` : ""}${fitWarning(c)}`;
       };
       let suggestedName = preset?.name ?? "";

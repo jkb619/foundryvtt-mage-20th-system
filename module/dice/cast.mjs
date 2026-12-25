@@ -470,7 +470,7 @@ export async function castMagick(actor, opts = {}) {
         const signed = `${c.capped >= 0 ? "+" : ""}${c.capped}`;
         set("base", c.base); set("mods", c.mods !== c.capped ? t("MTA20.Cast.Preview.Capped", { mods: signed, raw: c.mods }) : signed);
         set("q", c.q ? `−${c.q}` : "0");
-        // Over 10 (M20 p. 503): +1 is covered by the usual success, each point past it asks for one more.
+        // Over 10: each point over asks for one extra success (see overTenExtra in pool.mjs).
         const over = overTenExtra(c.diff);
         set("diff", c.diff > 10 ? (over ? t("MTA20.Cast.Preview.RolledAt10Need", { diff: c.diff, n: over + 1 }) : t("MTA20.Cast.Preview.RolledAt10", { diff: c.diff })) : c.diff);
         set("paradoxOk", paradoxGained({ style: f.style, highest: c.highest, outcome: "success" }) * c.back.times);

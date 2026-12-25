@@ -83,10 +83,10 @@ test("damage and soak rolls ignore 1s", async () => {
   const r = await roll([8, 1, 1], { difficulty: 6, ignoreOnes: true });
   assert.equal(r.successes, 1); assert.equal(r.botch, false);
 });
-test("difficulty 11: rolled at 10, and the first point over is covered by the usual success (p. 503)", async () => {
+test("difficulty 11: rolled at 10, one extra success needed (Difficulties Above 10)", async () => {
   const r = await roll([10, 10], { difficulty: 11 });
-  assert.equal(r.difficulty, 10); assert.equal(r.successes, 2); assert.equal(r.extraNeeded, 0);
-  assert.equal((await roll([10, 4], { difficulty: 11 })).outcome, "success", "one success is enough at +1 over");
+  assert.equal(r.difficulty, 10); assert.equal(r.successes, 1); assert.equal(r.extraNeeded, 1); assert.equal(r.minSuccesses, 2);
+  assert.equal((await roll([10, 4], { difficulty: 11 })).outcome, "failure", "one success isn't enough at difficulty 11");
 });
 test("successes needed: short of it is a failure", async () => {
   const r = await roll([8, 8, 2], { difficulty: 6, needed: 3 });
@@ -319,17 +319,33 @@ test("violence and Quintessence each have their own -3 maximum (p. 445 chart; Qu
   assert.equal(at(0, 3), 7, "the violence bonus alone");
   assert.equal(at(5, 3, 2), 4, "Quintessence pays off +2 in penalties, then its -3; violence then its own -3");
 });
-test("difficulty past 10: +3 over needs three successes in all, as the book's example on p. 503", async () => {
+test("difficulty past 10: one extra success per point over 10 (the worked example in Difficulties Above 10)", async () => {
   const d = R.magickDifficulty({ highest: 5, style: "witnessed", mods: 3 }).diff;
   assert.equal(d, 13);
-  // One-to-one past 10, the first point counted in the success every roll needs: +1 over needs 1, +2 needs 2, +3 needs 3.
-  for (const [over, least] of [[1, 1], [2, 2], [3, 3], [5, 5]]) {
+  // 10 needs 1, 11 needs 2, 12 needs 3, 13 needs 4 (+5 over needs 6). The p. 503 chart note reads one fewer; the system follows the example.
+  assert.deepEqual([10, 11, 12, 13].map(x => 1 + P.overTenExtra(x)), [1, 2, 3, 4]);
+  for (const [over, least] of [[1, 2], [2, 3], [3, 4], [5, 6]]) {
     assert.equal((await roll(Array(least).fill(10), { difficulty: 10 + over })).outcome, "success", `+${over} with ${least}`);
     if (least > 1) assert.equal((await roll(Array(least - 1).fill(10), { difficulty: 10 + over })).outcome, "failure", `+${over} with ${least - 1}`);
   }
-  const r = await roll([10, 10, 10, 2], { difficulty: d });
-  assert.equal(r.outcome, "success"); assert.equal(r.successes, 1); assert.equal(r.minSuccesses, 3);
-  assert.equal((await roll([10, 10, 10, 10], { difficulty: d })).successes, 2, "successes past the third count");
+  const r = await roll([10, 10, 10, 10, 2], { difficulty: d });
+  assert.equal(r.outcome, "success"); assert.equal(r.successes, 1); assert.equal(r.minSuccesses, 4);
+  assert.equal((await roll([10, 10, 10, 10, 10], { difficulty: d })).successes, 2, "successes past the fourth count");
+  // An Effect needing 3 successes at difficulty 12 needs 5 in all.
+  assert.equal((await roll(Array(5).fill(10), { difficulty: 12, needed: 3 })).outcome, "success", "12 with a 3-success Effect: 5 is enough");
+  assert.equal((await roll(Array(4).fill(10), { difficulty: 12, needed: 3 })).outcome, "failure", "12 with a 3-success Effect: 4 is short");
+});
+test("Thresholds option (ceiling 9): its own description, never stacked on the over-10 count", async () => {
+  const OR = await import("../module/rules/optional-rules-data.mjs");
+  const all = Object.values(OR).flat().filter(x => x && typeof x === "object");
+  const th = all.find(x => x.id === "thresholds");
+  assert.ok(th, "the Thresholds option exists");
+  // Difficulty 11 against a ceiling of 9 is a threshold of 2: three successes, one per point over the ceiling (as the over-10 count does over 10).
+  assert.match(th.mechanics, /each point of difficulty over 9/);
+  // The dice code has one over-the-cap count only (over 10); Thresholds adds no second count to rolls.
+  const src = (await import("node:fs")).readFileSync(new URL("../module/dice/pool.mjs", import.meta.url), "utf8");
+  assert.equal((src.match(/overTenExtra\(/g) || []).length, 2, "one definition, one use in evaluatePool");
+  assert.ok(!/threshold/i.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), "no Thresholds maths in the pool");
 });
 
 /* ---------------- Arete and the casting pool (M20 pp. 329, 540) ---------------- */
