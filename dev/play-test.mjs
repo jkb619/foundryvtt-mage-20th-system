@@ -7,6 +7,7 @@
  *
  *   node dev/play-test.mjs                         start a private Foundry server, play, stop it
  *   node dev/play-test.mjs http://localhost:30000  play on a server that's already running (dev/release-check.mjs)
+ *   PLAYTEST_RECORD=<folder>                       also film each browser (GM, P1, P2) to <folder>/<client>.webm
  *   node dev/play-test.mjs --tier basic [url]      the same session at the Basic tier, with no AI at all (below)
  *
  * Tiers (--tier, or PLAYTEST_TIER):
@@ -350,8 +351,11 @@ try {
   for (const [i, who] of CLIENTS.entries()) {
     // At Full, P2 plays from a phone: a 390x844 touch screen, Touch and phone mode on (step 11).
     const phone = !BASIC && who === "P2";
-    ctx[who] = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ["microphone"] }
-      : { viewport: { width: 1280, height: 800 }, permissions: ["microphone"] });
+    // PLAYTEST_RECORD=<folder>: each browser is filmed as it plays (Playwright's own recording, saved as <client>.webm).
+    const size = phone ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+    const film = process.env.PLAYTEST_RECORD ? { recordVideo: { dir: join(process.env.PLAYTEST_RECORD, who), size } } : {};
+    ctx[who] = await browser.newContext(phone ? { viewport: size, hasTouch: true, isMobile: true, permissions: ["microphone"], ...film }
+      : { viewport: size, permissions: ["microphone"], ...film });
     if (BASIC) await ctx[who].addInitScript(aiGuard, AI_RE_SRC);
     pages[who] = await ctx[who].newPage();
     if (BASIC) pages[who].on("request", r => { if (AI_RE.test(r.url())) netAi[who].push(`${r.method()} ${r.url().slice(0, 120)}`); });
@@ -1200,6 +1204,13 @@ try {
       PT.must((canvas.tokens.get(id)?.mouseInteractionManager?.state ?? 0) <= 1, `Foundry is stuck mid-drag on the token (state ${canvas.tokens.get(id)?.mouseInteractionManager?.state})`);
       return "";
     }, { id: S.bramTok, at: bt.at });
+    // Press and hold Bram's own token: its token controls (the HUD). (Touch mode's long-press hook has to be in place
+    // before the map is drawn, or tokens keep Foundry's own long press, a ping.)
+    const bh = await P.evaluate(id => { const t = canvas.tokens.get(id); canvas.pan({ x: t.center.x, y: t.center.y }); const c = canvas.clientCoordinatesFromCanvas(t.center); return [c.x, c.y]; }, S.bramTok);
+    await sleep(300);
+    await touch("touchStart", [bh]); await sleep(1200); await touch("touchEnd", []); await sleep(800);
+    await check("P2", "press and hold on Bram's own token opens its token controls", async id => { await PT.until(() => canvas.tokens.hud?.rendered && canvas.tokens.hud.object?.id === id, "the token HUD for Bram"); canvas.tokens.hud.close?.(); return ""; }, S.bramTok);
+    await mark("hold for the token controls");
     // A tap on a token P2 doesn't own (the Nephandus) targets it; a second tap clears it. (Foundry's own tap on
     // someone else's token does nothing on touch.)
     const nt = await P.evaluate(id => { const t = canvas.tokens.get(id); canvas.pan({ x: t.center.x, y: t.center.y }); const c = canvas.clientCoordinatesFromCanvas(t.center); return [c.x, c.y]; }, S.nephTok);
@@ -1311,6 +1322,11 @@ try {
       }), 120000, "cleanup");
       record("GM", true, `removed ${note}`);
     } catch (err) { record("GM", false, `cleanup: ${String(err?.message ?? err).split("\n")[0]}`); }
+  }
+  // Filmed: close each browser's page so its recording is written, then keep it under the client's name.
+  if (process.env.PLAYTEST_RECORD) for (const who of CLIENTS) {
+    try { const v = pages[who]?.video(); await pages[who]?.close(); if (v) { await v.saveAs(join(process.env.PLAYTEST_RECORD, `${who}.webm`)); say(`filmed ${who}: ${join(process.env.PLAYTEST_RECORD, `${who}.webm`)}`); } }
+    catch (err) { say(`couldn't save ${who}'s film: ${err.message}`); }
   }
   try { await browser?.close(); } catch { /* gone */ }
   try { mock?.kill(); } catch { /* gone */ }

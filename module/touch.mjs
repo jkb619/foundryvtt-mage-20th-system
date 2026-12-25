@@ -112,9 +112,10 @@ export function setTools(open) {
 
 /** Foundry warns about the screen size on every phone; in touch mode that's expected, so the warning goes. */
 function quietResolutionNotice() {
-  const start = (game.i18n.localize("ERROR.RESOLUTION.Screen") || "").split("{")[0].trim().slice(0, 40);
-  if (!start) return;
-  const sweep = () => document.querySelectorAll("#notifications li, #notifications .notification").forEach(n => { if (n.textContent.trim().startsWith(start)) n.remove(); });
+  // Every one of Foundry's wordings: the screen's resolution, its zoomed size, the window's usable size.
+  const starts = ["ERROR.RESOLUTION.Screen", "ERROR.RESOLUTION.Scale", "ERROR.RESOLUTION.Window"].map(k => game.i18n.localize(k)).filter(s => s && !s.startsWith("ERROR.")).map(s => s.split("{")[0].trim().slice(0, 40));
+  if (!starts.length) return;
+  const sweep = () => document.querySelectorAll("#notifications li, #notifications .notification").forEach(n => { const t = n.textContent.trim(); if (starts.some(s => t.startsWith(s))) n.remove(); });
   sweep(); setTimeout(sweep, 1500); setTimeout(sweep, 5000);
 }
 
@@ -407,7 +408,9 @@ function patchTokenLongPress() {
 export function registerTouch() {
   registerTouchSettings();
   addPointerListeners();
-  Hooks.once("ready", () => { patchTokenLongPress(); applyTouch(); });
+  // Before the map is drawn: each token binds its long-press handler when it's drawn, so a later patch would miss them.
+  patchTokenLongPress();
+  Hooks.once("ready", () => applyTouch());
 }
 
 /** For the tests: the gesture handlers, called with synthetic pointer events. */

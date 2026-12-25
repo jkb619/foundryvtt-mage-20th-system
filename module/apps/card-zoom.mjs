@@ -1,6 +1,6 @@
 /**
  * Card zoom: rest the cursor on a card or picture for half a second to see it large; it goes away when the cursor leaves.
- * On touch screens (no hover) a tap shows it at once and the next tap hides it.
+ * On touch screens (no hover) a quick tap shows it at once and the next tap hides it (a scroll or a long press doesn't).
  *
  * Works on, most specific first:
  *  - anything marked with data-mta-zoom (Tarot table cards, the querent, Tarot chips in chat and saved spreads);
@@ -15,6 +15,7 @@ const DELAY = 500;          // ms the cursor must rest on a card
 const CHAT_IMG = ".chat-message img";
 const SKIP = ".message-header img, .mta-card-head img, .mta-die, img.mta-glyph";
 let box = null, timer = null, current = null;
+const TAP_MOVE = 10, TAP_MS = 450;   // a touch that moves less than this, and lifts sooner, is a tap
 /** The window the zoom shows in (the main page, or a detached window). */
 let win = window;
 const mode = () => { try { return game.settings.get("mta20", "chatZoom"); } catch { return "all"; } };
@@ -131,14 +132,25 @@ function show(t) {
 
 /** Document-wide listeners, set up once at init. */
 export function registerCardZoom() {
-  let touch = false;
+  let touch = false, press = null;
+  // Touch: a quick tap shows the card (no hover delay) and a second tap on it hides it. Decided when the finger lifts, so
+  // a scroll through the chat or a long press (a right-click) never zooms a card.
   onEveryDocument("pointerdown", ev => {
     touch = ev.pointerType === "touch" || ev.pointerType === "pen";
-    const t = touch ? zoomTarget(ev.target) : null;
-    if (t && t === current && box?.classList.contains("show")) return hideZoom();   // second tap on the same card hides it
-    hideZoom();
-    if (t) show(t);                                                                    // touch: show at once, no hover delay
+    if (!touch) return hideZoom();
+    const t = zoomTarget(ev.target);
+    press = { t, x: ev.clientX, y: ev.clientY, at: ev.timeStamp };
+    if (current && t !== current) hideZoom();
   }, { capture: true, passive: true });
+  onEveryDocument("pointerup", ev => {
+    const p = press; press = null;
+    if (!p || !(ev.pointerType === "touch" || ev.pointerType === "pen")) return;
+    if (Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > TAP_MOVE || ev.timeStamp - p.at > TAP_MS) return;
+    if (p.t && p.t === current && box?.classList.contains("show")) return hideZoom();
+    hideZoom();
+    if (p.t) show(p.t);
+  }, { capture: true, passive: true });
+  onEveryDocument("pointercancel", () => { press = null; }, { capture: true, passive: true });
   onEveryDocument("mouseover", ev => {
     if (touch) return;   // browsers fake a mouseover after a tap; the tap already handled it
     const t = zoomTarget(ev.target);

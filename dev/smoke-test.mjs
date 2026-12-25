@@ -502,6 +502,25 @@ try {
             must(Math.abs(canvas.stage.scale.x - sz) < 0.001, `a pinch zoomed with Lock View's zoom lock on (${sz.toFixed(2)} → ${canvas.stage.scale.x.toFixed(2)})`);
             out.push("Lock View locks");
           } finally { Tm._test.locks(null); }
+          // Chat zoom on touch: a quick tap shows a card, a second tap hides it; a long press or a scroll never zooms.
+          const zoomWas = game.settings.get("mta20", "chatZoom");
+          const zmsg = await ChatMessage.implementation.create({ content: "<p>Smoke Test zoom: a card long enough to read in the zoom, with a few words more than that.</p>" });
+          try {
+            await game.settings.set("mta20", "chatZoom", "all"); await sleep(500);
+            const el = await (async () => { for (let i = 0; i < 30; i++) { const e = document.querySelector(`#chat [data-message-id="${zmsg.id}"] .message-content, .chat-log [data-message-id="${zmsg.id}"] .message-content`); if (e) return e; await sleep(100); } return null; })();
+            must(el, "the zoom test card isn't in chat"); el.scrollIntoView({ block: "center" }); await sleep(200);
+            const r = el.getBoundingClientRect(), zx = r.x + 20, zy = r.y + r.height / 2;
+            const shown = () => !!document.querySelector(".mta-card-zoom.show");
+            ptr("pointerdown", el, zx, zy, 31); await sleep(80); ptr("pointerup", el, zx, zy, 31); await sleep(300);
+            must(shown(), "a quick tap on a chat card didn't zoom it");
+            ptr("pointerdown", el, zx, zy, 32); await sleep(80); ptr("pointerup", el, zx, zy, 32); await sleep(300);
+            must(!shown(), "a second tap didn't hide the zoom");
+            ptr("pointerdown", el, zx, zy, 33); await sleep(700); ptr("pointerup", el, zx, zy, 33); await sleep(300);
+            must(!shown(), "a long press zoomed the card (it's a right-click)");
+            ptr("pointerdown", el, zx, zy, 34); for (let i = 1; i <= 4; i++) ptr("pointermove", el, zx, zy - i * 12, 34); ptr("pointerup", el, zx, zy - 48, 34); await sleep(300);
+            must(!shown(), "a scroll through the chat zoomed the card");
+            out.push("chat zoom on touch");
+          } finally { await game.settings.set("mta20", "chatZoom", zoomWas); await zmsg.delete(); document.querySelector(".mta-card-zoom.show")?.classList.remove("show"); }
           // Double tap a token: its sheet.
           const [doc] = await place([mage, 300, 300]); await sleep(300);
           const tk = canvas.tokens.get(doc.id); canvas.animatePan?.({ x: tk.center.x, y: tk.center.y, duration: 0 }); canvas.pan({ x: tk.center.x, y: tk.center.y }); await sleep(200);
