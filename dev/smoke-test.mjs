@@ -254,7 +254,7 @@ try {
           return `${plain} → ${stunned}`;
         } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tk.id]); await sleep(300); await st.delete(); }
       });
-      await check("Co-GM NPC actions: an NPC uses a gadget (its own Arete), casts an Effect, holds a dodge and rolls it against an attack, all without a window", async () => {
+      await check("Co-GM NPC actions: an NPC uses a gadget (its own Arete), casts an Effect, holds a dodge and rolls it against an attack, takes a player's hit and resists a status, and an Effect countered below its successes fizzles, all without a window", async () => {
         const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
         const [npcm] = await Actor.implementation.createDocuments([{ name: "Smoke NPC Tech", type: "mage", system: { arete: 2, technocratic: true } }]);
         try {
@@ -287,11 +287,42 @@ try {
             // The attacker's own cover (firing from behind a wall) is its own field too.
             dice([9]); await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Zapper", shooter_cover: "wall" }); await sleep(400);
             must(/behind a wall \+1/i.test(text(lastMsg())), `no shooter's cover on the card: ${text(lastMsg()).slice(0, 200)}`);
+            // A player's hit on the NPC: the NPC soaks and takes it (npc_take_damage), once; then a status it may resist (npc_resist).
+            const CB = await import("/systems/mta20/module/dice/combat.mjs"), SR = await import("/systems/mta20/module/dice/status-resist.mjs");
+            const hurt = () => nt.actor.system.health.bashing + nt.actor.system.health.lethal, h0 = hurt();
+            dice([9, 9, 9]); await CB.rollDamage({ actor: mage, pool: 3, type: "lethal", label: "Smoke blade", targets: [nt.uuid], direct: true }); await sleep(400);
+            dice([2, 2, 2]); const took = await B.TOOLS.npc_take_damage({ name: nt.name }); await sleep(500);
+            must(took.of === 3 && took.took === 3 && hurt() === h0 + 3, `npc_take_damage: ${JSON.stringify(took)}, health ${h0} → ${hurt()}`);
+            let again = ""; try { await B.TOOLS.npc_take_damage({ name: nt.name }); } catch (e) { again = e.message; }
+            must(/No damage/.test(again), `the same hit was applied twice: ${again}`);
+            await SR.offerStatus(nt.actor, "sedated", { resist: "attribute.stamina", difficulty: 7, source: "Smoke dart" }); await sleep(400);
+            dice([2]); const rs = await B.TOOLS.npc_resist({ name: nt.name }); await sleep(500);
+            must(rs.resisted === false && nt.actor.statuses.has("sedated"), `npc_resist (a failed roll): ${JSON.stringify(rs)}, ${[...nt.actor.statuses]}`);
+            await nt.actor.toggleStatusEffect("sedated", { active: false });
+            if (nt.actor.statuses.has("stun")) await nt.actor.toggleStatusEffect("stun", { active: false });   // the blade's 3 levels stunned it
+            // A player's Effect that needed 2 successes, countered down to 1: it fizzles (M20 p. 545), with no damage to apply.
+            const { castMagick } = await import("/systems/mta20/module/dice/cast.mjs");
+            const T2 = await import("/systems/mta20/module/dice/turn.mjs"); T2.clear(npcm);
+            await B.TOOLS.npc_defend({ name: nt.name, defence: "countermagick", when: "hold" });
+            dice([9, 9, 2]); await castMagick(mage, { targets: [nt], form: { spheres: { forces: 2 }, style: "coincidental", effect: "a smoke shove" } }); await sleep(400);
+            must(/data-mta-action="magickDamage"/.test(lastMsg().content), `the 2-success shove offers no damage: ${text(lastMsg()).slice(0, 200)}`);
+            dice([9, 2]); await B.TOOLS.npc_defend({ name: nt.name, defence: "countermagick" }); await sleep(500);
+            must(/fizzles/.test(text(lastMsg())) && !/magickDamage/.test(lastMsg().content), `a countered Effect short of its successes: ${text(lastMsg()).slice(0, 240)}`);
+            let fz = ""; try { await B.TOOLS.npc_take_damage({ name: nt.name }); } catch (e) { fz = e.message; }
+            must(/No damage/.test(fz), `npc_take_damage applied a fizzled Effect from its cast card: ${fz}`);
+            // A spell's damage the Storyteller already applied by hand isn't applied again.
+            T2.clear(npcm); const CA = await import("/systems/mta20/module/dice/cast.mjs");
+            dice([9, 9, 9]); await castMagick(mage, { targets: [nt], form: { spheres: { forces: 2 }, style: "coincidental", effect: "a smoke bolt" } }); await sleep(400);
+            const castMsg = lastMsg(); const tplM = document.createElement("template"); tplM.innerHTML = castMsg.content;
+            const mb = tplM.content.querySelector('[data-mta-action="magickDamage"]'); must(mb, "the 3-success bolt offers no damage");
+            dice([2, 2, 2]); const pm = go(CA.magickDamage({ ...mb.dataset }, castMsg)); const dm = await dialog(/smoke bolt/i); submit(dm); const sk2 = await dialog(/Soak/); submit(sk2); await pm; await sleep(500);
+            let twice = ""; try { await B.TOOLS.npc_take_damage({ name: nt.name }); } catch (e) { twice = e.message; }
+            must(/No damage/.test(twice), `npc_take_damage applied a spell the Storyteller had already applied: ${twice}`);
             return `used (3), cast (${cast.successes}), held and rolled a dodge (left ${def.left})`;
           } finally { const T = await import("/systems/mta20/module/dice/turn.mjs"); T.clear(npcm); await canvas.scene.deleteEmbeddedDocuments("Token", [nt.id, mt.id]); }
         } finally { await sleep(600); await npcm.delete(); }
       });
-      await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
+      await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice, untouched by wounds", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");
         const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
         try {
@@ -306,6 +337,11 @@ try {
           const held = Turn.plan(op).actions.find(a => a.defence === "countermagick");
           must(held?.full === 3, `reserved ${held?.full} dice (want the gadget's Arete 3)`);
           Turn.clear(op);
+          // Wounds don't touch an Arete roll, a gadget's included (M20 p. 406).
+          await op.update({ "system.health.lethal": 3 }); await sleep(200);
+          dice([9, 9, 9]); await game.mta20.rolls.rollTrait(op, { first: `item.${nf.id}`, difficulty: 7, auto: true, direct: true }); await sleep(400);
+          const wt = text(game.messages.contents.at(-1));
+          must(!/Wounded|wounds/i.test(wt) && /3 dice/.test(wt), `the gadget's roll took a wound penalty: ${wt.slice(0, 200)}`);
           return `${cm.label}: 3 dice`;
         } finally { await sleep(800); await op.delete(); }   // let the held-defence flag updates land first
       });
@@ -1795,7 +1831,7 @@ try {
             await game.settings.set("mta20", "initiativeEachTurn", kept);
           }
         });
-        await check("Stunned: the stunned one's turn says they only stagger, the stun ends with that turn, and the co-GM's NPC tools refuse it", async () => {
+        await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;
           try {
             toks = await place([mage, 0, 800], [npc, 100, 800]);
@@ -1812,8 +1848,11 @@ try {
             const n = game.messages.size;
             await combat.nextTurn(); await sleep(400);
             must(combat.combatant?.id === nc.id && na.statuses.has("stun") && game.messages.contents.slice(n).some(m => /stagger this turn/.test(m.content)), `the stunned turn: ${combat.combatant?.name}, ${[...na.statuses]}`);
+            // Through the end of the next round (M20 p. 416), gone after it.
             await combat.nextRound(); await sleep(400);
-            must(!na.statuses.has("stun") && !na.getFlag("mta20", "stunTurn"), `still stunned after their turn: ${[...na.statuses]}`);
+            must(na.statuses.has("stun"), `the stun ended before the end of the next round: ${[...na.statuses]}`);
+            await combat.nextRound(); await sleep(400);
+            must(!na.statuses.has("stun") && !na.getFlag("mta20", "stunTurn"), `still stunned two rounds on: ${[...na.statuses]}`);
           } finally {
             for (const t of toks) { const a = t.actor; if (a?.statuses?.has("stun")) await a.toggleStatusEffect("stun", { active: false }); }
             await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));

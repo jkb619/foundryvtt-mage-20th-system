@@ -315,7 +315,7 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "" } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "", direct = false } = {}) {
   let soaked = 0;
   const from = source ? ` ${t("MTA20.Combat.Soak.FromSource", { source })}` : "";
   const word = dmgWord(type);
@@ -326,7 +326,8 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     const partsFor = psychic ? [{ label: t("MTA20.Combat.Soak.WillpowerPsychic"), value: actor.system.willpower?.value ?? 0 }] : spiritSoak ? [sph ? { label: t("MTA20.Combat.Soak.SpiritSphere"), value: sph } : { label: t("MTA20.Combat.Soak.AreteAvatar"), value: actor.system.effectiveArete ?? actor.system.arete ?? 0 }] : soakParts(actor, type);
     const base = spiritSoak || psychic ? partsFor[0].value : soakPool(actor, type);
     // The adjust window opens even with no soak dice, so an ad hoc effect (a ward, Life magick) can still add some.
-    const adj = await adjustRoll({ actor, label: t("MTA20.Combat.Soak.Label"), pool: base, breakdown: poolBreakdown(partsFor, base), button: "MTA20.Combat.Soak.Label",
+    // direct: no adjust window (the co-GM soaking for an NPC): the pool and difficulty as they stand.
+    const adj = direct ? { pool: base, difficulty: spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6, auto: 0, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Soak.Label"), pool: base, breakdown: poolBreakdown(partsFor, base), button: "MTA20.Combat.Soak.Label",
       difficulty: spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6,
       hint: t(source ? "MTA20.Combat.Soak.HintFrom" : "MTA20.Combat.Soak.Hint", { amount, type: word, source }) });
     if (!adj) return null;
@@ -442,6 +443,8 @@ export async function onDefend(b, attacker, { auto = false } = {}) {
   }
   // Every success cancelled: nothing more to say or roll.
   else if (left <= 0) { /* avoided or unravelled (said above) */ }
+  // Short of the successes the Effect needed, it fizzles completely (M20 p. 545).
+  else if (magick && left < (Number(b.needed) || 1)) lines.push(`<li class="mta-good">${t("MTA20.Combat.Defend.Fizzles", { n: left, needed: Number(b.needed) || 1 })}</li>`);
   else if (magick) {
     lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.EffectHolds", { name, successes: plural(left) })}</li>`);
     // Damage from the successes left (M20 pp. 502-504): the same button as the casting's, counting only what got through.

@@ -206,7 +206,7 @@ function divideButtons({ actor, plan, spare, title, targets }) {
   return out;
 }
 /** Damage from a casting's successes (M20 pp. 502-504, 543): amount from the Base Damage chart, the type the player's call. */
-export async function magickDamage(b) {
+export async function magickDamage(b, message = null) {
   const s = num(b.successes) + (b.forces === "1" ? 1 : 0);
   const amount = s <= 1 ? 0 : s === 2 ? 2 : s === 3 ? 6 : s === 4 ? 8 : s === 5 ? 10 : s * 2;
   const def = b.mindOnly === "1" ? "psychic" : "lethal";
@@ -227,7 +227,7 @@ export async function magickDamage(b) {
   const psychic = f.type === "psychic";
   for (const target of targets) {
     if (!target.isOwner) { ui.notifications.warn(t("MTA20.Cast.Damage.NotOwner", { name: target.name })); continue; }
-    await soakAndApply(target, num(f.amount), psychic ? "bashing" : f.type, { soak: !!f.soak, source: b.label, psychic });
+    await soakAndApply(target, num(f.amount), psychic ? "bashing" : f.type, { soak: !!f.soak, source: b.label, psychic, exchange: message?.id ?? "" });
   }
 }
 
@@ -730,8 +730,10 @@ export async function castMagick(actor, opts = {}) {
   else if (!roteItem && picked?.successes) lines.push(`<li class="mta-note">${t("MTA20.Cast.SuccessesLine", { text: foundry.utils.escapeHTML(picked.successes) })}</li>`);
   // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
   const targets = targetDocs().map(t => t.uuid);
+  // The successes the Effect needed (the card's "Needed" line): short of them it does no damage or healing by default.
+  const neededN = c.div?.needed ?? c.need?.n ?? 1, metNeed = r.successes >= neededN;
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
-    { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
+    { attack: r.message.id, actor: actor.uuid, successes: r.successes, needed: neededN, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
       // What the damage button needs, so the countered card can offer damage from the successes left.
       ...(!c.div ? { dmg: 1, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
   // Resisting a Mind Effect with Willpower (M20 p. 544): mages and Night-Folk free, Sleepers pay a point.
@@ -740,13 +742,13 @@ export async function castMagick(actor, opts = {}) {
       tooltip: t("MTA20.Cast.Resist.ButtonTip"), data: { target: uuid, attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title } }); }
   // Damage from the successes (M20 pp. 502-504, 543), when Dividing Successes isn't in use.
   // Forces adds a success to damage (M20 p. 504): one rolled success with Forces already does 2 levels.
-  if (!ext && !c.div && r.outcome === "success" && r.successes + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
+  if (!ext && !c.div && r.outcome === "success" && metNeed && r.successes + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, targets: targets.join(","), label: title } });
   // Healing from the successes (M20 p. 434, the Base Damage or Duration chart's note): Life heals by the Damage column, so
   // 2 successes heal 2, 3 heal 6, 4 heal 8... (another's body needs Life 3).
-  if (!ext && r.outcome === "success" && r.successes >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
+  if (!ext && r.outcome === "success" && metNeed && r.successes >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
     tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: r.successes, targets: targets.join(","), label: title } });
   // Try again at +1 (M20 pp. 391, 537).
   if (!ext && r.outcome === "failure") buttons.push({ action: "recast", label: t("MTA20.Cast.Card.TryAgain"), icon: "fa-solid fa-arrow-rotate-right",

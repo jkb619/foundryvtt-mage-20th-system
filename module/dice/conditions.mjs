@@ -70,33 +70,39 @@ export function registerConditionStatuses() {
       for (const c of combat.combatants) for (const s of ["sedated", "stun"]) if (c.actor?.statuses?.has(s)) c.actor.toggleStatusEffect(s, { active: false }).catch(() => {});
       for (const c of combat.combatants) if (c.actor?.getFlag?.("mta20", "stunTurn")) c.actor.unsetFlag("mta20", "stunTurn").catch(() => {});
     });
-    // Stunned lasts until the end of the stunned one's next turn (M20 p. 417): their turn comes up (a note says they only
-    // stagger), and when it ends the status goes.
+    // Stunned lasts until the end of the following combat turn, i.e. the next round (M20 p. 416): the round it struck
+    // is kept; each of the stunned one's turns until then posts that they only stagger; past it, the status goes.
     Hooks.on("updateCombat", (combat, changes) => {
       if (!("turn" in changes) && !("round" in changes)) return;
       if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return;
       stunTurns(combat).catch(err => console.warn("mta20 | stun", err));
     });
+    Hooks.on("createActiveEffect", eff => {
+      if (!eff.statuses?.has?.("stun") || !game.combat?.started) return;
+      if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return;
+      const a = eff.parent; if (a?.documentName === "Actor") a.setFlag("mta20", "stunTurn", { round: game.combat.round }).catch(() => {});
+    });
   }
 }
 
-/** The turn moved on: a stunned one whose stunned turn has ended recovers (another's turn, or a new round even if they go
- *  first again); a stunned one whose turn starts loses it (a note says so, and the flag remembers that round). */
+/** The turn moved on: stuns past the end of the round after the one they struck in go; a stunned one's turn only staggers. */
 async function stunTurns(combat) {
-  const now = combat.combatant;
   for (const c of combat.combatants) {
-    const a = c.actor, f = a?.getFlag?.("mta20", "stunTurn"); if (!f) continue;
-    if (c === now && f.round === combat.round) continue;
-    await a.unsetFlag("mta20", "stunTurn");
-    if (a.statuses?.has("stun")) await a.toggleStatusEffect("stun", { active: false });
+    const a = c.actor; if (!a) continue;
+    const f = a.getFlag("mta20", "stunTurn");
+    if (!a.statuses?.has("stun")) { if (f) await a.unsetFlag("mta20", "stunTurn"); continue; }
+    // Stunned by hand or before the fight: from this round.
+    if (!f) { await a.setFlag("mta20", "stunTurn", { round: combat.round }); continue; }
+    if (combat.round > f.round + 1) { await a.unsetFlag("mta20", "stunTurn"); await a.toggleStatusEffect("stun", { active: false }); }
   }
-  const a = now?.actor;
+  const now = combat.combatant, a = now?.actor;
+  if (!a?.statuses?.has("stun")) return;
   // Someone already out of action has nothing to lose to a stun: it simply goes.
-  if (a?.statuses?.has("stun") && (a.system?.health?.penalty ?? 0) <= -99) return a.toggleStatusEffect("stun", { active: false });
-  if (a?.statuses?.has("stun") && !a.getFlag("mta20", "stunTurn")) {
-    await a.setFlag("mta20", "stunTurn", { round: combat.round });
-    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: a }), content: `<p>${t("MTA20.Conditions.StunnedTurn", { name: now.name })}</p>` });
-  }
+  if ((a.system?.health?.penalty ?? 0) <= -99) { await a.unsetFlag("mta20", "stunTurn"); return a.toggleStatusEffect("stun", { active: false }); }
+  const f = a.getFlag("mta20", "stunTurn") ?? { round: combat.round }, here = `${combat.round}:${now.id}`;
+  if (f.noted === here) return;
+  await a.setFlag("mta20", "stunTurn", { ...f, noted: here });
+  await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: a }), content: `<p>${t("MTA20.Conditions.StunnedTurn", { name: now.name, round: f.round + 1 })}</p>` });
 }
 
 /** Has this character spent Willpower to ignore wound penalties this turn (M20 p. 330)? */

@@ -49,7 +49,7 @@ async function onChatButton(event, message) {
     }
     case "defend":
       return onDefend(b, actor);
-    case "magickDamage": return magickDamage(b);
+    case "magickDamage": return magickDamage(b, message);
     case "magickHeal": return magickHeal(b);
     case "setStatus": return setStatusOn(b);
     case "resistStatus": return import("./status-resist.mjs").then(SR => SR.resistStatus(b, message));

@@ -1049,7 +1049,9 @@
         "GiveRuling": "Gave a ruling",
         "NpcUseItem": "{name} uses {item}",
         "NpcCast": "{name} casts",
-        "NpcDefend": "{name}: {defence}"
+        "NpcDefend": "{name}: {defence}",
+        "NpcTakeDamage": "{name} soaks and takes the hit",
+        "NpcResist": "{name} resists"
       },
       "Levels": {
         "1": {
@@ -1122,7 +1124,9 @@
         "NpcUseItem": "{name} uses {item} (on {targets})",
         "NpcCast": "{name} casts ({effect})",
         "NpcDefend": "{name} rolls a {defence} against what's coming",
-        "NpcHold": "{name} holds a {defence} for the turn"
+        "NpcHold": "{name} holds a {defence} for the turn",
+        "NpcTakeDamage": "{name} soaks and takes the damage aimed at them",
+        "NpcResist": "{name} resists being {status}"
       },
       "Rolls": {
         "Private": "Private: only you and the Storyteller see this roll.",
@@ -7193,7 +7197,8 @@
         "After": "After the defence",
         "DamageLeft": "Damage from the {n} successes left",
         "DamageLeftOne": "Damage from the 1 success left",
-        "TooFewForDamage": "One success does no damage on the chart (M20 p. 504)."
+        "TooFewForDamage": "One success does no damage on the chart (M20 p. 504).",
+        "Fizzles": "Only {n} of the {needed} successes the Effect needed are left: it fizzles completely (M20 p. 545)."
       },
       "Damage": {
         "DefaultLabel": "Damage",
@@ -7655,7 +7660,7 @@
         "None": "No change to the roll."
       },
       "SedatedStatus": "Sedated",
-      "StunnedTurn": "{name} is stunned and can do little but stagger this turn (M20 p. 417). The stun wears off when this turn ends."
+      "StunnedTurn": "{name} is stunned and can do little but stagger this turn (M20 p. 416). The stun lasts until the end of round {round}."
     },
     "Dice": {
       "Warn": {

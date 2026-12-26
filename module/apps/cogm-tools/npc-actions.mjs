@@ -6,8 +6,8 @@
  */
 import { castMagick, useWonder, chartLevels } from "../../dice/cast.mjs";
 import * as Turn from "../../dice/turn.mjs";
-import { onDefend } from "../../dice/combat.mjs";
-import { offerStatus } from "../../dice/status-resist.mjs";
+import { onDefend, soakAndApply } from "../../dice/combat.mjs";
+import { offerStatus, resistStatus } from "../../dice/status-resist.mjs";
 import { findToken, npcOnly, notStunned } from "./common.mjs";
 import { t } from "../../i18n.mjs";
 import { MTA } from "../../config.mjs";
@@ -55,6 +55,44 @@ function defenceCard(tok, type) {
     const tpl = document.createElement("template"); tpl.innerHTML = m.content;
     const b = [...tpl.content.querySelectorAll('[data-mta-action="defend"]')].find(x => ids.includes(x.dataset.target) && x.dataset.type === type);
     if (b) return { message: m, data: { ...b.dataset } };
+  }
+  return null;
+}
+
+/**
+ * The latest damage aimed at this NPC that nobody has applied: a weapon's damage card (its Soak & Apply button), or a
+ * spell's damage (the casting's card, or the card after a defence with what got through). Newest first, so an Effect
+ * answered by countermagick uses what was left.
+ */
+function pendingDamage(tok) {
+  const ids = [tok.uuid, tok.actor?.uuid].filter(Boolean);
+  const hits = u => String(u ?? "").split(",").some(x => ids.includes(x));
+  const done = m => (m.getFlag("mta20", "npcApplied") ?? []).some(x => ids.includes(x));
+  // A casting this NPC answered with a defence: its own card no longer counts (the defence card says what got through,
+  // and offers no damage when the Effect fizzled).
+  const answered = new Set(game.messages.contents.slice(-60).filter(m => m.getFlag("mta20", "kind") === "defence" && m.getFlag("mta20", "attack")).map(m => m.getFlag("mta20", "attack")));
+  for (const m of [...game.messages.contents].reverse().slice(0, 40)) {
+    if (answered.has(m.id)) continue;
+    // Applied by hand already: a health note for this exchange names the NPC.
+    const tpl = document.createElement("template"); tpl.innerHTML = m.content;
+    const w = [...tpl.content.querySelectorAll('[data-mta-action="apply"]')].find(x => x.dataset.soak === "1" && hits(x.dataset.targets));
+    if (w) return done(m) || appliedByHand(m, tok) ? null : { message: m, kind: "weapon", data: { ...w.dataset } };
+    const g = [...tpl.content.querySelectorAll('[data-mta-action="magickDamage"]')].find(x => hits(x.dataset.targets));
+    if (g) return done(m) || appliedByHand(m, tok) ? null : { message: m, kind: "magick", data: { ...g.dataset } };
+  }
+  return null;
+}
+const appliedByHand = (m, tok) => game.messages.contents.some(x => x.getFlag("mta20", "kind") === "health" && x.getFlag("mta20", "exchange") === m.id && x.speaker?.actor === tok.actor?.id);
+const markApplied = (m, tok) => m.setFlag("mta20", "npcApplied", [...(m.getFlag("mta20", "npcApplied") ?? []), tok.uuid]).catch(() => {});
+
+/** The latest status a card offers this NPC to resist, not yet resolved. */
+function pendingStatus(tok) {
+  const ids = [tok.uuid, tok.actor?.uuid].filter(Boolean);
+  for (const m of [...game.messages.contents].reverse().slice(0, 40)) {
+    if (m.getFlag("mta20", "kind") !== "statusResist") continue;
+    const tpl = document.createElement("template"); tpl.innerHTML = m.content;
+    const b = [...tpl.content.querySelectorAll('[data-mta-action="resistStatus"]')].find(x => ids.includes(x.dataset.target));
+    if (b) return m.getFlag("mta20", "resolved") ? null : { message: m, data: { ...b.dataset } };
   }
   return null;
 }
@@ -128,6 +166,35 @@ export const tools = {
       note: r.outcome === "botch" ? "Botched: the card shows the Paradox." : "The card shows the result and any damage, healing or countermagick buttons." };
   },
 
+  /** A player's hit lands on an NPC: it soaks (dice rolled at once) and takes the rest; weapon damage or a spell's. */
+  async npc_take_damage({ name, type = "", soak = true }) {
+    const tok = findToken(name); npcOnly(tok, "taking damage");
+    const p = pendingDamage(tok);
+    if (!p) throw new Error(`No damage aimed at ${tok.name} is waiting: the attacker rolls the damage first (a weapon's Damage button), or it was applied already.`);
+    let amount, kind, source, psychic = false;
+    if (p.kind === "weapon") { amount = Number(p.data.amount) || 0; kind = p.data.type; source = p.data.source ?? ""; }
+    else {
+      // A spell (M20 p. 504): the damage chart from its successes, Forces adding one; lethal unless said otherwise, Mind alone bashing.
+      amount = chartLevels((Number(p.data.successes) || 0) + (p.data.forces === "1" ? 1 : 0));
+      psychic = p.data.mindOnly === "1"; kind = psychic ? "bashing" : (["bashing", "lethal", "aggravated"].includes(type) ? type : "lethal"); source = p.data.label ?? "";
+    }
+    if (!amount) throw new Error(`The latest damage aimed at ${tok.name} is 0 levels: nothing to take.`);
+    const before = ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(tok.actor.system.health?.[k]) || 0), 0);
+    await soakAndApply(tok.actor, amount, kind, { soak: soak !== false, source, exchange: p.data.exchange ?? p.message.id, psychic, rage: p.data.rage === "1", onHit: p.data.onhit ?? "", direct: true });
+    await markApplied(p.message, tok);
+    const after = ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(tok.actor.system.health?.[k]) || 0), 0);
+    return { took: Math.max(0, after - before), of: amount, type: kind, health: tok.actor.system.health?.status ?? null, note: "The soak and the wound are on the cards; a status the hit carries is offered next (npc_resist)." };
+  },
+
+  /** A card offers an NPC the chance to resist a status (a sedative, a stun baton's jolt): it rolls at once. */
+  async npc_resist({ name }) {
+    const tok = findToken(name); npcOnly(tok, "resisting");
+    const p = pendingStatus(tok);
+    if (!p) throw new Error(`No status is waiting for ${tok.name} to resist.`);
+    await resistStatus(p.data, p.message, { auto: true });
+    return { status: p.data.status, resisted: !tok.actor.statuses?.has(p.data.status), note: "The card shows whether it shrugged it off." };
+  },
+
   /** An NPC defends: hold a defence for the turn (when), or roll one now against the latest attack or Effect aimed at it. */
   async npc_defend({ name, defence = "dodge", when = "now" }) {
     const tok = findToken(name); npcOnly(tok, "defending"); notStunned(tok, "defending");
@@ -151,5 +218,7 @@ export const tools = {
 export const checks = {
   npc_use_item: ({ name, item, targets = [] }) => { const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); const it = pickItem(tok.actor, item); return t("MTA20.CoGM.Title.NpcUseItem", { name: tok.name, item: it.name, targets: list(targets).map(x => findToken(x).name).join(", ") || "—" }); },
   npc_cast: ({ name, spheres = {}, rote = "" }) => { const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting"); const lv = sphereLevels(spheres); return t("MTA20.CoGM.Title.NpcCast", { name: tok.name, effect: rote || Object.entries(lv).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels?.[k] ?? k} ${v}`).join(", ") }); },
+  npc_take_damage: ({ name }) => { const tok = findToken(name); npcOnly(tok, "taking damage"); if (!pendingDamage(tok)) throw new Error(`No damage aimed at ${tok.name} is waiting: the attacker rolls the damage first.`); return t("MTA20.CoGM.Title.NpcTakeDamage", { name: tok.name }); },
+  npc_resist: ({ name }) => { const tok = findToken(name); npcOnly(tok, "resisting"); const p = pendingStatus(tok); if (!p) throw new Error(`No status is waiting for ${tok.name} to resist.`); return t("MTA20.CoGM.Title.NpcResist", { name: tok.name, status: p.data.status }); },
   npc_defend: ({ name, defence = "dodge", when = "now" }) => { const tok = findToken(name); npcOnly(tok, "defending"); notStunned(tok, "defending"); checkDefence(tok, String(defence).toLowerCase(), when); return t(when === "hold" ? "MTA20.CoGM.Title.NpcHold" : "MTA20.CoGM.Title.NpcDefend", { name: tok.name, defence }); }
 };

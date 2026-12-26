@@ -82,14 +82,14 @@ export async function offerStatus(actor, status, { resist = "", difficulty = 7, 
 }
 
 /** The card's "Resist" button: the victim rolls; a success keeps the status off. */
-export async function resistStatus(b, message) {
+export async function resistStatus(b, message, { auto = false } = {}) {
   const doc = await fromUuid(b.target); const actor = doc?.actor ?? doc;
   if (!actor) return;
   if (!actor.isOwner) return ui.notifications.warn(t("MTA20.Combat.StatusResist.OwnerOnly", { name: actor.name }));
   if (message?.getFlag?.("mta20", "resolved")) return ui.notifications.info(t("MTA20.Combat.StatusResist.Done"));
   const [first, second = ""] = resistParts(b.resist);
   const name = statusLabel(b.status);
-  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true,
+  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true, auto,
     hint: t("MTA20.Combat.StatusResist.Hint", { status: name.toLowerCase() }) });
   if (!r) return;
   if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {});
