@@ -33,7 +33,8 @@
       "ritual": "Sorcerer Ritual",
       "phenomenon": "Sorcerer Psychic Phenomenon",
       "society": "Sorcerer Society",
-      "tool": "Sorcerer Tool / Artifact"
+      "tool": "Sorcerer Tool / Artifact",
+      "chantry": "Chantry (built together)"
     }
   },
   "MTA20": {
@@ -722,6 +723,15 @@
           "free": "Free",
           "highest": "Its highest Sphere rank",
           "total": "All its Sphere dots added up"
+        }
+      },
+      "chantryXpRate": {
+        "Name": "Chantry: experience per pooled point",
+        "Hint": "What one point in a Chantry's pool costs a member who gives experience to it. M20 gives no price; 3 matches a new Background dot (p. 336). Changing it doesn't change what was already given.",
+        "Choices": {
+          "1": "1 experience per point",
+          "2": "2 experience per point",
+          "3": "3 experience per point (a new Background dot)"
         }
       },
       "paradoxRule": {
@@ -2914,7 +2924,8 @@
       "Sheet": {
         "Actor": "Mage: The Ascension Sheet",
         "Item": "Mage: The Ascension Item",
-        "Cue": "Mage: Cue"
+        "Cue": "Mage: Cue",
+        "Chantry": "Mage: Chantry"
       },
       "Warn": {
         "SelectMageToken": "Select a mage's token first.",
@@ -3751,6 +3762,157 @@
         "Making": "Making {name}'s reference kit…",
         "Done": "{name}'s kit: {n} views, in Data/{dir}",
         "DoneVoices": "{name}'s kit: {n} views, {v} voice samples, in Data/{dir}"
+      }
+    },
+    "Chantry": {
+      "NewName": "New Chantry",
+      "GroupAssets": "Group assets",
+      "AsBackground": "Chantry {n}",
+      "NoneYet": "There's no Chantry in this world yet. The Storyteller makes one.",
+      "StaysInWorld": "A Chantry stays in the Items sidebar, shared by its members: the Storyteller adds characters on its sheet.",
+      "Kicker": "Chantry",
+      "Size": "The place",
+      "Built": "{n} points in its structure",
+      "ToNext": "{n} more for a {tier}",
+      "MemberDots": "Each member counts as having Chantry {n}.",
+      "Tier": {
+        "none": "Foundations (no Chantry yet)",
+        "squat": "Secure Squat",
+        "sanctuary": "Small Sanctuary",
+        "chantry": "Mystic Chantry",
+        "stronghold": "Stronghold",
+        "power": "Power Center"
+      },
+      "TierHint": {
+        "none": "Not a Chantry yet: ten points in the structure make a Secure Squat.",
+        "squat": "A hidden, cramped refuge: a lock that holds, a ward or two, somewhere to sleep and plan.",
+        "sanctuary": "A modest home base: warded rooms, a few mundane comforts and helpers, a place to work in peace.",
+        "chantry": "A true Chantry: room for paranormal trappings such as a scrying pool, a guardian spirit or a door to somewhere else.",
+        "stronghold": "An extensive, well-defended seat with mundane and magickal resources; work out the details with the Storyteller.",
+        "power": "A centre of power others measure themselves against; its details are worked out with the Storyteller."
+      },
+      "Pool": "The pool",
+      "Given": "given",
+      "Spent": "spent",
+      "Free": "to spend",
+      "Pending": "awaiting approval",
+      "Short": "The pool is {n} points short of what was bought: members can give more, or the Storyteller undoes a purchase.",
+      "RateText": "{n} experience buys one point. Gifts wait for the Storyteller's approval; spending the pool is at once.",
+      "XpLeft": "{n} XP left",
+      "Give": "Give experience",
+      "Build": "Build",
+      "BuildHintGM": "Put pooled points into the structure: the place grows.",
+      "NotMemberHint": "Only members give to and spend this Chantry's pool.",
+      "GiveTitle": "Give to {name}",
+      "GiveConfirm": "<b>{name}</b> gives <b>{xp} experience</b> for {n} points in {chantry}'s pool ({left} unspent now).",
+      "GiveHint": "The experience leaves the character now. It counts once the Storyteller approves; if they refuse, it comes back.",
+      "GiveHintGM": "As the Storyteller, your gift counts at once.",
+      "Members": "Members",
+      "NoMembers": "No members yet.",
+      "Leader": "Leader: decides who gets what",
+      "MakeLeader": "Make leader",
+      "Technocrat": "Technocrat",
+      "Gave": "gave {n} points ({xp} XP)",
+      "GavePending": "{n} awaiting approval",
+      "AddMember": "Add member",
+      "DropHint": "Or drag characters from the Actors sidebar here.",
+      "Remove": "Remove",
+      "RemoveTitle": "Remove {name}",
+      "RemoveBody": "Remove <b>{name}</b> from {chantry}?",
+      "RemoveWithdraw": "Their {n} points leave with them (lost from the pool, M20 p. 309)",
+      "Backgrounds": "Backgrounds of the Chantry",
+      "BackgroundsHint": "Bought separately from the structure, a pooled point per dot. The feather marks story-only ones: only the Storyteller spends on those.",
+      "StoryOnlyTip": "Story-only (M20 p. 336): the Storyteller raises it",
+      "RaiseTip": "One more dot: one pooled point",
+      "LowerTip": "One dot less: the point goes back to the pool",
+      "Place": "Form and location",
+      "Form": "What it is",
+      "FormPlaceholder": "a woodland grove, a shuttered cinema, a basement lab…",
+      "Location": "Where",
+      "PickArt": "Choose a picture",
+      "AwardTitle": "Storyteller: grant or take points",
+      "TheGroup": "The group",
+      "AwardNote": "Why (a story reward, a member's Chantry dots…)",
+      "Award": "Grant",
+      "AwardHint": "A positive number adds points to the pool without costing experience; a negative one takes them away (lost).",
+      "LogTitle": "Log",
+      "NoLog": "Nothing given or spent yet.",
+      "Approve": "Approve",
+      "RefuseButton": "Refuse",
+      "Undo": "Undo",
+      "UndoTip": "Cancel this entry; experience given is returned",
+      "Withdraw": "Withdraw",
+      "Status": {
+        "pending": "awaiting approval",
+        "approved": "in the pool",
+        "refused": "refused",
+        "undone": "undone"
+      },
+      "Log": {
+        "give": "gave {xp} experience: {n} points",
+        "award": "granted {n} points",
+        "lost": "{n} points lost",
+        "build": "{sign}{n} points to the structure",
+        "raise": "{what} {sign}{n}"
+      },
+      "Note": {
+        "Withdrawn": "withdrawn",
+        "Left": "left the Chantry"
+      },
+      "XpLog": {
+        "Give": "Given to {name}: {n} points",
+        "Back": "Returned from {name}: {n} points"
+      },
+      "Done": {
+        "Give": "{name} gave {xp} experience: {n} points in {chantry}'s pool.",
+        "GivePending": "{name} offered {xp} experience ({n} points) to {chantry}. It counts once the Storyteller approves.",
+        "ForStoryteller": "{name} offers {n} points to {chantry}: approve or refuse it on the Chantry's sheet.",
+        "Withdrawn": "{name}'s offer is withdrawn: {xp} experience returned.",
+        "Build": "{n} points into the structure of {chantry}: now a {tier}.",
+        "Raise": "{name} is now {value}.",
+        "Approved": "{name}'s {n} points are in the pool.",
+        "Refunded": "{xp} experience returned to {name}.",
+        "Undone": "Undone.",
+        "Award": "{n} points granted.",
+        "Lost": "{n} points lost from the pool.",
+        "Member": "{name} joins {chantry}.",
+        "Left": "{name} leaves; {n} points leave with them."
+      },
+      "Refuse": {
+        "NoPoints": "Choose a number of points.",
+        "NotMember": "Only the Chantry's members can do that.",
+        "NotYours": "That isn't your character.",
+        "NotCharacter": "Only mages, mortals and sorcerers can be members.",
+        "Technocrat": "Technocrats can't pool toward a Chantry: the Union assigns them a Construct (M20 p. 301).",
+        "NoXp": "That costs {xp} experience; only {left} is unspent.",
+        "NoPool": "The pool has {free} points to spend; that needs {need}.",
+        "NotBuilt": "There are only {built} points there to take back.",
+        "StOnly": "Only the Storyteller can do that.",
+        "StoryOnly": "{name} is story-only (M20 p. 336): only the Storyteller raises it.",
+        "NotAddable": "{name} can't be tied to a Chantry.",
+        "TooHigh": "{name} can't go above {max}.",
+        "AlreadyUndone": "That entry was already settled.",
+        "Spent": "The pool would be {short} points short of what was bought: undo some spending first.",
+        "Unknown": "That Chantry change can't be made."
+      },
+      "Error": {
+        "NoGM": "A Storyteller must be connected to change a Chantry."
+      },
+      "Ai": {
+        "Button": "Create / describe / draw",
+        "Tip": "The AI writes what the place is like from its size, Backgrounds and members, and paints it",
+        "Title": "The AI and {name}",
+        "Intro": "The AI keeps what's already written (name, form, location, description) and fills in the rest.",
+        "Write": "Write the place: form, location and description (text AI)",
+        "Paint": "Paint the place (pictures AI)",
+        "Guidance": "What you want (optional)",
+        "GuidancePlaceholder": "e.g. a disused observatory above the harbour, Verbena and Etherite members",
+        "Hint": "One text request and one picture, from your AI keys.",
+        "Go": "Make it",
+        "Working": "The AI is working on {name}…",
+        "Done": "{name} is ready.",
+        "Failed": "The Chantry AI failed: {message}",
+        "NotReady": "Set up a text or pictures AI key (and a tier that allows AI) first."
       }
     },
     "Cue": {
@@ -5727,7 +5889,11 @@
         "RelatedInstrument": "Used by these practices",
         "WillpowerPerLevel": "1 Willpower per level (Maelstroms)",
         "OnHit": "On a hit",
-        "Sound": "Sound"
+        "Sound": "Sound",
+        "GearStatus": "Causes",
+        "Delivery": "Gets in by",
+        "Protects": "Protects against",
+        "ProtectBy": "Resist difficulty −"
       },
       "SorcererBadge": "Sorcerer",
       "Chat": "Chat",
@@ -5751,7 +5917,10 @@
         "Aspects": "Comma-separated: {keys}",
         "RitualDifficulty": "0: the usual level + 4",
         "Describe": "Have the AI write the description from the name and traits",
-        "OnHit": "A status the target gets when this weapon's damage gets through soak: a sedative dart, a stun baton, a blinding flare. The roll conditions read it from the token. Sedated (two dice off, until the fight ends) is the system's own ruling."
+        "OnHit": "A status the target gets when this weapon's damage gets through soak: a sedative dart, a stun baton, a blinding flare. The roll conditions read it from the token. Sedated (two dice off, until the fight ends) is the system's own ruling.",
+        "GearStatus": "For a drug, poison, gas or flash-bang: the status it causes when used on someone (target them, then Use). The victim may resist it with the trait and difficulty below; one success shrugs it off.",
+        "ArmorStatus": "A status this armour causes: on whoever strikes it in melee (a shock harness, barbed mail) or on its wearer when they're struck (power armour seizing up). The one affected may resist it.",
+        "Protects": "Protection against a way in (a gas mask: breathed in; a hazmat suit: touch): resisting a drug, poison or gas that gets in that way is this much easier."
       },
       "Placeholder": {
         "PowerPool": "e.g. Gnosis",
@@ -5820,7 +5989,14 @@
       "DeleteTitle": "Delete Item",
       "DeleteContent": "Delete <b>{name}</b> from {actor}?",
       "DeleteContentNoActor": "Delete <b>{name}</b> from this character?",
-      "SoundBuiltIn": "usual: {kind}"
+      "SoundBuiltIn": "usual: {kind}",
+      "Delivery": {
+        "none": "—",
+        "injected": "Injected",
+        "ingested": "Swallowed",
+        "inhaled": "Breathed in",
+        "contact": "Touch"
+      }
     },
     "Print": {
       "ItemType": {
@@ -6337,7 +6513,9 @@
         "ThroughBotch": "<b>Cast through {weapon}:</b> the botch spoils the attack too.",
         "ThroughNoFire": "<b>Cast through {weapon}:</b> no Effect, and the weapon doesn't fire.",
         "ThroughSuccess": "<b>Cast through {weapon}:</b> roll the attack to see if it hits; the Effect goes off on a hit, this turn.",
-        "ThroughFail": "<b>Cast through {weapon}:</b> the magick fails, but the blow can still land: roll the attack."
+        "ThroughFail": "<b>Cast through {weapon}:</b> the magick fails, but the blow can still land: roll the attack.",
+        "HealButton": "Heal from successes",
+        "HealTip": "A Life Effect heals one health level for each success."
       },
       "Wonder": {
         "NoQuintessence": "{name} holds no Quintessence.",
@@ -6473,6 +6651,12 @@
         "SuccessBotch": "success / botch",
         "TrayHint": "Multiple actions is on: this adds the casting to the turn's tray, where the shared pool is split. Quintessence is spent when it is rolled.",
         "ReferenceLabel": "Reference:"
+      },
+      "Heal": {
+        "Title": "Healing: {label}",
+        "Hint": "{n} successes: up to {n} health levels healed.",
+        "Amount": "Health levels",
+        "Button": "Heal"
       }
     },
     "Sorcery": {
@@ -7260,7 +7444,30 @@
         "blind": "Blinded",
         "fear": "Frightened",
         "sleep": "Asleep",
-        "Applied": "{name} is {status} by {source}."
+        "Applied": "is <b>{status}</b> by {source}",
+        "ResistWith": "Resisted with",
+        "ResistNone": "Nothing (no roll)",
+        "ResistDiff": "Difficulty",
+        "poison": "Poisoned",
+        "burning": "Burning",
+        "shock": "Shocked",
+        "Affects": "Affects",
+        "OnTarget": "Whoever it hits",
+        "OnWielder": "Its wielder",
+        "OnStriker": "Whoever strikes it (melee)",
+        "OnWearer": "Its wearer, when struck"
+      },
+      "StatusResist": {
+        "Offer": "{name} may resist being {status} by {source}: {trait} at difficulty {difficulty}; one success shrugs it off.",
+        "Button": "Resist: {trait} (difficulty {difficulty})",
+        "NoResist": "Apply without resisting",
+        "Title": "Resist: {status}",
+        "Hint": "One success keeps you from being {status}.",
+        "ShrugsOff": "shrugs off being {status} by {source}",
+        "OwnerOnly": "Only {name}'s owner or the Storyteller can roll this.",
+        "Done": "That's already been resolved.",
+        "NeedTarget": "Target who {name} is used on first.",
+        "Protected": "Easier to resist thanks to {list}."
       }
     },
     "Conditions": {

@@ -28,8 +28,8 @@ export const MANEUVERS = [
   { id: "grapple", attr: "strength", abil: "brawl", diff: 6, str: false, base: 0, type: "bashing", effect: "restrain" },
   { id: "crush", attr: "strength", abil: "brawl", diff: 6, str: true, base: 0, type: "bashing", effect: "restrain" },
   // A sweep knocks the target down and does no damage: the fall doesn't hurt (M20 p. 422; chart note #3, p. 448).
-  { id: "sweep", attr: "dexterity", abil: "brawl", diff: 8, str: false, base: 0, type: "bashing", noDamage: true, effect: "prone" },
-  { id: "tackle", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", effect: "prone" },
+  { id: "sweep", attr: "dexterity", abil: "brawl", diff: 8, str: false, base: 0, type: "bashing", noDamage: true, effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 8 },
+  { id: "tackle", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 7 },
   { id: "disarm", attr: "dexterity", abil: "melee", diff: 7, str: true, base: 0, type: "bashing" },
   { id: "disarmHand", attr: "dexterity", abil: "brawl", diff: 8, str: true, base: -1, type: "bashing" },
   { id: "bite", attr: "dexterity", abil: "brawl", diff: 5, str: true, base: 1, type: "bashing" },
@@ -38,7 +38,7 @@ export const MANEUVERS = [
   { id: "headbutt", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 1, type: "bashing", dirty: true },
   { id: "haymaker", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 2, type: "bashing", dirty: true, effect: "prone" },
   { id: "lowblow", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", dirty: true, effect: "stun" },
-  { id: "bodyslam", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 2, type: "bashing", dirty: true, effect: "prone" },
+  { id: "bodyslam", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 2, type: "bashing", dirty: true, effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 7 },
   { id: "curbstomp", attr: "strength", abil: "brawl", diff: 6, str: true, base: 2, type: "lethal", dirty: true },
   { id: "pistolwhip", attr: "dexterity", abil: "melee", diff: 7, str: true, base: 2, type: "lethal", dirty: true },
   { id: "blinding", attr: "dexterity", abil: "subterfuge", diff: 9, str: false, base: 0, type: "bashing", dirty: true, effect: "blind" }
@@ -90,7 +90,7 @@ export function maneuverAfterHit(m, targets) {
   const lines = [];
   if (m.note) lines.push(`<li class="mta-note"><b>${esc(m.label)}:</b> ${esc(m.note)}</li>`);
   const buttons = m.effect && targets.length ? [{ action: "setStatus", label: t("MTA20.Combat.ManeuverText.ApplyStatus", { status: statusName(m.effect) }), icon: "fa-solid fa-person-falling",
-    tooltip: t("MTA20.Combat.ManeuverText.ApplyStatusTooltip"), data: { status: m.effect, targets: targets.join(",") } }] : [];
+    tooltip: t("MTA20.Combat.ManeuverText.ApplyStatusTooltip"), data: { status: m.effect, targets: targets.join(","), resist: m.resist ?? "", difficulty: m.resistDiff ?? "", source: m.label ?? "" } }] : [];
   return { html: lines.length ? `<ul class="mta-card-lines">${lines.join("")}</ul>` : "", buttons };
 }
 
@@ -99,6 +99,8 @@ export async function setStatusOn(b) {
   for (const uuid of String(b.targets || "").split(",").filter(Boolean)) {
     const doc = await fromUuid(uuid); const actor = doc?.actor ?? doc;
     if (!actor?.isOwner) { ui.notifications.warn(doc?.name ? t("MTA20.Combat.ManeuverText.SetOwnerOnly", { name: doc.name }) : t("MTA20.Combat.ManeuverText.SetOwnerOnlyUnknown")); continue; }
+    // A status the victim may resist (a Sweep: Dexterity + Athletics to keep their feet): the card offers the roll first.
+    if (b.resist) { const SR = await import("./status-resist.mjs"); await SR.offerStatus(actor, b.status, { resist: b.resist, difficulty: num(b.difficulty, 7), source: b.source ?? "" }); continue; }
     await actor.toggleStatusEffect(b.status, { active: true });
   }
 }

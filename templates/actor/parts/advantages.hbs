@@ -6,6 +6,12 @@
       {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Flaws" type="flaw" list=items.flaws cols="merit"}}
     </div>
   </div>
+  {{#if chantries.length}}
+  <div class="mta-panel mta-ch-assets">
+    <h3 class="mta-panel-title">{{localize "MTA20.Chantry.GroupAssets"}}</h3>
+    {{#each chantries}}<p><a data-action="openChantry" data-chantry-id="{{id}}"><i class="fa-solid fa-chess-rook"></i> {{name}}</a>: {{tier}}{{#if dots}} ({{localize "MTA20.Chantry.AsBackground" n=dots}}){{/if}}{{#if backgrounds}} · {{backgrounds}}{{/if}}</p>{{/each}}
+  </div>
+  {{/if}}
   {{#if isCreature}}
   <div class="mta-panel">
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Advantages.Creature"}}</h3>

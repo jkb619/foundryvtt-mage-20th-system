@@ -179,6 +179,19 @@ async function pay(actor, cost, what) {
     : t("MTA20.Experience.Info.GotBack", { name: actor.name, n: -cost, list: what }));
 }
 
+/**
+ * Spend (cost > 0) or give back (cost < 0) experience outside the sheet's trait raises, logged like them: a Chantry
+ * contribution and its refund (apps/chantry.mjs). Refuses (returns false) a spend the character can't afford, whatever
+ * their "Pay with experience" switch says: this is experience the player chose to give.
+ */
+export async function adjustXp(actor, cost, what) {
+  const e = xpOf(actor);
+  if (!e || !cost) return !!e;
+  if (cost > 0 && cost > xpLeft(actor)) return false;
+  await actor.update({ "system.experience.spent": Math.max(0, (e.spent ?? 0) + cost), "system.experience.log": addLog(e, [`${what} (${cost >= 0 ? "−" : "+"}${Math.abs(cost)})`]) }, { mtaXp: false });
+  return true;
+}
+
 /** Refuse an item change the character can't afford. Returns false to refuse. */
 export function canAfford(actor, cost, what) {
   if (cost <= 0 || cost <= xpLeft(actor)) return true;

@@ -5,6 +5,13 @@ import { t } from "../i18n.mjs";
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
 
+/** What a status can be resisted with, in words, for the item sheet's select. */
+async function resistOptions() {
+  const SR = await import("../dice/status-resist.mjs");
+  const word = k => k === "willpower" ? t("MTA20.Roll.Trait.Willpower") : k.startsWith("attribute.") ? MTA.attributeLabels[k.slice(10)] : k.startsWith("ability.") ? MTA.abilityLabels[k.slice(8)] : k;
+  return Object.fromEntries(SR.RESIST_CHOICES.map(k => [k, k ? SR.resistParts(k).map(word).join(" + ") : t("MTA20.Combat.OnHit.ResistNone")]));
+}
+
 export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
   static DEFAULT_OPTIONS = {
     classes: ["mta20", "mta-sheet", "item"],
@@ -85,7 +92,13 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     });
     {
       const CS = await import("../apps/combat-sound.mjs");
-      if (item.type === "weapon") ctx.onHitOptions = Object.fromEntries(["", ...CS.ON_HIT].map(k => [k, t(`MTA20.Combat.OnHit.${k || "none"}`)]));
+      if (["weapon", "gear", "armor"].includes(item.type)) {
+        ctx.onHitOptions = Object.fromEntries(["", ...CS.ON_HIT].map(k => [k, t(`MTA20.Combat.OnHit.${k || "none"}`)]));
+        ctx.deliveryOptions = Object.fromEntries(["", "injected", "ingested", "inhaled", "contact"].map(k => [k, t(`MTA20.ItemSheet.Delivery.${k || "none"}`)]));
+        ctx.onHitOnOptions = { target: t("MTA20.Combat.OnHit.OnTarget"), wielder: t("MTA20.Combat.OnHit.OnWielder") };
+        ctx.armorOnOptions = { striker: t("MTA20.Combat.OnHit.OnStriker"), wearer: t("MTA20.Combat.OnHit.OnWearer") };
+      }
+      ctx.resistOptions = await resistOptions();
       ctx.soundable = CS.canHaveSound(item);
       if (ctx.soundable) {
         ctx.soundKind = CS.usualSoundLabel(item);

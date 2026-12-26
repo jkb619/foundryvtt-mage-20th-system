@@ -13,6 +13,7 @@ import { ruleOn } from "../rules/optional-rules.mjs";
 import { autoConditions, mountConditions, readConditions, showConditionTotal, painPushed, pushThroughPain } from "./conditions.mjs";
 import { useUpStorytellerMods } from "./st-mods.mjs";
 import { maneuverAfterHit } from "./combat-extras.mjs";
+import { packOnHit } from "./status-resist.mjs";
 import { t, hasT } from "../i18n.mjs";
 
 /** A damage type as a lower-case word in the text ("lethal"); an unknown type as it is. */
@@ -161,6 +162,8 @@ export async function rollAttack(actor, weapon, opts = {}) {
   }
   // A hit needs the successes the roll asked for (outcome counts "successes needed"); a shortfall is a miss.
   if (r.outcome === "success" && r.successes > 0) {
+    // After-effects of the hit itself: the weapon on its wielder, the target's armour on a melee striker.
+    import("./status-resist.mjs").then(SR => SR.afterHit({ attacker: actor, weapon, targets: targetDocs.map(x => x.uuid) })).catch(err => console.warn("mta20 | after hit", err));
     const dmg = damagePool(actor, weapon, r.successes, called);
     if (doType) dmg.type = doType;
     let extra = targets.length ? `<p class="mta-note">${t(targets.length > 1 ? "MTA20.Combat.TargetsOther" : "MTA20.Combat.TargetsOne", { names: targetDocs.map(x => x.name).join(", ") })}</p>` : "";
@@ -173,7 +176,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
     // A maneuver that does no damage (a sweep) gets no damage button, only its effect.
     await appendToMessage(r.message, extra + mv.html, [...defend, ...mv.buttons, ...(w.damage?.none ? [] : [{
       action: "damage", label: t(defend.length ? "MTA20.Combat.RollDamageUndefended" : "MTA20.Combat.RollDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-droplet",
-      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id, onhit: w.onHit ?? "" }
+      data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id, onhit: packOnHit(w) }
     }])]);
   }
   if (w.kind === "ranged" && w.clip > 0) {
@@ -333,16 +336,19 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
       const own = actor.items.find(i => i.type === "armor" && i.system.equipped && i.system.rating && CS.hasOwnSound(i));
       if (own) CS.itemSound(own);
     }
-    // The weapon's after-effect (a sedative dart, a stun baton): only a hit that gets through soak leaves it.
-    if (taken > 0 && CS.ON_HIT.includes(onHit)) {
-      const tok = actor.getActiveTokens?.()[0];
-      const target = tok?.actor ?? actor;
-      if (!(target.statuses?.has?.(onHit))) await target.toggleStatusEffect?.(onHit, { active: true }).catch(() => {});
-      await actor._postHealthNote?.(t("MTA20.Combat.OnHit.Applied", { name: actor.name, status: t(`MTA20.Combat.OnHit.${onHit}`).toLowerCase(), source: foundry.utils.escapeHTML(source || t("MTA20.Combat.Damage.DefaultLabel")) }), { exchange });
-    }
   }
   const detail = `${from}${soak ? ` ${t("MTA20.Combat.Soak.DetailSoaked", { amount, soaked })}` : ""}`;
   if (taken > 0) await actor.applyDamage(taken, type, { detail, exchange });
+  // The weapon's after-effect (a sedative dart, a stun baton): only a hit that gets through soak leaves it, after the wound;
+  // the victim may resist it first (status-resist.mjs).
+  if (taken > 0 && onHit) {
+    const CS = await import("../apps/combat-sound.mjs");
+    const SR = await import("./status-resist.mjs");
+    const o = SR.unpackOnHit(onHit);
+    if (CS.ON_HIT.includes(o.status)) await SR.offerStatus(actor, o.status, { resist: o.resist, difficulty: o.difficulty, source, exchange, delivery: o.delivery });
+  }
+  // A blow that lands (wounding or soaked) sets off armour that affects its own wearer.
+  if (amount > 0 && source) { const SR = await import("./status-resist.mjs"); await SR.wearerStruck(actor, { exchange }); }
   // One blow that does at least the victim's Stamina in damage stuns them until the end of the next turn (M20 p. 417).
   const stamina = actor.system.attributes?.stamina?.value ?? 0;
   if (taken > 0 && stamina && taken >= stamina && actor.type !== "spirit") {
@@ -350,7 +356,7 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     if (tok && !tok.document.hasStatusEffect?.("stun")) await tok.actor?.toggleStatusEffect?.("stun", { active: true }).catch(() => {});
     await actor._postHealthNote?.(t("MTA20.Combat.Soak.StunnedNote", { taken, stamina }), { exchange });
   }
-  else if (soak) await actor._postHealthNote(t(source ? "MTA20.Combat.Soak.SoaksAllFrom" : "MTA20.Combat.Soak.SoaksAll", { amount, type: word, source: foundry.utils.escapeHTML(source) }), { exchange });
+  else if (soak && taken <= 0) await actor._postHealthNote(t(source ? "MTA20.Combat.Soak.SoaksAllFrom" : "MTA20.Combat.Soak.SoaksAll", { amount, type: word, source: foundry.utils.escapeHTML(source) }), { exchange });
   return taken;
 }
 
@@ -431,7 +437,7 @@ export async function onDefend(b, attacker) {
     else if (weapon && attacker) {
       const dmg = damagePool(attacker, weapon, left, num(b.called));
       buttons.push({ action: "damage", label: t("MTA20.Combat.RollDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-droplet",
-        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack, onhit: weapon.system?.onHit ?? "" } });
+        data: { actor: attacker.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: b.target, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack, onhit: packOnHit(weapon.system) } });
     }
   }
   const what = foundry.utils.escapeHTML(attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label);

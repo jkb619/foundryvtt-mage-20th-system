@@ -6,7 +6,7 @@ import { num } from "./helpers.mjs";
 import { openReference } from "./reference.mjs";
 import { rollTrait } from "./traits.mjs";
 import { rollDamage, soakAndApply, onDefend } from "./combat.mjs";
-import { magickDamage, resistMind, divideAfter, rollBacklash, castMagick, castImprovised } from "./cast.mjs";
+import { magickDamage, magickHeal, resistMind, divideAfter, rollBacklash, castMagick, castImprovised } from "./cast.mjs";
 import { setStatusOn, resistRoll, joinIn } from "./combat-extras.mjs";
 import { onEveryDocument } from "../detached.mjs";
 import { t } from "../i18n.mjs";
@@ -50,7 +50,9 @@ async function onChatButton(event, message) {
     case "defend":
       return onDefend(b, actor);
     case "magickDamage": return magickDamage(b);
+    case "magickHeal": return magickHeal(b);
     case "setStatus": return setStatusOn(b);
+    case "resistStatus": return import("./status-resist.mjs").then(SR => SR.resistStatus(b, message));
     case "resistRoll": return resistRoll(message, b);
     case "joinIn": return joinIn(message, b);
     case "resistMind": return resistMind(b);

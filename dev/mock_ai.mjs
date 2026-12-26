@@ -68,6 +68,8 @@ function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
   // /help with AI: answers from the first help page it was given (a test can see which).
   if ("help_answer" in p) { const id = String(hint).match(/PAGE id=([\w-]+)/)?.[1] ?? "help"; return { help_answer: `Mock help answer from the ${id} page: open the window and follow its steps.`, page: id }; }
+  // Chantry construction: Create / describe / draw.
+  if ("paragraphs" in p && "picture" in p && "form" in p) return { name: "The Lantern House", form: "a shuttered lighthouse keeper's cottage", location: "a windy spit of land above the harbour", paragraphs: ["Salt crusts the shutters, and the lamp room above still turns on nights nobody climbs the stairs.", "The cellar holds a library in oilcloth, and the tide brings visitors the wards don't always like."], picture: "A weathered keeper's cottage under a dark lighthouse on a stormy spit of rock, a single warm window." };
   if ("paragraphs" in p) return { paragraphs: ["A battered brass lighter, warm to the touch even in the cold.", "It catches on the first strike, every time, and the flame leans toward whoever is lying."] };
   if ("narration" in p) return { narration: "You step out of the rain into a hum of dryers. The fluorescent tubes buzz and stutter, and every machine is turning, though no one is here." };
   if ("spoken" in p) return { spoken: "Midnight at the Suds. Every dryer is turning, and not one of them has clothes inside." };

@@ -200,6 +200,8 @@ export class MtaItem extends Item {
         return R.rollTrait(actor, { first: `item.${this.id}`, difficulty: this.system.difficulty || 6, title: this.name, queue });
       case "wonder": return R.useWonder(actor, this, { queue });
       case "vehicle": return import("../dice/vehicles.mjs").then(V => V.driveVehicle(actor, this, { queue }));
+      case "gear": if (this.system.status) return import("../dice/status-resist.mjs").then(SR => SR.useSubstance(actor, this));
+        return this.toChat();
       default: return this.toChat();
     }
   }

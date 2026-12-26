@@ -1,0 +1,141 @@
+<div class="mta-item-sheet mta-chantry">
+  <header class="mta-item-header">
+    <img class="mta-item-portrait" src="{{item.img}}" alt="" data-action="editImage" data-edit="img"/>
+    <div class="mta-item-title">
+      <div class="mta-kicker"><i class="fa-solid fa-chess-rook"></i> {{localize "MTA20.Chantry.Kicker"}} · {{tier.label}}</div>
+      <input class="mta-name" type="text" name="name" value="{{item.name}}"/>
+    </div>
+    <div class="mta-item-actions">
+      {{#if canAi}}<button type="button" class="mta-btn mta-ai" data-action="ai" {{#if aiBusy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.Chantry.Ai.Tip'}}"><i class="fa-solid {{#if aiBusy}}fa-spinner fa-spin{{else}}fa-wand-magic-sparkles{{/if}}"></i> {{localize "MTA20.Chantry.Ai.Button"}}</button>{{/if}}
+    </div>
+  </header>
+  <div class="mta-item-body">
+    {{#if system.art}}
+    <figure class="mta-ch-art"><img src="{{system.art}}" alt="{{item.name}}" data-action="showArt"/></figure>
+    {{/if}}
+
+    <div class="mta-panel mta-ch-size">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.Size"}}</h3>
+      <p class="mta-ch-tier"><b>{{tier.label}}</b> · {{localize "MTA20.Chantry.Built" n=T.built}}{{#if tier.next}} · {{localize "MTA20.Chantry.ToNext" n=tier.toNext tier=tier.nextLabel}}{{/if}}</p>
+      <p class="mta-hint">{{tier.hint}}</p>
+      <ol class="mta-ch-ladder">{{#each tiers}}<li class="{{#if here}}here{{/if}}"><span>{{label}}</span><small>{{min}}+ · {{dotsText}}</small></li>{{/each}}</ol>
+      {{#if memberDots}}<p class="mta-hint">{{localize "MTA20.Chantry.MemberDots" n=memberDots}}</p>{{/if}}
+    </div>
+
+    <div class="mta-panel mta-ch-pool">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.Pool"}}</h3>
+      <div class="mta-ch-stats">
+        <div><b>{{T.given}}</b><small>{{localize "MTA20.Chantry.Given"}}</small></div>
+        <div><b>{{T.spent}}</b><small>{{localize "MTA20.Chantry.Spent"}}</small></div>
+        <div class="free"><b>{{free}}</b><small>{{localize "MTA20.Chantry.Free"}}</small></div>
+        <div class="pending"><b>{{T.pending}}</b><small>{{localize "MTA20.Chantry.Pending"}}</small></div>
+      </div>
+      {{#if short}}<p class="mta-warn"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "MTA20.Chantry.Short" n=short}}</p>{{/if}}
+      <p class="mta-hint">{{rateText}}</p>
+      {{#if canGive}}
+      <div class="mta-ch-row">
+        <select data-field="giver" class="mta-ch-player">{{#each mine}}<option value="{{id}}">{{name}}{{#if hasXp}} ({{localize "MTA20.Chantry.XpLeft" n=xpLeft}}){{/if}}</option>{{/each}}</select>
+        <input type="number" data-field="givePoints" class="mta-ch-player" min="1" max="200" value="1"/>
+        <button type="button" class="mta-btn mta-ch-player" data-action="give"><i class="fa-solid fa-hand-holding-heart"></i> {{localize "MTA20.Chantry.Give"}}</button>
+      </div>
+      {{/if}}
+      {{#if (mtaOr isMember isGM)}}
+      <div class="mta-ch-row">
+        <input type="number" data-field="buildPoints" class="mta-ch-player" min="1" max="200" value="{{#if free}}{{free}}{{else}}1{{/if}}"/>
+        <button type="button" class="mta-btn mta-ch-player" data-action="build" {{#unless free}}disabled{{/unless}}><i class="fa-solid fa-trowel-bricks"></i> {{localize "MTA20.Chantry.Build"}}</button>
+        {{#if isGM}}<span class="mta-hint">{{localize "MTA20.Chantry.BuildHintGM"}}</span>{{/if}}
+      </div>
+      {{else}}
+      <p class="mta-hint">{{localize "MTA20.Chantry.NotMemberHint"}}</p>
+      {{/if}}
+    </div>
+
+    <div class="mta-panel mta-ch-members">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.Members"}}</h3>
+      {{#if members.length}}
+      <ul class="mta-ch-list">
+        {{#each members}}
+        <li data-actor-id="{{id}}">
+          <img src="{{img}}" alt=""/>
+          <a data-action="openActor">{{name}}</a>
+          {{#if leader}}<i class="fa-solid fa-crown" data-tooltip="{{localize 'MTA20.Chantry.Leader'}}"></i>{{else if ../isGM}}<a class="mta-ch-ghost" data-action="leader" data-tooltip="{{localize 'MTA20.Chantry.MakeLeader'}}" aria-label="{{localize 'MTA20.Chantry.MakeLeader'}}"><i class="fa-regular fa-star"></i></a>{{/if}}
+          {{#if technocrat}}<span class="mta-off-chip" data-tooltip="{{localize 'MTA20.Chantry.Refuse.Technocrat'}}">{{localize "MTA20.Chantry.Technocrat"}}</span>{{/if}}
+          <span class="mta-ch-gave">{{localize "MTA20.Chantry.Gave" n=points xp=xp}}{{#if pending}} · {{localize "MTA20.Chantry.GavePending" n=pending}}{{/if}}</span>
+          {{#if ../isGM}}<a class="mta-ch-ghost" data-action="removeMember" data-tooltip="{{localize 'MTA20.Chantry.Remove'}}" aria-label="{{localize 'MTA20.Chantry.Remove'}}"><i class="fa-solid fa-user-minus"></i></a>{{/if}}
+        </li>
+        {{/each}}
+      </ul>
+      {{else}}<p class="mta-hint">{{localize "MTA20.Chantry.NoMembers"}}</p>{{/if}}
+      {{#if isGM}}
+      <div class="mta-ch-row">
+        <select data-field="newMember">{{#each candidates}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
+        <button type="button" class="mta-btn" data-action="addMember" {{#unless candidates.length}}disabled{{/unless}}><i class="fa-solid fa-user-plus"></i> {{localize "MTA20.Chantry.AddMember"}}</button>
+      </div>
+      <p class="mta-hint">{{localize "MTA20.Chantry.DropHint"}}</p>
+      {{/if}}
+    </div>
+
+    <div class="mta-panel mta-ch-bgs">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.Backgrounds"}}</h3>
+      <p class="mta-hint">{{localize "MTA20.Chantry.BackgroundsHint"}}</p>
+      <ul class="mta-ch-bglist">
+        {{#each backgrounds}}
+        <li data-bg="{{name}}" class="{{#if value}}has{{/if}}">
+          <span class="mta-ch-bgname">{{name}}{{#if storyOnly}} <i class="fa-solid fa-feather-pointed" data-tooltip="{{localize 'MTA20.Chantry.StoryOnlyTip'}}"></i>{{/if}}</span>
+          <span class="mta-ch-dots">{{dotsText}}</span>
+          {{#if canLower}}<button type="button" class="mta-mini" data-action="lower" data-tooltip="{{localize 'MTA20.Chantry.LowerTip'}}" aria-label="{{localize 'MTA20.Chantry.LowerTip'}}"><i class="fa-solid fa-minus"></i></button>{{/if}}
+          {{#if canRaise}}<button type="button" class="mta-mini mta-ch-player" data-action="raise" data-tooltip="{{localize 'MTA20.Chantry.RaiseTip'}}" aria-label="{{localize 'MTA20.Chantry.RaiseTip'}}"><i class="fa-solid fa-plus"></i></button>{{/if}}
+        </li>
+        {{/each}}
+      </ul>
+    </div>
+
+    <div class="mta-panel">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.Place"}}</h3>
+      <div class="mta-fields">
+        <label><span>{{localize "MTA20.Chantry.Form"}}</span><input type="text" name="system.form" value="{{system.form}}" placeholder="{{localize 'MTA20.Chantry.FormPlaceholder'}}"/></label>
+        <label><span>{{localize "MTA20.Chantry.Location"}}</span><input type="text" name="system.location" value="{{system.location}}"/></label>
+      </div>
+      {{#if isGM}}<p><button type="button" class="mta-mini" data-action="pickArt"><i class="fa-solid fa-image"></i> {{localize "MTA20.Chantry.PickArt"}}</button></p>{{/if}}
+    </div>
+
+    <div class="mta-panel mta-prose">
+      <h3 class="mta-panel-title">{{localize "MTA20.Common.Description"}}</h3>
+      <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
+    </div>
+
+    {{#if isGM}}
+    <div class="mta-panel mta-ch-award">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.AwardTitle"}}</h3>
+      <div class="mta-ch-row">
+        <input type="number" data-field="awardPoints" min="-200" max="200" value="1"/>
+        <select data-field="awardActor"><option value="">{{localize "MTA20.Chantry.TheGroup"}}</option>{{#each members}}<option value="{{id}}">{{name}}</option>{{/each}}</select>
+        <input type="text" data-field="awardNote" placeholder="{{localize 'MTA20.Chantry.AwardNote'}}"/>
+        <button type="button" class="mta-btn" data-action="award"><i class="fa-solid fa-gift"></i> {{localize "MTA20.Chantry.Award"}}</button>
+      </div>
+      <p class="mta-hint">{{localize "MTA20.Chantry.AwardHint"}}</p>
+    </div>
+    {{/if}}
+
+    <div class="mta-panel mta-ch-log">
+      <h3 class="mta-panel-title">{{localize "MTA20.Chantry.LogTitle"}}</h3>
+      {{#if log.length}}
+      <ul class="mta-ch-loglist">
+        {{#each log}}
+        <li data-entry="{{id}}" class="mta-ch-{{status}}">
+          <span class="mta-ch-when">{{when}}</span>
+          <span class="mta-ch-what"><b>{{who}}</b> {{text}}{{#if note}} <i>({{note}})</i>{{/if}}</span>
+          <span class="mta-ch-status">{{statusLabel}}</span>
+          {{#if canApprove}}
+            <button type="button" class="mta-mini" data-action="approve"><i class="fa-solid fa-check"></i> {{localize "MTA20.Chantry.Approve"}}</button>
+            <button type="button" class="mta-mini" data-action="refuse"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Chantry.RefuseButton"}}</button>
+          {{/if}}
+          {{#if canUndo}}<button type="button" class="mta-mini" data-action="undo" data-tooltip="{{localize 'MTA20.Chantry.UndoTip'}}"><i class="fa-solid fa-rotate-left"></i> {{localize "MTA20.Chantry.Undo"}}</button>{{/if}}
+          {{#if canWithdraw}}<button type="button" class="mta-mini mta-ch-player" data-action="withdraw"><i class="fa-solid fa-rotate-left"></i> {{localize "MTA20.Chantry.Withdraw"}}</button>{{/if}}
+        </li>
+        {{/each}}
+      </ul>
+      {{else}}<p class="mta-hint">{{localize "MTA20.Chantry.NoLog"}}</p>{{/if}}
+    </div>
+  </div>
+</div>

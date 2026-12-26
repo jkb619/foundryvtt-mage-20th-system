@@ -163,6 +163,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       cast: MtaActorSheet.#onCast,
       maneuver: function () { return import("../dice/combat-extras.mjs").then(m => m.openManeuver(this.actor)); },
       ambush: function () { return import("../dice/combat-extras.mjs").then(m => m.rollAmbush(this.actor)); },
+      openChantry: function (event, target) { game.items.get(target.dataset.chantryId)?.sheet.render(true); },
       backlash: MtaActorSheet.#onBacklash,
       wheel: MtaActorSheet.#onWheel,
       willpower: MtaActorSheet.#onWillpower,
@@ -284,6 +285,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     const byType = t => actor.items.filter(i => i.type === t).sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
     if (actor.type === "sorcerer") ctx.sorc = sorcererContext(actor);
+    // Group assets (M20 p. 301): the Chantries this character belongs to, with their size and Backgrounds.
+    ctx.chantries = (await import("../apps/chantry.mjs")).chantriesOf(actor);
     ctx.items = {
       rotes: byType("rote"), weapons: byType("weapon"), vehicles: byType("vehicle"), armor: byType("armor"), wonders: byType("wonder"),
       backgrounds: byType("background"), merits: byType("merit"), flaws: byType("flaw"), powers: byType("power"),

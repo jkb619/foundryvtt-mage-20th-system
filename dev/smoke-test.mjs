@@ -198,6 +198,43 @@ try {
           return "avoided: no damage; 3 - 1 = 2 left: damage offered";
         } finally { await sleep(600); await dg.delete(); }
       });
+      await check("Status resistance: a dart's sedative offers a Stamina roll (a success shrugs it off, a failure sedates); equipment used on a target offers the same", async () => {
+        const SR = await import("/systems/mta20/module/dice/status-resist.mjs");
+        const [vic] = await Actor.implementation.createDocuments([{ name: "Smoke Test Victim", type: "mortal" }]);
+        try {
+          await vic.update({ "system.attributes.stamina.value": 3 });
+          const offerCard = () => game.messages.contents.filter(m => m.flags?.mta20?.kind === "statusResist").at(-1);
+          const resist = async faces => {
+            const m = offerCard(); must(m, "no resistance card");
+            const b = Object.fromEntries(Object.entries(new DOMParser().parseFromString(m.content, "text/html").querySelector('[data-mta-action="resistStatus"]').dataset).filter(([k]) => k !== "mtaAction"));
+            dice(faces); const p = go(SR.resistStatus(b, m)); const d = await dialog(/Roll Dice|Resist/); submit(d); await p; await sleep(500);
+          };
+          await R.soakAndApply(vic, 1, "bashing", { soak: false, source: "Smoke dart", onHit: "sedated|attribute.stamina|7" }); await sleep(400);
+          must(!vic.statuses.has("sedated"), "sedated before the victim could resist");
+          await resist([9]); must(!vic.statuses.has("sedated"), "a success didn't shrug it off");
+          await R.soakAndApply(vic, 1, "bashing", { soak: false, source: "Smoke dart", onHit: "sedated|attribute.stamina|7" }); await sleep(400);
+          await resist([2]); must(vic.statuses.has("sedated"), "a failure didn't sedate");
+          await vic.toggleStatusEffect("sedated", { active: false });
+          const [vial] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Sleep Gas", type: "gear", system: { status: "sleep", statusResist: "attribute.stamina", statusDiff: 8, delivery: "inhaled" } }]);
+          const [tk] = await place([vic, 300, 300]);
+          try {
+            tk.object?.setTarget(true, { releaseOthers: true }); await sleep(300);
+            await vial.use(); await sleep(500);
+            must(offerCard()?.content.includes("difficulty 8"), "using the gas on a target didn't offer the roll at its difficulty");
+            // A gas mask (protects against breathed-in, −2) makes it difficulty 6 and says why.
+            await vic.createEmbeddedDocuments("Item", [{ name: "Smoke Gas Mask", type: "gear", system: { protects: "inhaled", protectBy: 2 } }]);
+            await vial.use(); await sleep(500);
+            must(offerCard()?.content.includes("difficulty 6") && /Smoke Gas Mask/.test(offerCard().content), "the gas mask didn't make it easier");
+            // Armour that shocks whoever strikes it in melee: a knife hit offers the striker a roll.
+            await vic.createEmbeddedDocuments("Item", [{ name: "Smoke Shock Harness", type: "armor", system: { rating: 1, equipped: true, status: "shock", statusOn: "striker", statusResist: "attribute.stamina", statusDiff: 6 } }]);
+            dice([9]); const p = go(R.rollAttack(mage, knife)); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(900);
+            const shock = offerCard();
+            must(shock && shock.speaker?.alias === mage.name && /Smoke Shock Harness/.test(shock.content), "striking the harness didn't offer the striker a roll");
+            tk.object?.setTarget(false);
+          } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tk.id]); await vial.delete(); }
+          return "dart: resisted, then sedated; gas: 8, with a mask 6; harness shocks the striker";
+        } finally { await sleep(600); await vic.delete(); }
+      });
       await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");
         const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
@@ -477,7 +514,9 @@ try {
         const [tal] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Talisman", type: "wonder", system: { kind: "talisman", rating: 3, arete: 5, spheres: { forces: 2 } } }]);
         dice([9]); const p = go(R.useWonder(mage, tal)); const d = await dialog(/Cast Magick/); set(d, "sphere.forces", 2); submit(d); await p; await sleep(500);
         must(/Smoke Talisman's Arete/.test(text(lastMsg())), "pool isn't the talisman's Arete"); must(lastMsg().flags.mta20?.successes === 5, `successes ${lastMsg().flags.mta20?.successes}`);
-        return "5 dice from the talisman";
+        // A casting through a Wonder isn't remembered as the caster's own improvised Effect (which would cast with their Arete).
+        must(!(mage.getFlag("mta20", "improvised") ?? []).some(e => e.title === "Smoke Talisman"), "the talisman's casting was saved as the mage's improvised Effect");
+        return "5 dice from the talisman, not remembered as improvised";
       });
 
       /* ---------- characters ---------- */
@@ -2072,6 +2111,99 @@ try {
         } finally {
           await app.close(); await doc?.delete();
           for (const f of game.folders.filter(f => !hadFolders.includes(f.id) && f.type === "JournalEntry" && f.name === "Handouts" && !f.contents.length)) await f.delete();
+        }
+      });
+
+      await check("Chantry construction (no AI needed): members give experience (held until approved; refused, it comes back), the pool builds the place and buys Backgrounds, Undo, players can't approve; the sheet works detached; with the mock AI, Create / describe / draw", async () => {
+        const Ch = await import("/systems/mta20/module/apps/chantry.mjs");
+        const R = await import("/systems/mta20/module/rules/chantry.mjs");
+        const away = app => app.element && app.element.ownerDocument !== document;
+        const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
+        const AI_KEYS = ["aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel"];
+        const keptAi = Object.fromEntries(AI_KEYS.map(k => [k, game.settings.get("mta20", k)]));
+        const rate = game.settings.get("mta20", "chantryXpRate");
+        const chPeople = await Actor.implementation.createDocuments([
+          { name: "Smoke Test Chantry Ann", type: "mage", system: { experience: { total: 60, spent: 0 } } },
+          { name: "Smoke Test Chantry Bo", type: "mage", system: { experience: { total: 9, spent: 0 } } },
+          { name: "Smoke Test Chantry Tech", type: "mage", system: { technocratic: true, experience: { total: 30, spent: 0 } } }]);
+        // By name: the order Foundry returns them in isn't guaranteed.
+        const byName = n => chPeople.find(a => a.name === `Smoke Test Chantry ${n}`);
+        const ann = byName("Ann"), bo = byName("Bo"), tech = byName("Tech");
+        must(ann && bo && tech && !ann.system.technocratic && !bo.system.technocratic && tech.system.technocratic, `the test characters: ${chPeople.map(a => `${a.name} technocratic=${a.system.technocratic}`).join(", ")}`);
+        let item, sheet;
+        const T = () => R.totals(item.system.log);
+        const ok = async (op, data) => { const r = await Ch.applyChange(item, op, data); must(r?.ok, `${op} refused: ${r?.error}`); return r; };
+        const no = async (op, data, re) => { const r = await Ch.applyChange(item, op, data); must(r?.error && (!re || re.test(r.error)), `${op} wasn't refused as expected: ${JSON.stringify(r)}`); return r; };
+        try {
+          must(rate === 3, `the default rate is ${rate}, not 3 experience per point`);
+          item = await Item.implementation.create({ name: "Smoke Test Chantry", type: "chantry" });
+          must(item.img === "systems/mta20/assets/icons/chantry.svg", "no Chantry icon");
+          for (const a of [ann, bo, tech]) await ok("addMember", { actorId: a.id });
+          must(item.system.members.length === 3 && item.system.leader === ann.id, "members or leader not set");
+          // A gift waits for approval; the experience leaves at once.
+          await ok("give", { actorId: ann.id, points: 10 });
+          must(ann.system.experience.spent === 30 && /Given to Smoke Test Chantry: 10 points/.test(ann.system.experience.log), `Ann's experience: ${ann.system.experience.spent}, log ${ann.system.experience.log}`);
+          must(T().given === 0 && T().pending === 10, "a pending gift counted");
+          await no("give", { actorId: bo.id, points: 4 }, /12 experience/);
+          await ok("give", { actorId: bo.id, points: 3 });
+          must(bo.system.experience.spent === 9, "Bo's gift didn't take his experience");
+          const boEntry = item.system.log.find(e => e.actor === bo.id && e.status === "pending");
+          await ok("refuse", { entryId: boEntry.id });
+          must(bo.system.experience.spent === 0 && /Returned from/.test(bo.system.experience.log), "refusing didn't give Bo's experience back");
+          await no("give", { actorId: tech.id, points: 1 }, /Technocrat/);
+          // Approve, build, buy a Background, grant.
+          await ok("approve", { entryId: item.system.log.find(e => e.actor === ann.id).id });
+          must(T().given === 10 && T().free === 10, "approving didn't fill the pool");
+          await ok("build", { points: 10 });
+          must(T().tier.key === "squat" && T().free === 0, `the place: ${T().tier.key}`);
+          await no("raise", { what: "Library", points: 1 }, /pool has 0/);
+          await ok("award", { points: 3, note: "smoke" });
+          await ok("raise", { what: "Library", points: 1 });
+          must(T().backgrounds.Library === 1 && T().free === 2, "Library wasn't bought from the pool");
+          // Undo: a spent gift can't be undone until the building is.
+          const annEntry = item.system.log.find(e => e.actor === ann.id && e.kind === "give");
+          await no("undo", { entryId: annEntry.id }, /short/);
+          await ok("undo", { entryId: item.system.log.find(e => e.kind === "build").id });
+          await ok("undo", { entryId: annEntry.id });
+          must(ann.system.experience.spent === 0 && T().tier.key === "none", "undo didn't give Ann's experience back");
+          // A player can't approve or grant: the query refuses Storyteller changes.
+          const q = await CONFIG.queries["mta20.chantry"]({ itemId: item.id, op: "approve", data: {} }, { user: game.user });
+          must(q?.error, "the query accepted a Storyteller-only change");
+          const player = game.users.find(u => !u.isGM);
+          if (player) {
+            const r = await Ch.applyChange(item, "give", { actorId: ann.id, points: 1 }, player);
+            must(r?.error && ann.system.experience.spent === 0, "a player gave from a character that isn't theirs");
+            const r2 = await Ch.applyChange(item, "approve", { entryId: annEntry.id }, player);
+            must(r2?.error, "a player approved a gift");
+          }
+          // Dropped on a character, the Chantry isn't copied there.
+          await ann.createEmbeddedDocuments("Item", [item.toObject()]).catch(() => {});
+          must(!ann.items.some(i => i.type === "chantry"), "the Chantry was copied onto a character");
+          // The sheet, detached: Build from its own window.
+          await ok("award", { points: 12 });
+          sheet = item.sheet; await sheet.render({ force: true }); await sleep(600);
+          must(sheet.element.querySelector(".mta-ch-stats") && sheet.element.querySelectorAll(".mta-ch-loglist li").length === item.system.log.length, "the sheet didn't show the pool and log");
+          must(!!sheet.element.querySelector("[data-action=ai]") === (await import("/systems/mta20/module/ai/caps.mjs")).aiCan("text|images"), "the AI button doesn't follow the AI set-up");
+          await sheet.detachWindow(); await until(() => away(sheet), "the Chantry sheet didn't move to its own window"); await sleep(400);
+          sheet.element.querySelector("[data-field=buildPoints]").value = "10";
+          sheet.element.querySelector("[data-action=build]").click();
+          await until(() => T().built === 10, "Build didn't work in the detached window");
+          await until(() => /Secure Squat/.test(sheet.element.querySelector(".mta-ch-tier")?.textContent ?? ""), "the detached sheet didn't show the new size");
+          await sheet.attachWindow(); await until(() => sheet.element?.ownerDocument === document, "the Chantry sheet didn't come back");
+          const out = ["pending, refused with refund, approved", "built a Secure Squat", "Library 1", "undo refunds", "detached"];
+          if (MOCK) {
+            for (const [k, v] of Object.entries({ aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image" })) await game.settings.set("mta20", k, v);
+            const made = await Ch.makeChantry(item, { write: true, paint: true, guidance: "a lighthouse" });
+            must(made && /Lantern House|lamp room/.test(item.system.description) && item.system.form && item.system.location, "the AI didn't write the place");
+            must(item.system.art.startsWith(`worlds/${game.world.id}/mta20-chantries/`) && item.img.startsWith(`worlds/${game.world.id}/mta20-chantries/`), `the AI didn't paint it: ${item.system.art}`);
+            out.push("AI wrote and painted it");
+          }
+          return out.join("; ");
+        } finally {
+          for (const [k, v] of Object.entries(keptAi)) await game.settings.set("mta20", k, v);
+          await sheet?.close().catch(() => {});
+          await item?.delete().catch(() => {});
+          await Actor.implementation.deleteDocuments(chPeople.map(a => a.id)).catch(() => {});
         }
       });
 

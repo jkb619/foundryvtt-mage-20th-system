@@ -21,7 +21,7 @@ export const ATTACK_SLOTS = ["gunfire", "heavy", "blade", "blunt", "unarmed", "t
 // Only the attack makes a sound (no wound, miss, dodge, armour or botch sounds: too many sounds at the table).
 const SLOTS = [...ATTACK_SLOTS];
 /** The statuses a weapon's hit can leave (each one the roll conditions already read). */
-export const ON_HIT = ["stun", "sedated", "prone", "blind", "fear", "sleep"];
+export const ON_HIT = ["stun", "sedated", "prone", "blind", "fear", "sleep", "poison", "burning", "shock"];
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
 
 /**

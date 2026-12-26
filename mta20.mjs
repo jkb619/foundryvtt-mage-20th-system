@@ -14,6 +14,7 @@ import { registerBook } from "./module/apps/book.mjs";
 import { registerClock } from "./module/apps/clock.mjs";
 import { registerTimeTravel } from "./module/apps/timetravel.mjs";
 import { registerFilm } from "./module/apps/film.mjs";
+import { registerChantry, ChantrySheet, createChantry } from "./module/apps/chantry.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
 import { registerEra } from "./module/era.mjs";
@@ -116,7 +117,7 @@ Hooks.once("init", () => {
     path: ItemModels.PathData, ritual: ItemModels.RitualData, phenomenon: ItemModels.PhenomenonData, society: ItemModels.SocietyData, tool: ItemModels.ToolData,
     ability: ItemModels.AbilityData, background: ItemModels.BackgroundData, merit: ItemModels.MeritData,
     flaw: ItemModels.MeritData, rote: ItemModels.RoteData, weapon: ItemModels.WeaponData, armor: ItemModels.ArmorData,
-    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData, vehicle: ItemModels.VehicleData, cue: ItemModels.CueData,
+    wonder: ItemModels.WonderData, sphere: ItemModels.SphereData, power: ItemModels.PowerData, gear: ItemModels.GearData, vehicle: ItemModels.VehicleData, cue: ItemModels.CueData, chantry: ItemModels.ChantryData,
     affiliation: ItemModels.AffiliationData, sect: ItemModels.SectData, archetype: ItemModels.ArchetypeData, essence: ItemModels.EssenceData, concept: ItemModels.ConceptData, paradigm: ItemModels.FocusData, practice: ItemModels.FocusData, instrument: ItemModels.FocusData
   });
 
@@ -132,6 +133,7 @@ Hooks.once("init", () => {
   DSC.registerSheet(Actor, "mta20", MtaActorSheet, { types: ["mage", "mortal", "spirit", "creature", "sorcerer"], makeDefault: true, label: "MTA20.Core.Sheet.Actor" });
   DSC.registerSheet(Item, "mta20", MtaItemSheet, { makeDefault: true, label: "MTA20.Core.Sheet.Item" });
   DSC.registerSheet(Item, "mta20", CueSheet, { types: ["cue"], makeDefault: true, label: "MTA20.Core.Sheet.Cue" });
+  DSC.registerSheet(Item, "mta20", ChantrySheet, { types: ["chantry"], makeDefault: true, label: "MTA20.Core.Sheet.Chantry" });
 
   registerSettings();
   registerTiers();
@@ -195,6 +197,7 @@ Hooks.once("init", () => {
   registerClock();
   registerTimeTravel();
   registerFilm();
+  registerChantry();
   registerCardZoom();
   registerJournalBuild();
   registerHandouts();
@@ -244,6 +247,11 @@ Hooks.once("init", () => {
     welcome: () => new WelcomeApp().render(true),
     ledger: () => new RealityLedger().render(true),
     chase: () => openChase(),
+    /** Chantry construction: a new Chantry (Storyteller), or open one by name or id. */
+    chantry: (nameOrId = "") => {
+      const c = game.items.find(i => i.type === "chantry" && (!nameOrId || i.id === nameOrId || i.name === nameOrId));
+      return c ? c.sheet.render(true) : game.user.isGM ? createChantry() : ui.notifications.info(t("MTA20.Chantry.NoneYet"));
+    },
     cues: { open: openCues, play: playCue, stop: stopCue, make: makeCue, makeAll, create: createCue, narration: playNarration, narrationCue },
     hub: () => openHub(),
     setup: () => openSetupWizard(),

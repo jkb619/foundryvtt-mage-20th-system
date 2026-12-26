@@ -247,8 +247,30 @@ test("card lint: contradictions, wrong arithmetic, damage after a full dodge, br
   assert.ok(Lint.lintCard({ text: "Hale is stunned by the blow (2 damage ≥ Stamina 3)" }).length);
   assert.ok(Lint.lintCard({ text: "Roll damage (0 lethal)" }).length);
   assert.ok(Lint.lintCard({ text: "MTA20.Combat.Defend.Avoids" }).length);
+  assert.ok(Lint.lintCard({ text: "Aurelian Hale Aurelian Hale is sedated by the dart.." }).length >= 2);
+  assert.deepEqual(Lint.lintCard({ text: "Dr. Sabine Roux takes 1 bashing damage… Now: Bruised" }), []);
+  assert.deepEqual(Lint.lintCard({ text: "Target: Aurelian Hale Aurelian Hale: Abort to dodge" }), []);
   assert.ok(Lint.lintCard({ text: "Coincidental · Paradox gained: 1", flags: { outcome: "success" } }).length);
   assert.deepEqual(Lint.lintCard({ text: "Vulgar · Paradox gained: 1", flags: { outcome: "success" } }), []);
+  assert.equal(Lint.lintSequence(["Roux takes 1 bashing damage from Kaede's Bare hands (2 damage, 1 soaked).Now: Bruised", "Roux soaks all 2 bashing damage from Kaede's Bare hands.Now: Bruised"]).length, 1);
+  assert.equal(Lint.lintSequence(["Roux takes 1 bashing damage from Kaede's Bare hands (2 damage, 1 soaked).", "Hale soaks all 2 bashing damage from Varn's rifle."]).length, 0);
+});
+
+const SRm = await import("../module/dice/status-resist.mjs");
+test("status resistance: a weapon's after-effect packs status, trait and difficulty; two-trait specs split", () => {
+  assert.equal(SRm.packOnHit({ onHit: "sedated", onHitResist: "attribute.stamina", onHitDiff: 8, onHitDelivery: "injected" }), "sedated|attribute.stamina|8|injected");
+  assert.equal(SRm.packOnHit({ onHit: "" }), "");
+  assert.deepEqual(SRm.unpackOnHit("sedated|attribute.stamina|8"), { status: "sedated", resist: "attribute.stamina", difficulty: 8, delivery: "" });
+  assert.deepEqual(SRm.unpackOnHit("sedated"), { status: "sedated", resist: "", difficulty: 7, delivery: "" });
+  assert.deepEqual(SRm.resistParts("attribute.dexterity+ability.athletics"), ["attribute.dexterity", "ability.athletics"]);
+  assert.deepEqual(SRm.resistParts(""), []);
+  assert.equal(SRm.packOnHit({ onHit: "shock", onHitOn: "wielder" }), "", "a wielder's after-effect isn't the target's");
+  assert.equal(SRm.unpackOnHit("sedated|attribute.stamina|7|injected").delivery, "injected");
+  const items = list => ({ filter: f => list.filter(f) });
+  const mask = { name: "Gas mask", type: "gear", system: { protects: "inhaled", protectBy: 2 } };
+  const suit = { name: "Hazmat", type: "armor", system: { equipped: false, protects: "inhaled", protectBy: 3 } };
+  assert.deepEqual(SRm.protectionFrom({ items: items([mask, suit]) }, "inhaled"), [{ name: "Gas mask", by: 2 }], "unworn armour doesn't protect");
+  assert.deepEqual(SRm.protectionFrom({ items: items([mask]) }, "injected"), []);
 });
 
 const TurnM = await import("../module/dice/turn.mjs");
@@ -1694,4 +1716,101 @@ test("Help: tips, first steps and the help window's text are in en.json", () => 
   assert.deepEqual(HelpP.GROUPS.filter(g => !H.Group?.[g]), [], "index groups without names");
   assert.ok(EN.MTA20.Settings.helpTips?.Name && EN.MTA20.Settings.helpTips?.Hint);
   assert.ok(HelpP.TIPS.length <= 12, "too many tips: keep them to the main windows");
+});
+
+/* ---------------- Chantry construction (M20 pp. 301-302, 308-309) ---------------- */
+const Ch = await import("../module/rules/chantry.mjs");
+const chLog = (...e) => e.map((x, i) => Ch.entry(x.kind, { id: `e${i}`, ...x }));
+
+test("Chantry: the place's size follows the points in its structure (M20 p. 309)", () => {
+  const at = p => Ch.tierFor(p).key;
+  assert.deepEqual([0, 9, 10, 20, 21, 30, 31, 70, 71, 100, 101, 400].map(at),
+    ["none", "none", "squat", "squat", "sanctuary", "sanctuary", "chantry", "chantry", "stronghold", "stronghold", "power", "power"]);
+  // A member's own Chantry rating: 1 for a Squat … 5 for a Power Center.
+  assert.deepEqual(["squat", "sanctuary", "chantry", "stronghold", "power"].map(k => Ch.TIERS.find(t => t.key === k).dots), [1, 2, 3, 4, 5]);
+  assert.equal(Ch.tierFor(25).toNext, 6);
+  assert.equal(Ch.tierFor(150).next, null);
+});
+
+test("Chantry: experience buys pooled points at the world's rate (3 by default, a new Background dot, p. 336)", () => {
+  assert.equal(Ch.DEFAULT_RATE, 3);
+  assert.equal(Ch.xpFor(10), 30);
+  assert.equal(Ch.xpFor(10, 1), 10);
+  assert.equal(Ch.xpFor(-4, 3), 0);
+});
+
+test("Chantry: gifts count only once approved; refused and undone ones don't; spending comes out of the pool", () => {
+  const log = chLog(
+    { kind: "give", actor: "a", actorName: "Ann", points: 10, xp: 30, status: "approved" },
+    { kind: "give", actor: "b", actorName: "Bo", points: 6, xp: 18 },                        // pending
+    { kind: "give", actor: "b", actorName: "Bo", points: 4, xp: 12, status: "refused" },
+    { kind: "award", points: 5 },
+    { kind: "build", points: 9 },
+    { kind: "raise", what: "library", points: 2 },
+    { kind: "raise", what: "Library", points: 1, status: "undone" });
+  const T = Ch.totals(log);
+  assert.equal(T.given, 15); assert.equal(T.pending, 6); assert.equal(T.pendingXp, 18);
+  assert.equal(T.built, 9); assert.deepEqual(T.backgrounds, { Library: 2 });
+  assert.equal(T.spent, 11); assert.equal(T.free, 4);
+  assert.equal(T.tier.key, "none");
+  assert.deepEqual(T.byActor.a, { name: "Ann", points: 10, xp: 30, pending: 0 });
+  assert.equal(T.byActor.b.pending, 6); assert.equal(T.byActor.b.points, 0);
+});
+
+test("Chantry: a member who leaves takes their points; the pool can come up short (p. 309)", () => {
+  const log = chLog({ kind: "give", actor: "a", points: 12, status: "approved" }, { kind: "build", points: 12 }, { kind: "lost", actor: "a", points: 12 });
+  const T = Ch.totals(log);
+  assert.equal(T.given, 0); assert.equal(T.free, -12); assert.equal(T.tier.key, "squat");
+});
+
+test("Chantry: what members may do (no experience, no member, Technocrats, an empty pool, story-only Backgrounds)", () => {
+  const log = chLog({ kind: "give", points: 5, status: "approved" });
+  assert.equal(Ch.refusal(log, "give", { points: 2, xpLeft: 6, rate: 3, member: true }), null);
+  assert.equal(Ch.refusal(log, "give", { points: 3, xpLeft: 6, rate: 3, member: true }).key, "NoXp");
+  assert.equal(Ch.refusal(log, "give", { points: 1, xpLeft: 6, member: false }).key, "NotMember");
+  assert.equal(Ch.refusal(log, "give", { points: 1, xpLeft: 6, member: true, technocratic: true }).key, "Technocrat", "Technocrats can't pool toward a Chantry (p. 301)");
+  assert.equal(Ch.refusal(log, "give", { points: 0, xpLeft: 6, member: true }).key, "NoPoints");
+  assert.equal(Ch.refusal(log, "build", { points: 5 }), null);
+  assert.equal(Ch.refusal(log, "build", { points: 6 }).key, "NoPool");
+  assert.equal(Ch.refusal(log, "build", { points: -1 }).key, "StOnly");
+  assert.equal(Ch.refusal(log, "raise", { what: "Library", points: 1 }), null);
+  assert.equal(Ch.refusal(log, "raise", { what: "Node", points: 1 }).key, "StoryOnly", "Node is story-only (p. 336)");
+  assert.equal(Ch.refusal(log, "raise", { what: "Node", points: 1, gm: true }), null);
+  assert.equal(Ch.refusal(log, "raise", { what: "Sanctum", points: 1, gm: true }).key, "NotAddable", "Sanctum isn't on the Chantry's list (p. 309)");
+  assert.equal(Ch.refusal(log, "raise", { what: "Library", points: -1 }).key, "StOnly");
+  assert.equal(Ch.refusal(log, "raise", { what: "Library", points: -1, gm: true }).key, "NotBuilt");
+});
+
+test("Chantry: Backgrounds stop at 5, or 10 for the Storyteller where p. 301 allows it", () => {
+  const log = chLog({ kind: "award", points: 20 }, { kind: "raise", what: "Library", points: 5 }, { kind: "raise", what: "Cult", points: 5 });
+  assert.equal(Ch.refusal(log, "raise", { what: "Library", points: 1 }).key, "TooHigh");
+  assert.equal(Ch.refusal(log, "raise", { what: "Library", points: 1, gm: true }), null);
+  assert.equal(Ch.maxFor("Mentor", true), 5);
+  assert.deepEqual(Ch.ADDABLE.filter(Ch.storyOnly), ["Arcane", "Familiar", "Mentor", "Node", "Patron", "Resources", "Wonder"]);
+});
+
+test("Chantry: undo and refunds: a pending gift is refused for its experience; an approved one can't be undone once spent", () => {
+  const log = chLog(
+    { kind: "give", actor: "a", points: 4, xp: 12 },
+    { kind: "give", actor: "b", points: 10, xp: 30, status: "approved" },
+    { kind: "build", points: 10 });
+  assert.equal(Ch.undoRefusal(log, "e0"), null);
+  assert.equal(Ch.refundFor(log[0]), 12);
+  assert.equal(Ch.undoRefusal(log, "e1").key, "Spent", "undoing a spent gift would leave the pool owing");
+  assert.equal(Ch.undoRefusal(log, "e2"), null, "undoing the building frees the points");
+  const after = log.map(e => e.id === "e2" ? { ...e, status: "undone" } : e);
+  assert.equal(Ch.undoRefusal(after, "e1"), null);
+  assert.equal(Ch.refundFor(after[1]), 30);
+  assert.equal(Ch.undoRefusal(after, "e2").key, "AlreadyUndone");
+  assert.equal(Ch.refundFor({ kind: "award", points: 5, status: "approved" }), 0);
+});
+
+test("Chantry: the rules text, the sheet's strings and the help page are in place", () => {
+  const C = EN.MTA20.Chantry;
+  for (const t of Ch.TIERS) assert.ok(C.Tier[t.key] && C.TierHint[t.key], `tier ${t.key} has no text`);
+  for (const k of ["give", "award", "lost", "build", "raise"]) assert.ok(C.Log[k], `log ${k}`);
+  for (const k of ["NoPoints", "NotMember", "NotYours", "Technocrat", "NoXp", "NoPool", "NotBuilt", "StOnly", "StoryOnly", "NotAddable", "TooHigh", "AlreadyUndone", "Spent", "Unknown"]) assert.ok(C.Refuse[k], `refusal ${k}`);
+  assert.ok(EN.TYPES.Item.chantry && EN.MTA20.Settings.chantryXpRate.Choices["3"]);
+  assert.equal(HelpP.CLASS_PAGES.ChantrySheet, "chantry");
+  assert.ok(HelpP.PAGES.chantry && !HelpP.PAGES.chantry.gm && !HelpP.PAGES.chantry.tier, "the Chantry page is for players too, at any tier");
 });

@@ -231,6 +231,24 @@ export async function magickDamage(b) {
   }
 }
 
+/** Healing from a Life Effect's successes (M20, Life): a level per success, the type the Storyteller's call (lethal first). */
+export async function magickHeal(b) {
+  const types = Object.fromEntries(["lethal", "bashing", "aggravated"].map(k => [k, MTA.damageTypes[k] ?? k]));
+  const content = `<form class="mta-roll-form"><p class="mta-hint">${t("MTA20.Cast.Heal.Hint", { n: num(b.successes) })}</p>
+    <div class="mta-form-row"><label>${t("MTA20.Cast.Heal.Amount")} <input type="number" name="amount" value="${num(b.successes)}" min="0" max="20"></label>
+    <label>${t("MTA20.Cast.Damage.Type")} <select name="type">${Object.entries(types).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label></div></form>`;
+  const f = await foundry.applications.api.DialogV2.prompt({ window: { title: t("MTA20.Cast.Heal.Title", { label: b.label }) }, classes: ["mta20", "mta-dialog"], content,
+    ok: { label: "MTA20.Cast.Heal.Button", icon: "fa-solid fa-heart-pulse", callback: (_e, btn) => new (FDE())(btn.form).object }, rejectClose: false });
+  if (!f || !num(f.amount)) return;
+  let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(x => x.actor ?? x) : [];
+  if (!targets.length) targets = [...game.user.targets].map(x => x.actor).filter(Boolean);
+  if (!targets.length && b.actor) { const self = await fromUuid(b.actor); if (self) targets = [self]; }
+  for (const target of targets) {
+    if (!target.isOwner) { ui.notifications.warn(t("MTA20.Cast.Damage.NotOwner", { name: target.name })); continue; }
+    await target.healDamage(num(f.amount), f.type);
+  }
+}
+
 /** A target resists a Mind Effect with Willpower (M20 p. 544): each success removes one of the Effect's. */
 export async function resistMind(b) {
   const doc = await fromUuid(b.target);
@@ -603,7 +621,8 @@ export async function castMagick(actor, opts = {}) {
     parts: [wonder ? { label: t("MTA20.Cast.WonderArete", { name: wonder.name }), value: wonder.system.arete } : { label: s.effectiveArete < s.arete ? t("MTA20.Cast.AretePartLimited", { arete: areteWord, rating: s.arete }) : areteWord, value: s.effectiveArete }, ...c.stc.parts, ...(ext?.assist ? [{ label: t("MTA20.Cast.Assistants"), value: ext.assist }] : []), ...(ext?.cult ? [{ label: t("MTA20.Cast.Cult"), value: ext.cult }] : [])],
     flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead, targets: [...game.user.targets].map(t => t.document.uuid) }
   });
-  const improvId = roteItem ? null : await recordImprovised(actor, {
+  // A casting through a Wonder is the Wonder's, not one of the character's own Effects: not remembered as improvised.
+  const improvId = roteItem || wonder ? null : await recordImprovised(actor, {
     title, effect: form.effect ?? "", style: form.style, summary: picked?.summary ?? "", successes: picked?.successes ?? "",
     spheres: Object.fromEntries(MTA.spheres.map((k, i) => [k, c.asked[i]]).filter(([, v]) => v > 0))
   });
@@ -618,7 +637,9 @@ export async function castMagick(actor, opts = {}) {
   const resonanceDots = victorianResonanceDots(form.style, r.outcome);
   const lines = [];
   const extras = `${c.fast ? t("MTA20.Cast.Card.InclFast") : ""}${c.q ? t("MTA20.Cast.Card.MinusQuintessence", { n: c.q }) : ""}${c.boost ? t("MTA20.Cast.Card.MinusViolence", { n: c.boost }) : ""}`;
-  lines.push(`<li>${t("MTA20.Cast.Card.Difficulty", { base: c.base, mods: `${c.capped >= 0 ? "+" : ""}${c.capped}`, extras, diff: r.requestedDifficulty })}</li>`);
+  // Magick modifiers stop at ±3 (M20): when they were capped the card says so, or +3 looks like a mistake.
+  const signedMods = `${c.capped >= 0 ? "+" : ""}${c.capped}`;
+  lines.push(`<li>${t("MTA20.Cast.Card.Difficulty", { base: c.base, mods: c.mods !== c.capped ? t("MTA20.Cast.Preview.Capped", { mods: signedMods, raw: `${c.mods >= 0 ? "+" : ""}${c.mods}` }) : signedMods, extras, diff: r.requestedDifficulty })}</li>`);
   // Magick and violence (M20 pp. 413-415).
   if (c.boost) { await clearBoost(actor, "boostMagick"); lines.push(`<li class="mta-note">${t("MTA20.Cast.Card.ViolenceEnhances", { n: c.boost, from: foundry.utils.escapeHTML(data.boostMagick.from) })}</li>`); }
   if (form.enhanceAttack && r.outcome === "success" && r.successes > 0) {
@@ -699,6 +720,9 @@ export async function castMagick(actor, opts = {}) {
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, targets: targets.join(","), label: title } });
+  // Healing from the successes (M20, Life): a Life Effect heals a health level per success (another's body needs Life 3).
+  if (!ext && r.outcome === "success" && r.successes > 0 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
+    tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: r.successes, targets: targets.join(","), label: title } });
   // Try again at +1 (M20 pp. 391, 537).
   if (!ext && r.outcome === "failure") buttons.push({ action: "recast", label: t("MTA20.Cast.Card.TryAgain"), icon: "fa-solid fa-arrow-rotate-right",
     tooltip: t("MTA20.Cast.Card.TryAgainTip"), data: roteItem ? { actor: actor.uuid, rote: roteItem.id, retry: (opts.retry ?? 0) + 1 } : { actor: actor.uuid, imp: improvId ?? "", retry: (opts.retry ?? 0) + 1 } });

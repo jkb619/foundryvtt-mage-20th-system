@@ -63,8 +63,8 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
       damage: new F.SchemaField({ base: int(0, 0, 30), strength: bool(true), type: str("lethal") }),
       range: int(0, 0, 2000), rate: int(1, 0, 30), clip: int(0, 0, 500), ammo: int(0, 0, 500),
       conceal: str(), equipped: bool(true),
-      // A status a hit that gets through soak leaves (its own sound is base()'s).
-      onHit: str()
+      // A status a hit that gets through soak leaves, and what the victim resists it with (its own sound is base()'s).
+      onHit: str(), onHitResist: str("attribute.stamina"), onHitDiff: int(7, 2, 10), onHitOn: str("target"), onHitDelivery: str()
     };
   }
   prepareDerivedData() {
@@ -117,7 +117,11 @@ export class CueData extends foundry.abstract.TypeDataModel {
 
 export class ArmorData extends foundry.abstract.TypeDataModel {
   static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
-      soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }) }; }
+      soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }),
+      // A status the armour causes, on its wearer when struck or on whoever strikes it in melee (status-resist.mjs),
+      // and what it protects against: a way in (breathed in, touch...) and how much easier that's resisted.
+      status: str(), statusOn: str("striker"), statusResist: str("attribute.stamina"), statusDiff: int(7, 2, 10),
+      protects: str(), protectBy: int(2, 0, 5) }; }
 }
 
 export class WonderData extends foundry.abstract.TypeDataModel {
@@ -160,7 +164,16 @@ export class PowerData extends foundry.abstract.TypeDataModel {
 }
 
 export class GearData extends foundry.abstract.TypeDataModel {
-  static defineSchema() { return { ...base(), quantity: int(1, 0, 9999) }; }
+  /**
+   * Equipment. A drug, poison, gas or flash-bang can cause a status when used on someone: what it causes, what resists it
+   * and how hard (status-resist.mjs), and how it gets in (a note for the Storyteller).
+   */
+  static defineSchema() {
+    return { ...base(), quantity: int(1, 0, 9999),
+      status: str(), statusResist: str("attribute.stamina"), statusDiff: int(7, 2, 10), delivery: str(),
+      // Protective equipment (a gas mask, a hazmat suit): a way in it guards against, and by how much.
+      protects: str(), protectBy: int(2, 0, 5) };
+  }
 }
 
 /** A Tradition, Convention, Disparate Craft or other faction. Dropping it on a character sets their affiliation. */
@@ -273,5 +286,31 @@ export class ToolData extends foundry.abstract.TypeDataModel {
       uses: int(0, 0, 99),
       // Store Spell: the spell held in this object until someone performs the trigger (M20 Sorcerer p. 14).
       stored: new F.SchemaField({ path: str(), name: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str(), trigger: str(), by: str() }) };
+  }
+}
+
+/* -------------------------------------------- */
+/*  Chantry construction (M20 pp. 301-302, 308-309) */
+/* -------------------------------------------- */
+
+/**
+ * A Chantry a group builds together: a world Item (never on a character) with its members, what it looks like and
+ * where it is, and the log of every point put in and spent. The pool, the structure, the place's size and the
+ * Background ratings are all read from the log (module/rules/chantry.mjs), so the Storyteller's undo is one change.
+ * members: actor ids. leader: an actor id. art: a wide picture of the place (painted by the AI or picked).
+ */
+export class ChantryData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    const signed = () => new F.NumberField({ required: true, nullable: false, integer: true, initial: 0, min: -9999, max: 9999 });
+    return {
+      ...base(),
+      members: new F.ArrayField(new F.StringField({ required: true, blank: false })),
+      leader: str(), form: str(), location: str(), art: str(),
+      log: new F.ArrayField(new F.SchemaField({
+        id: str(), kind: str("give"), status: str("pending"), actor: str(), actorName: str(), user: str(),
+        points: signed(), xp: int(0, 0, 99999), rate: int(0, 0, 10), what: str(),
+        at: new F.NumberField({ required: true, nullable: false, integer: true, initial: 0, min: 0 }), by: str(), note: str()
+      }))
+    };
   }
 }

@@ -165,12 +165,35 @@ export const PAGES = {
       "Fill in its values. Rotes show what they cost in Paradox each way they can be cast.",
       "Drag it onto a character sheet to give it to that character.",
       "Identity items (Affiliation, Archetype, Paradigm…) fill in the matching field when dropped on a sheet.",
+      "Drugs, poisons, gases and flash-bangs are Equipment: Causes sets the status, Resisted with and Difficulty what the victim rolls (one success shrugs it off), Gets in by how. Target someone and press Use: the card offers the roll, or Apply without resisting. A weapon's On a hit has the same choices, and can affect its wielder instead.",
+      "Armour can cause a status too: on whoever strikes it in melee (a shock harness) or on its wearer when struck. Armour and equipment can protect against a way in (a gas mask: breathed in, −2): resisting a drug or gas that gets in that way is easier, and the card says why.",
       "Weapons: On a hit leaves a status when the damage gets through soak (a sedative dart: Sedated, two dice off until the fight ends; the system's own ruling, since M20 has no sedative status). ",
       "Sound: weapons, armour, Wonders, rotes, gear, powers and sorcery can each have their own sound, played for everyone when the item is used, fired, cast or soaks a blow, in place of the usual one. Choose a file or press Make sound (AI, about a cent). Left empty, the usual sound plays. The Items sidebar has the same button on each item, and on its right-click menu; an Items folder's menu has Make missing sounds.",
       "Syrinscape: if your table uses Syrinscape, the Storyteller can choose a sound effect from the Syrinscape library for an item (Choose from Syrinscape). It plays instead of the file, for everyone through Syrinscape; a table without Syrinscape plays the file. With Syrinscape connected, Make sound looks in your library first (it's free) and offers the AI only if nothing fits.",
       "Wonders that counter magick: give one its own Arete (Enlightenment for a Technocratic Device) and Prime 2. Whoever carries it can then hold countermagick with its dice, mage or not, as a held defence for that turn; its Prime counters any Sphere. This is the system's reading for Devices, after Primium's countermagick (M20 p. 545), not the basic rule, which needs a dot in one of the Effect's Spheres."
     ],
     links: ["character-sheet", "item-creator", "descriptions", "combat-sounds"]
+  },
+  chantry: {
+    title: "Chantry construction", group: "play", keys: "chantry construct base headquarters sanctum pool share experience xp group cabal library node backgrounds build",
+    open: () => M().chantry(),
+    purpose: "A Chantry the whole group builds together (M20 pp. 301-302 and 308-309). Members give their own experience to a shared pool, and the pool pays for the place and for Backgrounds tied to it. The Storyteller approves each gift and can undo anything.",
+    steps: [
+      "Storyteller: create an Item of the kind Chantry in the Items sidebar (or type game.mta20.chantry() in a macro), then add the characters as members (pick one, or drag them from the Actors sidebar onto Members). Their players can now open it.",
+      "A member's player chooses their character and a number of points, then Give experience. The experience leaves the character at once (in its experience log) and waits as awaiting approval. Withdraw takes the offer back.",
+      "Storyteller: Approve puts the points in the pool; Refuse gives the experience back. Undo on any later entry cancels it, and returns experience that was given.",
+      "Spend the pool: Build puts points into the structure, and the place grows from Foundations to a Secure Squat (10 points), a Small Sanctuary (21), a Mystic Chantry (31), a Stronghold (71) and a Power Center (101). Each member then counts as having Chantry 1 to 5.",
+      "Backgrounds of the Chantry (Library, Allies, Node…) cost one pooled point per dot. Story-only ones, marked with a feather (Arcane, Familiar, Mentor, Node, Patron, Resources, Wonder), are raised only by the Storyteller.",
+      "Storyteller: Grant adds points without experience (a story reward, or members' own Chantry dots from character creation); a negative number takes points away. Removing a member can withdraw their points, which are lost to the pool, as the book says.",
+      "With an AI key and a tier that allows AI, the Storyteller's Create / describe / draw button writes the place (form, location and description) from its size, Backgrounds and members, and paints a picture of it."
+    ],
+    sections: [
+      { heading: "Rates and rules", text: "M20 lets a group pool points toward a Chantry and says the survivors may pool experience to make up a loss, but sets no experience price. [[setting:chantryXpRate]] sets it: 3 experience per point by default, the price of a new Background dot (p. 336). Technocrats can't pool toward a Chantry (p. 301). Everything else works at any tier, with no AI." },
+      { heading: "When the pool is short", text: "If points leave (a member goes, or a gift is undone) after the pool was spent, the sheet shows how many points it is short. Members can give more, or the Storyteller undoes a purchase." },
+      { heading: "A Storyteller must be connected", text: "Players observe the Chantry; their gifts and spending go to the Storyteller's browser, which checks and records them." }
+    ],
+    settings: ["chantryXpRate", "xpBackgrounds"],
+    links: ["character-sheet", "item-sheet", "paint-art"]
   },
   rolling: {
     title: "Rolling dice", group: "play", keys: "roll dice pool difficulty specialty botch willpower successes quick roll",
@@ -710,7 +733,7 @@ export const COMMANDS = [
 export const CLASS_PAGES = {
   HelpWindow: "help",
   StorytellerHub: "hub", SetupWizard: "setup", FeatureTierApp: "tiers", WelcomeApp: "welcome",
-  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues",
+  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues", ChantrySheet: "chantry",
   StorytellerModsApp: "roll-mods", ChaseApp: "chase", RealityLedger: "ledger", ChronicleApp: "chronicle",
   CueBoard: "cues", HandoutMaker: "handouts", CharacterBuilder: "builder", CharacterGenerator: "generator",
   ItemGenerator: "item-creator", JournalGenerator: "journal-generator", JournalBuilder: "journal-build",
@@ -731,7 +754,7 @@ export const CLASS_PAGES = {
 export const FILE_PAGES = {
   "ai/describe.mjs": "descriptions", "ai/providers.mjs": "ai-settings", "ai/settings.mjs": "ai-settings", "ai/video.mjs": "ai-settings",
   "apps/adventures.mjs": "adventures", "apps/ambience.mjs": "ambience", "apps/book.mjs": "book", "apps/builder.mjs": "builder",
-  "apps/chase.mjs": "chase", "apps/combat-sound.mjs": "combat-sounds", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
+  "apps/chantry.mjs": "chantry", "apps/chase.mjs": "chase", "apps/combat-sound.mjs": "combat-sounds", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
   "apps/cues.mjs": "cues", "apps/diaries.mjs": "diaries", "apps/film.mjs": "films", "apps/journal-build.mjs": "journal-build",
   "apps/ledger.mjs": "ledger", "apps/living-portrait.mjs": "living-portraits", "apps/narrate-video.mjs": "narration",
   "apps/paint-art.mjs": "paint-art", "apps/paradox.mjs": "paradox", "apps/scene-builder.mjs": "scene-builder",
