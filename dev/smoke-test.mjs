@@ -259,7 +259,8 @@ try {
         const [npcm] = await Actor.implementation.createDocuments([{ name: "Smoke NPC Tech", type: "mage", system: { arete: 2, technocratic: true } }]);
         try {
           await npcm.update({ "system.spheres.forces.value": 1, "system.attributes.dexterity.value": 3, "system.abilities.athletics.value": 2 });
-          await npcm.createEmbeddedDocuments("Item", [{ name: "Smoke Stim Gun", type: "wonder", system: { kind: "device", technocratic: true, rating: 3, arete: 3, spheres: { life: 2 } } }]);
+          await npcm.createEmbeddedDocuments("Item", [{ name: "Smoke Stim Gun", type: "wonder", system: { kind: "device", technocratic: true, rating: 3, arete: 3, spheres: { life: 2 } } },
+            { name: "Smoke Zapper", type: "weapon", system: { kind: "ranged", ability: "firearms", attribute: "dexterity", difficulty: 6, damage: { base: 2, strength: false, type: "bashing" }, equipped: true } }]);
           const toks = await place([npcm, 200, 200], [mage, 330, 200]);
           const nt = toks.find(x => x.actorId === npcm.id), mt = toks.find(x => x.actorId === mage.id);
           try {
@@ -269,6 +270,9 @@ try {
             must(cast.successes >= 1, `cast: ${JSON.stringify(cast)}`);
             const held = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge", when: "hold" });
             must(held.held === "dodge", `hold: ${JSON.stringify(held)}`);
+            // Holding a dodge and attacking in the same turn: the attack takes its share of the split pool.
+            dice([9]); const shot = await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Zapper" }); await sleep(400);
+            must(/shared dice/.test(text(lastMsg())), `the held dodge and the attack didn't split the dice: ${text(lastMsg()).slice(0, 160)}`);
             dice([8]); const p = go(R.rollAttack(mage, knife, { targets: [nt] })); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(500);
             dice([9]); const def = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge" }); await sleep(400);
             must(def.defended === "dodge" && def.left != null, `defend: ${JSON.stringify(def)}`);

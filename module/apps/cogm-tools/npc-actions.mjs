@@ -39,6 +39,21 @@ function defenceCard(tok, type) {
   return null;
 }
 
+/**
+ * An NPC acting while it holds a defence this turn: the action goes into its turn tray, so the dice split as a player's
+ * would (M20 p. 388: the lowest pool, divided), and is rolled at once with its share. Otherwise it rolls with its full
+ * pool. run(opts) starts the action with the given opts; returns the roll.
+ */
+export async function planned(actor, run) {
+  const p = Turn.isActive(actor) ? Turn.plan(actor) : null;
+  if (!p?.actions.some(a => a.defence && !a.rolled)) return run({ direct: true });
+  const before = p.actions.length;
+  const ok = await run({ direct: false, queue: true });
+  const a = Turn.plan(actor).actions[before];
+  if (!ok || !a) throw new Error(`${actor.name} has no dice left for that this turn.`);
+  return Turn.rollOne(actor, a.id, { auto: true });
+}
+
 export const tools = {
   /** An NPC uses an item: a Wonder casts with its own Arete; a substance or gas offers its targets a resistance roll. */
   async npc_use_item({ name, item, targets = [], effect = "" }) {
@@ -54,7 +69,7 @@ export const tools = {
     const w = it.system;
     if (w.arete > 0 && !["periapt", "matrix", "fetish"].includes(w.kind)) {
       if (tok.actor.type !== "mage") throw new Error(`${tok.name} isn't a mage: this system lets only mages fire a Wonder's Effect so far.`);
-      const r = await castMagick(tok.actor, { wonder: it, direct: true, targets: tgts, form: { effect: String(effect ?? "") } });
+      const r = await planned(tok.actor, o => castMagick(tok.actor, { wonder: it, ...o, targets: tgts, form: { effect: String(effect ?? "") } }));
       if (!r) throw new Error(`${it.name} wasn't used.`);
       return { used: it.name, arete: w.arete, targets: tgts.map(x => x.name), successes: r.successes, outcome: r.outcome,
         note: r.outcome === "success" ? "The card shows what it does; damage or healing buttons are there when it has successes for them, and a target holding countermagick can answer it." : "It didn't work." };
@@ -73,7 +88,7 @@ export const tools = {
     const lv = sphereLevels(spheres);
     if (!roteItem && !Object.values(lv).some(v => v > 0)) throw new Error("Give the Spheres the Effect uses, e.g. {\"forces\": 2}.");
     const tgts = list(targets).map(findToken);
-    const r = await castMagick(tok.actor, { rote: roteItem, direct: true, targets: tgts, form: { spheres: lv, style, effect: String(effect ?? ""), noInstruments: !!no_instruments } });
+    const r = await planned(tok.actor, o => castMagick(tok.actor, { rote: roteItem, ...o, targets: tgts, form: { spheres: lv, style, effect: String(effect ?? ""), noInstruments: !!no_instruments } }));
     if (!r) throw new Error("The casting wasn't rolled.");
     return { caster: tok.name, successes: r.successes, outcome: r.outcome, targets: tgts.map(x => x.name),
       note: r.outcome === "botch" ? "Botched: the card shows the Paradox." : "The card shows the result and any damage, healing or countermagick buttons." };

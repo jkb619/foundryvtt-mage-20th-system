@@ -117,7 +117,9 @@ export const tools = {
     npcOnly(atk, "attacking");
     const tgt = findToken(target);
     const a = pickAttack(atk.actor, attack);
-    const r = await rollAttack(atk.actor, a.weapon, { direct: true, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10) } });
+    // Holding a defence this turn too: the attack goes through the turn tray, so the dice split (npc-actions.mjs).
+    const { planned } = await import("./npc-actions.mjs");
+    const r = await planned(atk.actor, o => rollAttack(atk.actor, a.weapon, { ...o, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10) } }));
     if (!r) throw new Error("The attack wasn't rolled.");
     return { attacker: atk.name, target: tgt.name, attack: a.name, successes: r.successes, outcome: r.outcome,
       note: r.outcome === "success" ? "Hit: the chat card offers the target's defences and the damage roll." : "Missed." };
