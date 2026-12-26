@@ -4,7 +4,7 @@
 import { traitChoices, resolveTrait, rollAttack, powerAsWeapon, rollDamage } from "../../dice/rolls.mjs";
 import { rollPool } from "../../dice/pool.mjs";
 import { hungSpellPenalty } from "../../dice/conditions.mjs";
-import { esc, findActor, findToken, npcOnly, diceWord } from "./common.mjs";
+import { esc, findActor, findToken, npcOnly, notStunned, diceWord } from "./common.mjs";
 import { t } from "../../i18n.mjs";
 import { MTA } from "../../config.mjs";
 import { checkTraitDifficulty, difficultySource } from "../../rules/guardrails.mjs";
@@ -112,14 +112,16 @@ export const tools = {
   },
 
   /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */
-  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, dice = 0 }) {
+  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, shooter_cover = "none", dice = 0, mode = "single" }) {
     const atk = findToken(attacker);
-    npcOnly(atk, "attacking");
+    npcOnly(atk, "attacking"); notStunned(atk, "attacking");
     const tgt = findToken(target);
     const a = pickAttack(atk.actor, attack);
     // Holding a defence this turn too: the attack goes through the turn tray, so the dice split (npc-actions.mjs).
     const { planned } = await import("./npc-actions.mjs");
-    const r = await planned(atk.actor, o => rollAttack(atk.actor, a.weapon, { ...o, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10) } }));
+    const r = await planned(atk.actor, o => rollAttack(atk.actor, a.weapon, { ...o, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, shooterId: ["flat", "moving", "wall", "head"].includes(shooter_cover) ? shooter_cover : "none", dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10),
+      // A burst, full auto or spray (M20 pp. 418-420): the window's own fire modes, never bonus dice.
+      mode: ["burst", "auto", "spray"].includes(mode) && a.weapon.system?.kind === "ranged" ? mode : "single" } }));
     if (!r) throw new Error("The attack wasn't rolled.");
     return { attacker: atk.name, target: tgt.name, attack: a.name, successes: r.successes, outcome: r.outcome,
       note: r.outcome === "success" ? "Hit: the chat card offers the target's defences and the damage roll." : "Missed." };
@@ -149,6 +151,6 @@ export const tools = {
 export const checks = {
   request_roll: args => { const r = prepareRoll(args); return t(r.bonus ? "MTA20.CoGM.Title.RequestRollDice" : "MTA20.CoGM.Title.RequestRoll", { name: r.actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
   roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return t(r.bonus ? "MTA20.CoGM.Title.NpcRollDice" : "MTA20.CoGM.Title.NpcRoll", { name: actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
-  npc_attack: ({ attacker, target, attack, dice = 0 }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: pickAttack(atk.actor, attack).name, dice: b ? diceWord(b) : "" }); },
+  npc_attack: ({ attacker, target, attack, dice = 0, mode = "single" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${pickAttack(atk.actor, attack).name}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
   roll_damage: ({ attacker }) => t("MTA20.CoGM.Title.RollDamage", { name: findToken(attacker).name }),
 };

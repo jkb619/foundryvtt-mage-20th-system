@@ -101,7 +101,7 @@ export const tools = {
       tokens: sc.tokens.map(t => ({
         name: t.name, actor: t.actor?.name ?? null, type: t.actor?.type ?? null, cell: cell(t), zone: tokenZone(t)?.name ?? null,
         hidden: t.hidden, disposition: ({ "-2": "secret", "-1": "hostile", "0": "neutral", "1": "friendly" })[String(t.disposition)] ?? null,
-        player: !!t.actor?.hasPlayerOwner, health: healthText(t.actor?.system)?.level ?? null,
+        player: !!t.actor?.hasPlayerOwner, health: healthText(t.actor?.system)?.level ?? null, statuses: [...(t.actor?.statuses ?? [])],
         inCombat: !!game.combat?.combatants.find(c => c.tokenId === t.id)
       })),
       journalNotes: sc.notes.map(n => n.entry?.name ?? n.text).filter(Boolean)
@@ -174,7 +174,7 @@ export const tools = {
     return {
       round: c.round, turn: c.combatant?.name ?? null, scene: c.scene?.name ?? null,
       combatants: c.turns.map(t => ({ name: t.name, initiative: t.initiative, defeated: t.isDefeated, hidden: t.hidden,
-        player: !!t.actor?.hasPlayerOwner, health: healthText(t.actor?.system)?.level ?? null,
+        player: !!t.actor?.hasPlayerOwner, health: healthText(t.actor?.system)?.level ?? null, statuses: [...(t.actor?.statuses ?? [])],
         zone: t.token ? tokenZone(t.token)?.name ?? null : null, current: t.id === c.combatant?.id }))
     };
   },

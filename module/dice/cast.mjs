@@ -739,7 +739,8 @@ export async function castMagick(actor, opts = {}) {
     for (const uuid of targets) { const d = fromUuidSync(uuid); buttons.push({ action: "resistMind", label: t("MTA20.Cast.Resist.Button", { name: d?.name ?? t("MTA20.Cast.Resist.Target") }), icon: "fa-solid fa-brain", cls: "mta-defend",
       tooltip: t("MTA20.Cast.Resist.ButtonTip"), data: { target: uuid, attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title } }); }
   // Damage from the successes (M20 pp. 502-504, 543), when Dividing Successes isn't in use.
-  if (!ext && !c.div && r.outcome === "success" && r.successes >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
+  // Forces adds a success to damage (M20 p. 504): one rolled success with Forces already does 2 levels.
+  if (!ext && !c.div && r.outcome === "success" && r.successes + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, targets: targets.join(","), label: title } });

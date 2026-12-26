@@ -96,8 +96,15 @@ export class MtaActor extends Actor {
     if (this.type === "spirit") {
       const e = this.system.essence;
       await this.update({ "system.essence.value": Math.min(e.max, e.value + amount) });
-    } else await this.update(this._healChanges(amount, type), { mtaHealth: true });
-    this._postHealthNote(t(`MTA20.Actor.HealthNote.Heals.${!type ? "any" : ["bashing", "lethal", "aggravated"].includes(type) ? type : "other"}`, { n: amount, type }));
+      return this._postHealthNote(t("MTA20.Actor.HealthNote.Heals.any", { n: amount }));
+    }
+    // Say what was actually healed: no more than the wounds there were.
+    const hurt = () => ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(this.system.health?.[k]) || 0), 0);
+    const before = hurt();
+    await this.update(this._healChanges(amount, type), { mtaHealth: true });
+    const n = Math.max(0, before - hurt());
+    this._postHealthNote(t(`MTA20.Actor.HealthNote.Heals.${!n ? "none" : !type ? "any" : ["bashing", "lethal", "aggravated"].includes(type) ? type : "other"}`, { n, type }));
+    return n;
   }
 
   _postHealthNote(text, { exchange = "" } = {}) {
@@ -242,8 +249,10 @@ export class MtaCombat extends Combat {
   async nextRound() {
     const r = await super.nextRound();
     if (game.settings.get("mta20", "initiativeEachTurn") && game.user.isGM) {
-      await this.resetAll();
-      await this.rollAll();
+      // Keep the turn at the top of the new order: by default Foundry would follow last round's first combatant.
+      await this.resetAll({ updateTurn: false });
+      await this.rollAll({ updateTurn: false });
+      if (this.turn !== 0) await this.update({ turn: 0 });
     }
     return r;
   }

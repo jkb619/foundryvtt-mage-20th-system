@@ -71,3 +71,9 @@ export function draftList() {
 }
 const saveDrafts = () => game.user.setFlag("mta20", "cogmDrafts", draftList().filter(d => d.status === "pending").slice(-50)).catch(err => console.warn("mta20 | co-GM drafts", err));
 export const draftsChanged = d => { saveDrafts(); Hooks.callAll("mta20CogmDrafts", d); };
+
+/** A stunned combatant can do little but stagger until the end of their next turn (M20 p. 417): no attacks, casting, items or defences. */
+export const notStunned = (token, what) => {
+  if (token.actor?.statuses?.has("stun") || token.hasStatusEffect?.("stun"))
+    throw new Error(`${token.name} is stunned: no ${what} until the end of their next turn (M20 p. 417). On their turn, narrate them staggering and pass the turn.`);
+};

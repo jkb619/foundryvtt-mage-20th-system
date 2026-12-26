@@ -264,8 +264,10 @@ try {
           const toks = await place([npcm, 200, 200], [mage, 330, 200]);
           const nt = toks.find(x => x.actorId === npcm.id), mt = toks.find(x => x.actorId === mage.id);
           try {
-            dice([9]); const used = await B.TOOLS.npc_use_item({ name: nt.name, item: "Smoke Stim Gun", targets: [mt.name] }); await sleep(400);
-            must(used.successes === 3 && /Smoke Stim Gun's Arete/.test(text(lastMsg())), `use: ${JSON.stringify(used)}`);
+            const lethal0 = mage.system.health.lethal; await mage.update({ "system.health.lethal": lethal0 + 2 });
+            dice([9]); const used = await B.TOOLS.npc_use_item({ name: nt.name, item: "Smoke Stim Gun", targets: [mt.name], heal: true }); await sleep(400);
+            must(used.successes === 3 && /Smoke Stim Gun's Arete/.test(text(game.messages.contents.filter(m => /Smoke Stim Gun/.test(m.content)).at(-1))), `use: ${JSON.stringify(used)}`);
+            must(used.healed?.healed === 6 && mage.system.health.lethal <= lethal0, `heal: ${JSON.stringify(used.healed)}, lethal ${mage.system.health.lethal}`);
             dice([9]); const cast = await B.TOOLS.npc_cast({ name: nt.name, spheres: { forces: 1 }, style: "coincidental", effect: "a shove", targets: [mt.name] }); await sleep(400);
             must(cast.successes >= 1, `cast: ${JSON.stringify(cast)}`);
             const held = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge", when: "hold" });
@@ -276,6 +278,15 @@ try {
             dice([8]); const p = go(R.rollAttack(mage, knife, { targets: [nt] })); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(500);
             dice([9]); const def = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge" }); await sleep(400);
             must(def.defended === "dodge" && def.left != null, `defend: ${JSON.stringify(def)}`);
+            // A defence nothing offers is refused with what is offered (so a draft can't fail later).
+            let refused = ""; try { await B.TOOLS.npc_defend({ name: nt.name, defence: "countermagick" }); } catch (e) { refused = e.message; }
+            must(/offers|can't|Nothing aimed/.test(refused), `an unavailable defence wasn't refused: ${refused}`);
+            // A burst is a fire mode, not bonus dice.
+            dice([9]); await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Zapper", mode: "burst" }); await sleep(400);
+            must(/burst/i.test(text(lastMsg())), `no burst on the card: ${text(lastMsg()).slice(0, 160)}`);
+            // The attacker's own cover (firing from behind a wall) is its own field too.
+            dice([9]); await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Zapper", shooter_cover: "wall" }); await sleep(400);
+            must(/behind a wall \+1/i.test(text(lastMsg())), `no shooter's cover on the card: ${text(lastMsg()).slice(0, 200)}`);
             return `used (3), cast (${cast.successes}), held and rolled a dodge (left ${def.left})`;
           } finally { const T = await import("/systems/mta20/module/dice/turn.mjs"); T.clear(npcm); await canvas.scene.deleteEmbeddedDocuments("Token", [nt.id, mt.id]); }
         } finally { await sleep(600); await npcm.delete(); }
@@ -1759,6 +1770,53 @@ try {
             if (keptJ) { await keptJ.unsetFlag("mta20", "chronicle"); if (keptData) await keptJ.setFlag("mta20", "chronicle", keptData); } else await C.chronicleJournal()?.delete();
             await game.settings.set("mta20", "chronicleStart", start);
             await canvas.scene.unsetFlag("mta20", "era");
+          }
+        });
+        await check("Initiative each turn: a new round's reroll starts with whoever now rolled highest", async () => {
+          const kept = game.settings.get("mta20", "initiativeEachTurn"), ru = CONFIG.Dice.randomUniform;
+          let toks = [], combat;
+          try {
+            await game.settings.set("mta20", "initiativeEachTurn", true);
+            toks = await place([mage, 0, 700], [npc, 100, 700]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            // Round one: whoever rolls first in the reroll goes last now; the reroll gives it a 10 and the other a 1.
+            const [first, second] = combat.combatants.contents;
+            await combat.updateEmbeddedDocuments("Combatant", [{ _id: first.id, initiative: 1 }, { _id: second.id, initiative: 30 }]);
+            await combat.startCombat(); await sleep(200);
+            must(combat.combatant?.id === second.id, `round one starts with ${combat.combatant?.name}`);
+            let i = 0; CONFIG.Dice.randomUniform = () => (i++ === 0 ? 0.001 : 0.999);
+            await combat.nextRound(); await sleep(300);
+            must(combat.round === 2 && combat.turns[0].id === first.id, `reroll order: ${combat.turns.map(t => `${t.name} ${t.initiative}`)}`);
+            must(combat.combatant?.id === first.id && combat.turn === 0, `round two's current is ${combat.combatant?.name} (turn ${combat.turn}), not the top roll`);
+          } finally {
+            CONFIG.Dice.randomUniform = ru;
+            await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            await game.settings.set("mta20", "initiativeEachTurn", kept);
+          }
+        });
+        await check("Stunned: the stunned one's turn says they only stagger, the stun ends with that turn, and the co-GM's NPC tools refuse it", async () => {
+          let toks = [], combat;
+          try {
+            toks = await place([mage, 0, 800], [npc, 100, 800]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            const cm = combat.combatants.contents, mc = cm.find(c => c.actorId === mage.id), nc = cm.find(c => c.actorId === npc.id);
+            await combat.updateEmbeddedDocuments("Combatant", [{ _id: mc.id, initiative: 20 }, { _id: nc.id, initiative: 5 }]);
+            await combat.startCombat(); await sleep(200);
+            const na = nc.actor; await na.toggleStatusEffect("stun", { active: true });
+            const npcTok = toks.find(t => t.actorId === npc.id);
+            const { tools } = await import("/systems/mta20/module/apps/cogm-tools/rolls.mjs");
+            let refused = ""; try { await tools.npc_attack({ attacker: npcTok.name, target: toks.find(t => t.actorId === mage.id).name }); } catch (e) { refused = e.message; }
+            must(/stunned/.test(refused), `a stunned NPC attacked: ${refused}`);
+            const n = game.messages.size;
+            await combat.nextTurn(); await sleep(400);
+            must(combat.combatant?.id === nc.id && na.statuses.has("stun") && game.messages.contents.slice(n).some(m => /stagger this turn/.test(m.content)), `the stunned turn: ${combat.combatant?.name}, ${[...na.statuses]}`);
+            await combat.nextRound(); await sleep(400);
+            must(!na.statuses.has("stun") && !na.getFlag("mta20", "stunTurn"), `still stunned after their turn: ${[...na.statuses]}`);
+          } finally {
+            for (const t of toks) { const a = t.actor; if (a?.statuses?.has("stun")) await a.toggleStatusEffect("stun", { active: false }); }
+            await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
           }
         });
         await check("AI (mock): a fight's film: the end-of-fight card, reference kits (4 views, prompt, 6 voice samples), shot prompts with references and lines, in the world's folder", async () => {

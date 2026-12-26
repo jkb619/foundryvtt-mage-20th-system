@@ -62,13 +62,40 @@ export function registerConditionStatuses() {
   // Drugged or sedated (a dart, a gas, a needle): the system's own status, two dice off every roll until removed.
   if (!CONFIG.statusEffects.some(s => s.id === "sedated"))
     CONFIG.statusEffects.push({ id: "sedated", name: "MTA20.Conditions.SedatedStatus", img: "icons/svg/daze.svg" });
-  // Sedated wears off when the fight ends (the Storyteller can remove it sooner from the token).
+  // Sedated and stunned wear off when the fight ends (the Storyteller can remove them sooner from the token).
   if (!registerConditionStatuses.hooked) {
     registerConditionStatuses.hooked = true;
     Hooks.on("deleteCombat", combat => {
       if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return;
-      for (const c of combat.combatants) if (c.actor?.statuses?.has("sedated")) c.actor.toggleStatusEffect("sedated", { active: false }).catch(() => {});
+      for (const c of combat.combatants) for (const s of ["sedated", "stun"]) if (c.actor?.statuses?.has(s)) c.actor.toggleStatusEffect(s, { active: false }).catch(() => {});
+      for (const c of combat.combatants) if (c.actor?.getFlag?.("mta20", "stunTurn")) c.actor.unsetFlag("mta20", "stunTurn").catch(() => {});
     });
+    // Stunned lasts until the end of the stunned one's next turn (M20 p. 417): their turn comes up (a note says they only
+    // stagger), and when it ends the status goes.
+    Hooks.on("updateCombat", (combat, changes) => {
+      if (!("turn" in changes) && !("round" in changes)) return;
+      if (!game.user.isGM || (game.users.activeGM && !game.users.activeGM.isSelf)) return;
+      stunTurns(combat).catch(err => console.warn("mta20 | stun", err));
+    });
+  }
+}
+
+/** The turn moved on: a stunned one whose stunned turn has ended recovers (another's turn, or a new round even if they go
+ *  first again); a stunned one whose turn starts loses it (a note says so, and the flag remembers that round). */
+async function stunTurns(combat) {
+  const now = combat.combatant;
+  for (const c of combat.combatants) {
+    const a = c.actor, f = a?.getFlag?.("mta20", "stunTurn"); if (!f) continue;
+    if (c === now && f.round === combat.round) continue;
+    await a.unsetFlag("mta20", "stunTurn");
+    if (a.statuses?.has("stun")) await a.toggleStatusEffect("stun", { active: false });
+  }
+  const a = now?.actor;
+  // Someone already out of action has nothing to lose to a stun: it simply goes.
+  if (a?.statuses?.has("stun") && (a.system?.health?.penalty ?? 0) <= -99) return a.toggleStatusEffect("stun", { active: false });
+  if (a?.statuses?.has("stun") && !a.getFlag("mta20", "stunTurn")) {
+    await a.setFlag("mta20", "stunTurn", { round: combat.round });
+    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: a }), content: `<p>${t("MTA20.Conditions.StunnedTurn", { name: now.name })}</p>` });
   }
 }
 

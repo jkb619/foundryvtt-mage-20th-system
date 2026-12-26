@@ -445,7 +445,9 @@ export async function onDefend(b, attacker, { auto = false } = {}) {
   else if (magick) {
     lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.EffectHolds", { name, successes: plural(left) })}</li>`);
     // Damage from the successes left (M20 pp. 502-504): the same button as the casting's, counting only what got through.
-    if (b.dmg === "1" && left >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Combat.Defend.DamageLeft", { n: left }), icon: "fa-solid fa-burst",
+    // (Forces adds a success to damage, M20 p. 504; a single success without it does none.)
+    if (b.dmg === "1" && left + (b.forces === "1" ? 1 : 0) < 2) lines.push(`<li class="mta-note">${t("MTA20.Combat.Defend.TooFewForDamage")}</li>`);
+    if (b.dmg === "1" && left + (b.forces === "1" ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t(left === 1 ? "MTA20.Combat.Defend.DamageLeftOne" : "MTA20.Combat.Defend.DamageLeft", { n: left }), icon: "fa-solid fa-burst",
       data: { actor: attacker?.uuid ?? "", successes: left, forces: b.forces ?? "0", mindOnly: b.mindOnly ?? "0", targets: b.target, label: b.label } });
   }
   else {

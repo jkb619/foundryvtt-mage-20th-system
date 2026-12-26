@@ -2997,6 +2997,7 @@
         },
         "Heals": {
           "any": "heals {n}",
+          "none": "has no wounds this heals",
           "bashing": "heals {n} bashing",
           "lethal": "heals {n} lethal",
           "aggravated": "heals {n} aggravated",
@@ -7190,7 +7191,9 @@
         "KnocksDown": "No damage: the blow knocks {name} down.",
         "Title": "{what} against {name}'s {defence}",
         "After": "After the defence",
-        "DamageLeft": "Damage from the {n} successes left"
+        "DamageLeft": "Damage from the {n} successes left",
+        "DamageLeftOne": "Damage from the 1 success left",
+        "TooFewForDamage": "One success does no damage on the chart (M20 p. 504)."
       },
       "Damage": {
         "DefaultLabel": "Damage",
@@ -7651,7 +7654,8 @@
         "Diff": "Total: {diff} difficulty",
         "None": "No change to the roll."
       },
-      "SedatedStatus": "Sedated"
+      "SedatedStatus": "Sedated",
+      "StunnedTurn": "{name} is stunned and can do little but stagger this turn (M20 p. 417). The stun wears off when this turn ends."
     },
     "Dice": {
       "Warn": {
