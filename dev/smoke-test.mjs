@@ -287,6 +287,16 @@ try {
             // The attacker's own cover (firing from behind a wall) is its own field too.
             dice([9]); await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Zapper", shooter_cover: "wall" }); await sleep(400);
             must(/behind a wall \+1/i.test(text(lastMsg())), `no shooter's cover on the card: ${text(lastMsg()).slice(0, 200)}`);
+            // A player's own attack: their damage is theirs to roll, not the co-GM's.
+            const pl = game.users.find(u => !u.isGM);
+            if (pl) {
+              const own0 = foundry.utils.deepClone(mage.ownership);
+              await mage.update({ [`ownership.${pl.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+              dice([9, 9]); await R.rollAttack(mage, knife, { form: {}, targets: [nt] }); await sleep(400);
+              let rd = ""; try { await B.TOOLS.roll_damage({ attacker: mt.name }); } catch (e) { rd = e.message; }
+              await mage.update({ ownership: own0 }, { recursive: false });
+              must(/player's character/.test(rd), `the co-GM rolled a player's damage: ${rd}`);
+            }
             // A player's hit on the NPC: the NPC soaks and takes it (npc_take_damage), once; then a status it may resist (npc_resist).
             const CB = await import("/systems/mta20/module/dice/combat.mjs"), SR = await import("/systems/mta20/module/dice/status-resist.mjs");
             const hurt = () => nt.actor.system.health.bashing + nt.actor.system.health.lethal, h0 = hurt();

@@ -130,6 +130,8 @@ export const tools = {
   /** Roll damage for an NPC's latest attack, if it hit and its damage hasn't been rolled yet. */
   async roll_damage({ attacker }) {
     const tok = findToken(attacker);
+    // A player rolls their own character's damage (the Damage button on their card).
+    npcOnly(tok, "rolling their damage");
     // The attacker's latest attack card (by token, or by actor for linked tokens).
     const m = [...game.messages.contents].reverse().slice(0, 60)
       .find(x => x.getFlag("mta20", "kind") === "attack" && (x.speaker?.token === tok.id || (!x.speaker?.token && x.speaker?.actor === tok.actorId)));
@@ -152,5 +154,5 @@ export const checks = {
   request_roll: args => { const r = prepareRoll(args); return t(r.bonus ? "MTA20.CoGM.Title.RequestRollDice" : "MTA20.CoGM.Title.RequestRoll", { name: r.actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
   roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return t(r.bonus ? "MTA20.CoGM.Title.NpcRollDice" : "MTA20.CoGM.Title.NpcRoll", { name: actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
   npc_attack: ({ attacker, target, attack, dice = 0, mode = "single" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${pickAttack(atk.actor, attack).name}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
-  roll_damage: ({ attacker }) => t("MTA20.CoGM.Title.RollDamage", { name: findToken(attacker).name }),
+  roll_damage: ({ attacker }) => { const tok = findToken(attacker); npcOnly(tok, "rolling their damage"); return t("MTA20.CoGM.Title.RollDamage", { name: tok.name }); },
 };
