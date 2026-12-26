@@ -232,11 +232,11 @@ export async function rollTrait(actor, preset = {}) {
       await appendToMessage(r.message, `<p class="mta-good">${t("MTA20.Roll.FocusesCasting", { n: Math.min(3, r.successes) })}</p>`);
     }
     // Resisted rolls and teamwork (M20 pp. 390-391): someone else can roll against this, or join in.
-    if (r && !preset.defence && !cap && !preset.ext && !form.extended) await appendToMessage(r.message, "", [
+    if (r && !preset.defence && !cap && !preset.ext && !form.extended && !preset.noFollowUp) await appendToMessage(r.message, "", [
       { action: "resistRoll", label: t("MTA20.Roll.Resist.Label"), icon: "fa-solid fa-people-arrows", tooltip: t("MTA20.Roll.Resist.Tooltip"), data: { who: actor.name, successes: r.botch ? 0 : r.successes, difficulty: diffFinal, title } },
       { action: "joinIn", label: t("MTA20.Roll.JoinIn.Label"), icon: "fa-solid fa-people-group", tooltip: t("MTA20.Roll.JoinIn.Tooltip"), data: { successes: r.botch ? 0 : r.successes, difficulty: diffFinal, title } }]);
     // Trying again after a failure is at +1 difficulty, adding up (M20 p. 391).
-    if (r?.outcome === "failure" && !preset.defence && !cap) await appendToMessage(r.message, "", [{ action: "retryTrait", label: t("MTA20.Roll.Retry.Label"), icon: "fa-solid fa-arrow-rotate-right",
+    if (r?.outcome === "failure" && !preset.defence && !cap && !preset.noFollowUp) await appendToMessage(r.message, "", [{ action: "retryTrait", label: t("MTA20.Roll.Retry.Label"), icon: "fa-solid fa-arrow-rotate-right",
       tooltip: t("MTA20.Roll.Retry.Tooltip"), data: { actor: actor.uuid, first: form.first ?? "", second: form.second ?? "", difficulty: num(form.difficulty, 6), needed: num(form.needed, 1), title: preset.title ?? "" } }]);
     return r;
   });

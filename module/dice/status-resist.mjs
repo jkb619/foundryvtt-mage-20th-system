@@ -89,7 +89,7 @@ export async function resistStatus(b, message) {
   if (message?.getFlag?.("mta20", "resolved")) return ui.notifications.info(t("MTA20.Combat.StatusResist.Done"));
   const [first, second = ""] = resistParts(b.resist);
   const name = statusLabel(b.status);
-  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true,
+  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true,
     hint: t("MTA20.Combat.StatusResist.Hint", { status: name.toLowerCase() }) });
   if (!r) return;
   if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {});

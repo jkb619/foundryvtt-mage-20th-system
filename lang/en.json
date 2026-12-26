@@ -6515,7 +6515,7 @@
         "ThroughSuccess": "<b>Cast through {weapon}:</b> roll the attack to see if it hits; the Effect goes off on a hit, this turn.",
         "ThroughFail": "<b>Cast through {weapon}:</b> the magick fails, but the blow can still land: roll the attack.",
         "HealButton": "Heal from successes",
-        "HealTip": "A Life Effect heals one health level for each success."
+        "HealTip": "A Life Effect heals by the Base Damage chart: 2 successes heal 2 levels, 3 heal 6, 4 heal 8."
       },
       "Wonder": {
         "NoQuintessence": "{name} holds no Quintessence.",
@@ -6654,7 +6654,7 @@
       },
       "Heal": {
         "Title": "Healing: {label}",
-        "Hint": "{n} successes: up to {n} health levels healed.",
+        "Hint": "{n} successes heal {amount} health levels (the Base Damage chart's Damage column).",
         "Amount": "Health levels",
         "Button": "Heal"
       }
@@ -7254,7 +7254,8 @@
         "ApplyStatus": "Apply: {status}",
         "ApplyStatusTooltip": "Set the condition on the targeted token(s)",
         "SetOwnerOnly": "Only {name}'s owner can set that.",
-        "SetOwnerOnlyUnknown": "Only the target's owner can set that."
+        "SetOwnerOnlyUnknown": "Only the target's owner can set that.",
+        "SelfFall": "The attacker keeps their feet?"
       },
       "Ambush": {
         "NoTarget": "Target the person being ambushed first.",

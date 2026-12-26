@@ -10,7 +10,7 @@ import * as Turn from "./turn.mjs";
 import { rangeContext } from "../zones/overlay.mjs";
 import { FDE, num, setting, formDialog, queued, inFight, boostOf, setBoost, clearBoost, appendToMessage, adjustRoll } from "./helpers.mjs";
 import { doRating } from "../rules/do.mjs";
-import { readConditions, mountConditions } from "./conditions.mjs";
+import { readConditions, mountConditions, magickConditions } from "./conditions.mjs";
 import { storytellerConditions, useUpStorytellerMods } from "./st-mods.mjs";
 import { rollTrait } from "./traits.mjs";
 import { rollAttack, defenceButtons, soakAndApply } from "./combat.mjs";
@@ -231,11 +231,15 @@ export async function magickDamage(b) {
   }
 }
 
-/** Healing from a Life Effect's successes (M20, Life): a level per success, the type the Storyteller's call (lethal first). */
+/** Health levels by the Base Damage chart's Damage column (M20 p. 434): 1 → 0, 2 → 2, 3 → 6, 4 → 8, 5 → 10, then ×2. Pure. */
+export const chartLevels = s => s <= 1 ? 0 : s === 2 ? 2 : s === 3 ? 6 : s === 4 ? 8 : s === 5 ? 10 : s * 2;
+
+/** Healing from a Life Effect's successes (M20 p. 434): the Damage column, without Forces' extra; the type the Storyteller's call. */
 export async function magickHeal(b) {
   const types = Object.fromEntries(["lethal", "bashing", "aggravated"].map(k => [k, MTA.damageTypes[k] ?? k]));
-  const content = `<form class="mta-roll-form"><p class="mta-hint">${t("MTA20.Cast.Heal.Hint", { n: num(b.successes) })}</p>
-    <div class="mta-form-row"><label>${t("MTA20.Cast.Heal.Amount")} <input type="number" name="amount" value="${num(b.successes)}" min="0" max="20"></label>
+  const amount = chartLevels(num(b.successes));
+  const content = `<form class="mta-roll-form"><p class="mta-hint">${t("MTA20.Cast.Heal.Hint", { n: num(b.successes), amount })}</p>
+    <div class="mta-form-row"><label>${t("MTA20.Cast.Heal.Amount")} <input type="number" name="amount" value="${amount}" min="0" max="40"></label>
     <label>${t("MTA20.Cast.Damage.Type")} <select name="type">${Object.entries(types).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label></div></form>`;
   const f = await foundry.applications.api.DialogV2.prompt({ window: { title: t("MTA20.Cast.Heal.Title", { label: b.label }) }, classes: ["mta20", "mta-dialog"], content,
     ok: { label: "MTA20.Cast.Heal.Button", icon: "fa-solid fa-heart-pulse", callback: (_e, btn) => new (FDE())(btn.form).object }, rejectClose: false });
@@ -581,7 +585,7 @@ export async function castMagick(actor, opts = {}) {
       // Editing the description forgets the translated name (and its summary).
       el.querySelector("[name=effect]")?.addEventListener("input", () => { picked = null; showPicked(el); });
       if (picked && !rote) showPicked(el);
-      mountConditions(el, storytellerConditions(actor), update);
+      mountConditions(el, [...storytellerConditions(actor), ...magickConditions(actor)], update);
       const fastBox = el.querySelector("[name=fastCast]");
       const noFast = () => { if (fastBox && (el.querySelector("[name=violencePractice]")?.checked || el.querySelector("[name=focusWeapon]")?.value)) fastBox.checked = false; };
       el.querySelector("[name=violencePractice]")?.addEventListener("change", noFast);
@@ -720,8 +724,9 @@ export async function castMagick(actor, opts = {}) {
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, targets: targets.join(","), label: title } });
-  // Healing from the successes (M20, Life): a Life Effect heals a health level per success (another's body needs Life 3).
-  if (!ext && r.outcome === "success" && r.successes > 0 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
+  // Healing from the successes (M20 p. 434, the Base Damage or Duration chart's note): Life heals by the Damage column, so
+  // 2 successes heal 2, 3 heal 6, 4 heal 8... (another's body needs Life 3).
+  if (!ext && r.outcome === "success" && r.successes >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
     tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: r.successes, targets: targets.join(","), label: title } });
   // Try again at +1 (M20 pp. 391, 537).
   if (!ext && r.outcome === "failure") buttons.push({ action: "recast", label: t("MTA20.Cast.Card.TryAgain"), icon: "fa-solid fa-arrow-rotate-right",

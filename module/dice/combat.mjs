@@ -91,8 +91,20 @@ export async function rollAttack(actor, weapon, opts = {}) {
   const abilUsed = useDo ? { label: t("MTA20.Combat.Do.Label"), value: data.do.value } : abil;
   const cond = readConditions(form);
   if (form.pushPain && cond.wounds && await pushThroughPain(actor)) { cond.dice -= cond.wounds; cond.parts.push({ label: t("MTA20.Roll.PushedPain"), value: -cond.wounds }); cond.notes.push(t("MTA20.Roll.PushedPainNote")); cond.wounds = 0; }
-  // Without the window (the co-GM's direct attacks), the wound penalty still counts.
+  // Without the window (the co-GM's direct attacks, a turn planned ahead), the wound penalty still counts, and so does
+  // everything the window would have ticked by itself: the scene's darkness, the target's state, armour on Dexterity,
+  // the Storyteller's modifiers.
   if (opts.form && form.wounds && penalty) { cond.dice += penalty; cond.parts.push({ label: t("MTA20.Combat.Note.Wounds"), value: penalty }); cond.notes.push(t("MTA20.Combat.Note.WoundsN", { n: penalty })); }
+  if (opts.form && !opts.form.noAutoConditions) {
+    const autos = autoConditions(actor, { attack: true, dex: (w.attribute || "dexterity") === "dexterity", targets: opts.targets ?? [...game.user.targets].map(x => x.document) })
+      .filter(c => c.auto && !c.off && c.id !== "wounds" && c.value);
+    for (const c of autos) {
+      if (c.kind === "dice") { cond.dice += c.value; cond.parts.push({ label: c.label, value: c.value }); } else cond.diff += c.value;
+      cond.notes.push(`${c.label} ${c.value > 0 ? "+" : ""}${c.value}${c.kind === "dice" ? "" : " diff"}`);
+      cond.list.push({ label: c.label, kind: c.kind, value: c.value });
+      if (c.stId) cond.stIds.push(String(c.stId));
+    }
+  }
   let pool = attr.value + abilUsed.value + num(form.dice) + cond.dice;
   const parts = [{ label: attr.label, value: attr.value, keep: true }, { label: abilUsed.label, value: abilUsed.value, keep: true },
     num(form.dice) ? { label: t("MTA20.Roll.Bonus"), value: num(form.dice) } : null, ...cond.parts].filter(Boolean);
@@ -172,7 +184,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
       : `<p class="mta-warn">${t("MTA20.Combat.InsideVehicle.Stopped")}</p>`;
     const defend = defenceButtons(targets, DEFENCE_BY_KIND[w.kind] ?? ["dodge"],
       { attack: r.message.id, actor: actor.uuid, weapon: weapon.uuid ?? "", wdmg: JSON.stringify(w.damage), successes: r.successes, called, label: weapon.name, kind: "attack" }, w.kind);
-    const mv = opts.maneuver ? maneuverAfterHit(opts.maneuver, targets) : { html: "", buttons: [] };
+    const mv = opts.maneuver ? maneuverAfterHit(opts.maneuver, targets, { successes: r.successes, attacker: actor.getActiveTokens?.()[0]?.document?.uuid ?? actor.uuid }) : { html: "", buttons: [] };
     // A maneuver that does no damage (a sweep) gets no damage button, only its effect.
     await appendToMessage(r.message, extra + mv.html, [...defend, ...mv.buttons, ...(w.damage?.none ? [] : [{
       action: "damage", label: t(defend.length ? "MTA20.Combat.RollDamageUndefended" : "MTA20.Combat.RollDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-droplet",
@@ -351,7 +363,8 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
   if (amount > 0 && source) { const SR = await import("./status-resist.mjs"); await SR.wearerStruck(actor, { exchange }); }
   // One blow that does at least the victim's Stamina in damage stuns them until the end of the next turn (M20 p. 417).
   const stamina = actor.system.attributes?.stamina?.value ?? 0;
-  if (taken > 0 && stamina && taken >= stamina && actor.type !== "spirit") {
+  // (Not for someone the blow put out of action: stunned says nothing more then.)
+  if (taken > 0 && stamina && taken >= stamina && actor.type !== "spirit" && !((actor.system.health?.penalty ?? 0) <= -99)) {
     const tok = actor.getActiveTokens?.()[0];
     if (tok && !tok.document.hasStatusEffect?.("stun")) await tok.actor?.toggleStatusEffect?.("stun", { active: true }).catch(() => {});
     await actor._postHealthNote?.(t("MTA20.Combat.Soak.StunnedNote", { taken, stamina }), { exchange });

@@ -103,6 +103,16 @@ export const hungSpellPenalty = n => Math.floor(Math.max(0, Number(n) || 0) / 2)
  * Conditions that weigh on every roll the character makes, even the rolls that otherwise skip the Conditions box
  * (resisting magick, aborting to a defence): for now, a sorcerer's hung spells.
  */
+/**
+ * What weighs on a casting from the caster's own state. Arete isn't cut by wounds (M20 p. 406), but the system's Sedated
+ * status says "two dice off every roll", and that includes magick.
+ */
+export function magickConditions(actor) {
+  const token = actor?.getActiveTokens?.()[0]?.document ?? null;
+  const has = id => actor?.statuses?.has?.(id) || token?.hasStatusEffect?.(id);
+  return has("sedated") ? [{ id: "sedated", label: t("MTA20.Conditions.Auto.Sedated"), kind: "dice", value: -2, auto: true, hint: t("MTA20.Conditions.Auto.SedatedHint") }] : [];
+}
+
 export function alwaysConditions(actor) {
   const n = actor?.system?.hung?.length ?? 0, v = hungSpellPenalty(n);
   return v ? [{ id: "hung", label: t("MTA20.Conditions.Auto.HungSpells", { n }), kind: "diff", value: v, page: "M20 Sorcerer p. 15", auto: true, hint: t("MTA20.Conditions.Auto.HungSpellsHint") }] : [];

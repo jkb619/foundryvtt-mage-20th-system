@@ -232,8 +232,27 @@ try {
             must(shock && shock.speaker?.alias === mage.name && /Smoke Shock Harness/.test(shock.content), "striking the harness didn't offer the striker a roll");
             tk.object?.setTarget(false);
           } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tk.id]); await vial.delete(); }
-          return "dart: resisted, then sedated; gas: 8, with a mask 6; harness shocks the striker";
+          // Sedated is "two dice off every roll", magick included (wounds don't cut Arete, but this does).
+        const castDice = async () => { dice([9]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/); set(d, "sphere.forces", 1); submit(d); await p; await sleep(400); return Number((text(lastMsg()).match(/(\d+) dic?e\b/) ?? [])[1]); };
+        const plain = await castDice();
+        await mage.toggleStatusEffect("sedated", { active: true });
+        try { const drugged = await castDice(); must(drugged === plain - 2, `a sedated casting rolled ${drugged} dice (want ${plain} − 2)`); }
+        finally { await mage.toggleStatusEffect("sedated", { active: false }); }
+        return "dart: resisted, then sedated; gas: 8, with a mask 6; harness shocks the striker; sedated casting −2 dice";
         } finally { await sleep(600); await vic.delete(); }
+      });
+      await check("Attack without the window (co-GM, a planned turn): the conditions the window would tick still count (a stunned target is −2)", async () => {
+        const [st] = await Actor.implementation.createDocuments([{ name: "Smoke Test Stunned", type: "mortal" }]);
+        const [tk] = await place([st, 400, 300]);
+        try {
+          dice([9]); await R.rollAttack(mage, gun, { form: {}, targets: [tk] }); await sleep(400);
+          const plain = lastMsg().flags.mta20?.diff;
+          await st.toggleStatusEffect("stun", { active: true }); await sleep(300);
+          dice([9]); await R.rollAttack(mage, gun, { form: {}, targets: [tk] }); await sleep(400);
+          const stunned = lastMsg().flags.mta20?.diff;
+          must(stunned === plain - 2, `difficulty ${stunned} against a stunned target (want ${plain} − 2)`);
+          return `${plain} → ${stunned}`;
+        } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tk.id]); await sleep(300); await st.delete(); }
       });
       await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");

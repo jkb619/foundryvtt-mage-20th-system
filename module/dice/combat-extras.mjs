@@ -28,8 +28,9 @@ export const MANEUVERS = [
   { id: "grapple", attr: "strength", abil: "brawl", diff: 6, str: false, base: 0, type: "bashing", effect: "restrain" },
   { id: "crush", attr: "strength", abil: "brawl", diff: 6, str: true, base: 0, type: "bashing", effect: "restrain" },
   // A sweep knocks the target down and does no damage: the fall doesn't hurt (M20 p. 422; chart note #3, p. 448).
-  { id: "sweep", attr: "dexterity", abil: "brawl", diff: 8, str: false, base: 0, type: "bashing", noDamage: true, effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 8 },
-  { id: "tackle", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 7 },
+  { id: "sweep", attr: "dexterity", abil: "brawl", diff: 8, str: false, base: 0, type: "bashing", noDamage: true, effect: "prone" },
+  // Tackle (M20 p. 421, note 4): both roll Dexterity + Athletics to stay up, the attacker at 6, the target at 6 + the attack's successes (max 10).
+  { id: "tackle", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 6, resistPlusSuccesses: true, selfFall: 6 },
   { id: "disarm", attr: "dexterity", abil: "melee", diff: 7, str: true, base: 0, type: "bashing" },
   { id: "disarmHand", attr: "dexterity", abil: "brawl", diff: 8, str: true, base: -1, type: "bashing" },
   { id: "bite", attr: "dexterity", abil: "brawl", diff: 5, str: true, base: 1, type: "bashing" },
@@ -37,8 +38,8 @@ export const MANEUVERS = [
   // Dirty fighting (M20 pp. 422-423): Brawl 3 and a reason to know it.
   { id: "headbutt", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 1, type: "bashing", dirty: true },
   { id: "haymaker", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 2, type: "bashing", dirty: true, effect: "prone" },
-  { id: "lowblow", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", dirty: true, effect: "stun" },
-  { id: "bodyslam", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 2, type: "bashing", dirty: true, effect: "prone", resist: "attribute.dexterity+ability.athletics", resistDiff: 7 },
+  { id: "lowblow", attr: "dexterity", abil: "brawl", diff: 7, str: true, base: 0, type: "bashing", dirty: true, effect: "stun", resist: "attribute.stamina", resistDiff: 8 },
+  { id: "bodyslam", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 2, type: "bashing", dirty: true },
   { id: "curbstomp", attr: "strength", abil: "brawl", diff: 6, str: true, base: 2, type: "lethal", dirty: true },
   { id: "pistolwhip", attr: "dexterity", abil: "melee", diff: 7, str: true, base: 2, type: "lethal", dirty: true },
   { id: "blinding", attr: "dexterity", abil: "subterfuge", diff: 9, str: false, base: 0, type: "bashing", dirty: true, effect: "blind" }
@@ -86,11 +87,16 @@ export async function openManeuver(actor) {
 }
 
 /** Lines and buttons a maneuver adds to the attack card after a hit. */
-export function maneuverAfterHit(m, targets) {
+export function maneuverAfterHit(m, targets, { successes = 1, attacker = "" } = {}) {
   const lines = [];
   if (m.note) lines.push(`<li class="mta-note"><b>${esc(m.label)}:</b> ${esc(m.note)}</li>`);
+  // The target's roll to resist (a Tackle's grows with the attack's successes, up to 10).
+  const diff = m.resist ? Math.min(10, (m.resistDiff ?? 7) + (m.resistPlusSuccesses ? num(successes, 1) : 0)) : "";
   const buttons = m.effect && targets.length ? [{ action: "setStatus", label: t("MTA20.Combat.ManeuverText.ApplyStatus", { status: statusName(m.effect) }), icon: "fa-solid fa-person-falling",
-    tooltip: t("MTA20.Combat.ManeuverText.ApplyStatusTooltip"), data: { status: m.effect, targets: targets.join(","), resist: m.resist ?? "", difficulty: m.resistDiff ?? "", source: m.label ?? "" } }] : [];
+    tooltip: t("MTA20.Combat.ManeuverText.ApplyStatusTooltip"), data: { status: m.effect, targets: targets.join(","), resist: m.resist ?? "", difficulty: diff, source: m.label ?? "" } }] : [];
+  // A Tackle can bring the attacker down too: their own roll at 6.
+  if (m.selfFall && attacker) buttons.push({ action: "setStatus", label: t("MTA20.Combat.ManeuverText.SelfFall"), icon: "fa-solid fa-person-falling-burst",
+    data: { status: m.effect, targets: attacker, resist: m.resist ?? "", difficulty: m.selfFall, source: m.label ?? "" } });
   return { html: lines.length ? `<ul class="mta-card-lines">${lines.join("")}</ul>` : "", buttons };
 }
 

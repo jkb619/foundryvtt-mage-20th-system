@@ -273,6 +273,11 @@ test("status resistance: a weapon's after-effect packs status, trait and difficu
   assert.deepEqual(SRm.protectionFrom({ items: items([mask]) }, "injected"), []);
 });
 
+test("Life healing follows the Base Damage chart's Damage column (M20 p. 434)", async () => {
+  const Cm = await import("../module/dice/cast.mjs");
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(Cm.chartLevels), [0, 2, 6, 8, 10, 12, 14]);
+});
+
 const TurnM = await import("../module/dice/turn.mjs");
 test("countermagick gadget: a Wonder with its own Arete and Prime 2 counters for whoever carries it", () => {
   const items = list => ({ filter: f => list.filter(f) });
