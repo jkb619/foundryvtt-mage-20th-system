@@ -202,6 +202,13 @@ test("item sounds: which items can have one, and the Items sidebar button (GM wi
   assert.equal(CSnd.sidebarButton(gear("", true), { user: player, ai: false, syr: true }), null);
 });
 
+test("item sounds: an AI sound is levelled to about -3 dB peak, never boosted past 30x", () => {
+  assert.ok(Math.abs(CSnd.levelGain(0.0115) - 30) < 1e-9);   // -38.8 dB: as loud as it may go
+  assert.ok(Math.abs(CSnd.levelGain(0.35) - 2) < 1e-9);
+  assert.ok(CSnd.levelGain(1) < 1);
+  assert.equal(CSnd.levelGain(0), 1);
+});
+
 test("item sounds: a Syrinscape sound effect is matched by the item's name words", () => {
   const fx = [{ id: "e:1", name: "Rifle Shot (single)" }, { id: "e:2", name: "Sword Clash" }, { id: "e:3", name: "Drone Hum" }, { id: "e:4", name: "Assault Rifle Burst" }];
   assert.equal(CSnd.matchSyrinscape({ name: "Assault rifle" }, fx)?.id, "e:4");
@@ -222,13 +229,26 @@ test("sounds over the socket: only a Storyteller or the item's owner, delay clam
   assert.ok(send(gm, { action: "item-sound", item: "I.a" }, 9000));
   assert.equal(send(null, { action: "item-sound", item: "I.a" }), null);
   assert.equal(send(other, { action: "combat-sound", slot: "gunfire", weapon: "I.a" }, 20000), null);
-  assert.ok(send(other, { action: "combat-sound", slot: "miss" }, 21000));
+  assert.ok(send(other, { action: "combat-sound", slot: "blade" }, 21000));
   assert.equal(send(other, { action: "combat-sound", slot: "nope" }, 22000), null);
   // A sixth sound inside one second from the same sender is ignored.
   const spam = { id: "s", isGM: true };
-  const results = [0, 100, 200, 300, 400, 500].map(t => !!send(spam, { action: "combat-sound", slot: "hit" }, 30000 + t));
+  const results = [0, 100, 200, 300, 400, 500].map(t => !!send(spam, { action: "combat-sound", slot: "blunt" }, 30000 + t));
   assert.deepEqual(results, [true, true, true, true, true, false]);
-  assert.ok(send(spam, { action: "combat-sound", slot: "hit" }, 31600));
+  assert.ok(send(spam, { action: "combat-sound", slot: "blunt" }, 31600));
+});
+
+const Lint = await import("../module/qa/card-lint.mjs");
+test("card lint: contradictions, wrong arithmetic, damage after a full dodge, broken text", () => {
+  assert.deepEqual(Lint.lintCard({ text: "Sedative dart pistol: 1 success − Dodge 2 = 0 successes Kaede Lin avoids the attack." }), []);
+  assert.ok(Lint.lintCard({ text: "Kaede Lin avoids the attack. Still a hit on Kaede Lin." }).length);
+  assert.ok(Lint.lintCard({ text: "Pistol: 3 successes − Dodge 1 = 1 successes" })[0].includes("arithmetic"));
+  assert.ok(Lint.lintCard({ html: '<button data-mta-action="damage">', flags: { defence: { left: 0 } } }).length);
+  assert.ok(Lint.lintCard({ text: "Hale is stunned by the blow (2 damage ≥ Stamina 3)" }).length);
+  assert.ok(Lint.lintCard({ text: "Roll damage (0 lethal)" }).length);
+  assert.ok(Lint.lintCard({ text: "MTA20.Combat.Defend.Avoids" }).length);
+  assert.ok(Lint.lintCard({ text: "Coincidental · Paradox gained: 1", flags: { outcome: "success" } }).length);
+  assert.deepEqual(Lint.lintCard({ text: "Vulgar · Paradox gained: 1", flags: { outcome: "success" } }), []);
 });
 
 const TurnM = await import("../module/dice/turn.mjs");

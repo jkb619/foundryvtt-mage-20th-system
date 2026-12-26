@@ -149,12 +149,10 @@ export async function rollAttack(actor, weapon, opts = {}) {
   });
   if (boost) await clearBoost(actor, "boostAttack");
   await useUpStorytellerMods(actor, cond.stIds);
-  // The attack's sound for everyone, then a miss or a fumble; a hit sounds when the damage lands (soakAndApply).
+  // The attack's sound for everyone: the weapon's own, or its kind's.
   if (r) {
     const CS = await import("../apps/combat-sound.mjs");
     CS.combatSound(CS.attackSlot({ kind: w.kind, damageType: doType ?? w.damage?.type, base: w.damage?.base, clip: w.clip, doStrike: useDo }), { weapon: weapon.uuid ?? "" });
-    if (r.botch) CS.combatSound("botch", { delay: 450 });
-    else if (!(r.outcome === "success" && r.successes > 0)) CS.combatSound("miss", { delay: 450 });
   }
   // Violence enhances magick (M20 p. 414): this act's successes lower the next casting's difficulty.
   if (form.powerMagick && r.successes > 0 && !r.botch) {
@@ -327,14 +325,13 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
   }
   const taken = Math.max(0, amount - soaked);
   {
-    // A wound sounds like one; a blow that armour turned aside clanks.
+    // Armour with a sound of its own plays it when it turns a blow aside (there's no generic armour sound).
     const CS = await import("../apps/combat-sound.mjs");
     const armoured = actor.items?.some(i => i.type === "armor" && i.system.equipped && i.system.rating);
-    if (taken > 0) CS.combatSound("hit");
-    else if (soak && soaked > 0 && armoured) {
+    if (taken <= 0 && soak && soaked > 0 && armoured) {
       // Armour with a sound of its own plays that.
       const own = actor.items.find(i => i.type === "armor" && i.system.equipped && i.system.rating && CS.hasOwnSound(i));
-      if (!(own && CS.itemSound(own))) CS.combatSound("armour");
+      if (own) CS.itemSound(own);
     }
     // The weapon's after-effect (a sedative dart, a stun baton): only a hit that gets through soak leaves it.
     if (taken > 0 && CS.ON_HIT.includes(onHit)) {
@@ -409,7 +406,6 @@ export async function onDefend(b, attacker) {
   const lines = [`<li><b>${foundry.utils.escapeHTML(b.label)}</b>: ${plural(attackHits)} − ${label} ${blocked}${r.botch ? ` ${t("MTA20.Combat.Defend.Botched")}` : ""} = <b>${plural(left)}</b></li>`];
   const buttons = [];
   if (left <= 0) lines.push(`<li class="mta-good">${t(magick ? "MTA20.Combat.Defend.Unravels" : "MTA20.Combat.Defend.Avoids", { name })}</li>`);
-  if (left <= 0 && !magick) import("../apps/combat-sound.mjs").then(CS => CS.combatSound("dodge"));
   // Rebound (M20 p. 411): a weapon parry that beats a bare-handed attack hits back.
   if (b.type === "parry" && b.wkind === "brawl" && blocked > attackHits) {
     const blade = defender.items.find(i => i.type === "weapon" && i.system.kind === "melee" && i.system.equipped !== false);
@@ -419,7 +415,14 @@ export async function onDefend(b, attacker) {
       buttons.push({ action: "damage", label: t("MTA20.Combat.Defend.ReboundDamage", { pool: dmg.pool, type: dmgWord(dmg.type) }), icon: "fa-solid fa-reply", data: { actor: defender.uuid, pool: dmg.pool, type: dmg.type, label: t("MTA20.Combat.Defend.ReboundLabel", { weapon: blade.name }), targets: attacker.getActiveTokens?.()[0]?.document?.uuid ?? attacker.uuid, auto: dmg.auto, breakdown: dmg.breakdown, exchange: b.attack } });
     }
   }
-  else if (magick) lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.EffectHolds", { name, successes: plural(left) })}</li>`);
+  // Every success cancelled: nothing more to say or roll.
+  else if (left <= 0) { /* avoided or unravelled (said above) */ }
+  else if (magick) {
+    lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.EffectHolds", { name, successes: plural(left) })}</li>`);
+    // Damage from the successes left (M20 pp. 502-504): the same button as the casting's, counting only what got through.
+    if (b.dmg === "1" && left >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Combat.Defend.DamageLeft", { n: left }), icon: "fa-solid fa-burst",
+      data: { actor: attacker?.uuid ?? "", successes: left, forces: b.forces ?? "0", mindOnly: b.mindOnly ?? "0", targets: b.target, label: b.label } });
+  }
   else {
     lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.StillHit", { name })}</li>`);
     let weapon = b.weapon ? await fromUuid(b.weapon).catch(() => null) : null;

@@ -670,9 +670,9 @@ export const PAGES = {
     links: ["combat-sounds", "item-sheet"]
   },
   "combat-sounds": {
-    title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot hit miss dodge armour audio item sounds",
+    title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot audio item sounds",
     open: menu("combatSoundMenu"),
-    purpose: "The sound of each attack when it's rolled, and of how it turned out: a wound, a miss, a dodge, armour taking it, a botch. Built in, your own files, or made with AI; any weapon can have its own.",
+    purpose: "The sound of each attack when it's rolled: the weapon's own, or its kind's. Built in, your own files, or made with AI; any weapon can have its own.",
     steps: ["Preview a sound.", "Pick a file for it, or make one with AI (needs a Sound effects key).", "For one weapon: its sheet's Sound field, or the Weapons list here. Make sound fills in a description from the weapon for you to change.",
       "Any item can have a sound of its own too (its sheet's Sound field, or the button by it in the Items sidebar): see the Item sheet page.",
       "Playing with the AI Game Master (level 3)? It gives sounds to the items it puts in its own adventures, reusing any that already exist for the same item; yours and the players' are left alone.", "Turn the sounds off for yourself with [[setting:combatSounds]]."],

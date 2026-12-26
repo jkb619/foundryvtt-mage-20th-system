@@ -1,6 +1,6 @@
 /**
- * Combat sounds: a short sound when an attack is made, and another for how it turned out (a wound, a miss, a
- * dodge, armour taking it, a botch).
+ * Combat sounds: a short sound when an attack is made: the weapon's own, or its kind's. Nothing else in a fight makes a
+ *   sound of its own (an item with its own sound aside, such as armour taking a blow).
  *  - Built in: every sound is synthesised live with Web Audio (no files), so a fight sounds like one with nothing
  *    set up.
  *  - The Storyteller can give any kind of attack or result a sound file of their own, or have the AI make one with
@@ -18,8 +18,8 @@ import { localSrc } from "../socket-guard.mjs";
 
 const SOCKET = "system.mta20";
 export const ATTACK_SLOTS = ["gunfire", "heavy", "blade", "blunt", "unarmed", "thrown"];
-export const RESULT_SLOTS = ["hit", "miss", "dodge", "armour", "botch"];
-const SLOTS = [...ATTACK_SLOTS, ...RESULT_SLOTS];
+// Only the attack makes a sound (no wound, miss, dodge, armour or botch sounds: too many sounds at the table).
+const SLOTS = [...ATTACK_SLOTS];
 /** The statuses a weapon's hit can leave (each one the roll conditions already read). */
 export const ON_HIT = ["stun", "sedated", "prone", "blind", "fear", "sleep"];
 const S = k => { try { return game.settings.get("mta20", k); } catch { return null; } };
@@ -36,8 +36,7 @@ export function attackSlot({ kind = "melee", damageType = "lethal", base = 0, cl
 }
 
 /** How loud and long each sound is. */
-const SHAPE = { gunfire: [0.8, 0.5], heavy: [0.9, 0.9], blade: [0.6, 0.5], blunt: [0.7, 0.5], unarmed: [0.6, 0.45], thrown: [0.5, 0.5],
-  hit: [0.75, 0.5], miss: [0.45, 0.5], dodge: [0.5, 0.45], armour: [0.6, 0.5], botch: [0.6, 0.9] };
+const SHAPE = { gunfire: [0.8, 0.5], heavy: [0.9, 0.9], blade: [0.6, 0.5], blunt: [0.7, 0.5], unarmed: [0.6, 0.45], thrown: [0.5, 0.5] };
 
 export function registerCombatSounds() {
   game.settings.register("mta20", "combatSounds", {
@@ -137,19 +136,12 @@ function voice(ac, out, slot, T) {
     case "blunt": swish(0, 300, 1200, 0.2, 0.5); thud(0.18, 95, 1); break;
     case "unarmed": swish(0, 500, 2200, 0.16, 0.5); thud(0.15, 140, 0.8); break;
     case "thrown": swish(0, 400, 1600, 0.35, 0.6); break;
-    case "hit": thud(0, 80, 1); env(filter(noise(0.2, 0.02), "bandpass", 500, 1.5), 0.01, 0.4, 0.22, 0.02); break;
-    case "miss": swish(0, 2500, 500, 0.4, 0.5); break;
-    case "dodge": swish(0, 700, 2600, 0.2, 0.6); env(filter(noise(0.08, 0.22), "bandpass", 3000, 3), 0.003, 0.35, 0.3, 0.22); break;
-    case "armour": [1250, 1720, 2480].forEach((f, i) => env(osc("triangle", f), 0.002, 0.45 / (i + 1), T)); thud(0, 160, 0.5); break;
-    case "botch": for (let i = 0; i < 5; i++) env(filter(noise(0.05, i * 0.1), "bandpass", 1800 - i * 200, 4), 0.002, 0.5, i * 0.1 + 0.06, i * 0.1); thud(0.5, 90, 0.6); break;
   }
 }
 
 /* ---------------- making sounds with the AI ---------------- */
 const PROMPT = { gunfire: "a single pistol or rifle shot indoors", heavy: "a short burst from a heavy automatic weapon", blade: "a blade slashing through the air and striking",
-  blunt: "a heavy blunt weapon swung and landing with a thud", unarmed: "a fast martial-arts strike: a whoosh and a solid impact", thrown: "a thrown object whistling through the air",
-  hit: "a body hit hard: a heavy muffled impact", miss: "an attack missing: a whoosh past the ear", dodge: "someone dodging fast: a swish of clothing and a scuff of shoes",
-  armour: "a blow glancing off body armour: a dull metallic clank", botch: "a weapon fumbled: clattering to the floor" };
+  blunt: "a heavy blunt weapon swung and landing with a thud", unarmed: "a fast martial-arts strike: a whoosh and a solid impact", thrown: "a thrown object whistling through the air" };
 
 /** What to ask for, for a weapon: its name, kind and a line of its description, never more than that. */
 export function weaponPrompt(weapon) {
@@ -164,7 +156,33 @@ async function makeSound(prompt, name, feature = "Combat sounds") {
   const { generateSfx } = await import("../ai/audio-gen.mjs");
   const { storeImage } = await import("../ai/images.mjs");
   const blob = await generateSfx({ prompt, seconds: 1.5, feature });
-  return storeImage(blob, "mta20-audio", `combat-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}-${Date.now().toString(36)}.mp3`);
+  // AI sound effects come back at very different levels (some nearly silent): level each one out before it's kept.
+  const even = await levelOut(blob).catch(err => { console.warn("mta20 | sound level", err); return null; });
+  const base = `combat-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40)}-${Date.now().toString(36)}`;
+  return storeImage(even ?? blob, "mta20-audio", `${base}.${even ? "wav" : "mp3"}`);
+}
+
+/** The peak gain that brings a sound's loudest point to about -3 dB (never more than 30x). Pure, for the tests. */
+export function levelGain(peak) { return peak > 0 ? Math.min(30, 0.7 / peak) : 1; }
+
+/** Decode a sound, bring its peak to about -3 dB, and give it back as a 16-bit WAV blob (null when it's already fine). */
+async function levelOut(blob) {
+  const ac = new OfflineAudioContext(1, 1, 44100);
+  const buf = await ac.decodeAudioData(await blob.arrayBuffer());
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) { const a = Math.abs(v); if (a > peak) peak = a; }
+  const g = levelGain(peak);
+  if (g > 0.85 && g < 1.25) return null;
+  const ch = buf.numberOfChannels, n = buf.length, rate = buf.sampleRate;
+  const data = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const str = (o, x) => { for (let i = 0; i < x.length; i++) data.setUint8(o + i, x.charCodeAt(i)); };
+  str(0, "RIFF"); data.setUint32(4, 36 + n * ch * 2, true); str(8, "WAVE"); str(12, "fmt "); data.setUint32(16, 16, true); data.setUint16(20, 1, true);
+  data.setUint16(22, ch, true); data.setUint32(24, rate, true); data.setUint32(28, rate * ch * 2, true); data.setUint16(32, ch * 2, true); data.setUint16(34, 16, true);
+  str(36, "data"); data.setUint32(40, n * ch * 2, true);
+  const chans = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, chans[c][i] * g)); data.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Blob([data.buffer], { type: "audio/wav" });
 }
 
 /** Make a sound for one weapon (from its name and description) and put it on the weapon. */
@@ -303,7 +321,9 @@ export async function syrinscapeEffects() {
   try {
     const Syr = await import("./syrinscape.mjs");
     if (!Syr.syrinscapeAvailable()) return [];
-    return (await Syr.library()).filter(e => e.kind === "element");
+    // Never wait on Syrinscape for long (offline, blocked, or its player still starting): no library means the AI or a file.
+    const lib = await Promise.race([Syr.library(), new Promise((_, rej) => setTimeout(() => rej(new Error("Syrinscape didn't answer in time")), 15000))]);
+    return lib.filter(e => e.kind === "element");
   } catch (err) { console.warn("mta20 | Syrinscape library", err); return []; }
 }
 
@@ -337,7 +357,7 @@ export async function pickSyrinscape(item, { list = null, allowAi = false } = {}
   const choice = await foundry.applications.api.DialogV2.wait({
     window: { title: t("MTA20.ItemSound.SyrTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog", "mta-syr-pick"], position: { width: 520 },
     content: `<p class="mta-hint">${t(allowAi ? "MTA20.ItemSound.SyrHintAi" : "MTA20.ItemSound.SyrHint")}</p><input type="search" name="q" placeholder="${esc(t("MTA20.ItemSound.SyrSearch"))}" style="width:100%" autocomplete="off">
-      <select name="id" size="14" style="width:100%;margin-top:6px">${rows}</select>`,
+      <select name="id" size="14" style="width:100%;height:20em;margin-top:6px">${rows}</select>`,
     render: (ev, dialog) => {
       const el = dialog.element, q = el.querySelector("[name=q]"), sel = el.querySelector("[name=id]");
       form = el;
@@ -396,7 +416,6 @@ export async function makeItemSoundByHand(item) {
 export function usualSoundLabel(item) {
   const s = item.system ?? {};
   if (item.type === "weapon") return t(`MTA20.CombatSound.Slot.${attackSlot({ kind: s.kind, damageType: s.damage?.type, base: s.damage?.base, clip: s.clip })}`);
-  if (item.type === "armor") return t("MTA20.CombatSound.Slot.armour");
   if (["rote", "wonder"].includes(item.type)) return t("MTA20.ItemSound.SphereSound");
   if (["ritual", "path", "phenomenon"].includes(item.type)) return t("MTA20.ItemSound.SorcerySound");
   return t("MTA20.ItemSound.None");
@@ -519,7 +538,7 @@ export class CombatSoundApp extends ApplicationV2 {
         ${ai ? `<a class="mta-btn small mta-ai" data-action="generate" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Generate")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
         ${files[k] ? `<a class="mta-btn small" data-action="clear" data-k="${k}" data-tooltip="${t("MTA20.SphereSound.Clear")}"><i class="fa-solid fa-rotate-left"></i></a>` : ""}</td></tr>`;
     const weapons = CombatSoundApp.weaponsHere();
-    const wrow = ({ w, who }) => `<tr><td><b>${esc(w.name)}</b> <small>${esc(who)}</small></td><td><small>${w.system.sound ? esc(w.system.sound.split("/").pop()) : esc(t(`MTA20.CombatSound.Slot.${attackSlot({ kind: w.system.kind, damageType: w.system.damage?.type, base: w.system.damage?.base, clip: w.system.clip })}`))}</small></td><td class="ctl">
+    const wrow = ({ w, who }) => `<tr><td><b>${esc(w.name)}</b> <small>${esc(who)}</small></td><td><small>${w.system.syrinscape ? esc(t("MTA20.CombatSound.SyrLabel", { name: w.system.syrinscapeName || w.system.syrinscape })) : w.system.sound ? esc(w.system.sound.split("/").pop()) : esc(t(`MTA20.CombatSound.Slot.${attackSlot({ kind: w.system.kind, damageType: w.system.damage?.type, base: w.system.damage?.base, clip: w.system.clip })}`))}</small></td><td class="ctl">
         <a class="mta-btn small" data-action="wplay" data-u="${w.uuid}" data-tooltip="${t("MTA20.SphereSound.Preview")}"><i class="fa-solid fa-play"></i></a>
         <a class="mta-btn small" data-action="wpick" data-u="${w.uuid}" data-tooltip="${t("MTA20.SphereSound.Pick")}"><i class="fa-solid fa-folder-open"></i></a>
         ${ai ? `<a class="mta-btn small mta-ai" data-action="wgen" data-u="${w.uuid}" data-tooltip="${t("MTA20.CombatSound.WeaponGenerate")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
@@ -527,7 +546,6 @@ export class CombatSoundApp extends ApplicationV2 {
     const div = document.createElement("div");
     div.innerHTML = `<p class="mta-hint">${t("MTA20.CombatSound.Hint")}</p>
       <h3>${t("MTA20.CombatSound.GroupAttacks")}</h3><table class="mta-sound-table">${ATTACK_SLOTS.map(row).join("")}</table>
-      <h3>${t("MTA20.CombatSound.GroupResults")}</h3><table class="mta-sound-table">${RESULT_SLOTS.map(row).join("")}</table>
       <h3>${t("MTA20.CombatSound.GroupWeapons")}</h3>${weapons.length ? `<table class="mta-sound-table mta-weapon-sounds">${weapons.map(wrow).join("")}</table>` : `<p class="mta-hint">${t("MTA20.CombatSound.NoWeapons")}</p>`}
       ${ai ? "" : `<p class="mta-hint">${t("MTA20.CombatSound.NoAi")}</p>`}`;
     return div;

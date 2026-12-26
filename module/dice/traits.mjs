@@ -36,6 +36,9 @@ export function traitChoices(actor) {
   for (const it of actor.items.filter(i => i.type === "background" || i.type === "power")) {
     other.push({ key: `item.${it.id}`, label: it.name, value: it.system.value });
   }
+  // A Wonder with its own Arete rolls that (a gadget's countermagick, a talisman): resolveTrait reads it the same way.
+  for (const it of actor.items.filter(i => i.type === "wonder" && (i.system.arete ?? 0) > 0))
+    other.push({ key: `item.${it.id}`, label: t("MTA20.Roll.Trait.WonderArete", { name: it.name }), value: it.system.arete });
   return { attrs, abil, other };
 }
 

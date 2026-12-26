@@ -50,7 +50,6 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (a === "soundPlay") {
       if (CS.hasOwnSound(w)) return CS.playItemSound({ item: w.uuid });
       if (w.type === "weapon") return CS.playCombatSound({ slot: CS.attackSlot({ kind: w.system.kind, damageType: w.system.damage?.type, base: w.system.damage?.base, clip: w.system.clip }), weapon: w.uuid });
-      if (w.type === "armor") return CS.playCombatSound({ slot: "armour" });
       return null;
     }
     if (a === "soundClear") return w.update({ "system.sound": "" });

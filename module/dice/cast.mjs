@@ -687,7 +687,9 @@ export async function castMagick(actor, opts = {}) {
   // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
   const targets = [...game.user.targets].map(t => t.document.uuid);
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
-    { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(",") }));
+    { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
+      // What the damage button needs, so the countered card can offer damage from the successes left.
+      ...(!c.div ? { dmg: 1, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
   // Resisting a Mind Effect with Willpower (M20 p. 544): mages and Night-Folk free, Sleepers pay a point.
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length && c.lv[MTA.spheres.indexOf("mind")] > 0)
     for (const uuid of targets) { const d = fromUuidSync(uuid); buttons.push({ action: "resistMind", label: t("MTA20.Cast.Resist.Button", { name: d?.name ?? t("MTA20.Cast.Resist.Target") }), icon: "fa-solid fa-brain", cls: "mta-defend",

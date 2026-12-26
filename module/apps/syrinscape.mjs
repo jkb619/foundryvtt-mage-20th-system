@@ -82,7 +82,8 @@ function start() {
 async function startPlayer() {
   await loadScripts();
   if (!globalThis.syrinscape?.player) throw new Error(t("MTA20.Syrinscape.Error.NoPlayer"));
-  await game.audio.unlock;
+  // Foundry's audio waits for a first click or key; don't hang on it (the player starts silent and plays once it unlocks).
+  await Promise.race([game.audio.unlock, new Promise(r => setTimeout(r, 3000))]);
   await new Promise((resolve, reject) => { setTimeout(() => reject(new Error(t("MTA20.Syrinscape.Error.NoAnswer"))), 20000); syrinscape.player.init({
     async configure() {
       syrinscape.config.audioContext = game.audio.environment;
@@ -130,7 +131,7 @@ export async function library({ refresh = false } = {}) {
     if (!game.user.isGM) return [];
     await ready();
     await syrinscape.config.init?.();
-    const res = await fetch("https://syrinscape.com/account/remote-control-links/", { mode: "cors",
+    const res = await fetch("https://syrinscape.com/account/remote-control-links/", { mode: "cors", signal: AbortSignal.timeout(20000),
       headers: { Accept: "application/json", authorization: `token ${S("syrinscapeGmToken")}` } });
     if (!res.ok) throw new Error(t("MTA20.Syrinscape.Error.Library", { status: res.status }));
     const list = await res.json();

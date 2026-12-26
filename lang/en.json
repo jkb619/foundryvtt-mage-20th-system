@@ -885,7 +885,7 @@
       },
       "combatSounds": {
         "Name": "Combat sounds",
-        "Hint": "A short sound for each attack and how it turned out: a shot, a blow, a wound, a miss, a dodge, armour taking it (this computer only)."
+        "Hint": "A short sound for each attack: the weapon's own, or its kind's (this computer only)."
       },
       "combatSoundMenu": {
         "Name": "Combat sounds",
@@ -6788,7 +6788,8 @@
         "Enlightenment": "Enlightenment",
         "Willpower": "Willpower",
         "Rage": "Rage",
-        "Gnosis": "Gnosis"
+        "Gnosis": "Gnosis",
+        "WonderArete": "{name} (its Arete)"
       },
       "NaturalHint": "{maneuver} attack ({ref}). Damage is in {name}'s description; a natural weapon item rolls damage for you.",
       "Warn": {
@@ -6997,7 +6998,8 @@
         "StillHit": "Still a hit on {name}.",
         "KnocksDown": "No damage: the blow knocks {name} down.",
         "Title": "{what} against {name}'s {defence}",
-        "After": "After the defence"
+        "After": "After the defence",
+        "DamageLeft": "Damage from the {n} successes left"
       },
       "Damage": {
         "DefaultLabel": "Damage",
@@ -8001,9 +8003,8 @@
     },
     "CombatSound": {
       "Title": "Combat sounds",
-      "Hint": "The sound each kind of attack makes when it's rolled, and the sound of how it turned out. Built in unless you choose a file; a weapon with a sound of its own plays that instead. Each player can turn combat sounds off in their own settings.",
+      "Hint": "The sound each kind of attack makes when it's rolled. Built in unless you choose a file; a weapon with a sound of its own plays that instead. Each player can turn combat sounds off in their own settings.",
       "GroupAttacks": "Attacks",
-      "GroupResults": "Results",
       "GroupWeapons": "Weapons on this scene",
       "NoWeapons": "No one on this scene carries a weapon yet.",
       "NoAi": "To make sounds with the AI, add a Sound effects key in the AI settings.",
@@ -8018,13 +8019,9 @@
         "blade": "Blade",
         "blunt": "Blunt blow",
         "unarmed": "Unarmed or martial arts",
-        "thrown": "Thrown or dart",
-        "hit": "A wound",
-        "miss": "A miss",
-        "dodge": "Dodged or blocked",
-        "armour": "Armour takes it",
-        "botch": "Botch"
-      }
+        "thrown": "Thrown or dart"
+      },
+      "SyrLabel": "Syrinscape: {name}"
     },
     "ItemSound": {
       "MakeTip": "Make this item's sound with the AI (about a cent)",

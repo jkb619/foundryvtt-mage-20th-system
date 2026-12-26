@@ -130,6 +130,7 @@ try {
     // Look each up by name: the created documents don't always come back in the order given.
     const [gun, knife, car] = ["Smoke pistol", "Smoke knife", "Smoke sedan"].map(n => made.find(i => i.name === n));
     const startMsgs = game.messages.size;
+    const runStart = Date.now();
       await check("Trait roll (Dexterity + Athletics)", async () => {
         // Every die shows 8 (other code may draw random numbers in between, so no sequences).
         dice([8]); const p = go(R.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", direct: true }));
@@ -159,22 +160,43 @@ try {
         const sd = await dialog(/Soak/); submit(sd); await ps; await sleep(400);
         const dmg = JSON.stringify(npc.system.health ?? {}); must(/[1-9]/.test(dmg), "no damage recorded"); return "3 bashing, soak rolled, applied";
       });
-      await check("Combat sounds: an attack plays its kind, a wound and a miss sound, a weapon's On a hit leaves its status; the window lists them", async () => {
+      await check("Combat sounds: an attack plays its kind, a weapon's On a hit leaves its status; the window lists the six attack sounds", async () => {
         const CS = await import("/systems/mta20/module/apps/combat-sound.mjs");
         globalThis.__mtaLastCombatSound = null;
         dice([9]); const p = go(R.rollAttack(mage, gun)); const d = await dialog(/Smoke pistol/); submit(d); await p; await sleep(400);
         must(globalThis.__mtaLastCombatSound?.slot === "gunfire", `attack sound ${JSON.stringify(globalThis.__mtaLastCombatSound)}`);
         dice([2]); const p2 = go(R.rollAttack(mage, knife)); const d2 = await dialog(/Smoke knife/); submit(d2); await p2; await sleep(900);
-        must(["miss", "botch"].includes(globalThis.__mtaLastCombatSound?.slot), `after a miss: ${JSON.stringify(globalThis.__mtaLastCombatSound)}`);
+        must(globalThis.__mtaLastCombatSound?.slot === "blade", `a missed blade still sounds once: ${JSON.stringify(globalThis.__mtaLastCombatSound)}`);
         await R.soakAndApply(npc, 1, "bashing", { soak: false, source: "Smoke dart", onHit: "sedated" }); await sleep(400);
-        must(globalThis.__mtaLastCombatSound?.slot === "hit", "no wound sound");
         must(npc.statuses?.has("sedated"), "the dart didn't leave Sedated");
         await npc.toggleStatusEffect("sedated", { active: false });
         const app = new (game.settings.menus.get("mta20.combatSoundMenu").type)(); await app.render({ force: true }); await sleep(800);
-        must(app.element?.querySelectorAll("[data-action=preview][data-k]").length === 11, "the window doesn't list the 11 combat sounds");
-        app.element.querySelector("[data-action=preview][data-k=armour]").click(); await sleep(200); must(globalThis.__mtaLastCombatSound?.slot === "armour", "preview didn't play"); await app.close();
+        must(app.element?.querySelectorAll("[data-action=preview][data-k]").length === 6, "the window doesn't list the 6 attack sounds");
+        app.element.querySelector("[data-action=preview][data-k=blunt]").click(); await sleep(200); must(globalThis.__mtaLastCombatSound?.slot === "blunt", "preview didn't play"); await app.close();
         must(CS.attackSlot({ kind: "ranged", base: 7 }) === "heavy", "heavy weapon slot");
-        return "gunfire, miss, wound + Sedated, window";
+        return "gunfire, blade, Sedated, window";
+      });
+      await check("Defence: a dodge that cancels every success leaves no hit and no damage button; one that doesn't still offers damage", async () => {
+        const C = await import("/systems/mta20/module/dice/combat.mjs");
+        // A fresh, unhurt defender (the shared NPC carries earlier checks' wounds), Dexterity 4 + Athletics 3.
+        const [dg] = await Actor.implementation.createDocuments([{ name: "Smoke Test Dodger", type: "mortal" }]);
+        try {
+          await dg.update({ "system.attributes.dexterity.value": 4, "system.abilities.athletics.value": 3 });
+          const tryDodge = async (attackHits, faces) => {
+            await dg.update({ "flags.mta20.defence": { reserved: [{ type: "dodge", dice: 3 }], desperate: 0 }, "flags.mta20.defended": [] });
+            dice(faces); const p = go(C.onDefend({ target: dg.uuid, attack: `smoke${attackHits}${faces.join("")}`, successes: String(attackHits), label: "Smoke pistol", kind: "attack", type: "dodge", weapon: gun.uuid, wkind: "ranged" }, mage));
+            const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(500);
+            const m = game.messages.contents.filter(x => x.flags?.mta20?.kind === "defence").at(-1);
+            return m;
+          };
+          const all = await tryDodge(1, [9]);
+          must(all?.flags.mta20.defence.left === 0, `the dodge left ${all?.flags.mta20.defence.left} (want 0): ${text(all).slice(0, 120)}`);
+          must(!/Still a hit/.test(text(all)) && !all.content.includes('data-mta-action="damage"'), "a fully dodged attack still says it hit or offers damage");
+          const some = await tryDodge(3, [9, 2, 2]);
+          must(some?.flags.mta20.defence.left === 2, `the dodge left ${some?.flags.mta20.defence.left} (want 2)`);
+          must(/Still a hit/.test(text(some)) && some.content.includes('data-mta-action="damage"'), "a partly dodged attack offers no damage");
+          return "avoided: no damage; 3 - 1 = 2 left: damage offered";
+        } finally { await sleep(600); await dg.delete(); }
       });
       await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");
@@ -184,6 +206,9 @@ try {
           const [nf] = await op.createEmbeddedDocuments("Item", [{ name: "Smoke Null-Field", type: "wonder", system: { kind: "device", technocratic: true, rating: 3, arete: 3, spheres: { prime: 2 } } }]);
           const cm = Turn.defencesFor(op).countermagick;
           must(cm && cm.first === `item.${nf.id}`, `countermagick ${JSON.stringify(cm)}`);
+          // The roll window can show the gadget as the trait (not "—" with no dice).
+          const Tr = await import("/systems/mta20/module/dice/traits.mjs");
+          must(Tr.traitChoices(op).other.some(o => o.key === `item.${nf.id}` && o.value === 3), "the roll window's traits don't include the gadget");
           must(Turn.addDefence(op, "countermagick"), "couldn't reserve it");
           const held = Turn.plan(op).actions.find(a => a.defence === "countermagick");
           must(held?.full === 3, `reserved ${held?.full} dice (want the gadget's Arete 3)`);
@@ -2868,6 +2893,12 @@ try {
           if (MOCK) { const b = await sent(); must(b.includes("will read in Spanish"), "the AI request had no Spanish line"); }
           return MOCK ? "none in English; es, fr, ja, pt-BR each get one line, and it reaches the AI request" : "none in English; es, fr, ja, pt-BR each get one line";
         } finally { game.i18n.lang = was; window.fetch = realFetch; }
+      });
+      await check("Cards: every chat card this run made reads right (no contradictions, wrong arithmetic, damage after a full defence, broken text)", async () => {
+        const L = await import("/systems/mta20/module/qa/card-lint.mjs");
+        const bad = L.lintMessages(game.messages.contents.filter(m => (m.timestamp ?? 0) >= runStart));
+        must(!bad.length, bad.slice(0, 4).map(b => `${b.title}: ${b.problems.join("; ")}`).join(" | "));
+        return `${game.messages.size} cards read`;
       });
       await check("Localization: every key es, fr, ja and pt-BR have is in English, non-empty, with matching placeholders (missing keys fall back to English), and a mage sheet in each shows no raw MTA20 keys", async () => {
         const LANGS = [["es", "Spanish"], ["fr", "French"], ["ja", "Japanese"], ["pt-BR", "Brazilian Portuguese"]];
