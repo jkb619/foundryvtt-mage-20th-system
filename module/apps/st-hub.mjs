@@ -34,6 +34,7 @@ const SECTIONS = [
     tool("CogmSetup", { icon: "fa-plug", run: menu("cogmSetup"), tier: "cogm" }),
     tool("SphereSounds", { icon: "fa-volume-high", run: menu("sphereSoundMenu") }),
     tool("CombatSounds", { icon: "fa-gun", run: menu("combatSoundMenu") }),
+    tool("Syrinscape", { icon: "fa-music", run: menu("syrinscapeMenu") }),
     tool("SystemSettings", { icon: "fa-sliders", run: () => game.settings.sheet.render(true) }),
     tool("AiCosts", { icon: "fa-coins", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),

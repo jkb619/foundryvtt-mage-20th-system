@@ -4325,12 +4325,7 @@
         "SoundEffects": "Efeitos sonoros",
         "SfxHint": "Um loop de ambiente e uma paleta de efeitos para a paisagem sonora de cada cena, tocados pela Mesa de Som.",
         "SfxProvider": "Provedor de efeitos sonoros",
-        "SyrinscapeModule": "O módulo Syrinscape Controller está ativo, então as paisagens sonoras usam ele.",
-        "SyrinscapeToken": "Token do Syrinscape",
-        "SyrinscapeTokenPlaceholder": "de syrinscape.com/account/auth-token/",
         "TestButton": "Testar",
-        "SyrinscapeHint": "Toca sua biblioteca do Syrinscape (climas, música e efeitos) no navegador de cada jogador; não precisa de módulo extra. O token fica neste computador (informe-o de novo em outro); os jogadores entram na sua sessão do Syrinscape como ouvintes anônimos e nunca o veem. O Foundry recarrega depois que ele muda.",
-        "SyrinscapeGmOnly": "O Narrador pode conectar o Syrinscape aqui.",
         "SpeechToText": "Voz para texto",
         "SttHint": "Transforma o que um jogador diz em palavras, para que ele possa falar com a mesa e com o Co-Narrador em vez de digitar. O navegador do Narrador faz a transcrição, com esta chave. O Claude não aceita áudio, então não é oferecido.",
         "Provider": "Provedor",
@@ -4421,10 +4416,6 @@
           "HeardNothing": "Nada foi ouvido. O microfone certo está escolhido no navegador?",
           "Refused": "O navegador não teve acesso ao microfone. Permita o acesso para este site e tente de novo.",
           "Failed": "Não funcionou: {message}"
-        },
-        "Syrinscape": {
-          "Asking": "Consultando o Syrinscape…",
-          "Connected": "Conectado: {moods} climas e {elements} elementos na sua biblioteca."
         },
         "VoicesAvailable": "{provider}: {n} vozes disponíveis.",
         "Speaking": "Falando…",

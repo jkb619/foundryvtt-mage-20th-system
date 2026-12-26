@@ -4325,12 +4325,7 @@
         "SoundEffects": "Effets sonores",
         "SfxHint": "Une boucle d'ambiance et une palette d'effets pour le paysage sonore de chaque scène, joués depuis la table de mixage.",
         "SfxProvider": "Fournisseur d'effets sonores",
-        "SyrinscapeModule": "Le module Syrinscape Controller est actif, les paysages sonores l'utilisent donc.",
-        "SyrinscapeToken": "Jeton Syrinscape",
-        "SyrinscapeTokenPlaceholder": "depuis syrinscape.com/account/auth-token/",
         "TestButton": "Tester",
-        "SyrinscapeHint": "Joue votre bibliothèque Syrinscape (ambiances, musique et effets) dans le navigateur de chaque joueur ; aucun module supplémentaire n'est nécessaire. Le jeton reste sur cet ordinateur (saisissez-le à nouveau sur un autre) ; les joueurs rejoignent votre session Syrinscape en auditeurs anonymes et ne le voient jamais. Foundry se recharge après sa modification.",
-        "SyrinscapeGmOnly": "Le Conteur peut connecter Syrinscape ici.",
         "SpeechToText": "Reconnaissance vocale",
         "SttHint": "Transforme en texte ce que dit un joueur, pour qu'il puisse parler à la table et au Co-Conteur au lieu de taper. C'est le navigateur du Conteur qui transcrit, avec cette clé. Claude ne prend pas l'audio, il n'est donc pas proposé.",
         "Provider": "Fournisseur",
@@ -4421,10 +4416,6 @@
           "HeardNothing": "Rien entendu. Le bon microphone est-il choisi dans le navigateur ?",
           "Refused": "Le navigateur s'est vu refuser le microphone. Autorisez-le pour ce site et réessayez.",
           "Failed": "Ça n'a pas marché : {message}"
-        },
-        "Syrinscape": {
-          "Asking": "Interrogation de Syrinscape…",
-          "Connected": "Connecté : {moods} ambiances et {elements} éléments dans votre bibliothèque."
         },
         "VoicesAvailable": "{provider} : {n} voix disponibles.",
         "Speaking": "Lecture…",

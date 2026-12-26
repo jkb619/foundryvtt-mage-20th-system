@@ -18,7 +18,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       deleteItem: MtaItemSheet.#onDelete,
       exportPdf: MtaItemSheet.#onExportPdf,
       describe: MtaItemSheet.#onDescribe,
-      soundPlay: MtaItemSheet.#onSound, soundPick: MtaItemSheet.#onSound, soundMake: MtaItemSheet.#onSound, soundClear: MtaItemSheet.#onSound,
+      soundPlay: MtaItemSheet.#onSound, soundPick: MtaItemSheet.#onSound, soundMake: MtaItemSheet.#onSound, soundClear: MtaItemSheet.#onSound, soundSyr: MtaItemSheet.#onSound, soundSyrClear: MtaItemSheet.#onSound,
       vehicleRam: MtaItemSheet.#onVehicle, vehicleHit: MtaItemSheet.#onVehicle, vehicleBoom: MtaItemSheet.#onVehicle, vehicleRepair: MtaItemSheet.#onVehicle
     }
   };
@@ -48,12 +48,14 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     const CS = await import("../apps/combat-sound.mjs");
     const w = this.item, a = el.dataset.action;
     if (a === "soundPlay") {
-      if (CS.itemSoundFile(w)) return CS.playItemSound({ item: w.uuid });
+      if (CS.hasOwnSound(w)) return CS.playItemSound({ item: w.uuid });
       if (w.type === "weapon") return CS.playCombatSound({ slot: CS.attackSlot({ kind: w.system.kind, damageType: w.system.damage?.type, base: w.system.damage?.base, clip: w.system.clip }), weapon: w.uuid });
       if (w.type === "armor") return CS.playCombatSound({ slot: "armour" });
       return null;
     }
     if (a === "soundClear") return w.update({ "system.sound": "" });
+    if (a === "soundSyrClear") return w.update({ "system.syrinscape": "", "system.syrinscapeName": "" });
+    if (a === "soundSyr") return CS.pickSyrinscape(w);
     if (a === "soundPick") {
       const FP = foundry.applications.apps.FilePicker.implementation;
       return new FP({ type: "audio", current: w.system.sound ?? "", callback: path => w.update({ "system.sound": path }) }).render(true);
@@ -90,6 +92,10 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
         ctx.soundKind = CS.usualSoundLabel(item);
         ctx.soundName = String(s.sound ?? "").split("/").pop();
         ctx.soundAi = this.isEditable && await CS.canMakeSounds();
+        // Syrinscape: the Storyteller who controls it can choose one; anyone sees the one chosen.
+        const Syr = await import("../apps/syrinscape.mjs");
+        ctx.soundSyr = this.isEditable && game.user.isGM && Syr.syrinscapeAvailable();
+        ctx.soundSyrShow = ctx.soundSyr || !!s.syrinscape;
       }
     }
     if (item.type === "sphere") {

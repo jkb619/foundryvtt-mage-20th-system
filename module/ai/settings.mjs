@@ -66,7 +66,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     window: { title: "MTA20.AI.Settings.WindowTitle", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, syrinscapeTest: AiSettingsApp.#onSyrinscapeTest, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true),
+    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true),
       advReset: function (event, el) { return resetField(this.element, el.dataset.key); } }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
@@ -137,8 +137,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
           musicProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(MUSIC_PROVIDERS).map(([k, v]) => [k, v.label])]), musicProvider: mc.provider,
           musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
           sfxProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
-          sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey,
-          syrinscape: !!game.modules.get("syrinscape-control")?.active, syrinscapeToken: game.settings.get("mta20", "syrinscapeGmToken")
+          sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey
         };
       })(),
       ...(() => {
@@ -258,11 +257,6 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const vm = Object.fromEntries(Object.keys(VOICE_PROVIDERS).filter(p => `aiVoiceModel_${p}` in fd).map(p => [p, String(fd[`aiVoiceModel_${p}`] ?? "").trim()]));
     if (Object.keys(vm).length) await game.settings.set("mta20", "aiVoiceModels", { ...(game.settings.get("mta20", "aiVoiceModels") ?? {}), ...vm });
-    if (game.user.isGM && "syrinscapeToken" in fd && String(fd.syrinscapeToken ?? "").trim() !== game.settings.get("mta20", "syrinscapeGmToken")) {
-      const token = String(fd.syrinscapeToken ?? "").trim();
-      await game.settings.set("mta20", "syrinscapeEnabled", !!token);   // players' browsers join (or stop) as listeners
-      await game.settings.set("mta20", "syrinscapeGmToken", token);     // this browser only; reloads it
-    }
     if (game.user.isGM && "aiVoiceAuto" in fd) await game.settings.set("mta20", "aiVoiceAuto", !!fd.aiVoiceAuto);
     if (game.user.isGM && "aiAutoHandouts" in fd) await game.settings.set("mta20", "aiAutoHandouts", !!fd.aiAutoHandouts);
     // Speech to text → Advanced: the speech-to-chat limits (the Storyteller's) and voice learning (this browser's).
@@ -317,7 +311,6 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  /** Check the Syrinscape token by downloading the library list. */
   /** Voice learning on (after saying what it downloads and keeps) or off. */
   static async #onVoiceLearn(event, el) {
     const on = !game.settings.get("mta20", "voiceLearn");
@@ -365,17 +358,6 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       say(err.name === "NotAllowedError" ? t("MTA20.AI.Settings.Mic.Refused") : t("MTA20.AI.Settings.Mic.Failed", { message: err.message }));
     } finally { el.disabled = false; }
   }
-  static async #onSyrinscapeTest() {
-    const out = this.element.querySelector("[data-syr-result]");
-    try {
-      await AiSettingsApp.#save(this.element);
-      if (out) out.textContent = t("MTA20.AI.Settings.Syrinscape.Asking");
-      const { testSyrinscape } = await import("../apps/syrinscape.mjs");
-      const r = await testSyrinscape();
-      if (out) out.textContent = t("MTA20.AI.Settings.Syrinscape.Connected", { moods: r.moods, elements: r.elements });
-    } catch (err) { if (out) out.textContent = err.message; }
-  }
-
   /** Ask the provider which voices this key can use. */
   static async #onVoices(event, target) {
     const out = this.element.querySelector("[data-voice-result]");

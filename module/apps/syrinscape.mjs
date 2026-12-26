@@ -18,6 +18,8 @@
  * (docs.syrinscape.com: "Use the GM's session ID for all users"). Listeners hear; only the Storyteller controls.
  * (The Syrinscape Controller module instead shares the Storyteller's token with every browser.)
  * If the "Syrinscape Controller" module is installed and active, this code stays out of its way and uses it instead.
+ *
+ * Syrinscape isn't AI: its window (Storyteller tools → Syrinscape, or Game Settings) is there at every feature tier.
  */
 import { t } from "../i18n.mjs";
 
@@ -46,6 +48,8 @@ export function registerSyrinscape() {
   game.settings.register("mta20", "syrinscapeSession", { scope: "world", config: false, type: String, default: "",
     onChange: v => { if (globalThis.syrinscape?.config && !game.user.isGM) syrinscape.config.sessionId = v; } });
   game.settings.register("mta20", "syrinscapeLibrary", { scope: "world", config: false, type: Object, default: {} });
+  game.settings.registerMenu("mta20", "syrinscapeMenu", { name: "MTA20.Settings.syrinscapeMenu.Name", label: "MTA20.Settings.syrinscapeMenu.Label",
+    hint: "MTA20.Settings.syrinscapeMenu.Hint", icon: "fa-solid fa-music", type: SyrinscapeApp, restricted: true });
   Hooks.once("ready", async () => {
     if (game.user.isGM && S("syrinscapeToken")) {
       const old = S("syrinscapeToken");
@@ -146,3 +150,50 @@ export async function testSyrinscape() {
   return { moods: lib.filter(e => e.kind === "mood").length, elements: lib.filter(e => e.kind === "element").length };
 }
 export { API as SYRINSCAPE_API };
+
+/* ---------------- the Storyteller's window ---------------- */
+const { ApplicationV2 } = foundry.applications.api;
+const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
+
+/** Connect Syrinscape: the token (this browser only), a test that lists the library, and what's in it. */
+export class SyrinscapeApp extends ApplicationV2 {
+  static DEFAULT_OPTIONS = {
+    id: "mta20-syrinscape", classes: ["mta20", "mta-syrinscape"], tag: "form",
+    window: { title: "MTA20.Syrinscape.Title", icon: "fa-solid fa-music", resizable: true }, position: { width: 560 },
+    form: { handler: SyrinscapeApp.#onSave, closeOnSubmit: false },
+    actions: { test: SyrinscapeApp.#onTest, reveal: SyrinscapeApp.#onReveal }
+  };
+  async _renderHTML() {
+    const div = document.createElement("div");
+    if (moduleActive()) { div.innerHTML = `<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> ${t("MTA20.Syrinscape.Module")}</p>`; return div; }
+    if (!game.user.isGM) { div.innerHTML = `<p class="mta-hint">${t("MTA20.Syrinscape.GmOnly")}</p>`; return div; }
+    const lib = S("syrinscapeLibrary", {}); const n = Object.keys(lib ?? {}).length;
+    div.innerHTML = `<p class="mta-hint">${t("MTA20.Syrinscape.Hint")}</p>
+      <div class="mta-form-row"><label class="grow">${t("MTA20.Syrinscape.Token")}
+        <span class="mta-key-row"><input type="password" name="token" value="${esc(S("syrinscapeGmToken"))}" autocomplete="off" placeholder="${esc(t("MTA20.Syrinscape.TokenPlaceholder"))}"/><a data-action="reveal" data-tooltip="${esc(t("MTA20.Syrinscape.ShowHide"))}" aria-label="${esc(t("MTA20.Syrinscape.ShowHide"))}" role="button" tabindex="0"><i class="fa-solid fa-eye"></i></a></span></label></div>
+      <p class="mta-hint" data-syr-result>${n ? esc(t("MTA20.Syrinscape.LibrarySize", { n })) : ""}</p>
+      <p class="mta-hint">${t("MTA20.Syrinscape.Uses")}</p>
+      <footer class="mta-dialog-buttons"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> ${t("MTA20.Syrinscape.Test")}</button>
+        <button type="submit" class="mta-btn active"><i class="fa-solid fa-floppy-disk"></i> ${t("MTA20.Common.Save")}</button></footer>`;
+    return div;
+  }
+  _replaceHTML(result, content) { content.replaceChildren(result); }
+  static async #save(form) {
+    const token = String(new foundry.applications.ux.FormDataExtended(form).object.token ?? "").trim();
+    if (token === S("syrinscapeGmToken")) return false;
+    await game.settings.set("mta20", "syrinscapeEnabled", !!token);   // players' browsers join (or stop) as listeners
+    await game.settings.set("mta20", "syrinscapeGmToken", token);     // this browser only; reloads it
+    return true;
+  }
+  static async #onSave(event, form) { await SyrinscapeApp.#save(form); }
+  static #onReveal(event, el) { const i = el.closest(".mta-key-row")?.querySelector("input"); if (i) i.type = i.type === "password" ? "text" : "password"; }
+  static async #onTest() {
+    const out = this.element.querySelector("[data-syr-result]");
+    try {
+      if (await SyrinscapeApp.#save(this.element)) return;   // a new token reloads this browser; test after it
+      if (out) out.textContent = t("MTA20.Syrinscape.Asking");
+      const r = await testSyrinscape();
+      if (out) out.textContent = t("MTA20.Syrinscape.Connected", { moods: r.moods, elements: r.elements });
+    } catch (err) { if (out) out.textContent = err.message; }
+  }
+}

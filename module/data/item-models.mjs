@@ -8,7 +8,8 @@ const html = () => new F.HTMLField({ required: true, blank: true });
 const bool = (initial = false) => new F.BooleanField({ initial });
 /** description: the general rules text; detail: what this item is for this particular character (who the Ally is, what the Resources are). */
 /** sound: the item's own sound (a file in the Data folder), played when it's used, cast, fired or soaks a blow; empty = the usual one. */
-const base = () => ({ description: html(), source: str(), detail: str(), sound: str() });
+/** syrinscape / syrinscapeName: a Syrinscape sound effect ("e:<id>") from the Storyteller's library, played instead when the table uses Syrinscape. */
+const base = () => ({ description: html(), source: str(), detail: str(), sound: str(), syrinscape: str(), syrinscapeName: str() });
 const sphereLevels = () => {
   const s = {};
   for (const k of MTA.spheres) s[k] = int(0, 0, 5);

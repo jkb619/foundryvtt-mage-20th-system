@@ -4325,12 +4325,7 @@
         "SoundEffects": "効果音",
         "SfxHint": "各シーンのサウンドスケープ用の環境音ループと効果音一式で、サウンドボードから再生します。",
         "SfxProvider": "効果音のプロバイダー",
-        "SyrinscapeModule": "Syrinscape Controllerモジュールが有効なため、サウンドスケープはそれを使います。",
-        "SyrinscapeToken": "Syrinscapeトークン",
-        "SyrinscapeTokenPlaceholder": "syrinscape.com/account/auth-token/ から取得",
         "TestButton": "テスト",
-        "SyrinscapeHint": "Syrinscapeのライブラリ（ムード、音楽、効果音）を各プレイヤーのブラウザーで再生します。追加のモジュールは不要です。トークンはこのコンピューターにのみ保存されます（別のコンピューターでは再入力してください）。プレイヤーは匿名のリスナーとしてあなたのSyrinscapeセッションに参加し、トークンを見ることはありません。変更するとFoundryが再読み込みされます。",
-        "SyrinscapeGmOnly": "Syrinscapeはストーリーテラーがここで接続できます。",
         "SpeechToText": "音声入力",
         "SttHint": "プレイヤーの発言を文字に変換し、入力する代わりに話してテーブルや共同GMとやり取りできるようにします。文字起こしはストーリーテラーのブラウザーがこのキーで行います。Claudeは音声を受け付けないため提供していません。",
         "Provider": "プロバイダー",
@@ -4421,10 +4416,6 @@
           "HeardNothing": "何も聞き取れませんでした。ブラウザーで正しいマイクが選ばれていますか？",
           "Refused": "ブラウザーがマイクの使用を拒否されました。このサイトでマイクを許可してから、もう一度試してください。",
           "Failed": "うまくいきませんでした：{message}"
-        },
-        "Syrinscape": {
-          "Asking": "Syrinscapeに問い合わせ中…",
-          "Connected": "接続しました：ライブラリにムード{moods}件、エレメント{elements}件があります。"
         },
         "VoicesAvailable": "{provider}：{n}種類の声が利用できます。",
         "Speaking": "再生中…",

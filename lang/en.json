@@ -891,6 +891,11 @@
         "Name": "Combat sounds",
         "Label": "Choose combat sounds",
         "Hint": "The sound each kind of attack and each result makes: built in, a file of your own, or made by the AI. Weapons can have sounds of their own."
+      },
+      "syrinscapeMenu": {
+        "Name": "Syrinscape",
+        "Label": "Connect Syrinscape",
+        "Hint": "Your Syrinscape library's moods and sound effects in every player's browser. Not AI: available at every tier."
       }
     },
     "CoGM": {
@@ -1283,6 +1288,10 @@
         "CombatSounds": {
           "Label": "Combat sounds",
           "Hint": "The sounds of a fight: built in, your own files, or AI-made, for each kind of attack and each weapon"
+        },
+        "Syrinscape": {
+          "Label": "Syrinscape",
+          "Hint": "Connect your Syrinscape account: its moods and sound effects play for everyone"
         }
       },
       "Tier": {
@@ -4373,12 +4382,7 @@
         "SoundEffects": "Sound effects",
         "SfxHint": "An ambience loop and a palette of effects for each scene's soundscape, played from the Soundboard.",
         "SfxProvider": "Sound effects provider",
-        "SyrinscapeModule": "The Syrinscape Controller module is active, so soundscapes use it.",
-        "SyrinscapeToken": "Syrinscape token",
-        "SyrinscapeTokenPlaceholder": "from syrinscape.com/account/auth-token/",
         "TestButton": "Test",
-        "SyrinscapeHint": "Plays your Syrinscape library (moods, music and effects) in every player's browser; no extra module needed. The token stays on this computer (enter it again on another one); players join your Syrinscape session as anonymous listeners and never see it. Foundry reloads after it changes.",
-        "SyrinscapeGmOnly": "The Storyteller can connect Syrinscape here.",
         "SpeechToText": "Speech to text",
         "SttHint": "Turns what a player says into words, so they can talk to the table and the co-GM instead of typing. The Storyteller's browser does the transcribing, with this key. Claude doesn't take audio, so it isn't offered.",
         "Provider": "Provider",
@@ -4470,16 +4474,13 @@
           "Refused": "The browser was refused the microphone. Allow it for this site and try again.",
           "Failed": "Didn't work: {message}"
         },
-        "Syrinscape": {
-          "Asking": "Asking Syrinscape…",
-          "Connected": "Connected: {moods} moods and {elements} elements in your library."
-        },
         "VoicesAvailable": "{provider}: {n} voices available.",
         "Speaking": "Speaking…",
         "SampleLine": "The rain had not stopped for three days, and the chantry's wards hummed like a struck bell. Somewhere below, something was listening.",
         "Testing": "Testing…",
         "Connected": "Connected. {usage}",
-        "DefaultsPicked": "Set up for the keys you entered: {list}. You can change any of them in Configure AI Assistant."
+        "DefaultsPicked": "Set up for the keys you entered: {list}. You can change any of them in Configure AI Assistant.",
+        "SyrinscapeMoved": "Syrinscape isn't AI: connect it from the Storyteller tools (Syrinscape)."
       },
       "Provider": {
         "Model": {
@@ -6001,10 +6002,22 @@
         "Load": "Couldn't load Syrinscape's {file} (offline, blocked, or changed upstream).",
         "NoPlayer": "Syrinscape's player didn't start.",
         "NoAnswer": "Syrinscape didn't answer (check the token).",
-        "NoToken": "Add your Syrinscape token in Configure AI Assistant → Sound effects (on this computer).",
+        "NoToken": "Add your Syrinscape token in the Storyteller tools → Syrinscape (on this computer).",
         "NotGm": "Only the Storyteller controls Syrinscape.",
         "Library": "Syrinscape didn't list your library ({status}). Check the token."
-      }
+      },
+      "Title": "Syrinscape",
+      "Module": "The Syrinscape Controller module is active, so the system uses it.",
+      "GmOnly": "The Storyteller connects Syrinscape.",
+      "Hint": "Plays your Syrinscape library (moods, music and sound effects) in every player's browser; no extra module needed. The token stays on this computer (enter it again on another one); players join your Syrinscape session as anonymous listeners and never see it. Foundry reloads after it changes.",
+      "Token": "Syrinscape token",
+      "TokenPlaceholder": "from syrinscape.com/account/auth-token/",
+      "ShowHide": "Show or hide",
+      "Test": "Test",
+      "Asking": "Asking Syrinscape…",
+      "Connected": "Connected: {moods} moods and {elements} sound effects in your library.",
+      "LibrarySize": "{n} moods and sound effects in your library.",
+      "Uses": "Uses: an item's own sound (its sheet: Choose from Syrinscape), and scene soundscapes."
     },
     "Soundscape": {
       "Title": "Soundscape: {scene}",
@@ -8021,7 +8034,7 @@
       "None": "none",
       "ReplaceTitle": "Replace the sound of {name}?",
       "ReplaceText": "{name} already has a sound. Make a new one with the AI in its place?",
-      "SidebarMake": "Make a sound for this item with the AI",
+      "SidebarMake": "Find a sound for this item: your Syrinscape library first if you use it, otherwise make one with the AI",
       "SidebarHas": "Has its own sound. Click to make a new one; Alt-click to hear it.",
       "SidebarHasNoAi": "Has its own sound. Click to hear it.",
       "MenuMake": "Make sound with AI",
@@ -8032,7 +8045,22 @@
       "FolderText": "{n} items here have no sound. Items that share a name with one that has a sound reuse it for free; up to {make} new ones are made now with the AI, about ${cost} at most. The rest are made next time.",
       "FolderWorking": "Making up to {n} sounds…",
       "FolderDone": "Made {made} sounds, reused {reused} (about ${cost}); {left} left for next time.",
-      "AutoCard": "Sounds for the AI's own items ({why}): {made} made, {reused} reused, about ${cost}. {left} left for next time."
+      "AutoCard": "Sounds for the AI's own items ({why}): {made} made, {reused} reused, {syr} from Syrinscape, about ${cost}. {left} left for next time.",
+      "SyrField": "Syrinscape sound",
+      "SyrPick": "Choose from Syrinscape",
+      "SyrPickTip": "A sound effect from your Syrinscape library. At a table that uses Syrinscape it plays instead of the file, for everyone, through Syrinscape.",
+      "SyrClear": "No Syrinscape sound",
+      "SyrNone": "No Syrinscape sound effects found. Set up Syrinscape in the Storyteller tools first, or refresh its library.",
+      "SyrTitle": "A Syrinscape sound for {name}",
+      "SyrHint": "Search your Syrinscape library and pick a sound effect. Double-click to choose.",
+      "SyrSearch": "Search…",
+      "SyrUse": "Use this sound",
+      "MenuSyr": "Choose Syrinscape sound",
+      "SidebarSyr": "Choose a sound for this item from your Syrinscape library",
+      "SidebarHasSyr": "Has its own sound. Click to choose a Syrinscape sound; Alt-click to hear it.",
+      "SyrHintAi": "Your Syrinscape library first, since it's free: search it and pick a sound effect (double-click to choose). If nothing fits, make one with the AI instead (about a cent).",
+      "SyrAi": "Make one with AI instead",
+      "SyrChosen": "{name} now uses a Syrinscape sound."
     }
   }
 }

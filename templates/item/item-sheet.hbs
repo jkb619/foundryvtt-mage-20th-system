@@ -184,6 +184,11 @@
           {{#if soundAi}}<a class="mta-btn small mta-ai" data-action="soundMake" data-tooltip="{{localize 'MTA20.ItemSound.MakeTip'}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.CombatSound.Make"}}</a>{{/if}}
           {{#if system.sound}}<a class="mta-btn small" data-action="soundClear" data-tooltip="{{localize 'MTA20.ItemSound.ClearTip'}}" aria-label="{{localize 'MTA20.ItemSound.ClearTip'}}" role="button" tabindex="0"><i class="fa-solid fa-rotate-left"></i></a>{{/if}}{{/if}}
         </div>
+        {{#if soundSyrShow}}<div class="wide mta-item-sound mta-item-syr"><span>{{localize "MTA20.ItemSound.SyrField"}}</span>
+          <small>{{#if system.syrinscape}}{{system.syrinscapeName}}{{else}}{{localize "MTA20.ItemSound.None"}}{{/if}}</small>
+          {{#if soundSyr}}<a class="mta-btn small" data-action="soundSyr" data-tooltip="{{localize 'MTA20.ItemSound.SyrPickTip'}}"><i class="fa-solid fa-music"></i> {{localize "MTA20.ItemSound.SyrPick"}}</a>{{/if}}
+          {{#if system.syrinscape}}{{#if editable}}<a class="mta-btn small" data-action="soundSyrClear" data-tooltip="{{localize 'MTA20.ItemSound.SyrClear'}}" aria-label="{{localize 'MTA20.ItemSound.SyrClear'}}" role="button" tabindex="0"><i class="fa-solid fa-xmark"></i></a>{{/if}}{{/if}}
+        </div>{{/if}}
       {{/if}}
       {{#if showDetail}}<label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Details"}}</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
       <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Source"}}</span><input type="text" name="system.source" value="{{system.source}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.Source'}}"/></label>

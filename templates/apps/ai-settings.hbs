@@ -149,17 +149,7 @@
     </div>
     {{#each gaps.sfx}}<p class="mta-hint mta-warn" data-gap="sfx">{{this}}</p>{{/each}}
     {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sfxKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sfxKeyNote}}</span>{{/if}}</p>{{/if}}
-    <h4 class="mta-subhead">Syrinscape</h4>
-    {{#if syrinscape}}<p class="mta-hint"><i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.SyrinscapeModule"}}</p>
-    {{else}}{{#if isGM}}
-    <div class="mta-form-row">
-      <label class="grow">{{localize "MTA20.AI.Settings.SyrinscapeToken"}}
-        <span class="mta-key-row"><input type="password" name="syrinscapeToken" value="{{syrinscapeToken}}" autocomplete="off" placeholder="{{localize "MTA20.AI.Settings.SyrinscapeTokenPlaceholder"}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
-      </label>
-      <button type="button" class="mta-btn" data-action="syrinscapeTest"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestButton"}}</button>
-    </div>
-    <p class="mta-hint">{{localize "MTA20.AI.Settings.SyrinscapeHint"}} <span data-syr-result></span></p>
-    {{else}}<p class="mta-hint">{{localize "MTA20.AI.Settings.SyrinscapeGmOnly"}}</p>{{/if}}{{/if}}
+    <p class="mta-hint"><i class="fa-solid fa-music"></i> {{localize "MTA20.AI.Settings.SyrinscapeMoved"}}</p>
   </fieldset>
   <fieldset class="mta-fieldset" data-stt>
     <legend>{{localize "MTA20.AI.Settings.SpeechToText"}}</legend>

@@ -209,6 +209,17 @@ try {
           globalThis.__mtaLastItemSound = null;
           dice([8]); const ps = go(R.soakAndApply(mage, 1, "bashing", { soak: true, source: "Smoke" })); const sd = await dialog(/Soak/); submit(sd); await ps; await sleep(400);
           must(globalThis.__mtaLastItemSound?.item === armour.uuid, `armour: ${JSON.stringify(globalThis.__mtaLastItemSound)}`);
+          // A Syrinscape sound: at a table without Syrinscape the file plays; with it, the Syrinscape sound is what plays.
+          await gearIt.update({ "system.syrinscape": "e:999999", "system.syrinscapeName": "Smoke hiss" });
+          const before = game.settings.get("mta20", "syrinscapeEnabled");
+          try {
+            await game.settings.set("mta20", "syrinscapeEnabled", false);
+            globalThis.__mtaLastItemSound = null; await gearIt.use(); await sleep(300);
+            must(globalThis.__mtaLastItemSound?.file === snd && !globalThis.__mtaLastItemSound?.syrinscape, `no Syrinscape table: ${JSON.stringify(globalThis.__mtaLastItemSound)}`);
+            const CS = await import("/systems/mta20/module/apps/combat-sound.mjs");
+            await game.settings.set("mta20", "syrinscapeEnabled", true);
+            must(CS.usesSyrinscape(gearIt), "the item doesn't use its Syrinscape sound at a Syrinscape table");
+          } finally { await game.settings.set("mta20", "syrinscapeEnabled", before); }
           ui.items.render({ force: true }); await sleep(800);
           const li = document.querySelector(`#items [data-entry-id="${world.id}"], .items-sidebar [data-entry-id="${world.id}"], [data-entry-id="${world.id}"]`);
           must(li?.querySelector(".mta-item-sound-btn.has"), "no sound button on the item in the Items sidebar");
@@ -2167,6 +2178,13 @@ try {
           must(ui.journal.element.querySelector(".mta-handout-btn"), "the hand-made Player handout button went too");
           must(!ui.chat.element.querySelector(".mta-prose-bar"), "the narration switches are still in chat");
           must(!U.AiCostTracker?.instance?.rendered, "the AI cost panel is still open");
+          // Syrinscape isn't AI: its tool and window stay at Basic.
+          { const hubApp = await game.mta20.hub(); await sleep(700);
+            const hubEl = (hubApp ?? [...foundry.applications.instances.values()].find(x => /StorytellerHub/.test(x.constructor.name)))?.element;
+            must(hubEl?.querySelector('[data-tool="Syrinscape"]'), "Basic hides the Syrinscape tool");
+            const syrApp = new (game.settings.menus.get("mta20.syrinscapeMenu").type)(); await syrApp.render({ force: true }); await sleep(500);
+            must(syrApp.element?.querySelector("[name=token]") || syrApp.element?.textContent?.includes("Syrinscape"), "the Syrinscape window didn't open at Basic");
+            await syrApp.close(); await (hubApp ?? [...foundry.applications.instances.values()].find(x => /StorytellerHub/.test(x.constructor.name)))?.close?.(); }
           let refused = false; try { await CG.askCogm("Smoke test"); } catch (e) { refused = /feature tier/.test(e.message); }
           must(refused, "the co-GM answered in Basic");
           let h = await hubTools();

@@ -50,16 +50,48 @@ export function registerCombatSounds() {
     hint: "MTA20.Settings.combatSoundMenu.Hint", type: CombatSoundApp, restricted: true
   });
   game.settings.register("mta20", "itemSoundLibrary", { scope: "world", config: false, type: Object, default: {} });
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => {
-    if (msg?.action === "combat-sound") playCombatSound(msg);
-    if (msg?.action === "item-sound") playItemSound(msg);
+  Hooks.once("ready", () => game.socket.on(SOCKET, (msg, senderId) => {
+    if (msg?.action !== "combat-sound" && msg?.action !== "item-sound") return;
+    const ok = allowSound(msg, game.users.get(senderId));
+    if (!ok) return;
+    if (msg.action === "combat-sound") playCombatSound(ok);
+    else playItemSound(ok);
   }));
   registerItemDirectorySounds();
+}
+
+const recent = new Map();   // sender id -> times of their last sounds (a simple rate limit)
+/**
+ * Check a sound sent over the socket (Foundry's server fills in the sender, so it can be trusted where the message
+ * can't): the sender must be a user; an item's sound needs a sender who is a Storyteller or owns the item (or, for an
+ * item on an actor, the actor); a weapon's attack sound the same for the weapon. At most 5 sounds a second from one
+ * sender. Returns a cleaned copy of the message (delay clamped to 0-2 s), or null to ignore it. Pure apart from the
+ * permission checks and the rate-limit memory; `now` and `find` are for the tests.
+ */
+export function allowSound(msg, sender, { now = Date.now(), find = u => (u ? fromUuidSync(u) : null) } = {}) {
+  if (!sender || !msg || typeof msg !== "object") return null;
+  const owns = doc => !!doc && (sender.isGM || !!doc.testUserPermission?.(sender, "OWNER") || !!doc.parent?.testUserPermission?.(sender, "OWNER"));
+  const clean = { action: msg.action, delay: Math.max(0, Math.min(2000, Number(msg.delay) || 0)) };
+  if (msg.action === "item-sound") {
+    if (typeof msg.item !== "string") return null;
+    if (!owns(find(msg.item))) return null;
+    clean.item = msg.item;
+  } else if (msg.action === "combat-sound") {
+    if (!SLOTS.includes(msg.slot)) return null;
+    clean.slot = msg.slot; clean.weapon = "";
+    if (msg.weapon) { if (typeof msg.weapon !== "string" || !owns(find(msg.weapon))) return null; clean.weapon = msg.weapon; }
+  } else return null;
+  const times = (recent.get(sender.id) ?? []).filter(x => now - x < 1000);
+  if (times.length >= 5) { recent.set(sender.id, times); return null; }
+  times.push(now); recent.set(sender.id, times);
+  return clean;
 }
 
 /** Send a sound to everyone and play it here. slot: an attack or result slot; weapon: the weapon's UUID, if any. */
 export function combatSound(slot, { weapon = "", delay = 0 } = {}) {
   if (!SLOTS.includes(slot)) return null;
+  // A weapon with a Syrinscape sound of its own, at a table that uses Syrinscape: that plays instead (through the Storyteller).
+  if (ATTACK_SLOTS.includes(slot) && weapon) { const w = typeof weapon === "string" ? fromUuidSync(weapon) : weapon; if (usesSyrinscape(w)) { itemSound(w, { delay }); return { slot, syrinscape: true }; } }
   const msg = { action: "combat-sound", slot, weapon: typeof weapon === "string" ? weapon : weapon?.uuid ?? "", delay: Math.max(0, Math.min(2000, Number(delay) || 0)) };
   try { game.socket.emit(SOCKET, msg); } catch { /* offline */ }
   playCombatSound(msg);
@@ -161,9 +193,20 @@ export function itemSoundFile(item) {
   return f && localSrc(f) ? f : "";
 }
 
-/** Play an item's own sound for everyone (and here). Returns false when the item has none, so the caller plays the usual one. */
+/** Is Syrinscape in use at this table (built in, or the Syrinscape Controller module)? */
+const syrTable = () => !!(game.modules.get("syrinscape-control")?.active || S("syrinscapeEnabled"));
+/** This item plays a Syrinscape sound effect: it has one, and the table uses Syrinscape. */
+export const usesSyrinscape = item => !!(item?.system?.syrinscape && syrTable());
+/** Does the item have a sound of its own (a file, or a Syrinscape sound the table can play)? */
+export const hasOwnSound = item => !!(itemSoundFile(item) || usesSyrinscape(item));
+
+/**
+ * Play an item's own sound for everyone (and here). A Syrinscape sound is started by the Storyteller's browser (the one
+ * that controls Syrinscape), and every browser hears it through Syrinscape; a file plays in each browser. Returns false
+ * when the item has neither, so the caller plays the usual one.
+ */
 export function itemSound(item, { delay = 0 } = {}) {
-  if (!item?.uuid || !itemSoundFile(item)) return false;
+  if (!item?.uuid || !hasOwnSound(item)) return false;
   const msg = { action: "item-sound", item: item.uuid, delay: Math.max(0, Math.min(2000, Number(delay) || 0)) };
   try { game.socket.emit(SOCKET, msg); } catch { /* offline */ }
   playItemSound(msg);
@@ -172,7 +215,17 @@ export function itemSound(item, { delay = 0 } = {}) {
 
 /** Play an item's sound on this computer (each client looks the file up itself). */
 export function playItemSound(msg) {
-  const file = itemSoundFile(msg?.item);
+  const it = msg?.item ? fromUuidSync(msg.item) : null;
+  if (usesSyrinscape(it)) {
+    globalThis.__mtaLastItemSound = { item: msg.item, syrinscape: it.system.syrinscape };   // for the smoke test
+    // Only the active Storyteller's browser starts it; Syrinscape plays it in every browser.
+    if (game.user.isGM && (!game.users.activeGM || game.users.activeGM.isSelf)) {
+      const go = () => import("./syrinscape.mjs").then(Syr => Syr.playElement(it.system.syrinscape)).catch(err => console.warn("mta20 | Syrinscape sound", err));
+      if (msg.delay) setTimeout(go, msg.delay); else go();
+    }
+    return it.system.syrinscape;
+  }
+  const file = itemSoundFile(it ?? msg?.item);
   globalThis.__mtaLastItemSound = { item: msg?.item ?? "", file };   // for the smoke test
   if (!file || S("combatSounds") === false) return file;
   const vol = (() => { try { return game.settings.get("core", "globalInterfaceVolume"); } catch { return 0.5; } })();
@@ -225,20 +278,84 @@ export async function makeItemSound(item, { prompt = "", feature = "Item sounds"
  * AI, at most `max` this time (what's left over is made next time). Returns { made: [names], reused: [names], left, cost }.
  */
 export async function makeMissingItemSounds(items, { max = 25, feature = "AI Storyteller" } = {}) {
-  const out = { made: [], reused: [], left: 0, cost: 0 };
-  const todo = [...new Set(items.filter(i => canHaveSound(i) && !i.system.sound))];
+  const out = { made: [], reused: [], syrinscape: [], left: 0, cost: 0 };
+  const todo = [...new Set(items.filter(i => canHaveSound(i) && !i.system.sound && !i.system.syrinscape))];
   if (!todo.length) return out;
   const ai = await canMakeSounds();
   const { sfxCost } = await import("../ai/audio-gen.mjs");
+  const syr = await syrinscapeEffects();
   for (const it of todo) {
     const have = await existingSoundFor(it);
     if (have) { await it.update({ "system.sound": have }); out.reused.push(it.name); continue; }
+    // A sound effect from the Storyteller's Syrinscape library whose name matches the item: free, so before the AI.
+    const pick = syr.length ? matchSyrinscape(it, syr) : null;
+    if (pick) { await it.update({ "system.syrinscape": pick.id, "system.syrinscapeName": pick.name }); out.syrinscape.push(it.name); continue; }
     if (!ai || out.made.length >= max) { out.left++; continue; }
     try { await makeItemSound(it, { feature }); out.made.push(it.name); out.cost += sfxCost(1.5); }
     catch (err) { console.warn("mta20 | item sound", err); out.left++; break; }
   }
   out.cost = Math.round(out.cost * 1000) / 1000;
   return out;
+}
+
+/** The Storyteller's Syrinscape sound effects (elements), when this browser controls Syrinscape; [] otherwise. */
+export async function syrinscapeEffects() {
+  try {
+    const Syr = await import("./syrinscape.mjs");
+    if (!Syr.syrinscapeAvailable()) return [];
+    return (await Syr.library()).filter(e => e.kind === "element");
+  } catch (err) { console.warn("mta20 | Syrinscape library", err); return []; }
+}
+
+const STOP = new Set(["with", "from", "that", "this", "your", "their", "the", "and", "for", "unit", "item", "small", "large", "heavy", "light", "old", "new"]);
+/**
+ * The library sound effect that best matches an item's name: the most of the name's words (4+ letters) in the effect's
+ * name, at least one. Pure, for the tests. null when nothing matches.
+ */
+export function matchSyrinscape(item, effects) {
+  const words = String(item.name).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP.has(w));
+  if (!words.length) return null;
+  let best = null, score = 0;
+  for (const e of effects) {
+    const n = String(e.name).toLowerCase();
+    const s = words.filter(w => n.includes(w) || n.includes(w.replace(/s$/, ""))).length;
+    if (s > score) { best = e; score = s; }
+  }
+  return score ? best : null;
+}
+
+/**
+ * Choose a sound effect from the Storyteller's Syrinscape library for an item (a search box and a list, the best name
+ * match chosen). With `allowAi`, a "Make one with AI instead" button too. Returns the chosen id, "ai", or null.
+ */
+export async function pickSyrinscape(item, { list = null, allowAi = false } = {}) {
+  list ??= await syrinscapeEffects();
+  if (!list.length) { ui.notifications.warn(t("MTA20.ItemSound.SyrNone")); return null; }
+  const rows = list.map(e => `<option value="${esc(e.id)}">${esc(e.name)}${e.set ? ` (${esc(e.set)})` : ""}</option>`).join("");
+  const first = matchSyrinscape(item, list);
+  let form = null;
+  const choice = await foundry.applications.api.DialogV2.wait({
+    window: { title: t("MTA20.ItemSound.SyrTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog", "mta-syr-pick"], position: { width: 520 },
+    content: `<p class="mta-hint">${t(allowAi ? "MTA20.ItemSound.SyrHintAi" : "MTA20.ItemSound.SyrHint")}</p><input type="search" name="q" placeholder="${esc(t("MTA20.ItemSound.SyrSearch"))}" style="width:100%" autocomplete="off">
+      <select name="id" size="14" style="width:100%;margin-top:6px">${rows}</select>`,
+    render: (ev, dialog) => {
+      const el = dialog.element, q = el.querySelector("[name=q]"), sel = el.querySelector("[name=id]");
+      form = el;
+      if (first) sel.value = first.id;
+      q.addEventListener("input", () => { const v = q.value.trim().toLowerCase(); for (const o of sel.options) o.hidden = !!v && !o.textContent.toLowerCase().includes(v); });
+      sel.addEventListener("dblclick", () => el.querySelector("button[data-action=use]")?.click());
+    },
+    buttons: [
+      { action: "use", label: "MTA20.ItemSound.SyrUse", icon: "fa-solid fa-music", default: true, callback: (e, b) => b.form.elements.id.value || null },
+      ...(allowAi ? [{ action: "ai", label: "MTA20.ItemSound.SyrAi", icon: "fa-solid fa-wand-magic-sparkles", callback: () => "ai" }] : []),
+      { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => null }
+    ],
+    rejectClose: false
+  }).catch(() => null);
+  if (!choice || choice === "ai") return choice ?? null;
+  const e = list.find(x => x.id === choice);
+  await item.update({ "system.syrinscape": choice, "system.syrinscapeName": e?.name ?? choice });
+  return choice;
 }
 
 /** Ask what an item should sound like, filled in from the item; null when cancelled. */
@@ -256,11 +373,19 @@ export async function itemSoundPrompt(item) {
 
 /** Make a sound for an item by hand (sheet or sidebar): asks before replacing one, then what it should sound like. */
 export async function makeItemSoundByHand(item) {
-  if (item.system.sound) {
+  if (item.system.sound || item.system.syrinscape) {
     const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("MTA20.ItemSound.ReplaceTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"],
       content: `<p>${t("MTA20.ItemSound.ReplaceText", { name: esc(item.name) })}</p>`, rejectClose: false }).catch(() => false);
     if (!ok) return null;
   }
+  // Syrinscape first when it's there: it costs nothing. The AI only if nothing in the library fits.
+  const ai = await canMakeSounds();
+  const syr = await syrinscapeEffects();
+  if (syr.length) {
+    const r = await pickSyrinscape(item, { list: syr, allowAi: ai });
+    if (r !== "ai") { if (r) ui.notifications.info(t("MTA20.ItemSound.SyrChosen", { name: item.name })); return r; }
+  }
+  if (!ai) return null;
   const prompt = await itemSoundPrompt(item);
   if (prompt == null) return null;
   try { const path = await makeItemSound(item, { prompt }); ui.notifications.info(t("MTA20.SphereSound.Made", { name: item.name })); return path; }
@@ -284,11 +409,12 @@ const sidebarCan = (item, user = game.user) => !!item && canHaveSound(item) && (
  * The Items sidebar's sound button for an item and a user: null (none: can't edit it, or no AI and no sound yet), or
  * { has, make } (has a sound; can make one with the AI). Pure apart from the permission check, for the tests.
  */
-export function sidebarButton(item, { user = game.user, ai = false } = {}) {
+export function sidebarButton(item, { user = game.user, ai = false, syr = false } = {}) {
   if (!sidebarCan(item, user)) return null;
-  const has = !!item.system?.sound;
-  if (!ai && !has) return null;
-  return { has, make: !!ai };
+  const has = !!(item.system?.sound || item.system?.syrinscape);
+  const pick = !!syr && !!user?.isGM;   // Syrinscape (not AI, any tier): the Storyteller who controls it
+  if (!ai && !pick && !has) return null;
+  return { has, make: !!ai, ...(pick ? { syr: true } : {}) };
 }
 
 function registerItemDirectorySounds() {
@@ -296,21 +422,23 @@ function registerItemDirectorySounds() {
     const root = html?.nodeType === 1 ? html : html?.[0];
     if (!root) return;
     const ai = await canMakeSounds();
+    const syr = game.user.isGM && await import("./syrinscape.mjs").then(Syr => Syr.syrinscapeAvailable()).catch(() => false);
     for (const li of root.querySelectorAll("li.directory-item.entry, li.directory-item[data-entry-id]")) {
       const item = game.items.get(li.dataset.entryId ?? li.dataset.documentId);
       li.querySelector(".mta-item-sound-btn")?.remove();
-      const state = sidebarButton(item, { ai });
+      const state = sidebarButton(item, { ai, syr });
       if (!state) continue;
       const has = state.has;
       const b = document.createElement("a");
-      b.className = `mta-item-sound-btn${has ? " has" : ""}${ai ? "" : " disabled"}`;
+      b.className = `mta-item-sound-btn${has ? " has" : ""}${ai || state.syr ? "" : " disabled"}`;
       b.setAttribute("role", "button"); b.tabIndex = 0;
-      const tip = has ? (ai ? t("MTA20.ItemSound.SidebarHas") : t("MTA20.ItemSound.SidebarHasNoAi")) : t("MTA20.ItemSound.SidebarMake");
+      const tip = ai ? (has ? t("MTA20.ItemSound.SidebarHas") : t("MTA20.ItemSound.SidebarMake"))
+        : state.syr ? (has ? t("MTA20.ItemSound.SidebarHasSyr") : t("MTA20.ItemSound.SidebarSyr")) : t("MTA20.ItemSound.SidebarHasNoAi");
       b.dataset.tooltip = tip; b.setAttribute("aria-label", tip);
       b.innerHTML = `<i class="fa-solid ${has ? "fa-volume-high" : "fa-volume-off"}"></i>`;
       const run = async ev => {
         ev.preventDefault(); ev.stopPropagation();
-        if (ev.altKey || !ai) { if (has) itemSound(item); return; }
+        if (ev.altKey || (!ai && !state.syr)) { if (has) itemSound(item); return; }
         b.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i>`;
         await makeItemSoundByHand(item);
         app.render?.();
@@ -324,7 +452,9 @@ function registerItemDirectorySounds() {
     const itemOf = li => game.items.get(li?.dataset?.entryId ?? li?.dataset?.documentId);
     options.push({ label: "MTA20.ItemSound.MenuMake", icon: "fa-solid fa-wand-magic-sparkles", visible: li => sidebarCan(itemOf(li)) && sfxOk(),
       onClick: async (ev, li) => { await makeItemSoundByHand(itemOf(li)); ui.items?.render?.(); } });
-    options.push({ label: "MTA20.ItemSound.MenuPlay", icon: "fa-solid fa-play", visible: li => !!itemSoundFile(itemOf(li)),
+    options.push({ label: "MTA20.ItemSound.MenuSyr", icon: "fa-solid fa-music", visible: li => sidebarCan(itemOf(li)) && game.user.isGM && syrOk(),
+      onClick: async (ev, li) => { await pickSyrinscape(itemOf(li)); ui.items?.render?.(); } });
+    options.push({ label: "MTA20.ItemSound.MenuPlay", icon: "fa-solid fa-play", visible: li => hasOwnSound(itemOf(li)),
       onClick: (ev, li) => itemSound(itemOf(li)) });
   });
   Hooks.on("getFolderContextOptions", (app, options) => {
@@ -335,6 +465,9 @@ function registerItemDirectorySounds() {
   });
 }
 
+let _syrOk = false;
+const syrOk = () => { import("./syrinscape.mjs").then(Syr => { _syrOk = Syr.syrinscapeAvailable(); }).catch(() => {}); return _syrOk; };
+Hooks.once("ready", () => syrOk());
 /** Synchronous check for menus (the AI tier and a Sound effects key); the button checks upload rights too. */
 let _sfxOk = false;
 const sfxOk = () => { canMakeSounds().then(v => { _sfxOk = v; }); return _sfxOk; };
@@ -344,7 +477,7 @@ Hooks.once("ready", () => sfxOk());
 export async function folderSounds(folder) {
   if (!folder) return;
   const ids = new Set([folder.id, ...folder.getSubfolders(true).map(f => f.id)]);
-  const items = game.items.filter(i => ids.has(i.folder?.id) && canHaveSound(i) && !i.system.sound);
+  const items = game.items.filter(i => ids.has(i.folder?.id) && canHaveSound(i) && !i.system.sound && !i.system.syrinscape);
   if (!items.length) return ui.notifications.info(t("MTA20.ItemSound.FolderNone", { name: folder.name }));
   const { sfxCost } = await import("../ai/audio-gen.mjs");
   const n = Math.min(25, items.length);
@@ -353,7 +486,7 @@ export async function folderSounds(folder) {
   if (!ok) return;
   ui.notifications.info(t("MTA20.ItemSound.FolderWorking", { n }));
   const r = await makeMissingItemSounds(items, { max: 25, feature: "Item sounds" });
-  ui.notifications.info(t("MTA20.ItemSound.FolderDone", { made: r.made.length, reused: r.reused.length, left: r.left, cost: r.cost.toFixed(2) }));
+  ui.notifications.info(t("MTA20.ItemSound.FolderDone", { made: r.made.length, reused: r.reused.length + r.syrinscape.length, left: r.left, cost: r.cost.toFixed(2) }));
   ui.items?.render?.();
 }
 

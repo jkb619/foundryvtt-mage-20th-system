@@ -197,6 +197,38 @@ test("item sounds: which items can have one, and the Items sidebar button (GM wi
   assert.equal(CSnd.sidebarButton(gear("", false), { user: player, ai: true }), null);
   assert.deepEqual(CSnd.sidebarButton(gear("", true), { user: player, ai: true }), { has: false, make: true });
   assert.equal(CSnd.sidebarButton({ type: "merit", system: {} }, { user: gm, ai: true }), null);
+  // Syrinscape isn't AI: the Storyteller who controls it gets the button at any tier; a player doesn't.
+  assert.deepEqual(CSnd.sidebarButton(gear(), { user: gm, ai: false, syr: true }), { has: false, make: false, syr: true });
+  assert.equal(CSnd.sidebarButton(gear("", true), { user: player, ai: false, syr: true }), null);
+});
+
+test("item sounds: a Syrinscape sound effect is matched by the item's name words", () => {
+  const fx = [{ id: "e:1", name: "Rifle Shot (single)" }, { id: "e:2", name: "Sword Clash" }, { id: "e:3", name: "Drone Hum" }, { id: "e:4", name: "Assault Rifle Burst" }];
+  assert.equal(CSnd.matchSyrinscape({ name: "Assault rifle" }, fx)?.id, "e:4");
+  assert.equal(CSnd.matchSyrinscape({ name: "Pursuit Drone" }, fx)?.id, "e:3");
+  assert.equal(CSnd.matchSyrinscape({ name: "Stim Injector" }, fx), null);
+  assert.equal(CSnd.matchSyrinscape({ name: "Old axe" }, fx), null);
+});
+
+test("sounds over the socket: only a Storyteller or the item's owner, delay clamped, at most 5 a second", () => {
+  const gm = { id: "g", isGM: true }, owner = { id: "o", isGM: false }, other = { id: "x", isGM: false };
+  const item = { testUserPermission: u => u === owner, parent: null };
+  const onActor = { testUserPermission: () => false, parent: { testUserPermission: u => u === owner } };
+  const find = u => ({ "I.a": item, "A.b.Item.c": onActor })[u] ?? null;
+  const send = (sender, m, now = 1000) => CSnd.allowSound(m, sender, { now, find });
+  assert.equal(send(other, { action: "item-sound", item: "I.a" }), null);
+  assert.deepEqual(send(owner, { action: "item-sound", item: "I.a", delay: 99999 }), { action: "item-sound", delay: 2000, item: "I.a" });
+  assert.ok(send(owner, { action: "item-sound", item: "A.b.Item.c" }, 5000));
+  assert.ok(send(gm, { action: "item-sound", item: "I.a" }, 9000));
+  assert.equal(send(null, { action: "item-sound", item: "I.a" }), null);
+  assert.equal(send(other, { action: "combat-sound", slot: "gunfire", weapon: "I.a" }, 20000), null);
+  assert.ok(send(other, { action: "combat-sound", slot: "miss" }, 21000));
+  assert.equal(send(other, { action: "combat-sound", slot: "nope" }, 22000), null);
+  // A sixth sound inside one second from the same sender is ignored.
+  const spam = { id: "s", isGM: true };
+  const results = [0, 100, 200, 300, 400, 500].map(t => !!send(spam, { action: "combat-sound", slot: "hit" }, 30000 + t));
+  assert.deepEqual(results, [true, true, true, true, true, false]);
+  assert.ok(send(spam, { action: "combat-sound", slot: "hit" }, 31600));
 });
 
 const TurnM = await import("../module/dice/turn.mjs");

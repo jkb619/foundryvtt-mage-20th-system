@@ -184,7 +184,7 @@ export class MtaItem extends Item {
     if (!actor) return this.sheet.render(true);
     // An item's own sound, for everyone, when it's used. Weapons, rotes, casting Wonders and sorcery play theirs as they
     // roll (with the attack or the casting); everything else here.
-    if (this.system.sound && !["weapon", "rote", "path", "ritual", "phenomenon"].includes(this.type) && !(this.type === "wonder" && this.system.arete > 0 && !["periapt", "matrix", "fetish"].includes(this.system.kind)))
+    if ((this.system.sound || this.system.syrinscape) && !["weapon", "rote", "path", "ritual", "phenomenon"].includes(this.type) && !(this.type === "wonder" && this.system.arete > 0 && !["periapt", "matrix", "fetish"].includes(this.system.kind)))
       import("../apps/combat-sound.mjs").then(CS => CS.itemSound(this)).catch(() => {});
     switch (this.type) {
       case "weapon": return R.rollAttack(actor, this, { queue });

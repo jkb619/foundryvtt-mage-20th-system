@@ -20,7 +20,8 @@
  *  Item sounds for the AI's own adventures
  *    - When the AI Game Master builds an adventure (create_adventure), the NPCs and items it made are marked as its own
  *      (flags.mta20.aiMade) and get sounds: each item with none reuses a sound that already exists for the same type and
- *      name (the shared library, the world, the compendium), and only the rest are made with the AI (apps/combat-sound.mjs),
+ *      name (the shared library, the world, the compendium), then a matching sound effect from the Storyteller's Syrinscape
+ *      library if the table uses it, and only the rest are made with the AI (apps/combat-sound.mjs),
  *      at most 25 a run. When a fight starts at level 3, the AI's own NPCs in it get the same catch-up. Players' and the
  *      Storyteller's items are never touched. Needs a Sound effects key; a note to the Storyteller gives the count and cost.
  *
@@ -218,9 +219,9 @@ async function aiGmSounds() {
 export async function soundsForAiItems(items, why = "") {
   const CS = await import("./combat-sound.mjs");
   const r = await CS.makeMissingItemSounds(items, { max: 25, feature: "AI Storyteller" });
-  if (r.made.length || r.reused.length) await ChatMessage.implementation.create({
+  if (r.made.length || r.reused.length || r.syrinscape.length) await ChatMessage.implementation.create({
     speaker: { alias: t("MTA20.AiSession.Speaker") }, whisper: game.users.filter(u => u.isGM).map(u => u.id),
-    content: `<div class="mta-card mta-ai-session-card"><p><i class="fa-solid fa-volume-high"></i> ${esc(t("MTA20.ItemSound.AutoCard", { why, made: r.made.length, reused: r.reused.length, cost: r.cost.toFixed(2), left: r.left }))}</p>${r.made.length ? `<p class="mta-hint">${esc(r.made.join(", "))}</p>` : ""}</div>`,
+    content: `<div class="mta-card mta-ai-session-card"><p><i class="fa-solid fa-volume-high"></i> ${esc(t("MTA20.ItemSound.AutoCard", { why, made: r.made.length, reused: r.reused.length, syr: r.syrinscape.length, cost: r.cost.toFixed(2), left: r.left }))}</p>${r.made.length ? `<p class="mta-hint">${esc(r.made.join(", "))}</p>` : ""}</div>`,
     flags: { mta20: { kind: "aiItemSounds" } }
   });
   return r;

@@ -167,6 +167,7 @@ export const PAGES = {
       "Identity items (Affiliation, Archetype, Paradigm…) fill in the matching field when dropped on a sheet.",
       "Weapons: On a hit leaves a status when the damage gets through soak (a sedative dart: Sedated, two dice off until the fight ends; the system's own ruling, since M20 has no sedative status). ",
       "Sound: weapons, armour, Wonders, rotes, gear, powers and sorcery can each have their own sound, played for everyone when the item is used, fired, cast or soaks a blow, in place of the usual one. Choose a file or press Make sound (AI, about a cent). Left empty, the usual sound plays. The Items sidebar has the same button on each item, and on its right-click menu; an Items folder's menu has Make missing sounds.",
+      "Syrinscape: if your table uses Syrinscape, the Storyteller can choose a sound effect from the Syrinscape library for an item (Choose from Syrinscape). It plays instead of the file, for everyone through Syrinscape; a table without Syrinscape plays the file. With Syrinscape connected, Make sound looks in your library first (it's free) and offers the AI only if nothing fits.",
       "Wonders that counter magick: give one its own Arete (Enlightenment for a Technocratic Device) and Prime 2. Whoever carries it can then hold countermagick with its dice, mage or not, as a held defence for that turn; its Prime counters any Sphere. This is the system's reading for Devices, after Primium's countermagick (M20 p. 545), not the basic rule, which needs a dot in one of the Effect's Spheres."
     ],
     links: ["character-sheet", "item-creator", "descriptions", "combat-sounds"]
@@ -544,7 +545,7 @@ export const PAGES = {
       "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
       "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
       "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
-      "Item sounds: with a Sound effects key, the AI Game Master gives sounds to the items in the adventures it builds (reusing any that already exist for the same item, at most 25 new a time) and catches up its own NPCs' items when a fight starts. It tells you how many and the cost. Your items and the players' are never touched.",
+      "Item sounds: with a Sound effects key, the AI Game Master gives sounds to the items in the adventures it builds (reusing any that already exist for the same item, then a matching Syrinscape sound effect if your table uses Syrinscape, at most 25 new a time) and catches up its own NPCs' items when a fight starts. It tells you how many and the cost. Your items and the players' are never touched.",
       "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. While it's on, what you type in chat is spoken in character as them and the AI answers; a bar by the chat box says so, with Stop. /ooc lines, whispers and commands are left alone. Solo turns off by itself when a player connects or the world reloads.",
       "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
     ],
@@ -659,6 +660,15 @@ export const PAGES = {
     settings: ["sphereSounds", "sphereSoundMenu"],
     links: ["casting"]
   },
+  syrinscape: {
+    title: "Syrinscape", group: "settings", gm: true, keys: "syrinscape sound effects moods music library token",
+    open: menu("syrinscapeMenu"),
+    purpose: "Connect your Syrinscape account, so its moods and sound effects play in every player's browser. Not AI: it works at every tier.",
+    steps: ["Get your token from syrinscape.com/account/auth-token/ and paste it here; it stays on this computer.", "Press Test: it lists your library.",
+      "Give an item a Syrinscape sound effect from its sheet (Choose from Syrinscape) or the Items sidebar's right-click menu. Scene soundscapes can use your moods too."],
+    settings: ["syrinscapeMenu"],
+    links: ["combat-sounds", "item-sheet"]
+  },
   "combat-sounds": {
     title: "Combat sounds", group: "settings", gm: true, keys: "combat sound effect weapon gun shot hit miss dodge armour audio item sounds",
     open: menu("combatSoundMenu"),
@@ -708,7 +718,7 @@ export const CLASS_PAGES = {
   FilmCustomMaker: "films", CogmWindow: "cogm", CogmSetup: "cogm-setup", AiSessionApp: "ai-storyteller",
   VoiceCastApp: "npc-voices", NpcTalkApp: "npc-voices", VoiceDesignApp: "npc-voices",
   AiSettingsApp: "ai-settings", AiCostTracker: "ai-cost", PdfLibraryApp: "pdf-library", PdfPage: "rule-lookup",
-  AdvancedSettingsApp: "advanced", OptionalRulesApp: "optional-rules", SphereSoundApp: "sphere-sounds", CombatSoundApp: "combat-sounds",
+  AdvancedSettingsApp: "advanced", OptionalRulesApp: "optional-rules", SphereSoundApp: "sphere-sounds", CombatSoundApp: "combat-sounds", SyrinscapeApp: "syrinscape",
   // Foundry's own settings window, where the system's settings live.
   SettingsConfig: "settings"
 };

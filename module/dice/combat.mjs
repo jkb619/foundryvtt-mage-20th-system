@@ -333,7 +333,7 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     if (taken > 0) CS.combatSound("hit");
     else if (soak && soaked > 0 && armoured) {
       // Armour with a sound of its own plays that.
-      const own = actor.items.find(i => i.type === "armor" && i.system.equipped && i.system.rating && CS.itemSoundFile(i));
+      const own = actor.items.find(i => i.type === "armor" && i.system.equipped && i.system.rating && CS.hasOwnSound(i));
       if (!(own && CS.itemSound(own))) CS.combatSound("armour");
     }
     // The weapon's after-effect (a sedative dart, a stun baton): only a hit that gets through soak leaves it.
