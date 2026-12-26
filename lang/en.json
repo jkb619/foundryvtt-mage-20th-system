@@ -1046,7 +1046,10 @@
         "DefaultJournal": "a journal",
         "DefaultPlayer": "a player",
         "DefaultScene": "a scene",
-        "GiveRuling": "Gave a ruling"
+        "GiveRuling": "Gave a ruling",
+        "NpcUseItem": "{name} uses {item}",
+        "NpcCast": "{name} casts",
+        "NpcDefend": "{name}: {defence}"
       },
       "Levels": {
         "1": {
@@ -1115,7 +1118,11 @@
         "Adventure": "Create an adventure around the player characters (about 10–20 minutes, roughly $0.50–$2)",
         "AdventureIdea": "Create an adventure: {idea} (about 10–20 minutes, roughly $0.50–$2)",
         "AdventureFollow": "Create an adventure following \"{follow}\" (about 10–20 minutes, roughly $0.50–$2)",
-        "AdventureFollowIdea": "Create an adventure following \"{follow}\": {idea} (about 10–20 minutes, roughly $0.50–$2)"
+        "AdventureFollowIdea": "Create an adventure following \"{follow}\": {idea} (about 10–20 minutes, roughly $0.50–$2)",
+        "NpcUseItem": "{name} uses {item} (on {targets})",
+        "NpcCast": "{name} casts ({effect})",
+        "NpcDefend": "{name} rolls a {defence} against what's coming",
+        "NpcHold": "{name} holds a {defence} for the turn"
       },
       "Rolls": {
         "Private": "Private: only you and the Storyteller see this roll.",

@@ -115,13 +115,13 @@ export function offeredDefences(actor, allowed) {
  * (the plan was made on another client) rolls the published number of dice and removes it from the actor.
  * @returns {Promise<object|null>} the roll result, or null when nothing is reserved or the dialog was cancelled
  */
-export async function useDefence(actor, type, { against = "" } = {}) {
+export async function useDefence(actor, type, { against = "", auto = false } = {}) {
   const p = plans.get(key(actor));
   const d = defencesFor(actor)[type];
   if (!d) { ui.notifications.warn(t("MTA20.Turn.Warn.Cant", { name: actor.name, action: DEFENCES[type]?.label.toLowerCase() ?? type })); return null; }
   if (p?.desperate && type === "dodge") return desperateDodge(actor, { against });
   const a = p?.actions.find(x => x.defence === type && !x.rolled);
-  if (a) return rollOne(actor, a.id, { against });
+  if (a) return rollOne(actor, a.id, { against, auto });
   const f = foundry.utils.deepClone(actor.flags?.mta20?.defence ?? { reserved: [], desperate: 0 });
   const i = (f.reserved ?? []).findIndex(x => x.type === type);
   const dice = i >= 0 ? f.reserved[i].dice : type === "dodge" ? f.desperate : 0;
@@ -145,7 +145,7 @@ export async function useDefence(actor, type, { against = "" } = {}) {
       note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
   }
   const r = await game.mta20.rolls.rollTrait(actor, {
-    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true,
+    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true, auto,
     note: `${againstNote(against)}${t("MTA20.Turn.Note.Reserved", { n: dice })}`, hint: t("MTA20.Turn.DefenceHint")
   });
   if (!r) return null;
@@ -257,8 +257,8 @@ export function addDefence(actor, type) {
   const full = a.value + b.value + (d.first === "arete" || d.wonder || actor.type === "spirit" ? 0 : pen);
   return add(actor, {
     label: d.label, detail: [a.label, b.label].filter(Boolean).join(" + "), full, kind: "defence", defence: type,
-    exec: ({ pool, willpower, note }) => R.rollTrait(actor, {
-      first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: pool, direct: true,
+    exec: ({ pool, willpower, note, auto = false }) => R.rollTrait(actor, {
+      first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: pool, direct: true, auto,
       forceWillpower: willpower, noWillpower: plan(actor).wpUsed && !willpower, note, hint: t("MTA20.Turn.DefenceHint")
     })
   });
@@ -312,7 +312,7 @@ export function setWillpower(actor, id) {
 }
 
 /** Roll one declared action with its allotted dice. */
-export async function rollOne(actor, id, { against = "" } = {}) {
+export async function rollOne(actor, id, { against = "", auto = false } = {}) {
   const p = plan(actor);
   const a = p.actions.find(x => x.id === id);
   if (!a || a.rolled) return null;
@@ -323,7 +323,7 @@ export async function rollOne(actor, id, { against = "" } = {}) {
     : t("MTA20.Turn.Note.Shared", { k, n, dice: a.dice, pool });
   const noteFull = `${againstNote(against)}${note}`;
   const willpower = p.willpower === a.id && !p.wpUsed;
-  const r = await a.exec({ pool: a.dice, willpower, note: noteFull });
+  const r = await a.exec({ pool: a.dice, willpower, note: noteFull, auto });
   if (!r) return null; // dialog cancelled
   a.rolled = true;
   a.result = r.botch ? t("MTA20.Turn.Result.Botch") : t(r.successes === 1 ? "MTA20.Turn.Result.SuccessOne" : "MTA20.Turn.Result.SuccessOther", { n: r.successes });

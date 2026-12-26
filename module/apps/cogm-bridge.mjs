@@ -20,6 +20,7 @@ import { tools as TALK_TOOLS, checks as TALK_CHECKS } from "./cogm-tools/talk.mj
 import { tools as ROLL_TOOLS, checks as ROLL_CHECKS } from "./cogm-tools/rolls.mjs";
 import { tools as ON_MAP_TOOLS, checks as MAP_CHECKS } from "./cogm-tools/map.mjs";
 import { tools as STORY_TOOLS, checks as STORY_CHECKS } from "./cogm-tools/story.mjs";
+import { tools as NPC_TOOLS, checks as NPC_CHECKS } from "./cogm-tools/npc-actions.mjs";
 import { TOOL_DEFS } from "./cogm-tools/schemas.mjs";
 import { tierAllows } from "../tiers.mjs";
 import { t, tEn } from "../i18n.mjs";
@@ -106,7 +107,7 @@ function connect() {
 /* -------------------------------------------- */
 
 /** Every tool, by name: reading the table, looking things up, talking, rolls, the map, the story. */
-export const TOOLS = { ...TABLE_TOOLS, ...RULES_TOOLS, ...TALK_TOOLS, ...ROLL_TOOLS, ...ON_MAP_TOOLS, ...STORY_TOOLS };
+export const TOOLS = { ...TABLE_TOOLS, ...RULES_TOOLS, ...TALK_TOOLS, ...ROLL_TOOLS, ...ON_MAP_TOOLS, ...STORY_TOOLS, ...NPC_TOOLS };
 
 /* -------------------------------------------- */
 /*  Setup window                                */
@@ -169,7 +170,7 @@ export class CogmSetup extends ApplicationV2 {
 /* -------------------------------------------- */
 
 /** What each talking or acting tool would do, checked, for its draft (throws a clear error when something is wrong). */
-const CHECKS = { ...TALK_CHECKS, ...ROLL_CHECKS, ...MAP_CHECKS, ...STORY_CHECKS };
+const CHECKS = { ...TALK_CHECKS, ...ROLL_CHECKS, ...MAP_CHECKS, ...STORY_CHECKS, ...NPC_CHECKS };
 
 /* -------------------------------------------- */
 /*  Drafts: the Storyteller approves first      */
@@ -245,7 +246,7 @@ const level = (n, icon) => ({ icon,
 export const LEVELS = { 1: level(1, "fa-comments"), 2: level(2, "fa-hand"), 3: level(3, "fa-hat-wizard") };
 export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1)) || 1));
 /** Tools that change the scene: only from level 2. */
-export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "roll_damage", "set_lighting", "set_ambience", "set_roll_modifiers", "start_combat", "next_turn", "end_combat"]);
+export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "npc_use_item", "npc_cast", "npc_defend", "roll_damage", "set_lighting", "set_ambience", "set_roll_modifiers", "start_combat", "next_turn", "end_combat"]);
 /** Tools only the Game master level may use. */
 export const GM_TOOLS = new Set(["change_scene", "create_adventure"]);
 const minLevel = name => (GM_TOOLS.has(name) ? 3 : MAP_TOOLS.has(name) ? 2 : 1);
@@ -255,4 +256,4 @@ export const toolDefsFor = level => TOOL_DEFS.filter(t => minLevel(t.name) <= le
 const ACTION_NAMES = { move_token: "move tokens", show_token: "reveal or hide tokens", roll_for_npc: "roll for NPCs", npc_attack: "attack with NPCs",
   set_lighting: "change the lighting", set_ambience: "change the ambience", set_roll_modifiers: "set roll modifiers for the scene", start_combat: "start fights", next_turn: "run combat turns", end_combat: "end fights" };
 Object.assign(ACTION_NAMES, { roll_damage: "roll damage for NPCs", change_scene: "change the scene" });
-Object.assign(ACTION_NAMES, { create_adventure: "create adventures" });
+Object.assign(ACTION_NAMES, { create_adventure: "create adventures", npc_use_item: "use NPCs' items", npc_cast: "cast for NPCs", npc_defend: "defend with NPCs" });

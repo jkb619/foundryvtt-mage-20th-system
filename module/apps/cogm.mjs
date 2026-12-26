@@ -67,6 +67,9 @@ const ACTIVITY = {
   show_token: a => ["fa-eye", A(a.visible === false ? "Hide" : "Reveal", { name: a.name ?? "" })],
   roll_for_npc: a => ["fa-dice", A("RollForNpc", { name: a.name ?? npc() })],
   npc_attack: a => ["fa-crosshairs", A("NpcAttack", { attacker: a.attacker ?? npc(), target: a.target ?? "" })],
+  npc_use_item: a => ["fa-toolbox", A("NpcUseItem", { name: a.name ?? npc(), item: a.item ?? "" })],
+  npc_cast: a => ["fa-wand-sparkles", A("NpcCast", { name: a.name ?? npc() })],
+  npc_defend: a => ["fa-shield-halved", A("NpcDefend", { name: a.name ?? npc(), defence: a.defence ?? "" })],
   set_lighting: () => ["fa-lightbulb", A("SetLighting")],
   set_ambience: () => ["fa-music", A("SetAmbience")],
   set_roll_modifiers: a => ["fa-scale-unbalanced", (a.modifiers ?? []).length ? A("RollModifiers", { list: (a.modifiers ?? []).map(m => m.label).join(", ") }) : A("ClearRollModifiers")],
@@ -142,7 +145,7 @@ function forModel(history) {
 
 const LEVEL_RULES = {
   1: "Your control level is 1 (Co-GM): you can look and talk (narrate, npc_say, request_roll), but you can't move tokens, roll for NPCs, change the scene or run combat. Suggest those to the Storyteller instead.",
-  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn (even when the NPC only waits or talks), drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then.",
+  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), use their gadgets, Wonders and drugs (npc_use_item), cast for mage NPCs (npc_cast), hold or roll their defences (npc_defend: hold a dodge or countermagick on their turn; roll it when an attack or Effect comes at them), set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn (even when the NPC only waits or talks), drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then.",
   3: `Your control level is 3 (Game master): you run the game for the players. Everything from level 2, plus change_scene, and you act on [Table update] messages by yourself. The game loop:
 - A player says what their character does: decide whether it needs a roll. Trivial or certain: narrate the result. Uncertain: request_roll with the traits and a difficulty (and say why in a few words), then wait; don't narrate the outcome yet.
 - A roll comes back: narrate the outcome from its successes (botch: something goes wrong; more successes: better results; magick: the Effect and any Paradox as the card shows), then show what changes and end with a prompt to the players ("What do you do?") when it's their move.

@@ -191,6 +191,12 @@ export async function rollAttack(actor, weapon, opts = {}) {
       data: { actor: actor.uuid, pool: dmg.pool, type: dmg.type, label: weapon.name, targets: targets.join(","), auto: dmg.auto, breakdown: dmg.breakdown, exchange: r.message.id, onhit: packOnHit(w) }
     }])]);
   }
+  // A missed Tackle still sends the attacker sprawling unless they keep their feet (M20 p. 421, note 4).
+  if (!(r.outcome === "success" && r.successes > 0) && opts.maneuver?.selfFall) {
+    const me = actor.getActiveTokens?.()[0]?.document?.uuid ?? actor.uuid;
+    await appendToMessage(r.message, "", [{ action: "setStatus", label: t("MTA20.Combat.ManeuverText.SelfFall"), icon: "fa-solid fa-person-falling-burst",
+      data: { status: opts.maneuver.effect, targets: me, resist: opts.maneuver.resist ?? "", difficulty: opts.maneuver.selfFall, source: opts.maneuver.label ?? "" } }]);
+  }
   if (w.kind === "ranged" && w.clip > 0) {
     const have = weapon.system.ammo;
     const used = form.mode === "burst" ? 3 : form.mode === "auto" || form.mode === "spray" ? have : 1;
@@ -403,14 +409,14 @@ export async function promptDamage(actor) {
  * each defence success removes one attack success (M20 p. 411). A hit that survives gets a damage button
  * whose pool counts only the successes left.
  */
-export async function onDefend(b, attacker) {
+export async function onDefend(b, attacker, { auto = false } = {}) {
   const doc = await fromUuid(b.target);
   const defender = doc?.actor ?? doc;
   if (!defender) return ui.notifications.warn(t("MTA20.Combat.Defend.TargetGone"));
   if (!defender.isOwner) return ui.notifications.warn(t("MTA20.Combat.Defend.OwnerOnly", { name: defender.name }));
   const done = defender.flags?.mta20?.defended ?? [];
   if (done.includes(b.attack)) return ui.notifications.warn(t("MTA20.Combat.Defend.Already", { name: defender.name }));
-  const r = await Turn.useDefence(defender, b.type, { against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label });
+  const r = await Turn.useDefence(defender, b.type, { auto, against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label });
   if (!r) return;
   await defender.update({ "flags.mta20.defended": [...done, b.attack].slice(-30) }, { render: false });
   if (r.message?.isOwner) await r.message.update({ "flags.mta20.exchange": b.attack });

@@ -397,6 +397,8 @@ export async function castMagick(actor, opts = {}) {
   const rote = opts.rote ?? null;
   // A Talisman or Device casts with its own Arete; the user takes the Paradox (M20 p. 652).
   const wonder = opts.wonder ?? null;
+  // Targets: the user's, or given (the co-GM casting for an NPC: token documents).
+  const targetDocs = () => opts.targets ?? [...game.user.targets].map(x => x.document);
   if (wonder) opts.preset = { ...(opts.preset ?? {}), spheres: wonder.system.spheres, style: wonder.system.vulgar ? "vulgar" : "coincidental", title: wonder.name };
   const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
   const spheres = MTA.spheres.map(k => ({
@@ -460,8 +462,8 @@ export async function castMagick(actor, opts = {}) {
     extended: opts.extended ?? null, effect: opts.effect ?? "", toTray,
     divide: !opts.extended && setting("dividingSuccesses"), divDurations: divDurations(),
     needs: { feats: MTA.magickFeats, ranges: MTA.correspondenceRanges, teleport: MTA.teleportDestinations, time: MTA.timeSpans,
-      feat: game.user.targets.size ? 2 : 1 },
-    targetWp: (() => { const t = [...game.user.targets][0]?.actor; return t ? Math.max(4, t.system?.willpower?.max ?? t.system?.willpower?.value ?? 0) : 0; })(),
+      feat: targetDocs().length ? 2 : 1 },
+    targetWp: (() => { const t = targetDocs()[0]?.actor; return t ? Math.max(4, t.system?.willpower?.max ?? t.system?.willpower?.value ?? 0) : 0; })(),
     gauntlet: canvas.scene?.getFlag?.("mta20", "gauntlet") ?? 6,
     sanctum: actor.items.find(i => i.type === "background" && /sanctum|laboratory/i.test(i.name))?.system.value ?? 0,
     get sanctumBonus() { return this.sanctum >= 4 ? 2 : this.sanctum >= 2 ? 1 : 0; },
@@ -471,6 +473,22 @@ export async function castMagick(actor, opts = {}) {
     canTranslate: aiReady(),
     get advOpen() { return !!(this.fastCast || this.boostMagick || this.targetWp || this.sanctum && opts.extended); }
   };
+  /**
+   * opts.form → the dialog's fields: { spheres: {forces: 2}, style, effect, title, noInstruments, fastCast, feat, quintessence }.
+   * The Spheres are a Wonder's or rote's when it has them; the conditions the window ticks by itself are on.
+   */
+  function directForm(o) {
+    const f = { style: o.style === "vulgar" ? "vulgar" : o.style === "coincidental" ? "coincidental" : data.style === "witnessed" ? "vulgar" : data.style,
+      roteId: rote?.id ?? "", effect: String(o.effect ?? ""), effectTitle: String(o.title ?? ""), modifier: num(o.modifier),
+      fastCast: o.fastCast ?? data.fastCast, quintessence: Math.max(0, num(o.quintessence)), "need.feat": num(o.feat, data.needs.feat), "need.corr": "0", "need.time": "0" };
+    const spheres = wonder ? wonder.system.spheres : rote ? rote.system.spheres : (o.spheres ?? {});
+    for (const k of MTA.spheres) f[`sphere.${k}`] = num(spheres?.[k]);
+    if (o.noInstruments) f["mod.noFocus"] = true;
+    [...storytellerConditions(actor), ...magickConditions(actor)].filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
+      Object.assign(f, { [`cond.${i}.on`]: true, [`cond.${i}.value`]: c.value, [`cond.${i}.kind`]: c.kind, [`cond.${i}.label`]: c.label, ...(c.stId ? { [`cond.${i}.st`]: c.stId } : {}) });
+    });
+    return f;
+  }
   const compute = f => {
     const asked = MTA.spheres.map(k => num(f[`sphere.${k}`]));
     // Permanent Willpower below Arete caps the Sphere levels used, as it caps the dice (M20 p. 329).
@@ -498,7 +516,8 @@ export async function castMagick(actor, opts = {}) {
     const back = f["mod.backTime"] ? backInTimeParadox({ kind: f["back.kind"], interval: f["back.interval"], turns: f["back.turns"] }) : { times: 1, why: "" };
     return { back, highest, lv, asked, cut, mods, q, fast, boost, stc, need, div: data.divide ? divPlan(f, need.n) : null, ...md };
   };
-  const form = await formDialog({
+  // Without the window (the co-GM casting for an NPC): the form the window would have sent, from opts.form.
+  const form = opts.form ? directForm(opts.form) : await formDialog({
     title: t("MTA20.Cast.Title", { name: actor.name }), template: "dialog/magick.hbs", data, label: t(toTray ? "MTA20.Cast.AddToTurn" : "MTA20.Cast.CastButton"),
     icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-wand-sparkles", width: 560,
     render: (event, dialog) => {
@@ -623,7 +642,7 @@ export async function castMagick(actor, opts = {}) {
     subtitle: `${sphereText} · ${styleLabel}${note ? " · " + note : ""}`,
     pool: Math.min(full, pool), difficulty: c.diff, specialty, willpower, needed: c.div?.needed ?? 1,
     parts: [wonder ? { label: t("MTA20.Cast.WonderArete", { name: wonder.name }), value: wonder.system.arete } : { label: s.effectiveArete < s.arete ? t("MTA20.Cast.AretePartLimited", { arete: areteWord, rating: s.arete }) : areteWord, value: s.effectiveArete }, ...c.stc.parts, ...(ext?.assist ? [{ label: t("MTA20.Cast.Assistants"), value: ext.assist }] : []), ...(ext?.cult ? [{ label: t("MTA20.Cast.Cult"), value: ext.cult }] : [])],
-    flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead, targets: [...game.user.targets].map(t => t.document.uuid) }
+    flags: { style: form.style, highest: c.highest, roteId: roteItem?.id ?? null, lead, targets: targetDocs().map(t => t.uuid) }
   });
   // A casting through a Wonder is the Wonder's, not one of the character's own Effects: not remembered as improvised.
   const improvId = roteItem || wonder ? null : await recordImprovised(actor, {
@@ -696,7 +715,7 @@ export async function castMagick(actor, opts = {}) {
     const planned = c.div.needed - c.div.base;
     const divLine = planned > 0 ? t("MTA20.Cast.Divide.LinePlanned", { base: c.div.base, planned, text: divideText(c.div) }) : t("MTA20.Cast.Divide.Line", { base: c.div.base, text: divideText(c.div) });
     lines.push(`<li class="mta-note" data-divide-line>${divLine}${spare ? ` · ${t("MTA20.Cast.Divide.Spare", { n: spare })}` : ""}</li>`);
-    if (r.outcome === "success") buttons.push(...divideButtons({ actor, plan: c.div, spare, title, targets: [...game.user.targets].map(x => x.document.uuid) }));
+    if (r.outcome === "success") buttons.push(...divideButtons({ actor, plan: c.div, spare, title, targets: targetDocs().map(x => x.uuid) }));
     if (r.outcome === "success" && c.div.damage && c.div.duration) lines.push(`<li class="mta-note">${t("MTA20.Cast.Divide.TimeRelease", { interval: divInterval(c.div.duration) })}</li>`);
   }
   // The charts (M20 p. 504): what was needed, and what the successes reach.
@@ -710,7 +729,7 @@ export async function castMagick(actor, opts = {}) {
   if (roteItem?.system.successes) lines.push(`<li class="mta-note">${t("MTA20.Cast.SuccessesLine", { text: roteItem.system.successes })}</li>`);
   else if (!roteItem && picked?.successes) lines.push(`<li class="mta-note">${t("MTA20.Cast.SuccessesLine", { text: foundry.utils.escapeHTML(picked.successes) })}</li>`);
   // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
-  const targets = [...game.user.targets].map(t => t.document.uuid);
+  const targets = targetDocs().map(t => t.uuid);
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
     { attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
       // What the damage button needs, so the countered card can offer damage from the successes left.
@@ -748,7 +767,7 @@ export async function castMagick(actor, opts = {}) {
   // Paradox package (apps/paradox.mjs): nudges, glitch, Consensus watch.
   Hooks.callAll("mta20Cast", { actor, message: r.message, style: form.style, outcome: r.outcome, gained, title, sphereText, witnesses: zone?.witnesses ?? "",
     successes: r.successes ?? 0, lead, spheres: Object.fromEntries(MTA.spheres.map((k, i) => [k, c.lv[i]]).filter(([, v]) => v > 0)),
-    targets: [...game.user.targets].map(t => t.document.uuid), item: (roteItem ?? wonder)?.uuid ?? "" });
+    targets: targetDocs().map(t => t.uuid), item: (roteItem ?? wonder)?.uuid ?? "" });
   return r;
   };
   if (toTray) return Turn.add(actor, { label: title, detail: t("MTA20.Cast.TurnDetail", { n: full, arete: areteWord, diff: c.diff, spheres: sphereText }), full, kind: "magick", willpower: !!form.willpower, exec });

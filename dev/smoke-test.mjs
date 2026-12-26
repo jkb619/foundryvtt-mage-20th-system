@@ -254,6 +254,28 @@ try {
           return `${plain} → ${stunned}`;
         } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tk.id]); await sleep(300); await st.delete(); }
       });
+      await check("Co-GM NPC actions: an NPC uses a gadget (its own Arete), casts an Effect, holds a dodge and rolls it against an attack, all without a window", async () => {
+        const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+        const [npcm] = await Actor.implementation.createDocuments([{ name: "Smoke NPC Tech", type: "mage", system: { arete: 2, technocratic: true } }]);
+        try {
+          await npcm.update({ "system.spheres.forces.value": 1, "system.attributes.dexterity.value": 3, "system.abilities.athletics.value": 2 });
+          await npcm.createEmbeddedDocuments("Item", [{ name: "Smoke Stim Gun", type: "wonder", system: { kind: "device", technocratic: true, rating: 3, arete: 3, spheres: { life: 2 } } }]);
+          const toks = await place([npcm, 200, 200], [mage, 330, 200]);
+          const nt = toks.find(x => x.actorId === npcm.id), mt = toks.find(x => x.actorId === mage.id);
+          try {
+            dice([9]); const used = await B.TOOLS.npc_use_item({ name: nt.name, item: "Smoke Stim Gun", targets: [mt.name] }); await sleep(400);
+            must(used.successes === 3 && /Smoke Stim Gun's Arete/.test(text(lastMsg())), `use: ${JSON.stringify(used)}`);
+            dice([9]); const cast = await B.TOOLS.npc_cast({ name: nt.name, spheres: { forces: 1 }, style: "coincidental", effect: "a shove", targets: [mt.name] }); await sleep(400);
+            must(cast.successes >= 1, `cast: ${JSON.stringify(cast)}`);
+            const held = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge", when: "hold" });
+            must(held.held === "dodge", `hold: ${JSON.stringify(held)}`);
+            dice([8]); const p = go(R.rollAttack(mage, knife, { targets: [nt] })); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(500);
+            dice([9]); const def = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge" }); await sleep(400);
+            must(def.defended === "dodge" && def.left != null, `defend: ${JSON.stringify(def)}`);
+            return `used (3), cast (${cast.successes}), held and rolled a dodge (left ${def.left})`;
+          } finally { const T = await import("/systems/mta20/module/dice/turn.mjs"); T.clear(npcm); await canvas.scene.deleteEmbeddedDocuments("Token", [nt.id, mt.id]); }
+        } finally { await sleep(600); await npcm.delete(); }
+      });
       await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");
         const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
@@ -274,10 +296,12 @@ try {
       });
       await check("Item sounds: gear plays its own sound when used, a rote's replaces the Sphere sound, armour's plays when it soaks; the Items sidebar shows the button", async () => {
         const snd = CONFIG.sounds.dice;   // a file Foundry ships, so nothing is missing
-        const [gearIt, rote, armour] = await mage.createEmbeddedDocuments("Item", [
+        const madeIt = await mage.createEmbeddedDocuments("Item", [
           { name: "Smoke Stim", type: "gear", system: { sound: snd } },
           { name: "Smoke Chime", type: "rote", system: { spheres: { forces: 1 }, style: "coincidental", sound: snd } },
           { name: "Smoke Vest", type: "armor", system: { rating: 3, equipped: true, sound: snd } }]);
+        // By name: the created documents don't always come back in the order given.
+        const [gearIt, rote, armour] = ["Smoke Stim", "Smoke Chime", "Smoke Vest"].map(n => madeIt.find(i => i.name === n));
         const [world] = await Item.implementation.createDocuments([{ name: "Smoke Sidebar Gear", type: "gear", system: { sound: snd } }]);
         try {
           globalThis.__mtaLastItemSound = null; await gearIt.use(); await sleep(400);
@@ -401,7 +425,8 @@ try {
       });
       await check("Combat: ambush against a targeted token", async () => {
         const C2 = await import("/systems/mta20/module/dice/combat-extras.mjs");
-        const [tm, tn] = await place([mage, 0, 0], [npc, 200, 0]);
+        const placed = await place([mage, 0, 0], [npc, 200, 0]);
+        const tm = placed.find(x => x.actorId === mage.id), tn = placed.find(x => x.actorId === npc.id);
         try {
           canvas.tokens.get(tn.id).setTarget(true, { releaseOthers: true });
           dice([9]); const p = go(C2.rollAmbush(mage)); const d = await dialog(/Roll Dice/); submit(d); await p; await sleep(500);
@@ -483,8 +508,10 @@ try {
         const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (f()) return; await sleep(150); } throw new Error(what); };
         let d2 = null;
         try {
-          const [, rite] = await sorc.createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 3, ability: "occult" } },
+          const made = await sorc.createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 3, ability: "occult" } },
             { name: "Smoke Rite", type: "ritual", system: { path: "Fortune", level: 2, boost: "successes" } }]);
+          // By name: the created documents don't always come back in the order given (this check used to fail now and then).
+          const rite = made.find(i => i.name === "Smoke Rite");
           // Two hung spells: +1 difficulty in an ordinary trait roll's Conditions box (M20 Sorcerer p. 15).
           const p1 = go(R.rollTrait(sorc, { first: "attribute.wits", second: "ability.alertness" })); const d1 = await dialog(/Smoke Test Hedge: Roll Dice/); await sleep(300);
           const row = [...d1.element.querySelectorAll(".mta-cond")].find(r => /Hung spells: 2 held/.test(r.textContent));

@@ -139,7 +139,17 @@ export async function rollTrait(actor, preset = {}) {
   // Destiny and Past Lives are rolled at difficulty 8 (M20 pp. 312, 320).
   const bgOf = k => k?.startsWith?.("item.") ? actor.items.get(k.slice(5)) : null;
   if (!preset.difficulty && [preset.first, preset.second].some(k => /destiny|past lives/i.test(bgOf(k)?.name ?? ""))) data.difficulty = 8;
-  const form = await formDialog({
+  // Without the window (preset.auto: the co-GM rolling an NPC's defence): what the window would send, with the
+  // conditions it ticks by itself (armour only on a Dexterity roll).
+  const autoForm = () => {
+    const f = { first: preset.first ?? "", second: preset.second ?? "", difficulty: data.difficulty, needed: data.needed, dice: 0, specialty: !!hasSpec, willpower: false };
+    const dex = preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity";
+    (preset.noConditions ? alwaysConditions(actor) : [...autoConditions(actor, { dex }), ...(preset.extraConds ?? [])]).filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
+      Object.assign(f, { [`cond.${i}.on`]: true, [`cond.${i}.value`]: c.value, [`cond.${i}.kind`]: c.kind, [`cond.${i}.label`]: c.label, ...(c.wounds ? { [`cond.${i}.wounds`]: true } : {}), ...(c.stId ? { [`cond.${i}.st`]: c.stId } : {}) });
+    });
+    return f;
+  };
+  const form = preset.auto ? autoForm() : await formDialog({
     title: t(toTray ? "MTA20.Roll.Dialog.TitleTray" : "MTA20.Roll.Dialog.TitleRoll", { name: actor.name }), template: "dialog/trait-roll.hbs", data,
     label: toTray ? "MTA20.Roll.AddToTurn" : "MTA20.Common.Roll", icon: toTray ? "fa-solid fa-layer-group" : "fa-solid fa-dice-d10",
     render: (event, dialog) => {
