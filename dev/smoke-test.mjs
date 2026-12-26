@@ -315,6 +315,8 @@ try {
             dice([9, 9, 9]); await castMagick(mage, { targets: [nt], form: { spheres: { forces: 2 }, style: "coincidental", effect: "a smoke bolt" } }); await sleep(400);
             const castMsg = lastMsg(); const tplM = document.createElement("template"); tplM.innerHTML = castMsg.content;
             const mb = tplM.content.querySelector('[data-mta-action="magickDamage"]'); must(mb, "the 3-success bolt offers no damage");
+            let ag = ""; try { await B.TOOLS.npc_take_damage({ name: nt.name, type: "aggravated" }); } catch (e) { ag = e.message; }
+            must(/doesn't do aggravated/.test(ag), `a kinetic bolt applied as aggravated: ${ag}`);
             dice([2, 2, 2]); const pm = go(CA.magickDamage({ ...mb.dataset }, castMsg)); const dm = await dialog(/smoke bolt/i); submit(dm); const sk2 = await dialog(/Soak/); submit(sk2); await pm; await sleep(500);
             let twice = ""; try { await B.TOOLS.npc_take_damage({ name: nt.name }); } catch (e) { twice = e.message; }
             must(/No damage/.test(twice), `npc_take_damage applied a spell the Storyteller had already applied: ${twice}`);
@@ -1831,6 +1833,43 @@ try {
             await game.settings.set("mta20", "initiativeEachTurn", kept);
           }
         });
+        await check("Co-GM fights: a fight waiting on initiative starts by itself at the last roll; next_turn for someone whose turn is over does nothing", async () => {
+          const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+          let toks = [], combat;
+          try {
+            toks = await place([mage, 0, 900], [npc, 100, 900]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            const [a, b] = combat.combatants.contents;
+            await combat.updateEmbeddedDocuments("Combatant", [{ _id: a.id, initiative: 12 }]);
+            await combat.setFlag("mta20", "autoStart", true); await sleep(200);
+            must(!combat.started, "the fight started before everyone had initiative");
+            await combat.updateEmbeddedDocuments("Combatant", [{ _id: b.id, initiative: 8 }]);
+            for (let i = 0; i < 30 && !combat.started; i++) await sleep(100);
+            must(combat.started && combat.combatant?.id === a.id && !combat.getFlag("mta20", "autoStart"), `after the last roll: started ${combat.started}, turn ${combat.combatant?.name}`);
+            const wrong = await B.TOOLS.next_turn({ current: b.name });
+            must(wrong.moved === false && combat.combatant?.id === a.id, `next_turn for someone else moved the fight: ${JSON.stringify(wrong)}`);
+            await B.TOOLS.next_turn({ current: a.name }); await sleep(200);
+            must(combat.combatant?.id === b.id, `next_turn for the current one didn't move it: ${combat.combatant?.name}`);
+          } finally { await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
+        });
+        await check("Co-GM: an NPC with nothing held aborts to dodge without a window, spending a Willpower point", async () => {
+          const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs"), R = game.mta20.rolls;
+          const [ab] = await Actor.implementation.createDocuments([{ name: "Smoke Abort NPC", type: "mortal", system: { willpower: { value: 3, max: 3 } } }]);
+          let toks = [], combat;
+          try {
+            await ab.update({ "system.attributes.dexterity.value": 3, "system.abilities.dodge.value": 2 });
+            toks = await place([mage, 0, 1000], [ab, 100, 1000]);
+            const at = toks.find(x => x.actorId === ab.id);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            await combat.startCombat(); await sleep(200);
+            dice([8]); const p = go(R.rollAttack(mage, knife, { targets: [at] })); const d = await dialog(/Smoke knife/); submit(d); await p; await sleep(500);
+            const wp0 = at.actor.system.willpower.value;
+            dice([9]); const res = await Promise.race([B.TOOLS.npc_defend({ name: at.name, defence: "dodge" }), sleep(8000).then(() => "timeout")]); await sleep(400);
+            must(res !== "timeout" && res.defended === "dodge" && at.actor.system.willpower.value === wp0 - 1, `abort to dodge: ${JSON.stringify(res)}, Willpower ${wp0} → ${at.actor.system.willpower.value}`);
+          } finally { await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300); await ab.delete(); }
+        });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;
           try {
@@ -1851,6 +1890,12 @@ try {
             // Through the end of the next round (M20 p. 416), gone after it.
             await combat.nextRound(); await sleep(400);
             must(na.statuses.has("stun"), `the stun ended before the end of the next round: ${[...na.statuses]}`);
+            // Stunned again in round 2: the stun now runs through round 3.
+            const CBs = await import("/systems/mta20/module/dice/combat.mjs");
+            await CBs.soakAndApply(na, Math.max(1, na.system.attributes.stamina.value), "bashing", { soak: false }); await sleep(300);
+            must(na.getFlag("mta20", "stunTurn")?.round === combat.round, `a second stun didn't restart it: ${JSON.stringify(na.getFlag("mta20", "stunTurn"))}`);
+            await combat.nextRound(); await sleep(400);
+            must(na.statuses.has("stun"), `the renewed stun ended a round early: ${[...na.statuses]}`);
             await combat.nextRound(); await sleep(400);
             must(!na.statuses.has("stun") && !na.getFlag("mta20", "stunTurn"), `still stunned two rounds on: ${[...na.statuses]}`);
           } finally {

@@ -147,7 +147,7 @@ function forModel(history) {
 
 const LEVEL_RULES = {
   1: "Your control level is 1 (Co-GM): you can look and talk (narrate, npc_say, request_roll), but you can't move tokens, roll for NPCs, change the scene or run combat. Suggest those to the Storyteller instead.",
-  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), use their gadgets, Wonders and drugs (npc_use_item), cast for mage NPCs (npc_cast), hold or roll their defences (npc_defend: hold a dodge or countermagick on their turn; roll it when an attack or Effect comes at them). When a player's weapon damage against an NPC has been rolled, or a player's damaging Effect lands on one (after any countermagick), the NPC soaks and takes it with npc_take_damage: the players can't apply damage to your NPCs. A status a card offers an NPC to resist: npc_resist. An NPC takes one action a turn (an attack, a casting or using an item), plus at most a held defence: hold the defence first, and its dice are split with the action as the rules say, set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn (even when the NPC only waits or talks), drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then. So never narrate how a drafted roll turns out (a hit, a defence holding, a spell landing): draft the roll, and narrate the outcome only when the Storyteller asks after it, from the cards in chat (read_chat). Narration that sets up the action is fine.",
+  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), use their gadgets, Wonders and drugs (npc_use_item), cast for mage NPCs (npc_cast), hold or roll their defences (npc_defend: hold a dodge or countermagick on their turn; roll it when an attack or Effect comes at them). When a player's weapon damage against an NPC has been rolled, or a player's damaging Effect lands on one (after any countermagick), the NPC soaks and takes it with npc_take_damage: the players can't apply damage to your NPCs. A status a card offers an NPC to resist: npc_resist. An NPC takes one action a turn (an attack, a casting or using an item), plus at most a held defence: hold the defence first, and its dice are split with the action as the rules say, set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn, naming the NPC as current (even when it only waits or talks); a player ends their own turn, drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then. So never narrate how a drafted roll turns out (a hit, a defence holding, a spell landing): draft the roll, and narrate the outcome only when the Storyteller asks after it, from the cards in chat (read_chat). Narration that sets up the action is fine.",
   3: `Your control level is 3 (Game master): you run the game for the players. Everything from level 2, plus change_scene, and you act on [Table update] messages by yourself. The game loop:
 - A player says what their character does: decide whether it needs a roll. Trivial or certain: narrate the result. Uncertain: request_roll with the traits and a difficulty (and say why in a few words), then wait; don't narrate the outcome yet.
 - A roll comes back: narrate the outcome from its successes (botch: something goes wrong; more successes: better results; magick: the Effect and any Paradox as the card shows), then show what changes and end with a prompt to the players ("What do you do?") when it's their move.
@@ -280,6 +280,16 @@ function scheduleListen() {
 /*  Registration, /cogm                         */
 /* -------------------------------------------- */
 
+async function autoStart(cb, ch) {
+  if (!("initiative" in ch) || game.user !== game.users.activeGM) return;
+  const c = cb.parent;
+  if (!c?.getFlag("mta20", "autoStart") || c.started || c.combatants.some(x => x.initiative == null)) return;
+  await c.unsetFlag("mta20", "autoStart");
+  await c.startCombat();
+  const now = c.combatant;
+  if (now?.actor?.hasPlayerOwner && listening() && aiReady()) { listenQueue.push(`Initiative is in and the fight has started: round 1, ${now.name}'s turn (a player character).`); scheduleListen(); }
+}
+
 /** At level 2+ while listening (always at level 3): an NPC's turn comes up, so the co-GM plans it. */
 function onTurn(combat, changes) {
   if (!("turn" in changes || "round" in changes) || !combat.started) return;
@@ -312,6 +322,8 @@ function onAdventure(r) {
 export function registerCogm() {
   Hooks.on("mta20CogmAdventure", r => { try { onAdventure(r); } catch (err) { console.warn("mta20 | co-GM", err); } });
   Hooks.on("updateCombat", (c, ch) => { try { onTurn(c, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
+  // A fight the co-GM set up waits for the players' initiative; the last roll starts it (and the co-GM hears whose turn it is).
+  Hooks.on("updateCombatant", (cb, ch) => { try { autoStart(cb, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
   game.settings.register("mta20", "cogmSeedsUsed", { scope: "world", config: false, type: Array, default: [] });
   game.settings.register("mta20", "cogmDrafts", { scope: "client", config: false, type: Boolean, default: true });
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });

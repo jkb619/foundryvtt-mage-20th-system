@@ -732,10 +732,19 @@ export async function castMagick(actor, opts = {}) {
   const targets = targetDocs().map(t => t.uuid);
   // The successes the Effect needed (the card's "Needed" line): short of them it does no damage or healing by default.
   const neededN = c.div?.needed ?? c.need?.n ?? 1, metNeed = r.successes >= neededN;
+  // Can this Effect do aggravated damage at all (M20 p. 543, Spheres and Damage; summarised on p. 504)? Any Sphere charged with Prime 2 and a point
+  // of Quintessence; fire or electrical Forces (or "aggravated" in what it says it does: the rote's text or the effect
+  // typed in); a vulgar Effect based on Entropy, Life or Prime (its highest Sphere); Entropy from Rank 4. Otherwise
+  // its damage is lethal (bashing for Mind alone).
+  const aggrText = `${roteItem?.system?.description ?? ""} ${roteItem?.system?.successes ?? ""} ${form.effect ?? ""} ${form.effectTitle ?? ""}`;
+  const lvOf = k => c.lv[MTA.spheres.indexOf(k)] ?? 0;
+  const based = k => lvOf(k) > 0 && lvOf(k) === c.highest;
+  const aggr = /\b(fire|flame|burn|lightning|electric|aggravated)/i.test(aggrText) || (lvOf("prime") >= 2 && (c.q ?? 0) >= 1) || lvOf("entropy") >= 4
+    || (form.style !== "coincidental" && ["entropy", "life", "prime"].some(based)) ? 1 : 0;
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
     { attack: r.message.id, actor: actor.uuid, successes: r.successes, needed: neededN, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
       // What the damage button needs, so the countered card can offer damage from the successes left.
-      ...(!c.div ? { dmg: 1, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
+      ...(!c.div ? { dmg: 1, aggr, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
   // Resisting a Mind Effect with Willpower (M20 p. 544): mages and Night-Folk free, Sleepers pay a point.
   if (!ext && r.outcome === "success" && r.successes > 0 && targets.length && c.lv[MTA.spheres.indexOf("mind")] > 0)
     for (const uuid of targets) { const d = fromUuidSync(uuid); buttons.push({ action: "resistMind", label: t("MTA20.Cast.Resist.Button", { name: d?.name ?? t("MTA20.Cast.Resist.Target") }), icon: "fa-solid fa-brain", cls: "mta-defend",
@@ -745,7 +754,7 @@ export async function castMagick(actor, opts = {}) {
   if (!ext && !c.div && r.outcome === "success" && metNeed && r.successes + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
-      vulgar: form.style !== "coincidental" ? 1 : 0, targets: targets.join(","), label: title } });
+      vulgar: form.style !== "coincidental" ? 1 : 0, aggr, targets: targets.join(","), label: title } });
   // Healing from the successes (M20 p. 434, the Base Damage or Duration chart's note): Life heals by the Damage column, so
   // 2 successes heal 2, 3 heal 6, 4 heal 8... (another's body needs Life 3).
   if (!ext && r.outcome === "success" && metNeed && r.successes >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",

@@ -115,7 +115,7 @@ export function offeredDefences(actor, allowed) {
  * (the plan was made on another client) rolls the published number of dice and removes it from the actor.
  * @returns {Promise<object|null>} the roll result, or null when nothing is reserved or the dialog was cancelled
  */
-export async function useDefence(actor, type, { against = "", auto = false } = {}) {
+export async function useDefence(actor, type, { against = "", auto = false, abort = "" } = {}) {
   const p = plans.get(key(actor));
   const d = defencesFor(actor)[type];
   if (!d) { ui.notifications.warn(t("MTA20.Turn.Warn.Cant", { name: actor.name, action: DEFENCES[type]?.label.toLowerCase() ?? type })); return null; }
@@ -128,7 +128,8 @@ export async function useDefence(actor, type, { against = "", auto = false } = {
   if (!dice) {
     // Aborting to a defence (M20 p. 411): give up the declared action for a full-pool defence, with a Willpower point or a Willpower roll at 6.
     const defence = d.label.toLowerCase();
-    const how = await foundry.applications.api.DialogV2.wait({ window: { title: t("MTA20.Turn.Abort.Title", { name: actor.name, defence }) }, classes: ["mta20", "mta-dialog"],
+    // Without the window (the co-GM defending for an NPC): its choice, else a Willpower point if it has one, else the roll.
+    const how = auto ? (["spend", "roll"].includes(abort) ? abort : (actor.system.willpower?.value ?? 0) >= 1 ? "spend" : "roll") : await foundry.applications.api.DialogV2.wait({ window: { title: t("MTA20.Turn.Abort.Title", { name: actor.name, defence }) }, classes: ["mta20", "mta-dialog"],
       content: `<p>${t("MTA20.Turn.Abort.Content", { name: actor.name, defence })}</p>`,
       buttons: [{ action: "spend", label: "MTA20.Turn.Abort.Spend", icon: "fa-solid fa-bolt", default: true }, { action: "roll", label: "MTA20.Turn.Abort.Roll", icon: "fa-solid fa-dice-d10" }, { action: "no", label: "MTA20.Turn.Abort.No", icon: "fa-solid fa-xmark" }],
       rejectClose: false }).catch(() => null);
@@ -138,10 +139,10 @@ export async function useDefence(actor, type, { against = "", auto = false } = {
       if (wp < 1) { ui.notifications.warn(t("MTA20.Conditions.NoWillpowerLeft", { name: actor.name })); return null; }
       await actor.update({ "system.willpower.value": wp - 1 });
     } else {
-      const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: t("MTA20.Turn.Abort.RollTitle"), direct: true, noConditions: true, hint: t("MTA20.Turn.Abort.RollHint") });
+      const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: t("MTA20.Turn.Abort.RollTitle"), direct: true, auto, noConditions: true, hint: t("MTA20.Turn.Abort.RollHint") });
       if (!wr || wr.outcome !== "success") { ui.notifications.info(t("MTA20.Turn.Abort.TooLate", { name: actor.name })); return null; }
     }
-    return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true,
+    return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true, auto,
       note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
   }
   const r = await game.mta20.rolls.rollTrait(actor, {

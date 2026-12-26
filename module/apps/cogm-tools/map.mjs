@@ -119,15 +119,22 @@ export const tools = {
     const combat = await Combat.implementation.create({ scene: sc.id, active: true });
     await combat.createEmbeddedDocuments("Combatant", docs.map(t => ({ tokenId: t.id, sceneId: sc.id, actorId: t.actorId, hidden: t.hidden })));
     await combat.rollNPC();
-    await combat.startCombat();
-    const players = docs.filter(t => t.actor?.hasPlayerOwner).map(t => t.name);
-    return { started: true, combatants: docs.map(t => t.name), note: players.length ? `Players roll their own initiative: ${players.join(", ")}.` : null };
+    // The round starts once everyone has initiative: with players still to roll, it waits for them (and then starts by
+    // itself), so no NPC acts before the order is known.
+    const waiting = combat.combatants.filter(c => c.initiative == null).map(c => c.name);
+    if (!waiting.length) { await combat.startCombat(); return { started: true, combatants: docs.map(t => t.name) }; }
+    await combat.setFlag("mta20", "autoStart", true);
+    return { started: false, combatants: docs.map(t => t.name), waiting,
+      note: `The fight starts by itself once these roll initiative: ${waiting.join(", ")}. Don't act for anyone until then; you'll get a table update.` };
   },
 
-  /** Move the fight on to the next combatant. */
-  async next_turn() {
+  /** Move the fight on to the next combatant: only if it's still the turn of the one named (a draft approved late, or a
+   *  player who already ended their own turn, must not skip the next one). */
+  async next_turn({ current = "" } = {}) {
     const c = game.combat;
     if (!c?.started) throw new Error("No fight is running.");
+    const now = c.combatant?.name ?? "";
+    if (current && now && now.toLowerCase() !== String(current).toLowerCase()) return { moved: false, round: c.round, turn: now, note: `It's already ${now}'s turn: nothing to advance.` };
     await c.nextTurn();
     return { round: c.round, turn: c.combatant?.name ?? null };
   },

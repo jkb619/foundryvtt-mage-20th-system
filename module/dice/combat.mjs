@@ -374,6 +374,8 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
   if (taken > 0 && stamina && taken >= stamina && actor.type !== "spirit" && !((actor.system.health?.penalty ?? 0) <= -99)) {
     const tok = actor.getActiveTokens?.()[0];
     if (tok && !tok.document.hasStatusEffect?.("stun")) await tok.actor?.toggleStatusEffect?.("stun", { active: true }).catch(() => {});
+    // Stunned again while still stunned: the new stun runs from this round (M20 p. 416).
+    else if (tok && game.combat?.started && tok.actor?.getFlag?.("mta20", "stunTurn")) await tok.actor.setFlag("mta20", "stunTurn", { ...tok.actor.getFlag("mta20", "stunTurn"), round: game.combat.round }).catch(() => {});
     await actor._postHealthNote?.(t("MTA20.Combat.Soak.StunnedNote", { taken, stamina }), { exchange });
   }
   else if (soak && taken <= 0) await actor._postHealthNote(t(source ? "MTA20.Combat.Soak.SoaksAllFrom" : "MTA20.Combat.Soak.SoaksAll", { amount, type: word, source: foundry.utils.escapeHTML(source) }), { exchange });
@@ -410,14 +412,14 @@ export async function promptDamage(actor) {
  * each defence success removes one attack success (M20 p. 411). A hit that survives gets a damage button
  * whose pool counts only the successes left.
  */
-export async function onDefend(b, attacker, { auto = false } = {}) {
+export async function onDefend(b, attacker, { auto = false, abort = "" } = {}) {
   const doc = await fromUuid(b.target);
   const defender = doc?.actor ?? doc;
   if (!defender) return ui.notifications.warn(t("MTA20.Combat.Defend.TargetGone"));
   if (!defender.isOwner) return ui.notifications.warn(t("MTA20.Combat.Defend.OwnerOnly", { name: defender.name }));
   const done = defender.flags?.mta20?.defended ?? [];
   if (done.includes(b.attack)) return ui.notifications.warn(t("MTA20.Combat.Defend.Already", { name: defender.name }));
-  const r = await Turn.useDefence(defender, b.type, { auto, against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label });
+  const r = await Turn.useDefence(defender, b.type, { auto, abort, against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label });
   if (!r) return;
   await defender.update({ "flags.mta20.defended": [...done, b.attack].slice(-30) }, { render: false });
   if (r.message?.isOwner) await r.message.update({ "flags.mta20.exchange": b.attack });
@@ -451,7 +453,7 @@ export async function onDefend(b, attacker, { auto = false } = {}) {
     // (Forces adds a success to damage, M20 p. 504; a single success without it does none.)
     if (b.dmg === "1" && left + (b.forces === "1" ? 1 : 0) < 2) lines.push(`<li class="mta-note">${t("MTA20.Combat.Defend.TooFewForDamage")}</li>`);
     if (b.dmg === "1" && left + (b.forces === "1" ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t(left === 1 ? "MTA20.Combat.Defend.DamageLeftOne" : "MTA20.Combat.Defend.DamageLeft", { n: left }), icon: "fa-solid fa-burst",
-      data: { actor: attacker?.uuid ?? "", successes: left, forces: b.forces ?? "0", mindOnly: b.mindOnly ?? "0", targets: b.target, label: b.label } });
+      data: { actor: attacker?.uuid ?? "", successes: left, forces: b.forces ?? "0", mindOnly: b.mindOnly ?? "0", aggr: b.aggr ?? "0", targets: b.target, label: b.label } });
   }
   else {
     lines.push(`<li class="mta-paradox">${t("MTA20.Combat.Defend.StillHit", { name })}</li>`);

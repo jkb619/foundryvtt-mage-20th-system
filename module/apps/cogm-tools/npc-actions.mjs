@@ -82,7 +82,9 @@ function pendingDamage(tok) {
   }
   return null;
 }
-const appliedByHand = (m, tok) => game.messages.contents.some(x => x.getFlag("mta20", "kind") === "health" && x.getFlag("mta20", "exchange") === m.id && x.speaker?.actor === tok.actor?.id);
+// By token where the note names one (two unlinked tokens of one NPC share the actor id), else by actor.
+const appliedByHand = (m, tok) => game.messages.contents.some(x => x.getFlag("mta20", "kind") === "health" && x.getFlag("mta20", "exchange") === m.id
+  && (x.speaker?.token ? x.speaker.token === tok.id : x.speaker?.actor === tok.actor?.id));
 const markApplied = (m, tok) => m.setFlag("mta20", "npcApplied", [...(m.getFlag("mta20", "npcApplied") ?? []), tok.uuid]).catch(() => {});
 
 /** The latest status a card offers this NPC to resist, not yet resolved. */
@@ -177,6 +179,7 @@ export const tools = {
       // A spell (M20 p. 504): the damage chart from its successes, Forces adding one; lethal unless said otherwise, Mind alone bashing.
       amount = chartLevels((Number(p.data.successes) || 0) + (p.data.forces === "1" ? 1 : 0));
       psychic = p.data.mindOnly === "1"; kind = psychic ? "bashing" : (["bashing", "lethal", "aggravated"].includes(type) ? type : "lethal"); source = p.data.label ?? "";
+      if (kind === "aggravated" && p.data.aggr !== "1") throw new Error(`${source || "This Effect"} doesn't do aggravated damage (M20 p. 543: Prime 2 with Quintessence, fire or electricity, vulgar Entropy, Life or Prime, Entropy 4+), so it's lethal. Call again without type (or with lethal).`);
     }
     if (!amount) throw new Error(`The latest damage aimed at ${tok.name} is 0 levels: nothing to take.`);
     const before = ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(tok.actor.system.health?.[k]) || 0), 0);
@@ -196,7 +199,7 @@ export const tools = {
   },
 
   /** An NPC defends: hold a defence for the turn (when), or roll one now against the latest attack or Effect aimed at it. */
-  async npc_defend({ name, defence = "dodge", when = "now" }) {
+  async npc_defend({ name, defence = "dodge", when = "now", abort = "" }) {
     const tok = findToken(name); npcOnly(tok, "defending"); notStunned(tok, "defending");
     const type = String(defence).toLowerCase();
     checkDefence(tok, type, when);
@@ -208,7 +211,7 @@ export const tools = {
     const card = defenceCard(tok, type);
     if (!card) throw new Error(`Nothing aimed at ${tok.name} offers a ${type} right now.`);
     const attacker = card.data.actor ? await fromUuid(card.data.actor) : null;
-    await onDefend(card.data, attacker, { auto: true });
+    await onDefend(card.data, attacker, { auto: true, abort: abort === "roll" ? "roll" : abort === "willpower" ? "spend" : "" });
     const res = [...game.messages.contents].reverse().find(m => m.getFlag("mta20", "kind") === "defence" && m.getFlag("mta20", "attack") === card.data.attack);
     const d = res?.getFlag("mta20", "defence");
     return { defended: type, blocked: d?.blocked ?? null, left: d?.left ?? null, note: d ? (d.left > 0 ? `${d.left} of the ${d.magick ? "Effect's" : "attack's"} successes still land.` : "All of it cancelled.") : "Rolled." };
