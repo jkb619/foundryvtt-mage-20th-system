@@ -909,6 +909,10 @@
       }
     },
     "CoGM": {
+      "Improvised": {
+        "Name": "Improvised: {object}",
+        "BareHands": "Bare hands"
+      },
       "TierOff": "The co-GM is hidden by this world's feature tier. Choose Full co-GM in Storyteller tools → Setup… to use it.",
       "Error": {
         "OnlyStorytellerUse": "Only the Storyteller can use the co-GM.",
@@ -2151,6 +2155,8 @@
     "Narrate": {
       "AudienceTooltip": "Who sees the prose from Narrate (click to switch). Whispered and blind rolls, and hidden tokens, are always GM only",
       "AudienceShownTo": "Narration shown to: {audience}",
+      "AudienceAiGm": "Table (AI Game Master)",
+      "AudienceAiGmTooltip": "At level 3 the AI Game Master narrates for the whole table, so the Narrate button's prose goes to everyone too (whispered or blind rolls, and hidden tokens, stay with the Storyteller). Back at level 1 or 2, your own choice here applies again.",
       "AudienceTable": "the table",
       "AudienceGm": "GM only",
       "ExchangeTooltip": "Tell this whole exchange as a passage of story (best once the damage is resolved)",
@@ -7736,6 +7742,35 @@
         "NoDice": "= {sum}, so no dice"
       }
     },
+    "Bonus": {
+      "Section": "Bonuses",
+      "Add": "Add a bonus",
+      "Hint": "What this item adds to one kind of roll for whoever carries it, e.g. +2 dice to dodge, only in a fight. It shows in that roll's Conditions box by itself.",
+      "AppliesTo": "Applies to",
+      "When": "When",
+      "WhenAlways": "Always",
+      "WhenEquipped": "While equipped",
+      "WhenFight": "Only in a fight",
+      "CondLabel": "{item} ({applies})",
+      "CondHint": "From an item the character carries.",
+      "Applies": {
+        "all": "All rolls",
+        "initiative": "Initiative",
+        "attack": "Attacks",
+        "attack_melee": "Melee and brawl attacks",
+        "attack_ranged": "Ranged attacks",
+        "damage": "Damage",
+        "dodge": "Dodge",
+        "block": "Block",
+        "parry": "Parry",
+        "countermagick": "Countermagick",
+        "soak": "Soak",
+        "cast": "Casting magick",
+        "resist_status": "Resisting a status (drugs, poison, stun...)",
+        "resist_mind": "Resisting Mind magick",
+        "trait": "{name} rolls"
+      }
+    },
     "StMods": {
       "Duration": {
         "Next": "Next roll only",
@@ -8196,6 +8231,7 @@
       "DraftsOn": "Drafts first is on: you approve each step the AI takes in the co-GM window. Turn it off there to let it act at once.",
       "DraftsOff": "Drafts first is off: the AI acts at once. Turn it on in the co-GM window to approve each step.",
       "ReadAloud": "Read the AI's narration aloud to the table",
+      "ReadAloudOn": "Read-aloud is on: each narration uses voice credits (about a cent each). Untick the box above to turn it off.",
       "ReadAloudHint": "Each narration is spoken in the narrator voice on every connected computer as soon as it is written (your voice provider, a cent or so per passage). Start game turns this on; players can replay a passage with the play button on its card.",
       "Adventure": {
         "Title": "The adventure",

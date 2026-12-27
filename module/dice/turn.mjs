@@ -165,11 +165,11 @@ export async function useDefence(actor, type, { against = "", auto = false, abor
     }
     // The declared action is gone for this round: its turn will say so, and the co-GM's NPC tools refuse to act on it.
     if (game.combat?.started) await actor.setFlag("mta20", "aborted", { combat: game.combat.id, round: game.combat.round });
-    return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true, auto,
+    return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true, auto, ctx: { kind: "defence", defence: type },
       note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
   }
   const r = await game.mta20.rolls.rollTrait(actor, {
-    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true, auto,
+    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true, auto, ctx: { kind: "defence", defence: type },
     note: `${againstNote(against)}${t("MTA20.Turn.Note.Reserved", { n: dice })}`, hint: t("MTA20.Turn.DefenceHint")
   });
   if (!r) return null;
@@ -282,7 +282,7 @@ export function addDefence(actor, type) {
   return add(actor, {
     label: d.label, detail: [a.label, b.label].filter(Boolean).join(" + "), full, kind: "defence", defence: type,
     exec: ({ pool, willpower, note, auto = false }) => R.rollTrait(actor, {
-      first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: pool, direct: true, auto,
+      first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: pool, direct: true, auto, ctx: { kind: "defence", defence: type },
       forceWillpower: willpower, noWillpower: plan(actor).wpUsed && !willpower, note, hint: t("MTA20.Turn.DefenceHint")
     })
   });
@@ -399,7 +399,7 @@ export async function desperateDodge(actor, { against = "" } = {}) {
   const k = p.dodges;
   const d = defencesFor(actor).dodge;
   const r = await game.mta20.rolls.rollTrait(actor, {
-    first: d.first, second: d.second, difficulty: d.difficulty, direct: true,
+    first: d.first, second: d.second, difficulty: d.difficulty, direct: true, ctx: { kind: "defence", defence: "dodge" },
     title: t("MTA20.Turn.Desperate.Title", { n: k + 1 }), dice: -k, diceLabel: t("MTA20.Turn.Desperate.EarlierDodges"), noWillpower: p.wpUsed,
     note: `${againstNote(against)}${k ? t("MTA20.Turn.Desperate.NoteLess", { n: k }) : t("MTA20.Turn.Desperate.NoteFull")}`,
     hint: t("MTA20.Turn.DefenceHint")

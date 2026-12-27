@@ -5,6 +5,7 @@
 import { zonesOf, zoneSpot } from "../../zones/zones.mjs";
 import { findToken, cell, parseCell, npcOnly, draftList } from "./common.mjs";
 import { t } from "../../i18n.mjs";
+import { validApplies, appliesLabel } from "../../dice/bonuses.mjs";
 
 /* -------------------------------------------- */
 /*  Hands on the map (level 2 and up)           */
@@ -93,10 +94,10 @@ export const tools = {
     const sc = canvas.scene;
     if (!sc) throw new Error("No scene is open.");
     const clean = (Array.isArray(modifiers) ? modifiers : []).slice(0, 4).map(m => ({ id: foundry.utils.randomID(8), label: String(m.label ?? "").trim().slice(0, 60),
-      kind: m.kind === "dice" ? "dice" : "diff", value: Math.max(-3, Math.min(3, Math.round(Number(m.value) || 0))), duration: "scene", who: m.who === "pcs" ? "pcs" : "all" })).filter(m => m.label && m.value);
+      kind: m.kind === "dice" ? "dice" : "diff", value: Math.max(-3, Math.min(3, Math.round(Number(m.value) || 0))), duration: "scene", who: m.who === "pcs" ? "pcs" : "all", applies: validApplies(m.applies) ?? "all" })).filter(m => m.label && m.value);
     const list = replace ? clean : [...(sc.getFlag("mta20", "stMods") ?? []), ...clean];
     await sc.setFlag("mta20", "stMods", list);
-    return { scene: sc.name, modifiers: list.map(m => `${m.label} ${m.value > 0 ? "+" : ""}${m.value} ${m.kind === "dice" ? "dice" : "difficulty"}`) };
+    return { scene: sc.name, modifiers: list.map(m => `${m.label} ${m.value > 0 ? "+" : ""}${m.value} ${m.kind === "dice" ? "dice" : "difficulty"}${(m.applies ?? "all") !== "all" ? ` (${m.applies} only)` : ""}`) };
   },
 
   /** The scene's background ambience on or off. */
@@ -163,8 +164,10 @@ export const checks = {
   show_token: ({ name, visible = true }) => t(visible ? "MTA20.CoGM.Title.Reveal" : "MTA20.CoGM.Title.Hide", { name: findToken(name).name }),
   set_lighting: ({ darkness }) => { const v = Number(darkness); if (!(v >= 0 && v <= 1)) throw new Error("Darkness is a number from 0 to 1."); return t("MTA20.CoGM.Title.Darkness", { n: Math.round(v * 100) }); },
   set_ambience: ({ on }) => t(on ? "MTA20.CoGM.Title.AmbienceOn" : "MTA20.CoGM.Title.AmbienceOff"),
-  set_roll_modifiers: ({ modifiers = [], replace = true }) => (Array.isArray(modifiers) && modifiers.length
-    ? t(replace ? "MTA20.CoGM.Title.SetMods" : "MTA20.CoGM.Title.AddMods", { list: modifiers.map(m => t(m.kind === "dice" ? "MTA20.CoGM.Title.ModDice" : "MTA20.CoGM.Title.ModDiff", { label: m.label, value: `${Number(m.value) > 0 ? "+" : ""}${m.value}` })).join(", ") }) : t("MTA20.CoGM.Title.ClearMods")),
+  set_roll_modifiers: ({ modifiers = [], replace = true }) => {
+    for (const m of Array.isArray(modifiers) ? modifiers : []) if (validApplies(m.applies) == null) throw new Error(`"${m.applies}" isn't a kind of roll: use all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind or trait:<name> (trait:perception).`);
+    return (Array.isArray(modifiers) && modifiers.length
+    ? t(replace ? "MTA20.CoGM.Title.SetMods" : "MTA20.CoGM.Title.AddMods", { list: modifiers.map(m => t(m.kind === "dice" ? "MTA20.CoGM.Title.ModDice" : "MTA20.CoGM.Title.ModDiff", { label: (validApplies(m.applies) ?? "all") !== "all" ? `${m.label} (${appliesLabel(validApplies(m.applies))})` : m.label, value: `${Number(m.value) > 0 ? "+" : ""}${m.value}` })).join(", ") }) : t("MTA20.CoGM.Title.ClearMods")); },
   start_combat: ({ tokens = [] } = {}) => { if (tokens.length) tokens.forEach(findToken); return tokens.length ? t("MTA20.CoGM.Title.StartCombat", { list: tokens.join(", ") }) : t("MTA20.CoGM.Title.StartCombatAll"); },
   next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.NextTurn"); },
   end_combat: () => { if (!game.combat && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.EndFight"); },

@@ -1938,6 +1938,64 @@ try {
             await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
           }
         });
+        await check("Bonuses: an item's bonus shows on the rolls it applies to only (dodge, a trait, soak, initiative), a Storyteller or co-GM scene modifier can be scoped, the item generator fills bonuses, an unarmed NPC improvises", async () => {
+          const Bn = await import("/systems/mta20/module/dice/bonuses.mjs"), SM = await import("/systems/mta20/module/dice/st-mods.mjs"), CB = await import("/systems/mta20/module/dice/combat.mjs");
+          const [charm] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Ghost-step Charm", type: "gear", system: { bonuses: [
+            { applies: "dodge", kind: "dice", value: 2, when: "always" }, { applies: "trait:perception", kind: "diff", value: -1, when: "always" }, { applies: "soak", kind: "dice", value: 2, when: "always" }, { applies: "initiative", kind: "dice", value: 2, when: "always" }] } }]);
+          const mods0 = foundry.utils.deepClone(mage.getFlag("mta20", "stMods") ?? []);
+          let toks = [];
+          try {
+            const has = (ctx, re) => Bn.itemBonuses(mage, ctx).some(r => re.test(r.label));
+            must(has({ kind: "defence", defence: "dodge" }, /Ghost-step/) && !has({ kind: "attack", weapon: "melee" }, /Ghost-step.*Dodge/), "the dodge bonus is on the wrong rolls");
+            must(Bn.itemBonuses(mage, { kind: "trait", traits: ["attribute.perception", "ability.alertness"] }).some(r => r.kind === "diff" && r.value === -1)
+              && !Bn.itemBonuses(mage, { kind: "trait", traits: ["attribute.wits"] }).some(r => r.kind === "diff"), "the Perception bonus");
+            // A real dodge roll shows it in its card.
+            dice([9, 9, 9, 9, 9, 9, 9, 9]); await game.mta20.rolls.rollTrait(mage, { first: "attribute.dexterity", second: "ability.athletics", difficulty: 6, auto: true, direct: true, ctx: { kind: "defence", defence: "dodge" } }); await sleep(400);
+            must(/Ghost-step/.test(text(lastMsg())), `the dodge card has no charm line: ${text(lastMsg()).slice(0, 200)}`);
+            // Soak gets its dice (no Conditions box: in the pool and its breakdown).
+            const ex = await Bn.extraFor(mage, { kind: "soak" });
+            must(ex.dice === 2 && ex.parts.some(p => /Ghost-step/.test(p.label)), `soak extra: ${JSON.stringify(ex)}`);
+            // A Storyteller modifier scoped to dodge: only on dodges.
+            await mage.setFlag("mta20", "stMods", [...mods0, { id: "smkScope", label: "Smoke wary", kind: "dice", value: 1, duration: "always", applies: "dodge" }]);
+            must(SM.storytellerConditions(mage, { kind: "defence", defence: "dodge" }).some(r => r.stId === "smkScope") && !SM.storytellerConditions(mage, { kind: "trait", traits: ["attribute.wits"] }).some(r => r.stId === "smkScope")
+              && !SM.storytellerConditions(mage, null).some(r => r.stId === "smkScope"), "the scoped Storyteller modifier");
+            // Initiative: the charm's +2 and a Storyteller modifier for initiative add to the rating; nothing else does.
+            const baseIni = mage.system.initiative.rating;
+            must(mage.getRollData().initiative.rating === baseIni + 2, `initiative with the charm: ${mage.getRollData().initiative.rating} (base ${baseIni})`);
+            await mage.setFlag("mta20", "stMods", [...mods0, { id: "smkIni", label: "Smoke quick", kind: "dice", value: 1, duration: "always", applies: "initiative" }]);
+            must(mage.getRollData().initiative.rating === baseIni + 3, `the Storyteller initiative modifier: ${mage.getRollData().initiative.rating} (base ${baseIni}); rows ${JSON.stringify(SM.storytellerConditions(mage, { kind: "initiative" }).map(r => [r.label, r.applies, r.value]))}`);
+            await mage.setFlag("mta20", "stMods", mods0);
+            // The item generator: bonuses checked (a trait by name, a bad one dropped, values capped, not on rotes).
+            const IG = await import("/systems/mta20/module/apps/item-generator.mjs");
+            const gen = IG.itemFromAnswer({ type: "gear", name: "Smoke Lucky Coin", description: "x", bonuses: [{ applies: "initiative", trait: "", kind: "dice", value: 1, when: "fight" },
+              { applies: "trait", trait: "Perception", kind: "diff", value: -9, when: "always" }, { applies: "nonsense", trait: "", kind: "dice", value: 2, when: "always" }] });
+            must(JSON.stringify(gen.system.bonuses) === JSON.stringify([{ applies: "initiative", kind: "dice", value: 1, when: "fight" }, { applies: "trait:perception", kind: "diff", value: -3, when: "always" }]), `generated bonuses: ${JSON.stringify(gen.system.bonuses)}`);
+            must(!("bonuses" in IG.itemFromAnswer({ type: "rote", name: "R", description: "x", bonuses: [{ applies: "dodge", trait: "", kind: "dice", value: 1, when: "always" }] }).system), "a rote got bonuses");
+            // An unarmed NPC: bare hands, or the object it grabs.
+            const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+            const [bare] = await Actor.implementation.createDocuments([{ name: "Smoke Unarmed NPC", type: "mortal" }]);
+            try {
+              toks = await place([bare, 0, 1300], [mage, 100, 1300]);
+              const bt = toks.find(x => x.actorId === bare.id), mt = toks.find(x => x.actorId === mage.id);
+              dice([9, 9]); const r1 = await B.TOOLS.npc_attack({ attacker: bt.name, target: mt.name }); await sleep(300);
+              dice([9, 9]); const r2 = await B.TOOLS.npc_attack({ attacker: bt.name, target: mt.name, improvised: "mop handle" }); await sleep(300);
+              must(/Bare hands/.test(r1.attack) && /mop handle/.test(r2.attack) && bt.actor.items.some(i => /mop handle/.test(i.name) && i.system.damage.base === 1), `improvised: ${r1.attack} / ${r2.attack}`);
+              // The co-GM's scene modifiers can be scoped too: a slick floor on Athletics only; a made-up kind is refused in the draft.
+              const MP = await import("/systems/mta20/module/apps/cogm-tools/map.mjs");
+              let bad = ""; try { MP.checks.set_roll_modifiers({ modifiers: [{ label: "x", value: 1, kind: "diff", who: "all", applies: "juggling" }] }); } catch (e) { bad = e.message; }
+              must(/isn't a kind of roll/.test(bad), `a bad applies was drafted: ${bad}`);
+              const scMods0 = foundry.utils.deepClone(canvas.scene.getFlag("mta20", "stMods") ?? []);
+              try {
+                await B.TOOLS.set_roll_modifiers({ modifiers: [{ label: "Smoke slick floor", value: 1, kind: "diff", who: "all", applies: "trait:athletics" }], replace: false }); await sleep(200);
+                const on = ctx => SM.storytellerConditions(mage, ctx).some(r => /Smoke slick floor/.test(r.label));
+                must(on({ kind: "trait", traits: ["attribute.dexterity", "ability.athletics"] }) && !on({ kind: "trait", traits: ["attribute.wits", "ability.alertness"] }), "the scoped scene modifier");
+              } finally { await canvas.scene.setFlag("mta20", "stMods", scMods0); }
+            } finally { await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); toks = []; await sleep(300); await bare.delete(); }
+          } finally {
+            await mage.setFlag("mta20", "stMods", mods0);
+            await charm.delete();
+          }
+        });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;
           try {

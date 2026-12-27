@@ -13,8 +13,11 @@ import { generateStructured, aiReady } from "../ai/providers.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { tokenZone } from "../zones/zones.mjs";
 import { t } from "../i18n.mjs";
+import { tierAllows } from "../tiers.mjs";
 
 const S = k => game.settings.get("mta20", k);
+/** Level 3 (the AI Game Master) narrates for the whole table: the Narrate button's prose goes to everyone then too. */
+const aiGm = () => { try { return Number(S("cogmLevel")) >= 3 && tierAllows("cogm"); } catch { return false; } };
 
 const INSTRUCTIONS = `# Task: narrate a roll for a Mage: The Ascension game
 You turn the mechanical record of one dice roll, or one exchange of blows or spells, into a short passage of story for the players.
@@ -52,10 +55,14 @@ function addSwitches(root) {
   sw.type = "button"; sw.className = "mta-prose-audience";
   sw.dataset.tooltip = t("MTA20.Narrate.AudienceTooltip");
   const render = () => {
-    const table = S("proseAudience") === "table";
-    sw.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> ${t("MTA20.Narrate.AudienceShownTo", { audience: `<i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> <b>${t(table ? "MTA20.Narrate.AudienceTable" : "MTA20.Narrate.AudienceGm")}</b>` })}`;
+    const ai = aiGm(), table = ai || S("proseAudience") === "table";
+    sw.innerHTML = `<i class="fa-solid fa-feather-pointed"></i> ${t("MTA20.Narrate.AudienceShownTo", { audience: `<i class="fa-solid ${table ? "fa-users" : "fa-user-secret"}"></i> <b>${t(ai ? "MTA20.Narrate.AudienceAiGm" : table ? "MTA20.Narrate.AudienceTable" : "MTA20.Narrate.AudienceGm")}</b>` })}`;
+    sw.dataset.tooltip = t(ai ? "MTA20.Narrate.AudienceAiGmTooltip" : "MTA20.Narrate.AudienceTooltip"); sw.disabled = ai;
   };
   sw.onclick = async () => { await game.settings.set("mta20", "proseAudience", S("proseAudience") === "table" ? "gm" : "table"); render(); };
+  // The co-GM's level changes what it shows (level 3: the table).
+  Hooks.on("updateSetting", st => { if (st.key === "mta20.cogmLevel" && sw.isConnected) render(); });
+  Hooks.on("clientSettingChanged", key => { if (key === "mta20.cogmLevel" && sw.isConnected) render(); });
   render();
   bar.append(sw);
   anchor.before(bar);
@@ -202,7 +209,7 @@ export async function narrate(message) {
     ? game.messages.contents.filter(m => m.id === ex || m.flags?.mta20?.exchange === ex).sort((a, b) => a.timestamp - b.timestamp)
     : [message];
   const actors = actorsIn(messages);
-  const gmOnly = S("proseAudience") !== "table" || secret(messages, actors);
+  const gmOnly = (!aiGm() && S("proseAudience") !== "table") || secret(messages, actors);
   const record = messages.map(m => [cardText(m), conditionNote(m)].filter(Boolean).join("\n  ")).join("\n");
   const placeholder = await ChatMessage.implementation.create({
     speaker: { alias: t("MTA20.Narrate.Speaker") },

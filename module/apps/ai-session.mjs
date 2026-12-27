@@ -124,7 +124,8 @@ export class AiSessionApp extends ApplicationV2 {
       <p class="mta-hint">${esc(t("MTA20.AiSession.Intro"))}</p>
       <h3>${esc(t("MTA20.AiSession.Ready"))}</h3><ul class="mta-ai-session-checks">${checks.map(check).join("")}</ul>
       <p class="mta-hint">${esc(t(drafts ? "MTA20.AiSession.DraftsOn" : "MTA20.AiSession.DraftsOff"))}</p>
-      ${voiceOk ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.AiSession.ReadAloudHint"))}"><input type="checkbox" data-read-aloud ${S("aiVoiceAuto", false) ? "checked" : ""}/> <span>${esc(t("MTA20.AiSession.ReadAloud"))}</span></label>` : ""}
+      ${voiceOk ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.AiSession.ReadAloudHint"))}"><input type="checkbox" data-read-aloud ${S("aiVoiceAuto", false) ? "checked" : ""}/> <span>${esc(t("MTA20.AiSession.ReadAloud"))}</span></label>
+        ${S("aiVoiceAuto", false) ? `<p class="mta-warn"><i class="fa-solid fa-coins"></i> ${esc(t("MTA20.AiSession.ReadAloudOn"))}</p>` : ""}` : ""}
       <h3>${esc(t("MTA20.AiSession.Adventure.Title"))}</h3>${advLine}
       <h3>${esc(t("MTA20.AiSession.Who"))}</h3>${who}${soloBlock}
       ${phaseNote}${this.busy ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.busy)}</p>` : ""}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}

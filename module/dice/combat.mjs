@@ -5,6 +5,7 @@
 import { MTA } from "../config.mjs";
 import { rollPool, messageOptions, poolBreakdown } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
+import { extraFor } from "./bonuses.mjs";
 import { rangeContext } from "../zones/overlay.mjs";
 import { FDE, num, formDialog, queued, boostOf, setBoost, clearBoost, appendToMessage, buttonsHtml, adjustRoll } from "./helpers.mjs";
 import { resolveTrait } from "./traits.mjs";
@@ -83,7 +84,7 @@ export async function rollAttack(actor, weapon, opts = {}) {
         const el = dialog.element;
         const update = () => showConditionTotal(el, readConditions(new (FDE())(el.querySelector("form")).object));
         mountConditions(el, autoConditions(actor, { attack: true, dex: (w.attribute || "dexterity") === "dexterity",
-          targets: opts.targets ?? [...game.user.targets].map(t => t.document) }), update, { attack: w.kind === "ranged" ? "ranged" : "melee" });
+          targets: opts.targets ?? [...game.user.targets].map(t => t.document), ctx: { kind: "attack", weapon: w.kind === "ranged" ? "ranged" : w.kind === "brawl" ? "brawl" : "melee", traits: [`attribute.${w.attribute || "dexterity"}`, `ability.${w.ability || "melee"}`] } }), update, { attack: w.kind === "ranged" ? "ranged" : "melee" });
         el.addEventListener("change", update); el.addEventListener("input", update); update();
       } });
   if (!form) return null;
@@ -97,7 +98,8 @@ export async function rollAttack(actor, weapon, opts = {}) {
   // the Storyteller's modifiers.
   if (opts.form && form.wounds && penalty) { cond.dice += penalty; cond.parts.push({ label: t("MTA20.Combat.Note.Wounds"), value: penalty }); cond.notes.push(t("MTA20.Combat.Note.WoundsN", { n: penalty })); }
   if (opts.form && !opts.form.noAutoConditions) {
-    const autos = autoConditions(actor, { attack: true, dex: (w.attribute || "dexterity") === "dexterity", targets: opts.targets ?? [...game.user.targets].map(x => x.document) })
+    const autos = autoConditions(actor, { attack: true, dex: (w.attribute || "dexterity") === "dexterity", targets: opts.targets ?? [...game.user.targets].map(x => x.document),
+      ctx: { kind: "attack", weapon: w.kind === "ranged" ? "ranged" : w.kind === "brawl" ? "brawl" : "melee", traits: [`attribute.${w.attribute || "dexterity"}`, `ability.${w.ability || "melee"}`] } })
       .filter(c => c.auto && !c.off && c.id !== "wounds" && c.value);
     for (const c of autos) {
       if (c.kind === "dice") { cond.dice += c.value; cond.parts.push({ label: c.label, value: c.value }); } else cond.diff += c.value;
@@ -261,7 +263,11 @@ export function damagePool(actor, weapon, attackSuccesses, called = 0) {
 export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA20.Combat.Damage.DefaultLabel"), targets = [], auto = 0, breakdown = "", exchange = "", direct = false, onHit = "" }) {
   const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
   const source = actor?.name && !label.startsWith(actor.name) ? t("MTA20.Combat.Damage.Source", { name: actor.name, label }) : label;
-  const adj = direct ? { pool, difficulty: 6, auto, needed: 1, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Damage.Title", { label }), pool, auto, breakdown, button: "MTA20.Combat.Damage.RollButton",
+  // Items and Storyteller modifiers that add to damage: their dice in the pool, named in the breakdown.
+  const ex = actor ? await extraFor(actor, { kind: "damage" }) : { dice: 0, diff: 0, parts: [] };
+  if (ex.dice) { pool = Math.max(0, pool + ex.dice); breakdown = [breakdown, ...ex.parts.map(p => `${p.label} ${p.value > 0 ? "+" : ""}${p.value}`)].filter(Boolean).join(" + "); }
+  const dmgDiff = Math.max(2, 6 + ex.diff);
+  const adj = direct ? { pool, difficulty: dmgDiff, auto, needed: 1, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Damage.Title", { label }), pool, auto, breakdown, difficulty: dmgDiff, button: "MTA20.Combat.Damage.RollButton",
     hint: t(who ? "MTA20.Combat.Damage.HintTo" : "MTA20.Combat.Damage.Hint", { type: MTA.damageTypes[type] ?? type, who }) });
   if (!adj) return null;
   if (adj.pool !== pool) breakdown = `${breakdown ? breakdown + " → " : ""}${t("MTA20.Combat.Damage.AdjustedTo", { n: adj.pool })}`;
@@ -325,16 +331,20 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     const spiritSoak = rage && actor.type === "mage";
     const sph = spiritSoak ? (actor.system.spheres?.spirit?.value ?? 0) : 0;
     const partsFor = psychic ? [{ label: t("MTA20.Combat.Soak.WillpowerPsychic"), value: actor.system.willpower?.value ?? 0 }] : spiritSoak ? [sph ? { label: t("MTA20.Combat.Soak.SpiritSphere"), value: sph } : { label: t("MTA20.Combat.Soak.AreteAvatar"), value: actor.system.effectiveArete ?? actor.system.arete ?? 0 }] : soakParts(actor, type);
-    const base = spiritSoak || psychic ? partsFor[0].value : soakPool(actor, type);
+    // Items and Storyteller modifiers that add to soak (a shield, a hardened coat): their dice in the pool, by name.
+    const ex = await extraFor(actor, { kind: "soak" });
+    const partsAll = [...partsFor, ...ex.parts];
+    const base = Math.max(0, (spiritSoak || psychic ? partsFor[0].value : soakPool(actor, type)) + ex.dice);
+    const soakDiff = Math.max(2, (spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6) + ex.diff);
     // The adjust window opens even with no soak dice, so an ad hoc effect (a ward, Life magick) can still add some.
     // direct: no adjust window (the co-GM soaking for an NPC): the pool and difficulty as they stand.
-    const adj = direct ? { pool: base, difficulty: spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6, auto: 0, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Soak.Label"), pool: base, breakdown: poolBreakdown(partsFor, base), button: "MTA20.Combat.Soak.Label",
-      difficulty: spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6,
+    const adj = direct ? { pool: base, difficulty: soakDiff, auto: 0, note: "" } : await adjustRoll({ actor, label: t("MTA20.Combat.Soak.Label"), pool: base, breakdown: poolBreakdown(partsAll, base), button: "MTA20.Combat.Soak.Label",
+      difficulty: soakDiff,
       hint: t(source ? "MTA20.Combat.Soak.HintFrom" : "MTA20.Combat.Soak.Hint", { amount, type: word, source }) });
     if (!adj) return null;
     const pool = adj.pool;
     if (pool > 0 || adj.auto > 0) {
-      const parts = [...partsFor, pool !== base ? { label: t("MTA20.Combat.Part.Adjusted"), value: pool - base } : null].filter(Boolean);
+      const parts = [...partsAll, pool !== base ? { label: t("MTA20.Combat.Part.Adjusted"), value: pool - base } : null].filter(Boolean);
       const r = await rollPool({ actor, title: t("MTA20.Combat.Soak.Label"), subtitle: `${t(source ? "MTA20.Combat.Soak.SubtitleFrom" : "MTA20.Combat.Soak.Subtitle", { pool, amount, type: word, source })}${adj.note ? ` · ${adj.note}` : ""}`, kind: "soak", pool,
         difficulty: adj.difficulty, ignoreOnes: true, autoSuccesses: adj.auto, parts, flags: exchange ? { exchange } : {} });
       soaked = r.successes;

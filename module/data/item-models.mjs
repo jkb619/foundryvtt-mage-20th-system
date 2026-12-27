@@ -9,6 +9,8 @@ const bool = (initial = false) => new F.BooleanField({ initial });
 /** description: the general rules text; detail: what this item is for this particular character (who the Ally is, what the Resources are). */
 /** sound: the item's own sound (a file in the Data folder), played when it's used, cast, fired or soaks a blow; empty = the usual one. */
 /** syrinscape / syrinscapeName: a Syrinscape sound effect ("e:<id>") from the Storyteller's library, played instead when the table uses Syrinscape. */
+/** Bonuses an item gives one kind of roll (dice/bonuses.mjs): what to, how much (dice or difficulty), and when. */
+const bonuses = () => new F.ArrayField(new F.SchemaField({ applies: str("all"), kind: str("dice"), value: int(1, -10, 10), when: str("always") }));
 const base = () => ({ description: html(), source: str(), detail: str(), sound: str(), syrinscape: str(), syrinscapeName: str() });
 const sphereLevels = () => {
   const s = {};
@@ -56,6 +58,7 @@ export class WeaponData extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
       ...base(),
+      bonuses: bonuses(),
       kind: str("melee"),
       attribute: str("dexterity"),
       ability: str("melee"),
@@ -116,7 +119,8 @@ export class CueData extends foundry.abstract.TypeDataModel {
 }
 
 export class ArmorData extends foundry.abstract.TypeDataModel {
-  static defineSchema() { return { ...base(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
+  static defineSchema() { return { ...base(),
+      bonuses: bonuses(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
       soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }),
       // A status the armour causes, on its wearer when struck or on whoever strikes it in melee (status-resist.mjs),
       // and what it protects against: a way in (breathed in, touch...) and how much easier that's resisted.
@@ -128,6 +132,7 @@ export class WonderData extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     return {
       ...base(),
+      bonuses: bonuses(),
       kind: str("talisman"),
       rating: int(1, 0, 10),
       arete: int(0, 0, 10),
@@ -173,7 +178,8 @@ export class GearData extends foundry.abstract.TypeDataModel {
    * and how hard (status-resist.mjs), and how it gets in (a note for the Storyteller).
    */
   static defineSchema() {
-    return { ...base(), quantity: int(1, 0, 9999),
+    return { ...base(),
+      bonuses: bonuses(), quantity: int(1, 0, 9999),
       status: str(), statusResist: str("attribute.stamina"), statusDiff: int(7, 2, 10), delivery: str(),
       // Protective equipment (a gas mask, a hazmat suit): a way in it guards against, and by how much.
       protects: str(), protectBy: int(2, 0, 5) };

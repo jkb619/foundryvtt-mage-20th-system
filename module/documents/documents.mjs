@@ -1,6 +1,8 @@
 import { MTA } from "../config.mjs";
 import * as XP from "../rules/experience.mjs";
 import { t } from "../i18n.mjs";
+import { initiativeBonus } from "../dice/bonuses.mjs";
+import { storytellerConditions } from "../dice/st-mods.mjs";
 
 export class MtaActor extends Actor {
   /** The Create Actor dialog: Sorcerers only with M20 Sorcerer in the PDF library. */
@@ -16,8 +18,11 @@ export class MtaActor extends Actor {
   }
 
   getRollData() {
-    const data = super.getRollData();
-    data.initiative = this.system.initiative ?? { rating: 0 };
+    const data = { ...super.getRollData() };   // (a copy: Foundry hands back this.system itself, and the bonus mustn't stick to it)
+    const base = this.system.initiative ?? { rating: 0 };
+    // Items and Storyteller modifiers for initiative ("+1 initiative from the ghost-step charm") add to the rating.
+    const bonus = initiativeBonus(this, storytellerConditions(this, { kind: "initiative" }));
+    data.initiative = { ...base, rating: (base.rating ?? 0) + bonus.total, bonus: bonus.total };
     return data;
   }
 

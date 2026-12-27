@@ -7,6 +7,7 @@ import { isVictorian, sceneTerritory, TERRITORIES, victorianResonance } from "..
 import { aiReady } from "../ai/providers.mjs";
 import { rollPool, messageOptions, overTenExtra } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
+import { itemBonuses } from "./bonuses.mjs";
 import { rangeContext } from "../zones/overlay.mjs";
 import { FDE, num, setting, formDialog, queued, inFight, boostOf, setBoost, clearBoost, appendToMessage, adjustRoll } from "./helpers.mjs";
 import { doRating } from "../rules/do.mjs";
@@ -266,7 +267,7 @@ export async function resistMind(b) {
     if (wp < 1) return ui.notifications.warn(t("MTA20.Cast.Resist.NoWillpower", { name: target.name }));
     await target.update({ "system.willpower.value": wp - 1 });
   }
-  const r = await rollTrait(target, { first: "willpower", difficulty: 6, title: t("MTA20.Cast.Resist.Title"), direct: true, noConditions: true,
+  const r = await rollTrait(target, { first: "willpower", difficulty: 6, title: t("MTA20.Cast.Resist.Title"), direct: true, noConditions: true, ctx: { kind: "resistMind" },
     note: t(sleeper ? "MTA20.Cast.Resist.NoteSleeper" : "MTA20.Cast.Resist.Note", { label: b.label }), hint: t("MTA20.Cast.Resist.Hint") });
   if (!r) return;
   const hits = num(b.successes), blocked = r.botch || r.outcome !== "success" ? 0 : r.successes, left = Math.max(0, hits - blocked);
@@ -485,7 +486,7 @@ export async function castMagick(actor, opts = {}) {
     const spheres = wonder ? wonder.system.spheres : rote ? rote.system.spheres : (o.spheres ?? {});
     for (const k of MTA.spheres) f[`sphere.${k}`] = num(spheres?.[k]);
     if (o.noInstruments) f["mod.noFocus"] = true;
-    [...storytellerConditions(actor), ...magickConditions(actor)].filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
+    [...storytellerConditions(actor, { kind: "cast" }), ...itemBonuses(actor, { kind: "cast" }), ...magickConditions(actor)].filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
       Object.assign(f, { [`cond.${i}.on`]: true, [`cond.${i}.value`]: c.value, [`cond.${i}.kind`]: c.kind, [`cond.${i}.label`]: c.label, ...(c.stId ? { [`cond.${i}.st`]: c.stId } : {}) });
     });
     return f;
@@ -605,7 +606,7 @@ export async function castMagick(actor, opts = {}) {
       // Editing the description forgets the translated name (and its summary).
       el.querySelector("[name=effect]")?.addEventListener("input", () => { picked = null; showPicked(el); });
       if (picked && !rote) showPicked(el);
-      mountConditions(el, [...storytellerConditions(actor), ...magickConditions(actor)], update);
+      mountConditions(el, [...storytellerConditions(actor, { kind: "cast" }), ...itemBonuses(actor, { kind: "cast" }), ...magickConditions(actor)], update);
       const fastBox = el.querySelector("[name=fastCast]");
       const noFast = () => { if (fastBox && (el.querySelector("[name=violencePractice]")?.checked || el.querySelector("[name=focusWeapon]")?.value)) fastBox.checked = false; };
       el.querySelector("[name=violencePractice]")?.addEventListener("change", noFast);

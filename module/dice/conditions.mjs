@@ -12,6 +12,7 @@
  * apply), and can add conditions of their own.
  */
 import { storytellerConditions, storytellerPrefix } from "./st-mods.mjs";
+import { itemBonuses } from "./bonuses.mjs";
 import { t } from "../i18n.mjs";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
@@ -155,9 +156,11 @@ export function alwaysConditions(actor) {
  * The rows found automatically for an actor's roll: the shared place a roll's difficulty and dice are set for that
  * actor (the trait roll window, dice/traits.mjs, and the attack window, dice/combat.mjs, both start from it).
  */
-export function autoConditions(actor, { attack = false, dex = null, targets = [] } = {}) {
-  // The Storyteller's own modifiers for this character or scene come first, then what weighs on every roll.
-  const out = [...storytellerConditions(actor), ...alwaysConditions(actor)];
+export function autoConditions(actor, { attack = false, dex = null, targets = [], ctx = null } = {}) {
+  // The Storyteller's own modifiers for this character or scene come first (those scoped to another kind of roll
+  // left out), then the actor's items' bonuses for this roll, then what weighs on every roll.
+  const roll = ctx ?? (attack ? { kind: "attack" } : null);
+  const out = [...storytellerConditions(actor, roll), ...itemBonuses(actor, roll), ...alwaysConditions(actor)];
   // Armour slows Dexterity rolls (M20 p. 416): ticked when a Dexterity trait is in the roll.
   const armour = actor.items?.filter(i => i.type === "armor" && i.system.equipped && i.system.penalty > 0) ?? [];
   const ap = armour.reduce((t, i) => t + i.system.penalty, 0);

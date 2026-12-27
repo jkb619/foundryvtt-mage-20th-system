@@ -14,6 +14,7 @@ import { AiSettingsApp } from "../ai/settings.mjs";
 import { eraArt } from "../era.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
+import { APPLIES, WHEN, validApplies } from "../dice/bonuses.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -49,6 +50,7 @@ Vehicles (M20 pp. 458-462): cls cycle, car, truck, military, aircraft, boat or o
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
 Traits: value in points or dots; category physical, mental, social, supernatural or other.
+bonuses: for a weapon, armour, Wonder or gear whose description gives a plain bonus to one kind of roll (a charm that adds 2 dice to dodge, goggles that take 1 off Perception difficulty in the dark, a lucky coin worth +1 initiative), up to three, each with applies (all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind, or trait with the trait's name in trait), kind dice or diff (negative diff makes it easier), value -3 to 3, and when: always, equipped (only while carried ready) or fight (only in a fight). Leave it empty when the item's own numbers already say it (a weapon's damage, armour's rating, a Wonder's Spheres) and for anything that's a magickal Effect rather than a steady bonus; a Wonder's bonus is the steady help it gives, not its Effects.
 description: what it looks like, where it came from and how it works in play, in two or three short paragraphs of original prose. image_prompt: one sentence describing a picture of the item alone on a dark background (for a trait or rote, a symbol of it), no text or lettering.`;
 
 const sphereObj = { type: "object", additionalProperties: false, required: MTA.spheres, properties: Object.fromEntries(MTA.spheres.map(k => [k, { type: "integer" }])) };
@@ -70,7 +72,8 @@ export const ITEM_SCHEMA = obj({
   ritual: obj({ path: S, level: I, time: S, boost: enm(["rank", "successes", "unique"]), successes: I, difficulty: I, effect: S }),
   path: obj({ ability: S, practice: S, aspects: { type: "array", items: enm(Object.keys(MTA.sorcerer.aspects)) }, levels: { type: "array", items: S }, failure: S, spells: B, wp_per_level: B }),
   phenomenon: obj({ levels: { type: "array", items: S }, botch: S, mental: B }),
-  tool: obj({ kind: enm(["tool", "artifact", "lesser", "potion", "creation"]), rating: I, effect: S, dice: I, difficulty: I, uses: I })
+  tool: obj({ kind: enm(["tool", "artifact", "lesser", "potion", "creation"]), rating: I, effect: S, dice: I, difficulty: I, uses: I }),
+  bonuses: { type: "array", items: obj({ applies: enm([...APPLIES, "trait"]), trait: S, kind: enm(["dice", "diff"]), value: I, when: enm(WHEN) }) }
 });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
@@ -113,6 +116,10 @@ export function itemFromAnswer(d, { source = t("MTA20.ItemGenerator.Source") } =
     case "tool": Object.assign(base.system, { kind: ["tool", "artifact", "lesser", "potion", "creation"].includes(to.kind) ? to.kind : "tool", rating: clamp(to.rating, 0, 10), effect: to.effect ?? "",
       dice: clamp(to.dice, -10, 10), difficulty: clamp(to.difficulty, -5, 5), uses: to.kind === "potion" ? clamp(to.uses || 1, 1, 99) : 0 }); break;
   }
+  // Item bonuses ("+2 dice to dodge"): checked, at most three, only on the types that carry them.
+  if (["weapon", "armor", "wonder", "gear"].includes(type)) base.system.bonuses = (Array.isArray(d.bonuses) ? d.bonuses : []).map(b => ({
+    applies: validApplies(b?.applies === "trait" ? `trait:${b.trait ?? ""}` : b?.applies), kind: b?.kind === "diff" ? "diff" : "dice", value: clamp(b?.value, -3, 3), when: WHEN.includes(b?.when) ? b.when : "always"
+  })).filter(b => b.applies && b.value).slice(0, 3);
   return base;
 }
 

@@ -3,6 +3,7 @@
  * extended actions, resisted rolls and teamwork, trying again, and the Willpower roll.
  */
 import { MTA } from "../config.mjs";
+import { itemBonuses } from "./bonuses.mjs";
 import { rollPool, messageOptions } from "./pool.mjs";
 import * as Turn from "./turn.mjs";
 import { FDE, num, formDialog, queued, inFight, boostOf, setBoost, clearBoost, appendToMessage } from "./helpers.mjs";
@@ -127,6 +128,8 @@ export async function rollTrait(actor, preset = {}) {
   // Wound penalties don't touch Arete rolls (M20 p. 406), a Wonder's own Arete included (a gadget's countermagick).
   const isArete = k => k === "arete" || (k?.startsWith?.("item.") && actor.items.get(k.slice(5))?.type === "wonder");
   const areteRoll = isArete(preset.first) || isArete(preset.second);
+  // What kind of roll this is, for bonuses scoped to one (a defence, a resistance, or the traits rolled).
+  const rollCtx = { ...(preset.ctx ?? { kind: preset.defence ? "defence" : "trait", defence: preset.defence }), traits: [preset.first, preset.second].filter(Boolean) };
   const noWounds = list => areteRoll ? list.filter(c => !c.wounds) : list;
   const penalty = areteRoll ? 0 : actor.system.woundPenalty ?? 0;
   const data = {
@@ -148,7 +151,7 @@ export async function rollTrait(actor, preset = {}) {
   const autoForm = () => {
     const f = { first: preset.first ?? "", second: preset.second ?? "", difficulty: data.difficulty, needed: data.needed, dice: 0, specialty: !!hasSpec, willpower: false };
     const dex = preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity";
-    noWounds(preset.noConditions ? alwaysConditions(actor) : [...autoConditions(actor, { dex }), ...(preset.extraConds ?? [])]).filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
+    noWounds(preset.noConditions ? [...alwaysConditions(actor), ...(preset.ctx ? itemBonuses(actor, rollCtx) : [])] : [...autoConditions(actor, { dex, ctx: rollCtx }), ...(preset.extraConds ?? [])]).filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
       Object.assign(f, { [`cond.${i}.on`]: true, [`cond.${i}.value`]: c.value, [`cond.${i}.kind`]: c.kind, [`cond.${i}.label`]: c.label, ...(c.wounds ? { [`cond.${i}.wounds`]: true } : {}), ...(c.stId ? { [`cond.${i}.st`]: c.stId } : {}) });
     });
     return f;
@@ -183,7 +186,7 @@ export async function rollTrait(actor, preset = {}) {
         const line = el.querySelector("[data-preview=spec]");
         line.innerHTML = specs.length ? t("MTA20.Roll.Spec.List", { list: specs.join(" · ") }) : t("MTA20.Roll.Spec.None");
       };
-      mountConditions(el, noWounds(preset.noConditions ? alwaysConditions(actor) : [...autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity" }), ...(preset.extraConds ?? [])]), update);
+      mountConditions(el, noWounds(preset.noConditions ? [...alwaysConditions(actor), ...(preset.ctx ? itemBonuses(actor, rollCtx) : [])] : [...autoConditions(actor, { dex: preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity", ctx: rollCtx }), ...(preset.extraConds ?? [])]), update);
       el.querySelector(".mta-cond-list")?.addEventListener("click", ev => { const r = ev.target.closest?.(".mta-cond[data-dex]"); if (r && ev.target.type === "checkbox") r.dataset.touched = "1"; });
       el.addEventListener("change", update);
       el.addEventListener("input", update);

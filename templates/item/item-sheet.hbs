@@ -207,6 +207,21 @@
           {{#if system.syrinscape}}{{#if editable}}<a class="mta-btn small" data-action="soundSyrClear" data-tooltip="{{localize 'MTA20.ItemSound.SyrClear'}}" aria-label="{{localize 'MTA20.ItemSound.SyrClear'}}" role="button" tabindex="0"><i class="fa-solid fa-xmark"></i></a>{{/if}}{{/if}}
         </div>{{/if}}
       {{/if}}
+      {{#if bonusable}}
+      <div class="wide mta-item-bonuses"><span>{{localize "MTA20.Bonus.Section"}}</span>
+        {{#each bonusRows}}
+        <div class="mta-bonus-row">
+          <select name="system.bonuses.{{this.i}}.applies" aria-label="{{localize 'MTA20.Bonus.AppliesTo'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusApplies selected=this.applies}}</select>
+          <input type="number" name="system.bonuses.{{this.i}}.value" value="{{this.value}}" min="-10" max="10" aria-label="{{localize 'MTA20.StMods.App.Amount'}}" {{#unless ../editable}}disabled{{/unless}}/>
+          <select name="system.bonuses.{{this.i}}.kind" aria-label="{{localize 'MTA20.StMods.App.Changes'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusKinds selected=this.kind}}</select>
+          <select name="system.bonuses.{{this.i}}.when" aria-label="{{localize 'MTA20.Bonus.When'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusWhen selected=this.when}}</select>
+          {{#if ../editable}}<a class="mta-btn small" data-action="removeBonus" data-index="{{this.i}}" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}" role="button" tabindex="0"><i class="fa-solid fa-xmark"></i></a>{{/if}}
+        </div>
+        {{/each}}
+        {{#if editable}}<a class="mta-btn small" data-action="addBonus" role="button" tabindex="0"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Bonus.Add"}}</a>{{/if}}
+        <small class="mta-hint">{{localize "MTA20.Bonus.Hint"}}</small>
+      </div>
+      {{/if}}
       {{#if showDetail}}<label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Details"}}</span><textarea name="system.detail" rows="2" placeholder="{{detailHint}}">{{system.detail}}</textarea></label>{{/if}}
       <label class="wide"><span>{{localize "MTA20.ItemSheet.Field.Source"}}</span><input type="text" name="system.source" value="{{system.source}}" placeholder="{{localize 'MTA20.ItemSheet.Placeholder.Source'}}"/></label>
     </div>

@@ -11,6 +11,7 @@
  * Open the window with the scales button in the Token tools, or "/mod" in chat.
  */
 import { t } from "../i18n.mjs";
+import { matches, appliesChoices, appliesLabel } from "./bonuses.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const KEY = "stMods";
@@ -24,15 +25,16 @@ const fmt = m => t(m.kind === "dice" ? (Math.abs(m.value) === 1 ? "MTA20.Conditi
 export const storytellerPrefix = () => t("MTA20.StMods.CondLabel", { label: "" }).trimEnd();
 
 /** The Storyteller's modifiers that apply to this actor's rolls now, as rows for the Conditions box. */
-export function storytellerConditions(actor) {
+export function storytellerConditions(actor, ctx = null) {
   const token = actor?.getActiveTokens?.()[0]?.document ?? null;
   const scene = token?.parent ?? canvas?.scene ?? null;
   const own = actorMods(actor).map(m => ({ ...m, where: "actor" }));
   // Scene-wide: everyone on the scene, or only player characters.
   const pc = actor?.hasPlayerOwner;
   const wide = (token ? sceneMods(scene) : []).filter(m => m.who !== "pcs" || pc).map(m => ({ ...m, where: "scene" }));
-  return [...own, ...wide].map(m => ({
-    id: `st:${m.id}`, stId: m.id, label: t("MTA20.StMods.CondLabel", { label: m.label }), kind: m.kind, value: m.value, auto: true, storyteller: true,
+  // A modifier scoped to one kind of roll (dodge, Perception...) only shows on those.
+  return [...own, ...wide].filter(m => matches(m.applies ?? "all", ctx)).map(m => ({
+    id: `st:${m.id}`, stId: m.id, label: t("MTA20.StMods.CondLabel", { label: m.label }), kind: m.kind, value: m.value, auto: true, storyteller: true, applies: m.applies ?? "all",
     hint: t(m.where === "scene" ? "MTA20.StMods.CondHintScene" : "MTA20.StMods.CondHint", { duration: DURATIONS[m.duration] ?? "" })
   }));
 }
@@ -46,9 +48,9 @@ export async function useUpStorytellerMods(actor, stIds = []) {
 }
 
 /** Add a modifier to actors or to a scene. */
-export async function addStorytellerMod({ target = "selected", label, kind = "dice", value = -1, duration = "scene" }) {
+export async function addStorytellerMod({ target = "selected", label, kind = "dice", value = -1, duration = "scene", applies = "all" }) {
   if (!game.user.isGM) return ui.notifications.warn(t("MTA20.StMods.Warn.GMOnlyAdd"));
-  const mod = { id: foundry.utils.randomID(8), label: String(label || t("MTA20.StMods.DefaultLabel")).slice(0, 80), kind, value: Number(value) || 0, duration, sceneId: canvas.scene?.id ?? null };
+  const mod = { id: foundry.utils.randomID(8), label: String(label || t("MTA20.StMods.DefaultLabel")).slice(0, 80), kind, value: Number(value) || 0, duration, sceneId: canvas.scene?.id ?? null, applies: String(applies || "all") };
   if (!mod.value) return ui.notifications.warn(t("MTA20.StMods.Warn.NoAmount"));
   if (target === "scene" || target === "scenePcs") {
     if (!canvas.scene) return ui.notifications.warn(t("MTA20.StMods.Warn.NoScene"));
@@ -114,10 +116,13 @@ export class StorytellerModsApp extends ApplicationV2 {
           <option value="pcs">${t("MTA20.StMods.Target.Pcs")}</option></select></label>
         <label>${t("MTA20.StMods.App.For")} <select name="duration">${Object.entries(DURATIONS).map(([k, v]) => `<option value="${k}" ${k === "scene" ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       </div>
+      <div class="mta-form-row">
+        <label class="grow">${t("MTA20.Bonus.AppliesTo")} <select name="applies">${appliesChoices().map(c => `<option value="${c.value}">${esc(c.label)}</option>`).join("")}</select></label>
+      </div>
       <p class="mta-hint">${t("MTA20.StMods.App.AmountHint")}</p>
       <footer class="form-footer"><button type="submit" class="mta-btn"><i class="fa-solid fa-plus"></i> ${t("MTA20.StMods.App.AddButton")}</button></footer>
       <h3>${t("MTA20.StMods.App.InPlay")}</h3>
-      ${rows.length ? `<ul class="mta-st-list">${rows.map(r => `<li><b>${esc(r.m.label)}</b> ${fmt(r.m)} <small>${esc(r.who)} · ${DURATIONS[r.m.duration] ?? ""}</small>
+      ${rows.length ? `<ul class="mta-st-list">${rows.map(r => `<li><b>${esc(r.m.label)}</b> ${fmt(r.m)} <small>${esc(appliesLabel(r.m.applies ?? "all"))} · ${esc(r.who)} · ${DURATIONS[r.m.duration] ?? ""}</small>
         <a data-action="remove" data-where="${r.where}" data-doc="${r.doc}" data-mod="${r.m.id}" data-tooltip="${t("MTA20.Common.Remove")}"><i class="fa-solid fa-xmark"></i></a></li>`).join("")}</ul>`
         : `<p class="mta-hint">${t("MTA20.StMods.App.NoneInPlay")}</p>`}`;
     return div;
@@ -127,7 +132,7 @@ export class StorytellerModsApp extends ApplicationV2 {
 
   static async #onAdd(event, form) {
     const f = new foundry.applications.ux.FormDataExtended(form).object;
-    const names = await addStorytellerMod({ target: f.target, label: f.label, kind: f.kind, value: f.value, duration: f.duration });
+    const names = await addStorytellerMod({ target: f.target, label: f.label, kind: f.kind, value: f.value, duration: f.duration, applies: f.applies });
     if (names) ui.notifications.info(t("MTA20.StMods.Added", { label: f.label, names: names.join(", ") }));
     this.render();
   }

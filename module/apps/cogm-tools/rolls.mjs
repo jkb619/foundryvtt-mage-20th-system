@@ -77,6 +77,21 @@ function attacksOf(actor) {
   return out;
 }
 
+/**
+ * An NPC with nothing to fight with (or that grabs something from the scene): bare hands (Brawl, Strength bashing), or
+ * an improvised object used like a club (Melee, Strength +1 bashing). Kept on the NPC as a weapon item, so later turns
+ * and the Storyteller see it.
+ */
+async function improvisedAttack(actor, object = "") {
+  const obj = String(object ?? "").trim().slice(0, 40);
+  const name = obj ? t("MTA20.CoGM.Improvised.Name", { object: obj }) : t("MTA20.CoGM.Improvised.BareHands");
+  let w = actor.items.find(i => i.type === "weapon" && i.name === name);
+  if (!w) [w] = await actor.createEmbeddedDocuments("Item", [{ name, type: "weapon", flags: { mta20: { improvised: true } }, system: obj
+    ? { kind: "melee", ability: "melee", attribute: "dexterity", difficulty: 6, damage: { base: 1, strength: true, type: "bashing" }, equipped: true }
+    : { kind: "brawl", ability: "brawl", attribute: "dexterity", difficulty: 6, damage: { base: 0, strength: true, type: "bashing" }, equipped: true } }]);
+  return { name: w.name, weapon: w };
+}
+
 function pickAttack(actor, name) {
   const all = attacksOf(actor);
   if (!all.length) throw new Error(`${actor.name} has no weapons or natural attacks. Use roll_for_npc instead.`);
@@ -125,11 +140,12 @@ export const tools = {
   },
 
   /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */
-  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, shooter_cover = "none", dice = 0, mode = "single" }) {
+  async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, shooter_cover = "none", dice = 0, mode = "single", improvised = "" }) {
     const atk = findToken(attacker);
     npcOnly(atk, "attacking"); notStunned(atk, "attacking"); notAborted(atk, "attacking");
     const tgt = findToken(target);
-    const a = pickAttack(atk.actor, attack);
+    // Nothing to fight with, or something grabbed from the scene: bare hands, or the object used like a club.
+    const a = String(improvised ?? "").trim() || !attacksOf(atk.actor).length ? await improvisedAttack(atk.actor, improvised) : pickAttack(atk.actor, attack);
     // Holding a defence this turn too: the attack goes through the turn tray, so the dice split (npc-actions.mjs).
     const { planned } = await import("./npc-actions.mjs");
     const r = await planned(atk.actor, o => rollAttack(atk.actor, a.weapon, { ...o, targets: [tgt], form: { called: Number(called_shot) || 0, cover: Number(cover) || 0, shooterId: ["flat", "moving", "wall", "head"].includes(shooter_cover) ? shooter_cover : "none", dice: Math.min(Math.max(Math.round(Number(dice) || 0), -10), 10),
@@ -166,6 +182,6 @@ export const tools = {
 export const checks = {
   request_roll: args => { const r = prepareRoll(args); fightRollGuard(r.actor, r.chosen); return t(r.bonus ? "MTA20.CoGM.Title.RequestRollDice" : "MTA20.CoGM.Title.RequestRoll", { name: r.actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
   roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return t(r.bonus ? "MTA20.CoGM.Title.NpcRollDice" : "MTA20.CoGM.Title.NpcRoll", { name: actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
-  npc_attack: ({ attacker, target, attack, dice = 0, mode = "single" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); notAborted(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${pickAttack(atk.actor, attack).name}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
+  npc_attack: ({ attacker, target, attack, dice = 0, mode = "single", improvised = "" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); notAborted(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${String(improvised ?? "").trim() ? t("MTA20.CoGM.Improvised.Name", { object: String(improvised).trim().slice(0, 40) }) : attacksOf(atk.actor).length ? pickAttack(atk.actor, attack).name : t("MTA20.CoGM.Improvised.BareHands")}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
   roll_damage: ({ attacker }) => { const tok = findToken(attacker); npcOnly(tok, "rolling their damage"); return t("MTA20.CoGM.Title.RollDamage", { name: tok.name }); },
 };

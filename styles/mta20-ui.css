@@ -409,3 +409,10 @@ body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-hea
 .directory-item .mta-item-sound-btn:hover, .directory-item .mta-item-sound-btn:focus-visible { opacity: 1; }
 .directory-item .mta-item-sound-btn.disabled:not(.has) { display: none; }
 .mta20 .mta-item-sound { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Item bonuses (item sheet): one row per bonus, what it applies to first. */
+.mta20 .mta-item-bonuses { display: flex; flex-direction: column; gap: 4px; }
+.mta20 .mta-item-bonuses .mta-bonus-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mta20 .mta-item-bonuses .mta-bonus-row select:first-child { flex: 1 1 100%; min-width: 0; }
+.mta20 .mta-item-bonuses .mta-bonus-row select:not(:first-child) { flex: 1 1 6em; min-width: 0; }
+.mta20 .mta-item-bonuses .mta-bonus-row input[type=number] { width: 4em; flex: 0 0 auto; }

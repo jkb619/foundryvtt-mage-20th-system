@@ -23,6 +23,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       use: MtaItemSheet.#onUse,
       toChat: MtaItemSheet.#onChat,
       deleteItem: MtaItemSheet.#onDelete,
+      addBonus: MtaItemSheet.#onAddBonus, removeBonus: MtaItemSheet.#onRemoveBonus,
       exportPdf: MtaItemSheet.#onExportPdf,
       describe: MtaItemSheet.#onDescribe,
       soundPlay: MtaItemSheet.#onSound, soundPick: MtaItemSheet.#onSound, soundMake: MtaItemSheet.#onSound, soundClear: MtaItemSheet.#onSound, soundSyr: MtaItemSheet.#onSound, soundSyrClear: MtaItemSheet.#onSound,
@@ -114,6 +115,15 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       ctx.ranks = await Promise.all((s.ranks ?? []).map(async r => ({ ...r, enriched: await TE.enrichHTML(r.html, { relativeTo: item }) })));
     }
     for (const t of ["ability", "background", "merit", "flaw", "rote", "weapon", "armor", "wonder", "sphere", "power", "gear", "affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument", "path", "ritual", "phenomenon", "society", "tool", "vehicle"]) ctx[`is_${t}`] = item.type === t;
+    // Bonuses the item gives one kind of roll (dice/bonuses.mjs).
+    ctx.bonusable = ["weapon", "armor", "wonder", "gear"].includes(item.type);
+    if (ctx.bonusable) {
+      const B = await import("../dice/bonuses.mjs");
+      ctx.bonusRows = (s.bonuses ?? []).map((b, i) => ({ ...b, i }));
+      ctx.bonusApplies = Object.fromEntries(B.appliesChoices().map(c => [c.value, c.label]));
+      ctx.bonusKinds = { dice: t("MTA20.StMods.App.KindDice"), diff: t("MTA20.StMods.App.KindDiff") };
+      ctx.bonusWhen = Object.fromEntries(B.WHEN.map(w => [w, t(`MTA20.Bonus.When${w[0].toUpperCase()}${w.slice(1)}`)]));
+    }
     if (item.type === "vehicle") {
       ctx.vehicleClasses = Object.fromEntries(Object.entries(MTA.vehicleClasses).map(([k, v]) => [k, v.label]));
       ctx.vehicleSkills = { drive: t("MTA20.ItemSheet.VehicleSkill.drive"), pilot: t("MTA20.ItemSheet.VehicleSkill.pilot"), jetpack: t("MTA20.ItemSheet.VehicleSkill.jetpack"), helmsman: t("MTA20.ItemSheet.VehicleSkill.helmsman") };
@@ -169,6 +179,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     return this.item.update({ [path]: value });
   }
   static #onUse() { return this.item.use(); }
+  static #onAddBonus() { return this.item.update({ "system.bonuses": [...(this.item.system.bonuses ?? []).map(b => ({ ...b })), { applies: "all", kind: "dice", value: 1, when: "always" }] }); }
+  static #onRemoveBonus(_e, el) { const i = Number(el.dataset.index); return this.item.update({ "system.bonuses": (this.item.system.bonuses ?? []).filter((_, k) => k !== i).map(b => ({ ...b })) }); }
   static async #onDescribe() { const D = await import("../ai/describe.mjs"); return D.describeItem(this.item); }
   /** Vehicle buttons: ram or crash, damage, the exploding tank, repairs. */
   static async #onVehicle(event, target) {

@@ -63,11 +63,13 @@ const DECIDE = `You choose one non-player character's action in a Mage: The Asce
 Choose at most one held defence (dodge, or countermagick if it can) and one action: attack (a weapon), use_item (a Wonder or gear),
 cast (a mage only), flee (leave the fight), or wait. Pick a target by its exact name: a player character still in the fight and in sight
 for an attack; an ally for a healing item. Play the character true to its agenda in the story notes; fleeing is right when the agenda says so.
+With no weapon (or when it suits the moment), it can grab something from this scene and swing it: name the object in
+"improvised" (a mop handle, a fire extinguisher); with no weapon and nothing named, it fights bare-handed.
 "say" is one short line the character speaks, or empty.`;
-const DECIDE_SCHEMA = { type: "object", additionalProperties: false, required: ["hold", "action", "target", "weapon", "mode", "called_shot", "shooter_cover", "item", "heal", "spheres", "effect", "style", "say", "intent"],
+const DECIDE_SCHEMA = { type: "object", additionalProperties: false, required: ["hold", "action", "target", "weapon", "improvised", "mode", "called_shot", "shooter_cover", "item", "heal", "spheres", "effect", "style", "say", "intent"],
   properties: {
     hold: { type: "string", enum: ["none", "dodge", "countermagick"] }, action: { type: "string", enum: ["attack", "use_item", "cast", "flee", "wait"] },
-    target: { type: "string" }, weapon: { type: "string" }, mode: { type: "string", enum: ["single", "burst", "auto", "spray"] },
+    target: { type: "string" }, weapon: { type: "string" }, improvised: { type: "string", description: "An object from the scene to swing, or empty." }, mode: { type: "string", enum: ["single", "burst", "auto", "spray"] },
     called_shot: { type: "integer", minimum: 0, maximum: 3 }, shooter_cover: { type: "string", enum: ["none", "flat", "moving", "wall", "head"] },
     item: { type: "string" }, heal: { type: "boolean" }, spheres: { type: "string", description: "For cast: e.g. forces:2,prime:1" },
     effect: { type: "string" }, style: { type: "string", enum: ["coincidental", "vulgar"] }, say: { type: "string" }, intent: { type: "string", description: "A few words: what it means to do." } } };
@@ -104,6 +106,8 @@ function validate(d, combat, cb) {
   if (d?.action === "attack" || d?.action === "cast" || d?.action === "use_item") {
     const tg = byName(d.target) && isPC(byName(d.target).actor) ? byName(d.target) : foes[0];
     const w = weapons.find(i => i.name.toLowerCase() === String(d.weapon ?? "").toLowerCase()) ?? weapons.find(i => i.system.kind === "ranged") ?? weapons[0];
+    const grab = String(d.improvised ?? "").trim().slice(0, 40);
+    if (tg && (grab || !w)) return { ...out, action: "attack", target: tg.name, weapon: "", improvised: grab, mode: "single", called_shot: 0, shooter_cover: "none" };
     if (tg) return { ...out, action: "attack", target: tg.name, weapon: w?.name ?? "", mode: w?.system.kind === "ranged" ? (d.mode ?? "single") : "single",
       called_shot: Math.max(0, Math.min(3, Number(d.called_shot) || 0)), shooter_cover: w?.system.kind === "ranged" ? (d.shooter_cover ?? "none") : "none" };
   }
@@ -164,7 +168,7 @@ async function npcTurn(combat, cb) {
   if (c.action === "attack") {
     const n0 = game.messages.size;
     let ok = true;
-    await T.npc_attack({ attacker: name, target: c.target, attack: c.weapon, mode: c.mode, called_shot: c.called_shot, shooter_cover: c.shooter_cover })
+    await T.npc_attack({ attacker: name, target: c.target, attack: c.weapon, mode: c.mode, called_shot: c.called_shot, shooter_cover: c.shooter_cover, improvised: c.improvised ?? "" })
       .catch(async err => { ok = false; console.warn("mta20 | director: attack", err.message); });
     if (!ok) return;
     const atk = msgsSince(n0).find(m => m.getFlag("mta20", "kind") === "attack");
@@ -228,7 +232,7 @@ Use ONLY the facts listed (they are the system's cards). Never add a hit, a miss
 (fire, lightning) or an effect that the facts don't show; describe magick as the facts and the rote describe it. A status means only
 what the facts say it does. Don't decide what the player characters feel or do next.
 The "Now" list says who is in which state (wounded, stunned, sedated, down): never give one person's state to another, and
-a penalty named on someone's roll is theirs. Stay in the scene named; don't move the action anywhere else.
+a penalty named on someone's roll is theirs. Stay in the scene given, but don't name the place in every passage: the players know where they are.
 Never use game terms: no successes, dice, rolls, difficulty, actions or turns, levels, soak, Paradox, Spheres (Forces, Life...),
 fast-casting, called shots, "vulgar" or "coincidental". Show them as what happens in the fiction: a wound that bites, armour that
 takes the force, a working that goes wrong.`;

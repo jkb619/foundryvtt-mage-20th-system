@@ -62,7 +62,7 @@ const chasePlan = { title: "Through the Night Market", setting: "Wet streets and
 const vehicleItem = { type: "vehicle", name: "Mock Courier Van", description: "A tired courier van.", image_prompt: "a van",
   weapon: { kind: "melee", attribute: "dexterity", ability: "melee", difficulty: 6, damage: 0, adds_strength: false, damage_type: "lethal", range: 0, rate: 0, clip: 0, conceal: "" },
   armor: { rating: 0, penalty: 0, soaks: "lethal" }, wonder: { kind: "talisman", rating: 0, arete: 0, counters: true, spheres: Object.fromEntries(["correspondence", "entropy", "forces", "life", "matter", "mind", "prime", "spirit", "time"].map(k => [k, 0])), quintessence: 0, technocratic: false, vulgar: false },
-  gear: { quantity: 0 }, vehicle: { cls: "truck", skill: "drive", safe: "60", max: "110", maneuver: 5, crew: 1, passengers: 2, durability: 4, sides: 0, structure: 7, exposed: false, weapons: "" } };
+  bonuses: [], gear: { quantity: 0 }, vehicle: { cls: "truck", skill: "drive", safe: "60", max: "110", maneuver: 5, crew: 1, passengers: 2, durability: 4, sides: 0, structure: 7, exposed: false, weapons: "" } };
 
 function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
@@ -72,7 +72,7 @@ function answerFor(schema, hint = "") {
   if ("paragraphs" in p && "picture" in p && "form" in p) return { name: "The Lantern House", form: "a shuttered lighthouse keeper's cottage", location: "a windy spit of land above the harbour", paragraphs: ["Salt crusts the shutters, and the lamp room above still turns on nights nobody climbs the stairs.", "The cellar holds a library in oilcloth, and the tide brings visitors the wards don't always like."], picture: "A weathered keeper's cottage under a dark lighthouse on a stormy spit of rock, a single warm window." };
   if ("paragraphs" in p) return { paragraphs: ["A battered brass lighter, warm to the touch even in the cold.", "It catches on the first strike, every time, and the flame leans toward whoever is lying."] };
   // The combat director: an NPC's turn (attack the first player character it finds, with its first weapon), an abort-dodge (no).
-  if ("hold" in p && "action" in p && "intent" in p) return { hold: "none", action: "attack", target: "", weapon: "", mode: "single", called_shot: 0, shooter_cover: "none", item: "", heal: false, spheres: "", effect: "", style: "coincidental", say: "Hold it right there.", intent: "shoot the nearest one" };
+  if ("hold" in p && "action" in p && "intent" in p) return { hold: "none", action: "attack", target: "", weapon: "", improvised: "", mode: "single", called_shot: 0, shooter_cover: "none", item: "", heal: false, spheres: "", effect: "", style: "coincidental", say: "Hold it right there.", intent: "shoot the nearest one" };
   if ("dodge" in p && Object.keys(p).length === 1) return { dodge: false };
   if ("narration" in p) return { narration: "You step out of the rain into a hum of dryers. The fluorescent tubes buzz and stutter, and every machine is turning, though no one is here." };
   if ("spoken" in p) return { spoken: "Midnight at the Suds. Every dryer is turning, and not one of them has clothes inside." };
