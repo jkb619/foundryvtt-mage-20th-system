@@ -547,7 +547,7 @@ export const PAGES = {
     links: ["item-sheet", "cues"]
   },
   films: {
-    title: "Film kits", group: "create", gm: true, tier: "ai", needs: "text", keys: "film kit video maker kling seedance higgsfield trailer episode reference",
+    title: "Film kits", group: "create", gm: true, tier: "ai", needs: "text", keys: "film kit video maker higgsfield seedance custom trailer episode reference",
     purpose: "A shot list for an AI video maker, from a fight or an adventure, with reference kits for its people and places. Foundry stops at the kit: you build the film in the video maker.",
     steps: [
       "At the end of a fight, press Make a film of this fight; or right-click an adventure's folder → Make a film kit.",

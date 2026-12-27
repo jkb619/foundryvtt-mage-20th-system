@@ -1,5 +1,5 @@
 /**
- * Films from play (Storyteller): a "film kit" for an AI video maker (Kling, Dreamina / Seedance, Higgsfield or a custom one; see filmProfile), written into
+ * Films from play (Storyteller): a "film kit" for an AI video maker (Higgsfield, another or a custom one; see filmProfile), written into
  * the world's own folder: Data/worlds/<world>/mta20-films/.
  *
  *  - Reference kits (kits/<name>/), made once and reused: four views of a character, item or place drawn from its own
@@ -42,27 +42,26 @@ export const filmRoot = () => `worlds/${game.world.id}/mta20-films`;
  *  - voice: "bind" (a voice profile bound to the character), "attach" (each shot's spoken lines attached as audio) or
  *    "none" (the maker makes no sound: the lines are laid over the take in an editor).
  *  - promptMax: the prompt box's character limit (0: none); lengths: the clip lengths it offers ("5,10", "4-15", "" any).
- * Kling: Elements of 4 images (1 main + 3) with a bound 5-30 s voice, up to 7 a generation, 2500-character prompts.
- * Dreamina / Seedance 2.0: up to 12 reference files, 4-15 s. Higgsfield: limits differ by model; set for Seedance there. "custom" is the world setting "filmCustom".
+ * Higgsfield: limits differ by model; set for Seedance there (up to 12 reference files). "other": loose files for any maker.
+ * "custom" is the world setting "filmCustom" (it can also lay a kit out as elements with bound voices).
+ * (A world set to the old Kling or Dreamina / Seedance profile moves to Higgsfield at ready.)
  */
 /** The setting's choices (keys; Foundry localizes them). */
-export const MAKERS = Object.fromEntries(["kling", "seedance", "higgsfield", "other", "custom"].map(k => [k, `MTA20.Settings.filmMaker.Choices.${k}`]));
+export const MAKERS = Object.fromEntries(["higgsfield", "other", "custom"].map(k => [k, `MTA20.Settings.filmMaker.Choices.${k}`]));
 const PROFILES = {
-  kling: { label: "Kling", grouping: "elements", maxRefs: 9, views: 4, voice: "bind", nameMax: 20, promptMax: 2500, lengths: "3-30", clipMax: 30, clipShots: 2, clipLines: "spoken", get notes() { return t("MTA20.Film.Maker.Notes.kling"); } },
-  seedance: { label: "Dreamina / Seedance", grouping: "files", maxRefs: 12, views: 4, voice: "attach", promptMax: 0, lengths: "4-15", clipMax: 15, clipShots: 2, notes: "" },
   higgsfield: { label: "Higgsfield", grouping: "files", maxRefs: 12, views: 4, voice: "attach", promptMax: 0, lengths: "4-15", clipMax: 30, clipShots: 2, get notes() { return t("MTA20.Film.Maker.Notes.higgsfield"); } },
   other: { get label() { return t("MTA20.Film.Maker.Yours"); }, grouping: "files", maxRefs: 8, views: 4, voice: "attach", promptMax: 0, lengths: "", notes: "" }
 };
 export const CUSTOM_DEFAULT = { label: "My video maker", grouping: "files", maxRefs: 4, views: 2, voice: "attach", promptMax: 1500, lengths: "5,10", clipMax: 0, clipShots: 2, notes: "" };
-const maker = () => { try { return game.settings.get("mta20", "filmMaker") || "kling"; } catch { return "kling"; } };
+const maker = () => { try { return game.settings.get("mta20", "filmMaker") || "higgsfield"; } catch { return "higgsfield"; } };
 /** A profile, its values checked (a custom one can hold anything). */
 export function filmProfile(key = maker()) {
   let raw = PROFILES[key];
   if (key === "custom") { try { raw = { ...CUSTOM_DEFAULT, ...(game.settings.get("mta20", "filmCustom") ?? {}) }; } catch { raw = CUSTOM_DEFAULT; } }
-  raw ??= PROFILES.kling;
+  raw ??= PROFILES.higgsfield;
   const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   return {
-    key: PROFILES[key] || key === "custom" ? key : "kling",
+    key: PROFILES[key] || key === "custom" ? key : "higgsfield",
     label: String(raw.label ?? "").trim() || t("MTA20.Film.Maker.Yours"),
     grouping: raw.grouping === "elements" ? "elements" : "files",
     maxRefs: int(raw.maxRefs, 1, 50, 4), views: int(raw.views, 1, 4, 4), clipMax: int(raw.clipMax, 0, 120, 0), clipShots: int(raw.clipShots, 1, 10, 2), clipLines: raw.clipLines === "edit" ? "edit" : "spoken",
@@ -81,7 +80,7 @@ export function snapLength(seconds, lengths) {
 }
 /** A subject's Element id, the same in every prompt and in the video maker's library: char_sera_quill_v1, loc_midnight_suds_v1. */
 export function elementId(name, kind = "person") {
-  // Short enough for any maker's name box (Kling's takes 20): a quoted nickname if there is one ("Pip"), else the name,
+  // Short enough for any maker's name box (20 characters is a common limit): a quoted nickname if there is one ("Pip"), else the name,
   // else its first and last words, else cut.
   const pre = kind === "place" ? "loc" : kind === "item" ? "prop" : "char", room = 20 - pre.length - 4;
   const nick = String(name ?? "").match(/["“]([^"”]+)["”]/)?.[1];
@@ -248,7 +247,7 @@ export async function makeKit(doc, { look = baseLook(), voices = true, onStep = 
       try { const { blob, ext } = await speak(line, { provider: p?.provider, voice: p?.voice, notes: p?.notes, speed: p?.speed, feature: "Films" }); voiceFiles.push(await saveFile(dir, `voice-${i + 1}.${ext}`, blob)); }
       catch (err) { console.warn("mta20 | film voice sample", err); break; }
     }
-    // One longer clip (the lines read together) for makers that learn a voice from 5-30 seconds (Kling's voice binding).
+    // One longer clip (the lines read together) for makers that learn a voice from 5-30 seconds (a voice bound to a saved character).
     if (voiceFiles.length) {
       onStep(t("MTA20.Film.Step.VoiceProfile", { name: doc.name }));
       try { const { blob, ext } = await speak(d.sample_lines.slice(0, 6).join(" … "), { provider: p?.provider, voice: p?.voice, notes: p?.notes, speed: p?.speed, feature: "Films" }); voiceFiles.push(await saveFile(dir, `voice-profile.${ext}`, blob)); }
@@ -427,7 +426,7 @@ function shotPrompt(s, { look, local, placeKit, placeName, prof }) {
 
 /**
  * A character's kit from before voice profiles (1.8.97 and earlier) has the six samples but no voice-profile clip, the
- * one Kling binds: speak the samples (from voice.txt) as one clip in their game voice and add it to the kit.
+ * one a maker binds to a saved character: speak the samples (from voice.txt) as one clip in their game voice and add it to the kit.
  */
 export async function ensureVoiceProfile(doc, k, { onStep = () => {} } = {}) {
   if (k?.kind !== "person" || !k.voices?.length || k.voices.some(p => /voice-profile/.test(p)) || !anyVoiceReady()) return k;
@@ -476,7 +475,7 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
   const prof = filmProfile();
   const copy = async (k, name) => {
     const out = [];
-    // As PNG: lossless, and every video maker takes it (Kling, for one, refuses WebP).
+    // As PNG: lossless, and every video maker takes it (some refuse WebP).
     for (const p of k.images.slice(0, prof.views)) { onStep(t("MTA20.Film.Step.Copying", { name })); out.push(await saveFile(`${dir}/subjects/${slug(name)}`, p.split("/").pop().replace(/\.\w+$/, ".png"), await asPng(await (await fetch(p)).blob()), "image/png")); }
     for (const p of k.voices ?? []) out.push(await saveFile(`${dir}/voices/${slug(name)}`, p.split("/").pop(), await (await fetch(p)).blob()));
     await saveFile(`${dir}/subjects/${slug(name)}`, "prompt.txt", `Element id: ${elementId(name, k.kind)}\n\n${k.prompt}\n\n${lookText(look)}`);
@@ -515,7 +514,7 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
       startNote(), promptHead(prompt, prof), prompt, "§",
       t("MTA20.Film.Kit.Attach"),
       prof.grouping === "elements"
-        ? `${t("MTA20.Film.Kit.ElementsShot", { n: elements.length, max: prof.maxRefs, where: prof.key === "kling" ? "Kling (Assets → Element)" : prof.label })}\n${elements.join("\n") || none}`
+        ? `${t("MTA20.Film.Kit.ElementsShot", { n: elements.length, max: prof.maxRefs, where: prof.label })}\n${elements.join("\n") || none}`
         : `${t("MTA20.Film.Kit.RefsShot", { n: refs.length, max: prof.maxRefs })}\n${refs.map(p => `  ${rel(p)}`).join("\n") || none}`,
       audio.length ? `${audioHead}\n${audio.map(p => `  ${rel(p)}`).join("\n")}` : "", "§",
       t("MTA20.Film.Kit.Notes"),
@@ -780,12 +779,11 @@ const promptHead = (prompt, prof) => prof.promptMax ? t("MTA20.Film.Kit.PromptHe
 /** README.txt for the kit, in the profile's terms. */
 function readmeFor(prof, title, n) {
   const R = (k, d) => t(`MTA20.Film.Readme.${k}`, d);
-  const kling = prof.key === "kling";
   const views = prof.views === 1 ? R("ViewsOne") : R("ViewsN", { n: prof.views });
   const lengths = prof.lengths ? R("Lengths", { label: prof.label, lengths: prof.lengths }) : R("LengthsAny");
   const prompt = prof.promptMax ? R("PromptMax", { label: prof.label, max: prof.promptMax }) : R("PromptFull");
   const voice = {
-    bind: R(kling ? "Voice.bindKling" : "Voice.bind"),
+    bind: R("Voice.bind"),
     lipsync: R("Voice.lipsync", { label: prof.label }),
     attach: R("Voice.attach"),
     none: R("Voice.none", { label: prof.label })
@@ -794,24 +792,24 @@ function readmeFor(prof, title, n) {
 `;
   const lines = prof.voice === "none" ? "edit" : prof.clipLines;
   const clips = prof.clipMax ? `
-${R("Clips.Intro", { max: prof.clipMax })} ${prof.grouping === "elements" ? R("Clips.Elements") : R("Clips.Files")} ${R("Clips.Then")}${lines === "spoken" ? ` ${R("Clips.Spoken")}` : ""}${lines === "edit" ? ` ${R(kling ? "Clips.EditKling" : "Clips.Edit")}` : ""}
+${R("Clips.Intro", { max: prof.clipMax })} ${prof.grouping === "elements" ? R("Clips.Elements") : R("Clips.Files")} ${R("Clips.Then")}${lines === "spoken" ? ` ${R("Clips.Spoken")}` : ""}${lines === "edit" ? ` ${R("Clips.Edit")}` : ""}
 ` : "";
   const tail = ` ${R("Tail", { views })}${prof.notes ? `\n\n${R("NotesFor", { label: prof.label })}\n${prof.notes}` : ""}
 `;
   if (prof.grouping === "elements") return `${head}${clips}
-${kling ? R("El.OnceKling") : R("El.Once", { label: prof.label })}
+${R("El.Once", { label: prof.label })}
  1. ${R("El.Step1")}
  2. ${R(prof.views > 1 ? "El.Step2Many" : "El.Step2One", { views })}
  3. ${voice}
 
 ${R("El.Then")}
- 4. ${R(kling ? "El.Step4Kling" : "El.Step4", { max: prof.maxRefs })}
+ 4. ${R("El.Step4", { max: prof.maxRefs })}
  5. ${R("Paste", { prompt })}
  6. ${R("Generate", { lengths })}
  7.${tail}`;
   return `${head}${clips}
-${prof.key === "seedance" ? R("Files.HowSeedance") : R("Files.How", { label: prof.label })}
- 1. ${R(prof.key === "seedance" ? "Files.Step1Seedance" : "Files.Step1")}
+${R("Files.How", { label: prof.label })}
+ 1. ${R("Files.Step1")}
  2. ${R("Files.Step2", { max: prof.maxRefs })}
  3. ${voice}
  4. ${R("Paste", { prompt })}
@@ -895,11 +893,18 @@ export async function filmDialog(fight) {
   finally { try { note?.remove?.(); ui.notifications.remove?.(note); } catch { /* gone */ } }
 }
 
+/** The Kling and Dreamina / Seedance profiles are gone: a world set to either moves to Higgsfield (which runs Seedance with
+ *  the same file layout); a maker that saves characters as elements can still be set up as Custom. */
+export async function migrateFilmMaker() {
+  if (["kling", "seedance"].includes(game.settings.get("mta20", "filmMaker"))) await game.settings.set("mta20", "filmMaker", "higgsfield");
+}
+
 export function registerFilm() {
   game.settings.register("mta20", "filmMaker", {
     name: "MTA20.Settings.filmMaker.Name", hint: "MTA20.Settings.filmMaker.Hint",
-    scope: "world", config: true, type: String, default: "kling", choices: MAKERS
+    scope: "world", config: true, type: String, default: "higgsfield", choices: MAKERS
   });
+  Hooks.once("ready", () => { if (game.user === game.users.activeGM) migrateFilmMaker(); });
   game.settings.register("mta20", "filmStyle", {
     name: "MTA20.Settings.filmStyle.Name", hint: "MTA20.Settings.filmStyle.Hint",
     scope: "world", config: true, type: String, default: "noir", choices: FILM_STYLES

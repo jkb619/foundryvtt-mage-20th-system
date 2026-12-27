@@ -781,10 +781,8 @@
       },
       "filmMaker": {
         "Name": "Los kits de película son para",
-        "Hint": "El generador de vídeo para el que se preparan los kits de película: Kling (cada personaje, objeto y lugar es un Elemento con una voz vinculada; los planos nombran los Elementos), Dreamina / Seedance (los planos enumeran hasta 12 archivos de referencia), Higgsfield (lo mismo, con sus notas), otro generador de vídeo (archivos sueltos) o Personalizado (configúralo en Generador de vídeo personalizado).",
+        "Hint": "El generador de vídeo para el que se preparan los kits de película: Higgsfield (los planos enumeran hasta 12 archivos de referencia, preparado para Seedance), otro generador de vídeo (archivos sueltos) o Personalizado (configúralo en Generador de vídeo personalizado).",
         "Choices": {
-          "kling": "Kling (Elementos)",
-          "seedance": "Dreamina / Seedance",
           "higgsfield": "Higgsfield",
           "other": "Otro generador de vídeo",
           "custom": "Personalizado (Configurar → Generador de vídeo personalizado)"
@@ -3474,7 +3472,6 @@
       "Maker": {
         "Yours": "tu generador de vídeo",
         "Notes": {
-          "kling": "Los Elements necesitan el modo de referencia Omni de Kling (Kling 4.0): de 3 a 30 segundos, varios planos con cortes secos en un solo prompt (los archivos de clips/), 720p el más barato. Escribe @ en el prompt y elige cada Element que indica el clip. Kling 4.5 hace hasta 45 segundos con un modo borrador a 480p, pero solo a partir de un primer y un último fotograma (sin Elements): para él, crea primero la imagen del FOTOGRAMA INICIAL del clip y úsala como primer fotograma.",
           "higgsfield": "Higgsfield ofrece varios modelos de vídeo, y cada uno tiene sus propios límites; estos van bien con Seedance (admite muchas más referencias, nombradas en el prompt con @: escribe @ y elige el archivo). Un modelo con menos referencias toma las primeras de la lista. Para un primer plano de alguien hablando, Intone (un personaje que habla, hasta 30 s de voz) puede usar el audio del plano."
         }
       },
@@ -3568,7 +3565,6 @@
         "PromptMax": "El bloque PROMPT cabe en la casilla de {max} caracteres de {label} (se quitaron primero los detalles menos necesarios; están en NOTAS).",
         "PromptFull": "El bloque PROMPT contiene el plano entero, con la línea \"Mundo y estética\" que mantiene todos los planos en el mismo mundo.",
         "Voice": {
-          "bindKling": "Para un personaje, vincula su voz: en Create Element, bajo las imágenes, + Voices → Upload voices/<name>/voice-profile.mp3 (unos 20 segundos de su voz de juego; Kling admite MP3 o WAV de hasta 60 segundos); los clips más cortos voice-1…6 también están ahí. Si la voz de una toma sigue desviándose, su Lip Sync con el audio de la frase del plano recupera la voz de juego.",
           "bind": "Para un personaje, vincula su voz: voices/<name>/voice-profile.mp3 (unos 20 segundos de su voz de juego); los clips más cortos voice-1…6 también están ahí. Si la voz de una toma sigue desviándose, su Lip Sync con el audio de la frase del plano recupera la voz de juego.",
           "lipsync": "{label} pone voz a las frases por sí mismo a partir del prompt. Para la voz de juego propia del personaje, pasa la toma por su Lip Sync con el audio de la frase de ese plano (indicado en el plano); o convierte al personaje en un Element de vídeo a partir de element-video.txt, cuyo sonido lleva la voz. voices/<name>/ contiene su voice-profile.mp3 y seis muestras.",
           "attach": "Si el plano indica audio, adjúntalo: son las frases dichas en ese plano, con las voces de los personajes (y la voz en off del narrador). voices/<name>/ tiene muestras de cada voz, para herramientas que aprenden una voz a partir de muestras.",
@@ -3577,31 +3573,26 @@
         "Head": "{title}: un kit de película para {label}\n\nCreado por el sistema Mage: The Ascension 20th para Foundry VTT. {n} planos, cada uno un archivo en shots/: PROMPT (pégalo), ADJUNTAR (lo que va con él), NOTAS.\n\nLos prompts son un punto de partida, no una película terminada. La historia, la pelea y sus momentos, quién está dónde y cada frase ya están escritos; las decisiones creativas son tuyas. Cuenta con editar cada prompt a tu gusto (un movimiento de cámara, el ritmo, cómo se ve la magia, un momento que el generador no deja de hacer mal) y con hacer unas cuantas tomas. Lo que creas una vez y conservas: los sujetos (caras y lugares) y las voces, reutilizados en cada película.",
         "Clips": {
           "Intro": "O varios planos en una sola generación: cada archivo de clips/ une planos consecutivos en un único prompt de hasta {max} segundos, con cada plano cronometrado y un corte seco entre ellos.",
-          "Elements": "Con Elements no hay hueco para el primer fotograma (la referencia Omni de Kling admite Elements, imágenes, un vídeo y voces como referencias), así que el prompt de FOTOGRAMA INICIAL al final del archivo es opcional: una imagen de apertura que puedes crear y añadir como referencia de imagen, o usar como primer fotograma en un modo que lo admita (allí sin Elements).",
+          "Elements": "Con Elements no hay hueco para el primer fotograma, así que el prompt de FOTOGRAMA INICIAL al final del archivo es opcional: una imagen de apertura que puedes crear y añadir como referencia de imagen, o usar como primer fotograma en un modo que lo admita (allí sin Elements).",
           "Files": "Crea primero la imagen del FOTOGRAMA INICIAL del clip (su prompt está al final del archivo) y dásela solo como primer fotograma, sin fotograma final: una imagen que le dice al generador quién está, dónde y cómo está iluminado.",
           "Then": "Después adjunta lo que indica el clip, pega su PROMPT y ajusta su duración.",
           "Spoken": "El generador dice él mismo las frases de cada clip, lo que puede salir muy bien o mal (dichas dos veces, reformuladas o con una palabra inventada): el clip indica cada frase con la voz del juego y el segundo en que empieza, así que, donde la voz de una toma salga mal, silénciala ahí y superpón la frase del juego en un editor.",
-          "Edit": "Nadie habla en un clip: los generadores dicen las frases de forma poco fiable (dos veces o reformuladas), así que el clip indica el audio de cada frase del kit con el segundo en que empieza; superponlos a la toma en un editor y cada frase se dice una vez, palabra por palabra, con la voz del juego.",
-          "EditKling": "Nadie habla en un clip: los generadores dicen las frases de forma poco fiable (dos veces o reformuladas), así que el clip indica el audio de cada frase del kit con el segundo en que empieza; superponlos a la toma en un editor y cada frase se dice una vez, palabra por palabra, con la voz del juego (después, el Lip Sync de Kling puede ajustar las bocas a ella)."
+          "Edit": "Nadie habla en un clip: los generadores dicen las frases de forma poco fiable (dos veces o reformuladas), así que el clip indica el audio de cada frase del kit con el segundo en que empieza; superponlos a la toma en un editor y cada frase se dice una vez, palabra por palabra, con la voz del juego."
         },
         "Tail": "Ordena las tomas (01, 02, …) en cualquier editor; abre con el momento más fuerte (el primer segundo es el gancho); corta en el movimiento, en un destello o cuando unos escombros cruzan el objetivo, y donde la primera frase de un plano repita la última del anterior, elige dónde cortar dentro del solapamiento. music.txt es el encargo para la banda sonora.\n\nPara gastar menos: haz borradores a la resolución más baja que ofrezca el generador, unos cuantos a la vez, solo para comprobar el encuadre y quién está dónde; quédate con la mejor toma y vuelve a hacer solo esa a máxima calidad.\n\nsubjects/<name>/: {views} y prompt.txt (su id de Element y cómo se ve en pantalla); para un personaje, también element-video.txt: un prompt opcional para una hoja de personaje en vídeo de 10 segundos (cómo es y, con voices/<name>/voice-profile.mp3 adjunto, cómo suena) que conservar como su Element donde el generador admita Elements de vídeo: así cara y voz viajan juntas a cada plano. script.md: el guion gráfico completo.",
         "NotesFor": "Notas para {label}:",
         "El": {
-          "OnceKling": "Una vez: convierte cada carpeta de subjects/ en un Element reutilizable (Kling → Assets → Element → Create Element: 2–4 imágenes, o un vídeo de 3–8 s):",
           "Once": "Una vez: convierte cada carpeta de subjects/ en un personaje / elemento reutilizable en {label}:",
           "Step1": "Ponle de nombre su id de Element (primera línea de su prompt.txt, p. ej. char_sera_quill_v1): los planos usan los mismos id, así que el prompt y la biblioteca siempre coinciden. (Escribir un id en un prompt no adjunta nada: elige también el Element).",
           "Step2Many": "Sube {views}: 1-front (o 1-wide para un lugar) como imagen principal y las demás como imágenes adicionales.",
           "Step2One": "Sube {views}: 1-front (o 1-wide para un lugar) como imagen principal.",
           "Then": "Después, plano a plano (shots/01.txt, 02.txt, …):",
-          "Step4Kling": "Vídeo nuevo con Elements; elige los que aparecen en \"Elements que usar\" (hasta {max}).",
           "Step4": "Vídeo nuevo con tus elementos guardados; elige los que aparecen en \"Elements que usar\" (hasta {max})."
         },
         "Paste": "Pega el bloque PROMPT. {prompt}",
         "Generate": "{lengths} Genera; quédate con la toma que te guste.",
         "Files": {
-          "HowSeedance": "Cómo hacerlo en Dreamina (Seedance), plano a plano:",
           "How": "Cómo hacerlo en {label}, plano a plano:",
-          "Step1Seedance": "Vídeo nuevo, con referencias (modo \"reference\" o \"all-round reference\").",
           "Step1": "Vídeo nuevo, con referencias.",
           "Step2": "Sube los archivos que aparecen en \"Adjunta estas referencias\" (todos dentro de esta carpeta; hasta {max}). Son vistas de las personas y del lugar del plano."
         }

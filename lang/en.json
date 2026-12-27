@@ -794,10 +794,8 @@
       },
       "filmMaker": {
         "Name": "Film kits are for",
-        "Hint": "The video maker the film kits are laid out for: Kling (each character, item and place an Element with a bound voice; shots name the Elements), Dreamina / Seedance (shots list up to 12 reference files), Higgsfield (the same, with its notes), another video maker (loose files), or Custom (set it up under Custom video maker).",
+        "Hint": "The video maker the film kits are laid out for: Higgsfield (shots list up to 12 reference files, set up for Seedance there), another video maker (loose files), or Custom (set it up under Custom video maker).",
         "Choices": {
-          "kling": "Kling (Elements)",
-          "seedance": "Dreamina / Seedance",
           "higgsfield": "Higgsfield",
           "other": "Another video maker",
           "custom": "Custom (Configure → Custom video maker)"
@@ -3560,7 +3558,6 @@
       "Maker": {
         "Yours": "your video maker",
         "Notes": {
-          "kling": "Elements need Kling's Omni reference mode (Kling 4.0): 3 to 30 seconds, several shots with hard cuts in one prompt (the clips/ files), 720p the cheapest. Type @ in the prompt and pick each Element the clip lists. Kling 4.5 makes up to 45 seconds with a 480p draft mode, but from a first and last frame only (no Elements): for it, make the clip's START FRAME image first and use it as the first frame.",
           "higgsfield": "Higgsfield runs several video models, and each has its own limits; these suit Seedance there (it takes many more references, named in the prompt with @: type @ and pick the file). A model with fewer references takes the first ones listed. For a close-up of someone talking, Intone (a talking character, up to 30 s of speech) can use the shot's audio."
         }
       },
@@ -3654,7 +3651,6 @@
         "PromptMax": "The PROMPT block fits {label}'s {max}-character box (the least needed details were dropped first; they're under NOTES).",
         "PromptFull": "The PROMPT block holds the whole shot, with the \"World and look\" line that keeps every shot in the same world.",
         "Voice": {
-          "bindKling": "For a character, bind their voice: in Create Element, under the pictures, + Voices → Upload voices/<name>/voice-profile.mp3 (about 20 seconds of their game voice; Kling takes MP3 or WAV up to 60 seconds); the shorter voice-1…6 clips are there too. If a take's voice still drifts, its Lip Sync with the shot's line audio puts the game voice back.",
           "bind": "For a character, bind their voice: voices/<name>/voice-profile.mp3 (about 20 seconds of their game voice); the shorter voice-1…6 clips are there too. If a take's voice still drifts, its Lip Sync with the shot's line audio puts the game voice back.",
           "lipsync": "{label} voices the lines itself from the prompt. For the character's own game voice, run the take through its Lip Sync with that shot's line audio (listed in the shot); or make the character a video Element from element-video.txt, whose sound carries the voice. voices/<name>/ has their voice-profile.mp3 and six samples.",
           "attach": "If the shot lists audio, attach it: those are the lines spoken in that shot, in the characters' voices (and the narrator's voiceover). voices/<name>/ has samples of each voice, for tools that learn a voice from samples.",
@@ -3663,31 +3659,26 @@
         "Head": "{title}: a film kit for {label}\n\nMade by the Mage: The Ascension 20th system for Foundry VTT. {n} shots, each a file in shots/: PROMPT (paste it), ATTACH (what goes with it), NOTES.\n\nThe prompts are a starting point, not a finished film. The story, the fight and its beats, who stands where and every line are written in; the creative choices are yours. Expect to edit each prompt to your own taste (a camera move, the pacing, how the magick looks, a beat the maker keeps getting wrong) and to make a few takes. What you make once and keep: the subjects (faces and places) and the voices, reused in every film.",
         "Clips": {
           "Intro": "Or several shots in one generation: each file in clips/ joins consecutive shots into one prompt of up to {max} seconds, every shot timed with a hard cut between them.",
-          "Elements": "With Elements there is no first-frame slot (Kling's Omni reference takes Elements, images, a video and voices as references), so the START FRAME prompt at the end of the file is optional: an opening picture you can make and add as an image reference, or use as the first frame in a mode that takes one (no Elements there).",
+          "Elements": "With saved elements there is often no first-frame slot (the elements are the references), so the START FRAME prompt at the end of the file is optional: an opening picture you can make and add as an image reference, or use as the first frame in a mode that takes one (no Elements there).",
           "Files": "Make the clip's START FRAME image first (its prompt is at the end of the file) and give it as the first frame only, no end frame: one picture that tells the maker who is there, where, and how it is lit.",
           "Then": "Then attach what the clip lists, paste its PROMPT, set its length.",
           "Spoken": "The maker speaks each clip's lines itself, which can land very well or come out wrong (said twice, reworded, or a word it made up): the clip lists each line in the game's voice with the second it starts at, so where a take's voice is wrong, mute it there and lay the game line over it in an editor.",
-          "Edit": "Nobody speaks in a clip: the makers say lines unreliably (twice, or reworded), so the clip lists each line's audio from the kit with the second it starts at; lay them over the take in an editor and every line is said once, word for word, in the game's voice.",
-          "EditKling": "Nobody speaks in a clip: the makers say lines unreliably (twice, or reworded), so the clip lists each line's audio from the kit with the second it starts at; lay them over the take in an editor and every line is said once, word for word, in the game's voice (Kling's Lip Sync can then match the mouths to it)."
+          "Edit": "Nobody speaks in a clip: the makers say lines unreliably (twice, or reworded), so the clip lists each line's audio from the kit with the second it starts at; lay them over the take in an editor and every line is said once, word for word, in the game's voice."
         },
         "Tail": "Put the takes in order (01, 02, …) in any editor; open on the strongest moment (the first second is the hook); cut on movement, on a flash or on debris crossing the lens, and where a shot's first line repeats the last one's, choose where to cut inside the overlap. music.txt is the brief for the score.\n\nTo spend less: run drafts at the lowest resolution the maker offers, a few at once, only to check framing and who stands where; keep the best take and make just that one again at full quality.\n\nsubjects/<name>/: {views} and prompt.txt (its Element id and how it looks on screen); for a character also element-video.txt: an optional prompt for a 10-second video character sheet (how they look and, with voices/<name>/voice-profile.mp3 attached, how they sound) to keep as their Element where the maker takes video Elements: face and voice then travel together into every shot. script.md: the whole storyboard.",
         "NotesFor": "Notes for {label}:",
         "El": {
-          "OnceKling": "Once: make each folder in subjects/ a reusable Element (Kling → Assets → Element → Create Element: 2–4 images, or one 3–8 s video):",
           "Once": "Once: make each folder in subjects/ a reusable character / element in {label}:",
           "Step1": "Name it by its Element id (first line of its prompt.txt, e.g. char_sera_quill_v1): the shots use the same ids, so prompt and library always match. (Typing an id in a prompt doesn't attach anything: pick the Element too.)",
           "Step2Many": "Upload {views}: 1-front (or 1-wide for a place) as the main image, the others as additional images.",
           "Step2One": "Upload {views}: 1-front (or 1-wide for a place) as the main image.",
           "Then": "Then, shot by shot (shots/01.txt, 02.txt, …):",
-          "Step4Kling": "New video with Elements; pick the ones listed under \"Elements to use\" (up to {max}).",
           "Step4": "New video with your saved elements; pick the ones listed under \"Elements to use\" (up to {max})."
         },
         "Paste": "Paste the PROMPT block. {prompt}",
         "Generate": "{lengths} Generate; keep the take you like.",
         "Files": {
-          "HowSeedance": "How to make it in Dreamina (Seedance), shot by shot:",
           "How": "How to make it in {label}, shot by shot:",
-          "Step1Seedance": "New video, with references (\"reference\" or \"all-round reference\" mode).",
           "Step1": "New video, with references.",
           "Step2": "Upload the files listed under \"Attach these references\" (all inside this folder; up to {max}). They're views of the people and the place in the shot."
         }

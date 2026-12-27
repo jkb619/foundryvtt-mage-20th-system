@@ -2096,8 +2096,12 @@ try {
           const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let toks = [], combat, journal;
-          await game.settings.set("mta20", "filmMaker", "seedance");
+          // A world on the old Dreamina / Seedance profile moves to Higgsfield (which runs Seedance with the same layout).
           try {
+            await game.settings.set("mta20", "filmMaker", "kling"); await F.migrateFilmMaker();
+            must(game.settings.get("mta20", "filmMaker") === "higgsfield", "a Kling world didn't move to Higgsfield");
+            await game.settings.set("mta20", "filmMaker", "seedance"); await F.migrateFilmMaker();
+            must(game.settings.get("mta20", "filmMaker") === "higgsfield" && !("seedance" in F.MAKERS) && !("kling" in F.MAKERS), `filmMaker after the move: ${game.settings.get("mta20", "filmMaker")}`);
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
               aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
             // A fight ends: the card for the film.
@@ -2123,7 +2127,7 @@ try {
             const txt = await (await fetch(`${film.dir}/shots/01.txt`)).text();
             must(/World and look \(identical in every shot\)/.test(txt) && /laundromat at midnight/.test(txt) && /Attach these references/.test(txt) && /subjects\/smoke-test-mage\//.test(txt), `shot 01: ${txt.slice(0, 300)}`);
             must(film.shots[0].refs.length <= 12 && film.shots[0].audio.length === 1, `refs ${film.shots[0].refs.length}, audio ${film.shots[0].audio.length}`);
-            must(film.shots[0].refs.length && film.shots[0].refs.every(p => /\.png$/.test(p)), `references aren't PNG (lossless; Kling refuses WebP): ${film.shots[0].refs}`);
+            must(film.shots[0].refs.length && film.shots[0].refs.every(p => /\.png$/.test(p)), `references aren't PNG (lossless; some makers refuse WebP): ${film.shots[0].refs}`);
             // The prompt leads with the story (who does what to whom, by name), then the camera, who and the timed beats; blocking and
             // what is in whose hand follow; the world look comes after.
             const pr = txt.split(/PROMPT \(paste this[^)]*\):\n/)[1] ?? "";
@@ -2135,7 +2139,7 @@ try {
             must(/DIALOGUE SHOT: Camera rules, not a shot plan/.test(pr), `no dialogue recipe: ${pr.slice(0, 600)}`);
             const t2f = await (await fetch(`${film.dir}/shots/02.txt`)).text();
             must(/FIGHT SHOT: Each move lands on its named target/.test(t2f), `no fight recipe: ${t2f.slice(0, 600)}`);
-            // Clips (Seedance: up to 15 s): both shots in one multi-shot prompt, timed cuts, a start frame; the score as a timed map.
+            // Clips (Higgsfield, set for Seedance): both shots in one multi-shot prompt, timed cuts, a start frame; the score as a timed map.
             const clip = await (await fetch(`${film.dir}/clips/01.txt`)).text();
             must(/Multi-shot video, 10 seconds, 2 shots, hard cut at 6 s\./.test(clip) && /^Shot 2 \(6–10 s\): /m.test(clip) && /START FRAME/.test(clip) && clip.split("\n\nATTACH")[0].length < 1800, `clip: ${clip.slice(0, 500)}`);
             // Each clip is short: who is who, what is in whose hand from the start, each shot's story by name, then its camera.
@@ -2170,7 +2174,10 @@ try {
           const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const npcFolder = npc.folder?.id ?? null;
-          await game.settings.set("mta20", "filmMaker", "kling");
+          const keptCustom = foundry.utils.deepClone(game.settings.get("mta20", "filmCustom"));
+          // A maker that saves characters as elements with a bound voice (set up as Custom: the elements path is generic).
+          await game.settings.set("mta20", "filmCustom", { label: "Smoke Elements", grouping: "elements", maxRefs: 9, views: 4, voice: "bind", nameMax: 20, promptMax: 2500, lengths: "3-30", clipMax: 30, clipShots: 2, clipLines: "spoken", notes: "" });
+          await game.settings.set("mta20", "filmMaker", "custom");
           let adv, af, journal;
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
@@ -2189,17 +2196,18 @@ try {
             must(F.kitOf(npc)?.images.length === 4, "the cast's kit wasn't made");
             const txt = await (await fetch(`${film.dir}/shots/02.txt`)).text();
             must(/Voiceover \(narrator\): "Some nights/.test(txt), `shot 02: ${txt.slice(0, 200)}`);
-            must(/Elements to use/.test(txt) && /Smoke Test NPC\s+\(subjects\/smoke-test-npc\/\)/.test(txt), `Kling elements: ${txt.slice(txt.indexOf("Elements"), txt.indexOf("Elements") + 200)}`);
+            must(/Elements to use/.test(txt) && /Smoke Test NPC\s+\(subjects\/smoke-test-npc\/\)/.test(txt), `elements: ${txt.slice(txt.indexOf("Elements"), txt.indexOf("Elements") + 200)}`);
             const krm = await (await fetch(`${film.dir}/README.txt`)).text();
-            must(/Assets → Element → Create Element/.test(krm) && /\+ Voices → Upload voices\/<name>\/voice-profile\.mp3/.test(krm), "the README isn't Kling's");
-            // Kling clips: every shot of a clip is in its prompt (nothing cut off at the prompt limit).
+            must(/reusable character \/ element in Smoke Elements/.test(krm) && /bind their voice: voices\/<name>\/voice-profile\.mp3/.test(krm) && /New video with your saved elements/.test(krm), `the README isn't the elements one: ${krm.slice(0, 600)}`);
+            // Element clips: every shot of a clip is in its prompt (nothing cut off at the prompt limit).
             const k1 = await (await fetch(`${film.dir}/clips/01.txt`)).text();
             const said = Number(k1.match(/(\d+) shots?[,.]/)?.[1] ?? 0), lim = k1.match(/; (\d+) of (\d+) characters/);
-            must(said >= 1 && said <= F.filmProfile("kling").clipShots && [...k1.matchAll(/^Shot \d+ \(/gm)].length === said && /^Shot 1 \([^)]*\): \S/m.test(k1) && lim && Number(lim[1]) <= Number(lim[2]) && !/…\n\nATTACH/.test(k1), `clip cut off: ${k1.slice(0, 400)}`);
-            // Kling clips speak their lines (each once), and list each line in the game's voice with the second it starts: the backup.
-            must(/only the quoted lines are spoken, each once/.test(k1) && /Smoke Test Mage \(quiet\), once: "Walk away\."/.test(k1) && /Each line in the game's voice, from the start of the clip: the backup[^\n]*\n  0 s  [^\n]*01-1-smoke-test-mage/.test(k1) && /The maker speaks each clip's lines itself/.test(krm), `Kling clip speech: ${k1.slice(0, 1600)}`);
+            must(said >= 1 && said <= F.filmProfile().clipShots && [...k1.matchAll(/^Shot \d+ \(/gm)].length === said && /^Shot 1 \([^)]*\): \S/m.test(k1) && lim && Number(lim[1]) <= Number(lim[2]) && !/…\n\nATTACH/.test(k1), `clip cut off: ${k1.slice(0, 400)}`);
+            // Element clips speak their lines (each once), and list each line in the game's voice with the second it starts: the backup.
+            must(/only the quoted lines are spoken, each once/.test(k1) && /Smoke Test Mage \(quiet\), once: "Walk away\."/.test(k1) && /Each line in the game's voice, from the start of the clip: the backup[^\n]*\n  0 s  [^\n]*01-1-smoke-test-mage/.test(k1) && /The maker speaks each clip's lines itself/.test(krm), `clip speech: ${k1.slice(0, 1600)}`);
             return `${film.shots.length} shots in Data/${film.dir}`;
           } finally {
+            await game.settings.set("mta20", "filmCustom", keptCustom);
             await npc.update({ folder: npcFolder });
             await journal?.delete(); const ff = game.folders.find(f => f.type === "JournalEntry" && f.name === "Films"); if (ff && !ff.contents.length) await ff.delete();
             await af?.delete(); await adv?.delete({ deleteSubfolders: true, deleteContents: true });
@@ -2214,7 +2222,7 @@ try {
           const advs = [], journals = [];
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", filmMaker: "kling" })) await game.settings.set("mta20", k, v);
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", filmMaker: "higgsfield" })) await game.settings.set("mta20", k, v);
             for (const [i, nm] of ["Smoke Arc One", "Smoke Arc Two", "Smoke Arc Three"].entries()) {
               const f = await A.adventureFolder(nm, { follows: advs[i - 1]?.id ?? null }); advs.push(f);
               await JournalEntry.implementation.create({ name: `${nm} plan`, folder: f.id, pages: [{ name: "Plan", type: "text", text: { content: `<p>Plan of ${nm}: the drop at the laundromat.</p>` } }] });
@@ -2273,7 +2281,7 @@ try {
               must(!/anamorphic lenses/.test(F.styleText()) && /real-world lighting/.test(F.lookText(F.baseLook())), "the natural style isn't in the look");
             } finally { await game.settings.set("mta20", "filmStyle", st); }
             // The window: fill it in and save; it becomes the world's maker.
-            await game.settings.set("mta20", "filmMaker", "kling");
+            await game.settings.set("mta20", "filmMaker", "higgsfield");
             win = new F.FilmCustomMaker(); await win.render(true); await sleep(300);
             const f = win.element.elements;
             f.label.value = "Smoke Maker"; f.grouping.value = "files"; f.maxRefs.value = "3"; f.views.value = "2"; f.voice.value = "none"; f.promptMax.value = "600"; f.clipMax.value = "30"; f.clipShots.value = "1"; f.lengths.value = "5"; f.notes.value = "Smoke notes."; f.use.checked = true;
