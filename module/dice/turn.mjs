@@ -31,10 +31,11 @@ const SPIRIT_DODGE = { get label() { return t("MTA20.Turn.Defence.Dodge"); }, fi
 /**
  * A Wonder that can counter magick for whoever carries it: one with its own Arete (Enlightenment) and Prime 2, the
  * level at which Prime takes other magick apart. A Technocratic null-field, a warding talisman. Worked out from the
- * Wonder itself; there is nothing to tick. The one with the most Arete, or null.
+ * Wonder itself, on by default; its "Counters magick" box turns it off for one that isn't for that (a Quintessence
+ * store, a Prime battery). The one with the most Arete, or null.
  */
 export function counterWonder(actor) {
-  const ws = actor?.items?.filter?.(i => i.type === "wonder" && (i.system.arete ?? 0) > 0 && (i.system.spheres?.prime ?? 0) >= 2) ?? [];
+  const ws = actor?.items?.filter?.(i => i.type === "wonder" && (i.system.arete ?? 0) > 0 && (i.system.spheres?.prime ?? 0) >= 2 && i.system.counters !== false) ?? [];
   return ws.sort((a, b) => (b.system.arete ?? 0) - (a.system.arete ?? 0))[0] ?? null;
 }
 
@@ -115,6 +116,25 @@ export function offeredDefences(actor, allowed) {
  * (the plan was made on another client) rolls the published number of dice and removes it from the actor.
  * @returns {Promise<object|null>} the roll result, or null when nothing is reserved or the dialog was cancelled
  */
+/**
+ * Aborting to a defence (M20 p. 411) gives up the declared action for the round, and can't be done once the character
+ * has acted this turn: its turn already over this round, or something already rolled on it.
+ */
+export function abortedThisRound(actor, combat = game.combat) {
+  const f = actor?.getFlag?.("mta20", "aborted");
+  return !!(f && combat?.started && f.combat === combat.id && f.round === combat.round);
+}
+export function canAbort(actor, combat = game.combat) {
+  if (!combat?.started || !actor) return true;
+  const c = combat.combatants.find(x => x.actor?.uuid === actor.uuid);
+  if (!c) return true;
+  if (abortedThisRound(actor, combat)) return false;
+  const i = combat.turns.findIndex(x => x.id === c.id);
+  if (i >= 0 && i < combat.turn) return false;
+  if (i === combat.turn && plan(actor).actions.some(a => a.rolled)) return false;
+  return true;
+}
+
 export async function useDefence(actor, type, { against = "", auto = false, abort = "" } = {}) {
   const p = plans.get(key(actor));
   const d = defencesFor(actor)[type];
@@ -128,6 +148,7 @@ export async function useDefence(actor, type, { against = "", auto = false, abor
   if (!dice) {
     // Aborting to a defence (M20 p. 411): give up the declared action for a full-pool defence, with a Willpower point or a Willpower roll at 6.
     const defence = d.label.toLowerCase();
+    if (!canAbort(actor)) { ui.notifications.warn(t("MTA20.Turn.Abort.TooLateActed", { name: actor.name, defence })); return null; }
     // Without the window (the co-GM defending for an NPC): its choice, else a Willpower point if it has one, else the roll.
     const how = auto ? (["spend", "roll"].includes(abort) ? abort : (actor.system.willpower?.value ?? 0) >= 1 ? "spend" : "roll") : await foundry.applications.api.DialogV2.wait({ window: { title: t("MTA20.Turn.Abort.Title", { name: actor.name, defence }) }, classes: ["mta20", "mta-dialog"],
       content: `<p>${t("MTA20.Turn.Abort.Content", { name: actor.name, defence })}</p>`,
@@ -142,6 +163,8 @@ export async function useDefence(actor, type, { against = "", auto = false, abor
       const wr = await game.mta20.rolls.rollTrait(actor, { first: "willpower", difficulty: 6, title: t("MTA20.Turn.Abort.RollTitle"), direct: true, auto, noConditions: true, hint: t("MTA20.Turn.Abort.RollHint") });
       if (!wr || wr.outcome !== "success") { ui.notifications.info(t("MTA20.Turn.Abort.TooLate", { name: actor.name })); return null; }
     }
+    // The declared action is gone for this round: its turn will say so, and the co-GM's NPC tools refuse to act on it.
+    if (game.combat?.started) await actor.setFlag("mta20", "aborted", { combat: game.combat.id, round: game.combat.round });
     return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true, auto,
       note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
   }
@@ -421,8 +444,15 @@ export function registerTurnHooks() {
     if (actor && plans.has(key(actor))) clear(actor);
     // A plan made on a client that has since closed would leave its defences published: the GM clears them.
     else if (actor && game.user === game.users.activeGM && actor.flags?.mta20?.defence) actor.update({ "flags.mta20.defence": { reserved: [], desperate: 0 } }, { render: false });
+    // Its action went on an abort earlier this round: the turn says so (once).
+    if (actor && game.user === game.users.activeGM && abortedThisRound(actor, combat)) {
+      const f = actor.getFlag("mta20", "aborted"), here = `${combat.round}:${combat.combatant.id}`;
+      if (f.noted !== here) actor.setFlag("mta20", "aborted", { ...f, noted: here }).then(() => ChatMessage.create({
+        speaker: ChatMessage.getSpeaker({ actor }), content: `<p>${t("MTA20.Turn.Abort.TurnUsed", { name: combat.combatant.name })}</p>` })).catch(() => {});
+    }
   });
   Hooks.on("deleteCombat", combat => {
     for (const c of combat.combatants) if (c.actor && plans.has(key(c.actor))) clear(c.actor);
+    if (game.user === game.users.activeGM) for (const c of combat.combatants) if (c.actor?.getFlag?.("mta20", "aborted")) c.actor.unsetFlag("mta20", "aborted").catch(() => {});
   });
 }

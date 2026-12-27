@@ -44,7 +44,7 @@ Make the item described. First choose its type:
 Unused sections: zeros, false and "".
 Weapons (M20): knife difficulty 4, Strength +1 lethal; club Str +1 bashing; sword difficulty 6, Str +2 lethal; light pistol difficulty 6, 4 lethal, range 20, rate 3, clip 17; heavy pistol 6 lethal, range 30, rate 2, clip 7; shotgun 8 lethal, range 20, rate 1, clip 5; assault rifle 7 lethal, range 150, rate 3, clip 30. Firearms use Dexterity + Firearms; melee Dexterity + Melee; brawl Dexterity + Brawl; thrown Dexterity + Athletics. adds_strength is true for muscle-powered weapons. Conceal: P (pocket), J (jacket), T (trenchcoat), N (cannot hide).
 Armour: rating 1 (reinforced clothing) to 5 (riot gear); penalty to Dexterity 0-3; soaks "lethal" for ordinary armour, "bashing" for padding that only stops blows, "aggravated" only for magickal or supernatural protection.
-Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions.
+Wonders: rating 1-5 dots of the Wonder Background; Talismans have Arete about equal to their rating; Artifacts have 0; no Sphere above the rating; Periapts and Talismans may hold Quintessence; vulgar is true when its Effects are plainly impossible to Sleepers. Technocratic for Devices and Inventions. counters is true when a Wonder with its own Arete and Prime 2+ is made to stop magick (a null-field, a ward); false for one with Prime for another purpose (a Quintessence store, a Prime battery).
 Vehicles (M20 pp. 458-462): cls cycle, car, truck, military, aircraft, boat or other; skill drive, pilot (aircraft), jetpack or helmsman (boats). safe and max are speeds in mph as text ("70"), "3x" for a multiple of the rider's Strength (bicycles), or words ("wind", "Mach 2"); +1 difficulty per 10 mph over safe. maneuver 0-10 caps the driving dice pool. durability: health levels its body stops (sides: a weaker side value for tanks, else 0); structure: damage before it's a wreck. exposed true when the body doesn't protect the rider (cycles, jetpacks, gyrocopters). weapons: mounted weapons in short, with difficulty, damage dice and range, or "" for none. Benchmarks from the charts (safe/max/maneuver/crew/passengers/durability/structure): ${MTA.vehicleChart.map(r => `${r.name} ${r.safe}/${r.max}/${r.maneuver}/${r.crew}/${r.passengers}/${r.durability}${r.sides ? `(${r.sides} sides)` : ""}/${r.structure}`).join("; ")}. A magickal or Enlightened vehicle can go past these, but say how in the description.
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
@@ -60,7 +60,7 @@ export const ITEM_SCHEMA = obj({
   weapon: obj({ kind: enm(Object.keys(MTA.weaponKinds)), attribute: enm(["dexterity", "strength"]), ability: enm(["brawl", "melee", "firearms", "athletics"]),
     difficulty: I, damage: I, adds_strength: B, damage_type: enm(["bashing", "lethal", "aggravated"]), range: I, rate: I, clip: I, conceal: S }),
   armor: obj({ rating: I, penalty: I, soaks: { type: "string", enum: ["bashing", "lethal", "aggravated"] } }),
-  wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B }),
+  wonder: obj({ kind: enm(Object.keys(MTA.wonderKinds)), rating: I, arete: I, spheres: sphereObj, quintessence: I, technocratic: B, vulgar: B, counters: B }),
   gear: obj({ quantity: I }),
   vehicle: obj({ cls: enm(Object.keys(MTA.vehicleClasses)), skill: enm(["drive", "pilot", "jetpack", "helmsman"]), safe: S, max: S, maneuver: I, crew: I, passengers: I,
     durability: I, sides: I, structure: I, exposed: B, weapons: S }),
@@ -91,7 +91,7 @@ export function itemFromAnswer(d, { source = t("MTA20.ItemGenerator.Source") } =
     case "armor": Object.assign(base.system, { rating: clamp(a.rating || 1, 0, 10), penalty: clamp(a.penalty, 0, 10), soaks: ["bashing", "lethal", "aggravated"].includes(a.soaks) ? a.soaks : "lethal" }); break;
     case "wonder": {
       const rating = clamp(x.rating || 1, 1, 5);
-      Object.assign(base.system, { kind: x.kind || "talisman", rating, arete: clamp(x.arete, 0, 10), spheres: spheres(x.spheres, rating), technocratic: !!x.technocratic, vulgar: !!x.vulgar,
+      Object.assign(base.system, { kind: x.kind || "talisman", rating, arete: clamp(x.arete, 0, 10), spheres: spheres(x.spheres, rating), technocratic: !!x.technocratic, vulgar: !!x.vulgar, counters: x.counters !== false,
         quintessence: { value: clamp(x.quintessence, 0, 200), max: clamp(x.quintessence, 0, 200) }, backgroundCost: rating });
       break;
     }

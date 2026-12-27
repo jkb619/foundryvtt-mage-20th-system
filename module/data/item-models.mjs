@@ -136,12 +136,16 @@ export class WonderData extends foundry.abstract.TypeDataModel {
       backgroundCost: int(0, 0, 50),
       technocratic: bool(false),
       convention: str(),
-      vulgar: bool(false)
+      vulgar: bool(false),
+      /** With its own Arete and Prime 2+, it counters magick for whoever carries it (a null-field, a ward) unless
+       *  this is off (a Quintessence store, a Prime battery). */
+      counters: bool(true)
     };
   }
   prepareDerivedData() {
     this.highest = Math.max(0, ...MTA.spheres.map(k => this.spheres[k]));
     this.sphereText = sphereText(this.spheres, this.technocratic);
+    this.canCounter = (this.arete ?? 0) > 0 && (this.spheres?.prime ?? 0) >= 2;
   }
 }
 

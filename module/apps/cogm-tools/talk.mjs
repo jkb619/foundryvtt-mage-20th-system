@@ -34,7 +34,9 @@ export const tools = {
       whisper: storyteller_only ? ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id) : [],
       flags: { mta20: { kind: "prose", cogm: true } }
     });
-    if (read_aloud) {
+    // Read aloud when asked, or always when the Storyteller has "read new narrations aloud" on (level 3 turns it on).
+    let auto = false; try { auto = !read_aloud && game.settings.get("mta20", "aiVoiceAuto") && (await import("../../ai/voice.mjs")).voiceReady(); } catch {}
+    if (read_aloud || auto) {
       try { const { readAloud } = await import("../narrate-voice.mjs"); await readAloud(m, { everyone: !storyteller_only }); }
       catch (err) { return { posted: true, messageId: m.id, readAloud: false, note: `Posted, but not read aloud: ${err.message}` }; }
     }

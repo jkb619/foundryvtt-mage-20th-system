@@ -268,6 +268,9 @@ try {
             dice([9]); const used = await B.TOOLS.npc_use_item({ name: nt.name, item: "Smoke Stim Gun", targets: [mt.name], heal: true }); await sleep(400);
             must(used.successes === 3 && /Smoke Stim Gun's Arete/.test(text(game.messages.contents.filter(m => /Smoke Stim Gun/.test(m.content)).at(-1))), `use: ${JSON.stringify(used)}`);
             must(used.healed?.healed === 6 && mage.system.health.lethal <= lethal0, `heal: ${JSON.stringify(used.healed)}, lethal ${mage.system.health.lethal}`);
+            // No Sphere above the NPC's own rating (Forces 1 here).
+            let over = ""; try { await B.TOOLS.npc_cast({ name: nt.name, spheres: { forces: 5 }, style: "vulgar", effect: "a thunderbolt", targets: [mt.name] }); } catch (e) { over = e.message; }
+            must(/knows Forces 1|knows .*1: cast/.test(over), `an NPC cast Forces 5 with Forces 1: ${over}`);
             dice([9]); const cast = await B.TOOLS.npc_cast({ name: nt.name, spheres: { forces: 1 }, style: "coincidental", effect: "a shove", targets: [mt.name] }); await sleep(400);
             must(cast.successes >= 1, `cast: ${JSON.stringify(cast)}`);
             const held = await B.TOOLS.npc_defend({ name: nt.name, defence: "dodge", when: "hold" });
@@ -334,7 +337,7 @@ try {
           } finally { const T = await import("/systems/mta20/module/dice/turn.mjs"); T.clear(npcm); await canvas.scene.deleteEmbeddedDocuments("Token", [nt.id, mt.id]); }
         } finally { await sleep(600); await npcm.delete(); }
       });
-      await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice, untouched by wounds", async () => {
+      await check("Countermagick gadget: a mortal carrying a Wonder with Arete 3 and Prime 2 holds countermagick with its dice, untouched by wounds; with its Counters magick box off, none", async () => {
         const Turn = await import("/systems/mta20/module/dice/turn.mjs");
         const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
         try {
@@ -349,6 +352,10 @@ try {
           const held = Turn.plan(op).actions.find(a => a.defence === "countermagick");
           must(held?.full === 3, `reserved ${held?.full} dice (want the gadget's Arete 3)`);
           Turn.clear(op);
+          // A Prime Wonder not made for it (its "Counters magick" box off) gives no countermagick.
+          await nf.update({ "system.counters": false }); await sleep(200);
+          must(!Turn.defencesFor(op).countermagick, "a Wonder with Counters magick off still counters");
+          await nf.update({ "system.counters": true }); await sleep(200);
           // Wounds don't touch an Arete roll, a gadget's included (M20 p. 406).
           await op.update({ "system.health.lethal": 3 }); await sleep(200);
           dice([9, 9, 9]); await game.mta20.rolls.rollTrait(op, { first: `item.${nf.id}`, difficulty: 7, auto: true, direct: true }); await sleep(400);
@@ -1863,7 +1870,7 @@ try {
             must(combat.combatant?.id === b.id, `next_turn for the current one didn't move it: ${combat.combatant?.name}`);
           } finally { await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); }
         });
-        await check("Co-GM: an NPC with nothing held aborts to dodge without a window, spending a Willpower point", async () => {
+        await check("Co-GM: an NPC with nothing held aborts to dodge without a window (a Willpower point), then can't act that round; no abort once its turn has passed", async () => {
           const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs"), R = game.mta20.rolls;
           const [ab] = await Actor.implementation.createDocuments([{ name: "Smoke Abort NPC", type: "mortal", system: { willpower: { value: 3, max: 3 } } }]);
           let toks = [], combat;
@@ -1878,7 +1885,58 @@ try {
             const wp0 = at.actor.system.willpower.value;
             dice([9]); const res = await Promise.race([B.TOOLS.npc_defend({ name: at.name, defence: "dodge" }), sleep(8000).then(() => "timeout")]); await sleep(400);
             must(res !== "timeout" && res.defended === "dodge" && at.actor.system.willpower.value === wp0 - 1, `abort to dodge: ${JSON.stringify(res)}, Willpower ${wp0} → ${at.actor.system.willpower.value}`);
+            // Damage rolled for a hit the dodge took entirely is never applied to the NPC.
+            if (res.left === 0) {
+              const atkMsg = [...game.messages.contents].reverse().find(m => m.getFlag("mta20", "kind") === "attack" && m.speaker?.actor === mage.id);
+              const CBd = await import("/systems/mta20/module/dice/combat.mjs");
+              dice([9, 9]); await CBd.rollDamage({ actor: mage, pool: 2, type: "lethal", label: "Smoke knife", targets: [at.uuid], exchange: atkMsg.id, direct: true }); await sleep(400);
+              let dodged = ""; try { await B.TOOLS.npc_take_damage({ name: at.name }); } catch (e) { dodged = e.message; }
+              must(/No damage/.test(dodged), `damage for a dodged hit was applied: ${dodged}`);
+            }
+            // The aborted action is gone this round (M20 p. 411): the co-GM can't attack with it.
+            let gone = ""; try { await B.TOOLS.npc_attack({ attacker: at.name, target: toks.find(x => x.actorId === mage.id).name }); } catch (e) { gone = e.message; }
+            must(/gave up this round's action/.test(gone), `an NPC attacked after aborting: ${gone}`);
+            // Next round, its turn already over: no abort (and the card doesn't offer one).
+            const Tn = await import("/systems/mta20/module/dice/turn.mjs");
+            await combat.nextRound(); await sleep(300);
+            const ac = combat.combatants.find(c => c.actorId === ab.id), mc = combat.combatants.find(c => c.actorId === mage.id);
+            await combat.updateEmbeddedDocuments("Combatant", [{ _id: ac.id, initiative: 25 }, { _id: mc.id, initiative: 5 }]); await sleep(200);
+            await combat.update({ turn: combat.turns.findIndex(c => c.id === mc.id) }); await sleep(300);
+            must(!Tn.abortedThisRound(at.actor) && !Tn.canAbort(at.actor), `after its turn: aborted ${Tn.abortedThisRound(at.actor)}, can abort ${Tn.canAbort(at.actor)}`);
+            dice([8]); const p3 = go(R.rollAttack(mage, knife, { targets: [at] })); const d3 = await dialog(/Smoke knife/); submit(d3); await p3; await sleep(500);
+            must(!/data-type="dodge"/.test(game.messages.contents.at(-1).content), "the card offers an abort after the NPC's turn");
           } finally { await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300); await ab.delete(); }
+        });
+        await check("Co-GM level 3 guards: in a fight a player's attack can't be requested as a roll; a player's damage on an NPC is applied by itself if the AI doesn't", async () => {
+          const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs"), CB = await import("/systems/mta20/module/dice/combat.mjs");
+          const pl = game.users.find(u => !u.isGM), own0 = foundry.utils.deepClone(mage.ownership);
+          const keep = Object.fromEntries(["cogmLevel", "cogmDrafts"].map(k => [k, game.settings.get("mta20", k)]));
+          let toks = [], combat;
+          try {
+            if (pl) await mage.update({ [`ownership.${pl.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+            toks = await place([mage, 0, 1100], [npc, 100, 1100]);
+            const mt = toks.find(x => x.actorId === mage.id), nt = toks.find(x => x.actorId === npc.id);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId, initiative: t.actorId === mage.id ? 12 : 8 })));
+            await combat.startCombat(); await sleep(200);
+            if (pl) {
+              let rq = ""; try { await B.TOOLS.request_roll({ character: mt.name, traits: ["Dexterity", "Brawl"], difficulty: 6, reason: "a punch" }); } catch (e) { rq = e.message; }
+              must(/own sheet/.test(rq), `a player's attack was requested as a roll: ${rq}`);
+              const ok = await B.TOOLS.request_roll({ character: mt.name, traits: ["Perception", "Alertness"], difficulty: 6, reason: "spot the door" });
+              must(ok.requested, `a non-combat roll was refused: ${JSON.stringify(ok)}`);
+            }
+            await game.settings.set("mta20", "cogmLevel", 3); await game.settings.set("mta20", "cogmDrafts", false);
+            const hurt = () => nt.actor.system.health.bashing + nt.actor.system.health.lethal, h0 = hurt();
+            dice([9, 9]); await CB.rollDamage({ actor: mage, pool: 2, type: "bashing", label: "Smoke punch", targets: [nt.uuid], direct: true });
+            dice([2, 2, 2]); for (let i = 0; i < 120 && hurt() === h0; i++) await sleep(100);
+            must(hurt() === h0 + 2, `the player's damage on the NPC wasn't applied by itself: ${h0} → ${hurt()}`);
+            await sleep(1500);
+            must(hurt() === h0 + 2, `the damage was applied twice: ${h0} → ${hurt()}`);
+          } finally {
+            for (const [k, v] of Object.entries(keep)) await game.settings.set("mta20", k, v);
+            if (pl) await mage.update({ ownership: own0 }, { recursive: false });
+            await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+          }
         });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;
@@ -1911,6 +1969,54 @@ try {
           } finally {
             for (const t of toks) { const a = t.actor; if (a?.statuses?.has("stun")) await a.toggleStatusEffect("stun", { active: false }); }
             await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+          }
+        });
+        await check("AI (mock): the combat director runs an NPC's turn at level 3 (its choice, the system's rolls, narration checked against the cards) and hands the turn on", async () => {
+          const D = await import("/systems/mta20/module/apps/combat-director.mjs");
+          // The checker: narration may not invent a dodge, a miss, a death or an element.
+          const facts = ["Kaede Lin: Bare hands 2 Successes", "Dr. Sabine Roux: Dr. Sabine Roux takes 2 bashing damage from Kaede Lin's Bare hands."];
+          must(D.checkNarration("Kaede's palm lands under the ribs.", facts).length === 0, "true narration was refused");
+          must(D.checkNarration("Sabine dodges aside and the blow misses.", facts).length === 2, `invented dodge and miss passed: ${D.checkNarration("Sabine dodges aside and the blow misses.", facts)}`);
+          must(D.checkNarration("Lightning cracks and she falls dead.", facts).length === 2, "invented element and death passed");
+          must(D.checkNarration("The burst stitches the wall.", facts).length === 1, "an invented burst passed");
+          must(D.checkNarration("Her strike lands with two successes after a called shot.", facts).length >= 1, "game terms in narration passed");
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "cogmLevel", "cogmDrafts", "cogmDirector"];
+          const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+          const waits = { ...D.DIRECTOR };
+          const pl = game.users.find(u => !u.isGM), own0 = foundry.utils.deepClone(mage.ownership);
+          const warns = [], warn0 = console.warn;
+          let toks = [], combat;
+          try {
+            if (!pl) return "no player user in this world: checker only";
+            Object.assign(D.DIRECTOR, { settle: 300, waitDefence: 1200, waitSoak: 1500, waitResist: 800 });
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", cogmLevel: 3, cogmDrafts: false, cogmDirector: true })) await game.settings.set("mta20", k, v);
+            await mage.update({ [`ownership.${pl.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+            // Both fit to fight (earlier checks may have left the NPC out of action: then the director rightly ends the fight).
+            for (const a of [mage, npc]) await a.update({ "system.health.bashing": 0, "system.health.lethal": 0, "system.health.aggravated": 0 });
+            const [gunD] = await npc.createEmbeddedDocuments("Item", [{ name: "Smoke Director Pistol", type: "weapon", system: { kind: "ranged", ability: "firearms", attribute: "dexterity", difficulty: 6, damage: { base: 2, strength: false, type: "bashing" }, range: 20, equipped: true } }]);
+            warns.length = 0; console.warn = (...a) => { if (/director/.test(String(a[0]))) warns.push(a.map(String).join(" ").slice(0, 200)); return warn0(...a); };
+            toks = await place([mage, 0, 1200], [npc, 100, 1200]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            await combat.updateEmbeddedDocuments("Combatant", combat.combatants.map(c => ({ _id: c.id, initiative: c.actorId === npc.id ? 20 : 5 })));
+            const n0 = game.messages.size;
+            dice([9, 9, 8, 7, 3, 2]);
+            await combat.startCombat();
+            const firstName = combat.combatant?.name;
+            const mc = combat.combatants.find(c => c.actorId === mage.id);
+            for (let i = 0; i < 300 && combat.combatant?.id !== mc.id; i++) await sleep(100);
+            const after = game.messages.contents.slice(n0);
+            must(combat.combatant?.id === mc.id, `the director didn't hand the turn on: ${combat.combatant?.name}`);
+            must(after.some(m => m.getFlag("mta20", "kind") === "attack" && m.speaker?.actor === npc.id), `no NPC attack: ${after.map(m => m.getFlag("mta20", "kind")).join(",")}; director on ${D.directorOn()}, combat kept ${!!game.combats.get(combat.id)}, npc ${npc.system.health?.status}/${npc.hasPlayerOwner}, weapons ${npc.items.filter(i => i.type === "weapon").map(i => i.name)}; token hidden ${toks.find(t => t.actorId === npc.id)?.hidden}, statuses ${[...(toks.find(t => t.actorId === npc.id)?.actor?.statuses ?? [])]}, defeated ${combat.combatants.find(c => c.actorId === npc.id)?.isDefeated}, first ${firstName}; warnings: ${warns.join(" | ")}`);
+            must(after.some(m => m.getFlag("mta20", "cogm") && /narrat|prose/i.test(String(m.getFlag("mta20", "kind") ?? "prose"))), "no narration from the cards");
+            return `${after.length} cards; NPC attacked, narrated, turn handed to ${mc.name}`;
+          } finally {
+            console.warn = warn0;
+            for (const i of npc.items.filter(i => i.name === "Smoke Director Pistol")) await i.delete();
+            Object.assign(D.DIRECTOR, waits);
+            for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+            await mage.update({ ownership: own0 }, { recursive: false });
+            await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(500);
           }
         });
         await check("AI (mock): a fight's film: the end-of-fight card, reference kits (4 views, prompt, 6 voice samples), shot prompts with references and lines, in the world's folder", async () => {
@@ -2877,8 +2983,13 @@ try {
         const realFetch = window.fetch;
         try {
           for (const k of keys) await A.resetAdvanced(k);
-          // Nothing set: the instructions are as they always were.
-          must(F.filmSystem(F.STORY_TASK("trailer")).length === 1 && C.rumourSystem().length === 1 && B.chapterTask(true).length === 2, "a house style block with no house style");
+          // Nothing set: films as they always were; the table's prose (rumours, book chapters) gets the game's own voice, by era.
+          must(F.filmSystem(F.STORY_TASK("trailer")).length === 1, "a house style block on a film with no house style");
+          const rv = C.rumourSystem(), bk = B.chapterTask(true);
+          must(rv.length === 2 && /^# Prose voice/.test(rv[1]) && /Mage: The Ascension \(20th Anniversary Edition\)/.test(rv[1]) && /no real-world politics/.test(rv[1]) && bk.length === 3 && /^# Prose voice/.test(bk[2]), `the built-in prose voice: rumours ${rv.length}, book ${bk.length}`);
+          const era0 = game.settings.get("mta20", "era");
+          try { await game.settings.set("mta20", "era", "victorian"); must(/Victorian Age: Mage: The Ascension/.test(C.rumourSystem()[1] ?? ""), "the Victorian voice in a Victorian world"); }
+          finally { await game.settings.set("mta20", "era", era0); }
           must(/a 60 to 90 second trailer: 8 to 14 shots/.test(F.STORY_TASK("trailer")) && /14 to 24 shots/.test(F.STORY_TASK("episode")) && /Three to six, each/.test(C.rumourSystem()[0]), "the default sizes changed");
           // A film house style: last, marked, after the shot rules, which keep their safety lines.
           await game.settings.set("mta20", "advStyleFilm", "Static, contemplative; people may look at the camera.");
@@ -3283,6 +3394,8 @@ try {
   const count = await page.evaluate(() => window.__smokeCount);
   for (let i = 0; i < count; i++) {
     const name = await page.evaluate(n => window.__smokeChecks[n].name, i);
+    // SMOKE_ONLY="text": run only the checks whose name contains it (for debugging one check; a release runs them all).
+    if (process.env.SMOKE_ONLY && !name.toLowerCase().includes(process.env.SMOKE_ONLY.toLowerCase())) continue;
     process.stdout.write(`…    ${name}\r`);
     // A check that hangs (a window waiting for a click) fails after 60 seconds instead of stalling the run.
     try { const r = await Promise.race([page.evaluate(n => window.__smokeRun(n), i), new Promise((_, no) => setTimeout(() => no(new Error("timed out after 60 s")), 60000))]); results.push(r); console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.note ? `  (${r.note})` : ""}`); }

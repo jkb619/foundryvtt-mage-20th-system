@@ -555,10 +555,10 @@
         "Placeholder": "e.g. static, contemplative; people may look at the camera"
       },
       "advStyleBook": {
-        "Placeholder": "e.g. hard-boiled first person; short chapters ending on a cliffhanger"
+        "Placeholder": "Empty: the game's own prose voice (Victorian in a Victorian world). Or your own, e.g. hard-boiled first person; short chapters ending on a cliffhanger"
       },
       "advStyleRumours": {
-        "Placeholder": "e.g. as overheard in a Victorian gentlemen's club"
+        "Placeholder": "Empty: the game's own prose voice (Victorian in a Victorian world). Or your own, e.g. as overheard in a gentlemen's club"
       },
       "advStyleEffects": {
         "Placeholder": "e.g. magick is quiet and tactile; describe the focus in detail"
@@ -570,10 +570,10 @@
         "Placeholder": "e.g. hand-drawn ink and watercolour, muted colours"
       },
       "advStyleNarration": {
-        "Placeholder": "e.g. terse, present tense, no more than three sentences"
+        "Placeholder": "Empty: the game's own prose voice (Victorian in a Victorian world). Or your own, e.g. terse, present tense, no more than three sentences"
       },
       "advStyleCogm": {
-        "Placeholder": "e.g. warm and encouraging; ask the players more questions"
+        "Placeholder": "Empty: the game's own prose voice (Victorian in a Victorian world). Or your own, e.g. warm and encouraging; ask the players more questions"
       },
       "HouseStyle": "House style",
       "Error": {
@@ -5843,6 +5843,8 @@
         "Quintessence": "Quintessence",
         "BackgroundCost": "Background cost",
         "TechnocraticDevice": "Technocratic Device",
+        "CountersMagick": "Counters magick",
+        "CountersMagickHint": "With its own Arete and Prime 2, this Wonder lets whoever carries it hold and roll countermagick with its dice (a null-field, a ward). Untick it for one that isn't made for that, such as a Quintessence store or a Prime battery.",
         "Vulgar": "Vulgar",
         "Convention": "Convention",
         "Cost": "Cost",
@@ -7843,7 +7845,10 @@
         "No": "Don't defend",
         "RollTitle": "Abort to defend",
         "RollHint": "Success lets the character drop the declared action and defend (M20 p. 411).",
-        "TooLate": "{name} can't break off in time."
+        "TooLate": "{name} can't break off in time.",
+        "TooLateActed": "{name} has already acted this turn, so can't abort to {defence} (M20 p. 411).",
+        "TurnUsed": "{name} gave up this turn's action to defend earlier in the round (M20 p. 411).",
+        "AlreadyUsed": "{name} already gave up this round's action to defend (M20 p. 411)."
       },
       "Note": {
         "Against": "against {against}",
@@ -8190,6 +8195,8 @@
       "MakePlayer": "Make a player in Foundry's User Management first (Game Settings → Users), then assign them a character.",
       "DraftsOn": "Drafts first is on: you approve each step the AI takes in the co-GM window. Turn it off there to let it act at once.",
       "DraftsOff": "Drafts first is off: the AI acts at once. Turn it on in the co-GM window to approve each step.",
+      "ReadAloud": "Read the AI's narration aloud to the table",
+      "ReadAloudHint": "Each narration is spoken in the narrator voice on every connected computer as soon as it is written (your voice provider, a cent or so per passage). Start game turns this on; players can replay a passage with the play button on its card.",
       "Adventure": {
         "Title": "The adventure",
         "Continue": "Carrying on: {name}.",

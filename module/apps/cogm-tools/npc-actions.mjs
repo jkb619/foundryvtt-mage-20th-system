@@ -8,7 +8,7 @@ import { castMagick, useWonder, chartLevels } from "../../dice/cast.mjs";
 import * as Turn from "../../dice/turn.mjs";
 import { onDefend, soakAndApply } from "../../dice/combat.mjs";
 import { offerStatus, resistStatus } from "../../dice/status-resist.mjs";
-import { findToken, npcOnly, notStunned } from "./common.mjs";
+import { findToken, npcOnly, notStunned, notAborted } from "./common.mjs";
 import { t } from "../../i18n.mjs";
 import { MTA } from "../../config.mjs";
 
@@ -22,6 +22,11 @@ function pickItem(actor, name) {
   const it = usable.find(i => i.name.toLowerCase() === q) ?? usable.find(i => i.name.toLowerCase().includes(q));
   if (!it) throw new Error(`${actor.name} has no usable item called "${name}". Usable: ${usable.map(i => i.name).join(", ")}.`);
   return it;
+}
+/** Spheres asked above the caster's own ratings: a clear error (the cast window holds a player to their dots too). */
+function overOwn(actor, lv) {
+  const over = Object.entries(lv).filter(([k, v]) => v > (actor.system.spheres?.[k]?.value ?? 0));
+  if (over.length) throw new Error(`${actor.name} knows ${over.map(([k]) => `${MTA.sphereLabels?.[k] ?? k} ${actor.system.spheres?.[k]?.value ?? 0}`).join(", ")}: cast with those levels or lower (asked ${over.map(([k, v]) => `${k} ${v}`).join(", ")}).`);
 }
 function sphereLevels(spheres) {
   const out = {};
@@ -76,15 +81,18 @@ function pendingDamage(tok) {
     // Applied by hand already: a health note for this exchange names the NPC.
     const tpl = document.createElement("template"); tpl.innerHTML = m.content;
     const w = [...tpl.content.querySelectorAll('[data-mta-action="apply"]')].find(x => x.dataset.soak === "1" && hits(x.dataset.targets));
-    if (w) return done(m) || appliedByHand(m, tok) ? null : { message: m, kind: "weapon", data: { ...w.dataset } };
+    // (A hit the NPC's defence took entirely does nothing, whatever damage was rolled for it.)
+    if (w) return done(m) || appliedByHand(m, tok) || avoided(w.dataset.exchange) ? null : { message: m, kind: "weapon", data: { ...w.dataset } };
     const g = [...tpl.content.querySelectorAll('[data-mta-action="magickDamage"]')].find(x => hits(x.dataset.targets));
     if (g) return done(m) || appliedByHand(m, tok) ? null : { message: m, kind: "magick", data: { ...g.dataset } };
   }
   return null;
 }
 // By token where the note names one (two unlinked tokens of one NPC share the actor id), else by actor.
+const avoided = attackId => !!attackId && game.messages.contents.some(x => x.getFlag("mta20", "kind") === "defence" && x.getFlag("mta20", "attack") === attackId && (x.getFlag("mta20", "defence")?.left ?? 1) <= 0);
 const appliedByHand = (m, tok) => game.messages.contents.some(x => x.getFlag("mta20", "kind") === "health" && x.getFlag("mta20", "exchange") === m.id
   && (x.speaker?.token ? x.speaker.token === tok.id : x.speaker?.actor === tok.actor?.id));
+const applying = new Set();
 const markApplied = (m, tok) => m.setFlag("mta20", "npcApplied", [...(m.getFlag("mta20", "npcApplied") ?? []), tok.uuid]).catch(() => {});
 
 /** The latest status a card offers this NPC to resist, not yet resolved. */
@@ -129,7 +137,7 @@ async function healTargets(r, tgts, lifeLevel) {
 export const tools = {
   /** An NPC uses an item: a Wonder casts with its own Arete; a substance or gas offers its targets a resistance roll. */
   async npc_use_item({ name, item, targets = [], effect = "", heal = false }) {
-    const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items");
+    const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items");
     const it = pickItem(tok.actor, item);
     const tgts = list(targets).map(findToken);
     if (it.type === "gear") {
@@ -154,12 +162,13 @@ export const tools = {
 
   /** A mage NPC casts an Effect: the Spheres and style given, rolled with the system's casting rules. */
   async npc_cast({ name, spheres = {}, style = "coincidental", effect = "", targets = [], no_instruments = false, rote = "", heal = false }) {
-    const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting");
+    const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting"); notAborted(tok, "casting");
     if (tok.actor.type !== "mage") throw new Error(`${tok.name} isn't a mage. Use npc_use_item for a Wonder, or roll_for_npc.`);
     const roteItem = rote ? tok.actor.items.find(i => i.type === "rote" && i.name.toLowerCase().includes(String(rote).toLowerCase())) : null;
     if (rote && !roteItem) throw new Error(`${tok.name} has no rote called "${rote}".`);
     const lv = sphereLevels(spheres);
     if (!roteItem && !Object.values(lv).some(v => v > 0)) throw new Error("Give the Spheres the Effect uses, e.g. {\"forces\": 2}.");
+    if (!roteItem) overOwn(tok.actor, lv);
     const tgts = list(targets).map(findToken);
     const r = await planned(tok.actor, o => castMagick(tok.actor, { rote: roteItem, ...o, targets: tgts, form: { spheres: lv, style, effect: String(effect ?? ""), noInstruments: !!no_instruments } }));
     if (!r) throw new Error("The casting wasn't rolled.");
@@ -182,9 +191,15 @@ export const tools = {
       if (kind === "aggravated" && p.data.aggr !== "1") throw new Error(`${source || "This Effect"} doesn't do aggravated damage (M20 p. 543: Prime 2 with Quintessence, fire or electricity, vulgar Entropy, Life or Prime, Entropy 4+), so it's lethal. Call again without type (or with lethal).`);
     }
     if (!amount) throw new Error(`The latest damage aimed at ${tok.name} is 0 levels: nothing to take.`);
+    // The co-GM and the level-3 guard may reach the same hit together: only one applies it.
+    const lock = `${p.message.id}:${tok.uuid}`;
+    if (applying.has(lock)) throw new Error(`The damage aimed at ${tok.name} is already being applied.`);
+    applying.add(lock);
     const before = ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(tok.actor.system.health?.[k]) || 0), 0);
-    await soakAndApply(tok.actor, amount, kind, { soak: soak !== false, source, exchange: p.data.exchange ?? p.message.id, psychic, rage: p.data.rage === "1", onHit: p.data.onhit ?? "", direct: true });
-    await markApplied(p.message, tok);
+    try {
+      await soakAndApply(tok.actor, amount, kind, { soak: soak !== false, source, exchange: p.data.exchange ?? p.message.id, psychic, rage: p.data.rage === "1", onHit: p.data.onhit ?? "", direct: true });
+      await markApplied(p.message, tok);
+    } finally { applying.delete(lock); }
     const after = ["bashing", "lethal", "aggravated"].reduce((n, k) => n + (Number(tok.actor.system.health?.[k]) || 0), 0);
     return { took: Math.max(0, after - before), of: amount, type: kind, health: tok.actor.system.health?.status ?? null, note: "The soak and the wound are on the cards; a status the hit carries is offered next (npc_resist)." };
   },
@@ -219,8 +234,8 @@ export const tools = {
 };
 
 export const checks = {
-  npc_use_item: ({ name, item, targets = [] }) => { const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); const it = pickItem(tok.actor, item); return t("MTA20.CoGM.Title.NpcUseItem", { name: tok.name, item: it.name, targets: list(targets).map(x => findToken(x).name).join(", ") || "—" }); },
-  npc_cast: ({ name, spheres = {}, rote = "" }) => { const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting"); const lv = sphereLevels(spheres); return t("MTA20.CoGM.Title.NpcCast", { name: tok.name, effect: rote || Object.entries(lv).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels?.[k] ?? k} ${v}`).join(", ") }); },
+  npc_use_item: ({ name, item, targets = [] }) => { const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items"); const it = pickItem(tok.actor, item); return t("MTA20.CoGM.Title.NpcUseItem", { name: tok.name, item: it.name, targets: list(targets).map(x => findToken(x).name).join(", ") || "—" }); },
+  npc_cast: ({ name, spheres = {}, rote = "" }) => { const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting"); notAborted(tok, "casting"); const lv = sphereLevels(spheres); if (!rote) overOwn(tok.actor, lv); return t("MTA20.CoGM.Title.NpcCast", { name: tok.name, effect: rote || Object.entries(lv).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels?.[k] ?? k} ${v}`).join(", ") }); },
   npc_take_damage: ({ name }) => { const tok = findToken(name); npcOnly(tok, "taking damage"); if (!pendingDamage(tok)) throw new Error(`No damage aimed at ${tok.name} is waiting: the attacker rolls the damage first.`); return t("MTA20.CoGM.Title.NpcTakeDamage", { name: tok.name }); },
   npc_resist: ({ name }) => { const tok = findToken(name); npcOnly(tok, "resisting"); const p = pendingStatus(tok); if (!p) throw new Error(`No status is waiting for ${tok.name} to resist.`); return t("MTA20.CoGM.Title.NpcResist", { name: tok.name, status: p.data.status }); },
   npc_defend: ({ name, defence = "dodge", when = "now" }) => { const tok = findToken(name); npcOnly(tok, "defending"); notStunned(tok, "defending"); checkDefence(tok, String(defence).toLowerCase(), when); return t(when === "hold" ? "MTA20.CoGM.Title.NpcHold" : "MTA20.CoGM.Title.NpcDefend", { name: tok.name, defence }); }

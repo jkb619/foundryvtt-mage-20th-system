@@ -75,6 +75,7 @@
         <label><span>{{localize "MTA20.ItemSheet.Field.BackgroundCost"}}</span><input type="number" name="system.backgroundCost" value="{{system.backgroundCost}}"/></label>
         <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>{{localize "MTA20.ItemSheet.Field.TechnocraticDevice"}}</span></label>
         <label class="mta-check"><input type="checkbox" name="system.vulgar" {{checked system.vulgar}}/><span>{{localize "MTA20.ItemSheet.Field.Vulgar"}}</span></label>
+        {{#if system.canCounter}}<label class="mta-check" data-tooltip="{{localize "MTA20.ItemSheet.Field.CountersMagickHint"}}"><input type="checkbox" name="system.counters" {{checked system.counters}}/><span>{{localize "MTA20.ItemSheet.Field.CountersMagick"}}</span></label>{{/if}}
         <label><span>{{localize "MTA20.ItemSheet.Field.Convention"}}</span><input type="text" name="system.convention" value="{{system.convention}}"/></label>
       {{/if}}
       {{#if is_power}}

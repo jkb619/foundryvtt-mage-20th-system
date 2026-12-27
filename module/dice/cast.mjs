@@ -391,6 +391,7 @@ function sphereTip(k, rating, label) {
 export async function castMagick(actor, opts = {}) {
   if (actor.type !== "mage") return ui.notifications.warn(t("MTA20.Cast.Warn.NotMage"));
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn(t("MTA20.Cast.Warn.Desperate"));
+  if (Turn.abortedThisRound(actor)) ui.notifications.warn(t("MTA20.Turn.Abort.AlreadyUsed", { name: actor.name }));
   // Extended rituals take many turns, so they never share a turn's split pool.
   const toTray = !opts.extended && queued(actor, opts);
   const s = actor.system;

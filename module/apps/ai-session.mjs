@@ -97,6 +97,8 @@ export class AiSessionApp extends ApplicationV2 {
     const ready = checks.every(c => c.ok);
     const adv = await adventureState();
     const drafts = S("cogmDrafts", true);
+    const { voiceReady } = await import("../ai/voice.mjs");
+    const voiceOk = voiceReady();
     const check = c => `<li class="${c.ok ? "ok" : "missing"}"><i class="fa-solid ${c.ok ? "fa-circle-check" : "fa-circle-xmark"}" aria-hidden="true"></i>
       <span>${esc(c.label)}${c.ok ? "" : ` <em>${esc(t("MTA20.AiSession.Missing"))}</em>`}</span>
       ${!c.ok && c.fix ? `<button type="button" class="mta-btn small" data-action="fix" data-fix="${c.fix}">${esc(t(`MTA20.AiSession.Fix.${c.fix}`))}</button>` : ""}</li>`;
@@ -122,6 +124,7 @@ export class AiSessionApp extends ApplicationV2 {
       <p class="mta-hint">${esc(t("MTA20.AiSession.Intro"))}</p>
       <h3>${esc(t("MTA20.AiSession.Ready"))}</h3><ul class="mta-ai-session-checks">${checks.map(check).join("")}</ul>
       <p class="mta-hint">${esc(t(drafts ? "MTA20.AiSession.DraftsOn" : "MTA20.AiSession.DraftsOff"))}</p>
+      ${voiceOk ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.AiSession.ReadAloudHint"))}"><input type="checkbox" data-read-aloud ${S("aiVoiceAuto", false) ? "checked" : ""}/> <span>${esc(t("MTA20.AiSession.ReadAloud"))}</span></label>` : ""}
       <h3>${esc(t("MTA20.AiSession.Adventure.Title"))}</h3>${advLine}
       <h3>${esc(t("MTA20.AiSession.Who"))}</h3>${who}${soloBlock}
       ${phaseNote}${this.busy ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.busy)}</p>` : ""}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
@@ -140,6 +143,7 @@ export class AiSessionApp extends ApplicationV2 {
       if (!this.solo) await game.settings.set("mta20", "cogmSolo", "");
       this.render();
     });
+    el.querySelector("[data-read-aloud]")?.addEventListener("change", async ev => { await game.settings.set("mta20", "aiVoiceAuto", ev.currentTarget.checked); this.render(); });
     el.querySelector("[data-solo-actor]")?.addEventListener("change", async ev => { await game.settings.set("mta20", "cogmSolo", ev.currentTarget.value); this.render(); });
   }
 
@@ -161,6 +165,10 @@ export class AiSessionApp extends ApplicationV2 {
     this.error = "";
     await game.settings.set("mta20", "cogmLevel", 3);
     if (!this.solo) await game.settings.set("mta20", "cogmSolo", "");
+    // With nobody at the Storyteller's screen to press "Play for table", the AI's narration is read aloud by itself (a voice
+    // provider set up; the box in this window turns it off).
+    const { voiceReady } = await import("../ai/voice.mjs");
+    if (voiceReady() && !S("aiVoiceAuto", false)) await game.settings.set("mta20", "aiVoiceAuto", true);
     await ChatMessage.implementation.create({
       speaker: { alias: t("MTA20.AiSession.Speaker") },
       content: `<div class="mta-card mta-ai-session-card"><h3><i class="fa-solid fa-hat-wizard"></i> ${esc(t("MTA20.AiSession.Card.Title"))}</h3><p>${esc(t(this.solo ? "MTA20.AiSession.Card.Solo" : "MTA20.AiSession.Card.Text"))}</p></div>`,

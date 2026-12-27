@@ -14,6 +14,7 @@ import { TOOLS, TOOL_DEFS, TALK, runTool, draftList, postDraft, discardDraft, dr
 import { rulingHtml } from "../rules/guardrails.mjs";
 import { onEveryDocument } from "../detached.mjs";
 import { tierAllows } from "../tiers.mjs";
+import { directing, registerCombatDirector } from "./combat-director.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
 import { diceWord } from "./cogm-tools/common.mjs";
@@ -147,7 +148,7 @@ function forModel(history) {
 
 const LEVEL_RULES = {
   1: "Your control level is 1 (Co-GM): you can look and talk (narrate, npc_say, request_roll), but you can't move tokens, roll for NPCs, change the scene or run combat. Suggest those to the Storyteller instead.",
-  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), use their gadgets, Wonders and drugs (npc_use_item), cast for mage NPCs (npc_cast), hold or roll their defences (npc_defend: hold a dodge or countermagick on their turn; roll it when an attack or Effect comes at them). When a player's weapon damage against an NPC has been rolled, or a player's damaging Effect lands on one (after any countermagick), the NPC soaks and takes it with npc_take_damage: the players can't apply damage to your NPCs. A status a weapon, gadget or drug leaves (a sedative, a jolt) is resisted through the card the system posts, by whoever owns the target: npc_resist for your NPCs, the player's own Resist button for theirs. Never request_roll a separate resistance for it, and narrate the status only from that card's result. A player rolls their own damage; roll_damage is for your NPCs' hits. An NPC takes one action a turn (an attack, a casting or using an item), plus at most a held defence: hold the defence first, and its dice are split with the action as the rules say, set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn, naming the NPC as current (even when it only waits or talks); a player ends their own turn, drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then. So never narrate how a drafted roll turns out (a hit, a defence holding, a spell landing): draft the roll, and narrate the outcome only when the Storyteller asks after it, from the cards in chat (read_chat). Narration that sets up the action is fine.",
+  2: "Your control level is 2 (Hands on the map): you can also move and reveal NPC tokens (move_token, show_token), roll for NPCs (roll_for_npc), attack with them (npc_attack), use their gadgets, Wonders and drugs (npc_use_item), cast for mage NPCs (npc_cast), hold or roll their defences (npc_defend: hold a dodge or countermagick on their turn; roll it when an attack or Effect comes at them). When a player's weapon damage against an NPC has been rolled, or a player's damaging Effect lands on one (after any countermagick), the NPC soaks and takes it with npc_take_damage: the players can't apply damage to your NPCs. A status a weapon, gadget or drug leaves (a sedative, a jolt) is resisted through the card the system posts, by whoever owns the target: npc_resist for your NPCs, the player's own Resist button for theirs. Never request_roll a separate resistance for it, and narrate the status only from that card's result. At level 3 with Drafts off, a player's damage against your NPCs is applied by the system a few seconds after it lands if you haven't applied it: never narrate a dodge, a miss or a defence the cards don't show. At level 3 with Drafts off the system runs a fight itself once it has started (it asks you for each NPC's choice and narrates from the cards): start it with start_combat, then wait for the update that it's over. A player rolls their own damage; roll_damage is for your NPCs' hits. In a fight, players attack and cast from their own sheets: never request_roll a player's attack, spell or defence. Narrate a status as its card describes it (Sedated: two dice off every roll; stunned: they only stagger), not as more than that. An NPC takes one action a turn (an attack, a casting or using an item), plus at most a held defence: hold the defence first, and its dice are split with the action as the rules say, set lighting and ambience, and start, advance and end fights. Never move or act for player characters. On an NPC's turn: check combat_status and describe_scene, move it if needed (melee needs it next to its target), attack or act, narrate it in a sentence or two, and always finish with next_turn, naming the NPC as current (even when it only waits or talks); a player ends their own turn, drafted last so approving them all hands the fight on. Drafted steps run in the order you make them, once the Storyteller approves; you won't see their dice until then. So never narrate how a drafted roll turns out (a hit, a defence holding, a spell landing): draft the roll, and narrate the outcome only when the Storyteller asks after it, from the cards in chat (read_chat). Narration that sets up the action is fine.",
   3: `Your control level is 3 (Game master): you run the game for the players. Everything from level 2, plus change_scene, and you act on [Table update] messages by yourself. The game loop:
 - A player says what their character does: decide whether it needs a roll. Trivial or certain: narrate the result. Uncertain: request_roll with the traits and a difficulty (and say why in a few words), then wait; don't narrate the outcome yet.
 - A roll comes back: narrate the outcome from its successes (botch: something goes wrong; more successes: better results; magick: the Effect and any Paradox as the card shows), then show what changes and end with a prompt to the players ("What do you do?") when it's their move.
@@ -231,6 +232,8 @@ const listening = () => tierAllows("cogm") && (S("cogmListen", false) || cogmLev
 
 function onChat(m) {
   if (!listening() || game.user !== game.users.activeGM || !aiReady()) return;
+  // A fight the combat director runs (level 3, Drafts off): it decides and narrates; the co-GM waits for the end.
+  if (directing()) return;
   const f = m.flags?.mta20 ?? {};
   if (f.cogm || isActing()) return;
   const roll = f.successes !== undefined || f.outcome;
@@ -282,6 +285,31 @@ function scheduleListen() {
 /*  Registration, /cogm                         */
 /* -------------------------------------------- */
 
+/**
+ * Level 3 with Drafts off, the AI running the NPCs: a player's damage that lands on one of them is applied by the system
+ * if the AI hasn't, a few seconds after the card (soak and wounds by the usual rules, through npc_take_damage). A spell
+ * that a defence could still answer waits longer, so a held countermagick or dodge is rolled first.
+ */
+const autoTimers = new Map();
+function autoApply(m) {
+  if (game.user !== game.users.activeGM || cogmLevel() < 3 || S("cogmDrafts", true) || !tierAllows("cogm")) return;
+  const tpl = document.createElement("template"); tpl.innerHTML = m.content ?? "";
+  const btns = [...tpl.content.querySelectorAll('[data-mta-action="apply"][data-soak="1"], [data-mta-action="magickDamage"]')];
+  if (!btns.length) return;
+  const magick = btns.some(b => b.dataset.mtaAction === "magickDamage");
+  for (const u of new Set(btns.flatMap(b => String(b.dataset.targets ?? "").split(",").filter(Boolean)))) {
+    const doc = fromUuidSync(u), tok = doc?.documentName === "Token" ? doc : doc?.getActiveTokens?.()[0]?.document;
+    if (!tok || !tok.actor || tok.actor.hasPlayerOwner) continue;
+    const answerable = [...tpl.content.querySelectorAll('[data-mta-action="defend"]')].some(b => [tok.uuid, tok.actor.uuid].includes(b.dataset.target));
+    clearTimeout(autoTimers.get(tok.uuid));
+    autoTimers.set(tok.uuid, setTimeout(async () => {
+      autoTimers.delete(tok.uuid);
+      // Nothing waiting any more (the AI applied it, or a defence took it all): npc_take_damage says so, and that's fine.
+      try { const { tools } = await import("./cogm-tools/npc-actions.mjs"); await tools.npc_take_damage({ name: tok.name }); } catch { /* nothing to apply */ }
+    }, magick && answerable ? 25000 : 7000));
+  }
+}
+
 async function autoStart(cb, ch) {
   if (!("initiative" in ch) || game.user !== game.users.activeGM) return;
   const c = cb.parent;
@@ -289,13 +317,17 @@ async function autoStart(cb, ch) {
   await c.unsetFlag("mta20", "autoStart");
   await c.startCombat();
   const now = c.combatant;
-  if (now?.actor?.hasPlayerOwner && listening() && aiReady()) { listenQueue.push(`Initiative is in and the fight has started: round 1, ${now.name}'s turn (a player character).`); scheduleListen(); }
+  if (now?.actor?.hasPlayerOwner && listening() && aiReady() && !directing()) { listenQueue.push(`Initiative is in and the fight has started: round 1, ${now.name}'s turn (a player character).`); scheduleListen(); }
 }
+
+/** A line for the co-GM's next table update (the combat director, when a fight ends). */
+export function tableUpdate(text) { if (!listening() || game.user !== game.users.activeGM || !aiReady()) return; listenQueue.push(text); scheduleListen(); }
 
 /** At level 2+ while listening (always at level 3): an NPC's turn comes up, so the co-GM plans it. */
 function onTurn(combat, changes) {
   if (!("turn" in changes || "round" in changes) || !combat.started) return;
   if (cogmLevel() < 2 || !listening() || game.user !== game.users.activeGM || !aiReady()) return;
+  if (directing()) return;
   const c = combat.combatant;
   if (!c || c.isDefeated || c.actor?.hasPlayerOwner) return;
   listenQueue.push(`Combat round ${combat.round}: it is now ${c.name}'s turn (a non-player character). Plan and draft its whole turn.`);
@@ -324,6 +356,7 @@ function onAdventure(r) {
 export function registerCogm() {
   Hooks.on("mta20CogmAdventure", r => { try { onAdventure(r); } catch (err) { console.warn("mta20 | co-GM", err); } });
   Hooks.on("updateCombat", (c, ch) => { try { onTurn(c, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
+  registerCombatDirector();
   // A fight the co-GM set up waits for the players' initiative; the last roll starts it (and the co-GM hears whose turn it is).
   Hooks.on("updateCombatant", (cb, ch) => { try { autoStart(cb, ch); } catch (err) { console.warn("mta20 | co-GM", err); } });
   game.settings.register("mta20", "cogmSeedsUsed", { scope: "world", config: false, type: Array, default: [] });
@@ -331,7 +364,9 @@ export function registerCogm() {
   game.settings.register("mta20", "cogmListen", { scope: "client", config: false, type: Boolean, default: false });
   // Solo in one window: the actor the Storyteller plays themself; their in-character lines as it reach the co-GM.
   game.settings.register("mta20", "cogmSolo", { scope: "client", config: false, type: String, default: "", onChange: () => Hooks.callAll("mta20SoloChanged") });
-  Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
+  Hooks.on("createChatMessage", m => { try { onChat(m); } catch (err) { console.warn("mta20 | co-GM", err); } try { autoApply(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
+  // Roll cards get their buttons in an update right after they're made: the level-3 guard looks again then.
+  Hooks.on("updateChatMessage", (m, ch) => { if ("content" in ch) try { autoApply(m); } catch (err) { console.warn("mta20 | co-GM", err); } });
   // Drafts (from this window's AI or from Claude Desktop) appear in the window.
   Hooks.on("mta20CogmDrafts", d => {
     if (d?.status === "pending" && d.source === "claude" && !CogmWindow.instance?.rendered) {

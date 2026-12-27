@@ -4,7 +4,7 @@
 import { traitChoices, resolveTrait, rollAttack, powerAsWeapon, rollDamage } from "../../dice/rolls.mjs";
 import { rollPool } from "../../dice/pool.mjs";
 import { hungSpellPenalty } from "../../dice/conditions.mjs";
-import { esc, findActor, findToken, npcOnly, notStunned, diceWord } from "./common.mjs";
+import { esc, findActor, findToken, npcOnly, notStunned, notAborted, diceWord } from "./common.mjs";
 import { t } from "../../i18n.mjs";
 import { MTA } from "../../config.mjs";
 import { checkTraitDifficulty, difficultySource } from "../../rules/guardrails.mjs";
@@ -28,6 +28,18 @@ function enLabel(c) {
  * the circumstances the AI named (modifiers), checked against the AI's own number; diffNote says when they differ.
  * A difficulty the Storyteller typed into the draft (st_difficulty) is theirs and is kept as it is.
  */
+/**
+ * In a fight a player attacks, casts and defends from their own sheet (the attack, Cast Magick and defence windows apply
+ * the fight's rules: range, cover, wounds, the turn's split): a request for one of those rolls is refused.
+ */
+function fightRollGuard(actor, chosen) {
+  const c = game.combat;
+  if (!c?.started || !actor?.hasPlayerOwner || !c.combatants.some(x => x.actor?.uuid === actor.uuid || x.actorId === actor.id)) return;
+  const fighting = /^(brawl|melee|firearms|archery|do|martial ?arts|dodge|arete|enlightenment)$/i;
+  const combat = chosen.find(x => fighting.test(String(x?.key ?? "").split(".").pop()) || fighting.test(String(x?.label ?? "").trim()) || fighting.test(enLabel(x) ?? ""));
+  if (combat) throw new Error(`${actor.name} is in the fight: attacks, spells and defences are rolled from their own sheet (the attack, Cast Magick or defence window), not requested. Wait for their roll.`);
+}
+
 export function prepareRoll({ character, traits = [], difficulty = 6, successes_needed = 1, reason = "", dice = 0, dice_reason = "", modifiers = [], source = "", st_difficulty = false }) {
   const { actor } = findActor(character);
   const tc = traitChoices(actor);
@@ -79,6 +91,7 @@ export const tools = {
   /** Ask a player to roll: a card in chat with a button that opens the roll for that character, filled in. */
   async request_roll(args) {
     const { actor, chosen, diff, need, label, owners, reason, bonus, bonusText, diffNote, source } = prepareRoll(args);
+    fightRollGuard(actor, chosen);
     // A secret roll (mind reading, a private search): the card and the result go only to the player and the Storyteller.
     const secret = !!args.secret;
     const whisper = secret ? [...new Set([...owners.map(u => u.id), ...game.users.filter(u => u.isGM).map(u => u.id)])] : [];
@@ -114,7 +127,7 @@ export const tools = {
   /** An NPC attacks a target with a weapon or natural attack: rolled now; the card offers defences and damage. */
   async npc_attack({ attacker, target, attack = "", called_shot = 0, cover = 0, shooter_cover = "none", dice = 0, mode = "single" }) {
     const atk = findToken(attacker);
-    npcOnly(atk, "attacking"); notStunned(atk, "attacking");
+    npcOnly(atk, "attacking"); notStunned(atk, "attacking"); notAborted(atk, "attacking");
     const tgt = findToken(target);
     const a = pickAttack(atk.actor, attack);
     // Holding a defence this turn too: the attack goes through the turn tray, so the dice split (npc-actions.mjs).
@@ -151,8 +164,8 @@ export const tools = {
 
 /** What each roll tool would do, checked, for its draft. */
 export const checks = {
-  request_roll: args => { const r = prepareRoll(args); return t(r.bonus ? "MTA20.CoGM.Title.RequestRollDice" : "MTA20.CoGM.Title.RequestRoll", { name: r.actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
+  request_roll: args => { const r = prepareRoll(args); fightRollGuard(r.actor, r.chosen); return t(r.bonus ? "MTA20.CoGM.Title.RequestRollDice" : "MTA20.CoGM.Title.RequestRoll", { name: r.actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
   roll_for_npc: args => { const { actor } = findActor(args.name); if (actor.hasPlayerOwner) throw new Error(`${actor.name} is a player's character: use request_roll.`); const r = prepareRoll({ ...args, character: actor.name }); return t(r.bonus ? "MTA20.CoGM.Title.NpcRollDice" : "MTA20.CoGM.Title.NpcRoll", { name: actor.name, label: r.label, dice: r.bonus ? diceWord(r.bonus) : "", difficulty: r.diff }); },
-  npc_attack: ({ attacker, target, attack, dice = 0, mode = "single" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${pickAttack(atk.actor, attack).name}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
+  npc_attack: ({ attacker, target, attack, dice = 0, mode = "single" }) => { const atk = findToken(attacker); npcOnly(atk, "attacking"); notStunned(atk, "attacking"); notAborted(atk, "attacking"); const tgt = findToken(target); const b = Math.round(Number(dice) || 0); return t(b ? "MTA20.CoGM.Title.NpcAttackDice" : "MTA20.CoGM.Title.NpcAttack", { attacker: atk.name, target: tgt.name, attack: `${pickAttack(atk.actor, attack).name}${["burst", "auto", "spray"].includes(mode) ? `, ${mode}` : ""}`, dice: b ? diceWord(b) : "" }); },
   roll_damage: ({ attacker }) => { const tok = findToken(attacker); npcOnly(tok, "rolling their damage"); return t("MTA20.CoGM.Title.RollDamage", { name: tok.name }); },
 };

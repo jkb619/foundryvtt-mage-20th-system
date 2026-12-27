@@ -4,6 +4,7 @@
  */
 
 import { t } from "../../i18n.mjs";
+import { abortedThisRound } from "../../dice/turn.mjs";
 
 export const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 export const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
@@ -76,4 +77,9 @@ export const draftsChanged = d => { saveDrafts(); Hooks.callAll("mta20CogmDrafts
 export const notStunned = (token, what) => {
   if (token.actor?.statuses?.has("stun") || token.hasStatusEffect?.("stun"))
     throw new Error(`${token.name} is stunned: no ${what} until the stun wears off at the end of the round after it struck (M20 p. 416). On their turn, narrate them staggering and pass the turn.`);
+};
+
+/** An NPC that aborted to a defence this round has given up its action (M20 p. 411): no attack, casting or item until next round. */
+export const notAborted = (token, what) => {
+  if (abortedThisRound(token.actor)) throw new Error(`${token.name} gave up this round's action to defend (M20 p. 411): no ${what} until next round. On their turn, narrate it and pass the turn.`);
 };

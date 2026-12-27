@@ -46,6 +46,7 @@ function attackZone(actor, w) {
  */
 export async function rollAttack(actor, weapon, opts = {}) {
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn(t("MTA20.Roll.Warn.DesperateNothingElse"));
+  if (Turn.abortedThisRound(actor)) ui.notifications.warn(t("MTA20.Turn.Abort.AlreadyUsed", { name: actor.name }));
   const toTray = queued(actor, opts);
   const w = weapon.system;
   const attr = resolveTrait(actor, `attribute.${w.attribute || "dexterity"}`);
@@ -229,7 +230,7 @@ export function defenceButtons(targets, allowed, data, weaponKind = "") {
     const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres || gadget
       || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0));
     // Nothing reserved in a fight: the target can still abort its declared action to dodge (M20 p. 411).
-    if (!offered.length && allowed.includes("dodge") && game.combat?.started && actor.type !== "spirit")
+    if (!offered.length && allowed.includes("dodge") && game.combat?.started && actor.type !== "spirit" && Turn.canAbort(actor))
       out.push({ action: "defend", label: t("MTA20.Combat.Defend.AbortDodge", { name: doc.name ?? actor.name }), icon: "fa-solid fa-person-running", cls: "mta-defend",
         tooltip: t("MTA20.Combat.Defend.AbortDodgeTooltip"), data: { ...data, target: uuid, type: "dodge", wkind: weaponKind } });
     for (const d of offered) out.push({

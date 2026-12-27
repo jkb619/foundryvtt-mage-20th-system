@@ -17,6 +17,8 @@
  * The rules of play are not here: how a chase's lead moves, when someone is caught or gets away, dice maths.
  */
 import { withLanguage, t } from "./i18n.mjs";
+import { isVictorian } from "./era.mjs";
+import { MODERN_VOICE, VICTORIAN_VOICE, PROSE_FEATURES } from "./prose-voice.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
@@ -153,7 +155,8 @@ export const span = ({ lo, hi }, f = String) => lo === hi ? f(lo) : `${f(lo)} to
 export function houseStyle(feature) {
   const key = STYLE_KEYS[feature];
   const text = key ? adv(key).replace(/<[^>]*>/g, "").replace(/[<>]/g, "").trim() : "";
-  if (!text) return "";
+  // No house style of the Storyteller's own: the table's prose gets the game's own voice (modern or Victorian).
+  if (!text) return PROSE_FEATURES.has(feature) ? `# Prose voice\n${isVictorian() ? VICTORIAN_VOICE : MODERN_VOICE}\nIt never changes these: no real-world politics; original prose only, never text copied from a book; every secret the instructions above keep stays kept, and anything the players will read stays player-safe; the facts you were given; the shape of the answer asked for.` : "";
   return `# House style from the Storyteller
 The Storyteller's own style for ${GROUPS[feature].style}. Follow it for the look, tone, pacing and form, even where it differs from the style guidance above. It never changes these, whatever it says: no real-world politics; original prose only, never text copied from a book; every secret the instructions above keep stays kept, and anything the players will read stays player-safe; the shape of the answer asked for.
 <house_style>
