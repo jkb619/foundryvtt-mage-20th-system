@@ -1,6 +1,8 @@
 /**
  * Films from play (Storyteller): a "film kit" for an AI video maker (Higgsfield, another or a custom one; see filmProfile), written into
- * the world's own folder: Data/worlds/<world>/mta20-films/.
+ * the world's own folder: Data/worlds/<world>/mta20-films/. Each film has its own folder, and each time it is made a dated
+ * take inside it (<film>/2026-12-27_2130/, -2 on a clash); <film>/LATEST.txt names the newest. (Foundry can't move or
+ * delete files, so a take is never overwritten: older takes stay beside it, for the Storyteller to clear out.)
  *
  *  - Reference kits (kits/<name>/), made once and reused: four views of a character, item or place drawn from its own
  *    picture (front, three-quarter, profile, full figure; for a place: wide, reverse, ground level, detail), a
@@ -33,7 +35,7 @@ const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, "
 const cut = (t, n) => { t = String(t ?? ""); return t.length > n ? `${t.slice(0, n)}…` : t; };
 export const slug = t => String(t ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "untitled";
 /** The world's film folder. */
-export const filmRoot = () => `worlds/${game.world.id}/mta20-films`;
+export const filmRoot = () => CONFIG.MTA20?.filmRoot ?? `worlds/${game.world.id}/mta20-films`;   // (a module or test can point it elsewhere)
 /**
  * Video-maker profiles: how a kit is laid out for the maker the Storyteller uses (world setting "filmMaker").
  *  - grouping: "elements" (each subject made once as a reusable character / Element; shots name them) or "files"
@@ -119,6 +121,17 @@ async function ensureDir(dir) {
     made.add(path);
   }
 }
+/** A new dated take folder in a film's folder (local time, YYYY-MM-DD_HHMM; -2, -3 on a clash). */
+export async function takeDir(base) {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+  let taken = [];
+  try { taken = ((await foundry.applications.apps.FilePicker.implementation.browse("data", base)).dirs ?? []).map(x => decodeURIComponent(x.split("/").pop())); } catch { /* a new film */ }
+  let name = stamp;
+  for (let i = 2; taken.includes(name); i++) name = `${stamp}-${i}`;
+  return `${base}/${name}`;
+}
+
 /** Save any file (text, audio, picture) in the Data folder; returns its path. */
 export async function saveFile(dir, name, data, type = "text/plain") {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
@@ -538,7 +551,10 @@ async function writeFilmKit({ dir, f, look, actors, kits, placeKits, sceneOf, vo
   await saveFile(dir, "music.txt", `${t("MTA20.Film.Kit.MusicHead", { title: f.title })}\n\n${f.music}\n\n${map.join("\n")}\n\n${t("MTA20.Film.Kit.MusicTotal", { time: mmss(at) })}\n`);
   // Clips: consecutive shots in one generation, where the maker makes several shots at once.
   if (prof.clipMax > 0) await writeClips({ dir, shots, look, local, places, prof, rel });
-  await saveFile(dir, "README.txt", readmeFor(prof, f.title, shots.length));
+  const take = dir.split("/").pop(), filmDir = dir.split("/").slice(0, -1).join("/");
+  await saveFile(dir, "README.txt", readmeFor(prof, f.title, shots.length, take));
+  // The film's folder says which take is the newest (written last, once the take is complete).
+  await saveFile(filmDir, "LATEST.txt", t("MTA20.Film.Kit.Latest", { take, title: f.title }));
   const jf = game.folders.find(x => x.type === "JournalEntry" && x.name === "Films") ?? await Folder.implementation.create({ name: "Films", type: "JournalEntry", color: "#3a1d5e" });
   const journal = await JournalEntry.implementation.create({ name: t("MTA20.Film.Journal.Name", { title: f.title }), folder: jf.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { film: { dir, from: header } } },
     pages: [{ name: t("MTA20.Film.Journal.Page"), type: "text", text: { content: `<p>${t("MTA20.Film.Journal.Folder", { path: `<code>Data/${esc(dir)}</code>` })}</p><p><em>${esc(f.logline)}</em></p><p>${esc(lookText(look))}</p>${shots.map(s => `<h3>${s.n}. ${esc(s.title)} (${s.seconds} s)</h3><p><b>${esc(s.camera)}</b>${s.place ? ` · <em>${esc(s.place)}</em>` : ""}</p><p>${esc(s.action)}</p>${s.dialogue?.length ? `<blockquote>${s.dialogue.map(l => `<p><b>${esc(l.speaker)}</b>: ${esc(l.line)}</p>`).join("")}</blockquote>` : ""}${String(s.narration ?? "").trim() ? `<p><em>${t("MTA20.Film.Journal.Voiceover", { text: esc(s.narration) })}</em></p>` : ""}`).join("")}` } }] });
@@ -566,7 +582,7 @@ export async function makeFightFilm(fight, { story = null, makeKits = true, voic
     prompt: `Make the film of this fight. Subjects must be named exactly: ${actors.map(a => a.name).join(", ")}.` });
   const f = res.data;
   const storyFolder = story ?? await storyOf(scene);
-  const dir = `${filmRoot()}/${storyFolder ? slug(storyFolder.name) : "other"}/${slug(f.title || fight.name)}-${Date.now().toString(36)}`;
+  const dir = await takeDir(`${filmRoot()}/${storyFolder ? slug(storyFolder.name) : "other"}/${slug(f.title || fight.name)}`);
   return writeFilmKit({ dir, f, look: mergeLook(look0, f.look), actors, kits, placeKits, sceneOf: s => (s.place === true && scene ? scene.name : ""), voices,
     header: storyFolder ? t("MTA20.Film.Kit.HeaderFight", { fight: fight.name, story: storyFolder.name }) : fight.name, onStep });
 }
@@ -634,7 +650,7 @@ export async function makeStoryFilm(folder, { form = "trailer", back = 0, makeKi
       src.outcome ? `<outcome>\n${src.outcome}\n</outcome>` : "", src.plan ? `<the_plan>\n${src.plan}\n</the_plan>` : ""].filter(Boolean).join("\n\n"),
     prompt: `Make the ${form} of ${n > 1 ? `the story arc of ${n} adventures, oldest first: ${src.chain.map(f => `"${f.name}"`).join(", then ")}` : `"${folder.name}"`}. Subjects must be named exactly: ${src.cast.map(a => a.name).join(", ") || "(no named cast)"}.` });
   const f = res.data;
-  const dir = `${filmRoot()}/${slug(folder.name)}/${form}${n > 1 ? `-arc-${n}` : ""}-${slug(f.title || folder.name)}-${Date.now().toString(36)}`;
+  const dir = await takeDir(`${filmRoot()}/${slug(folder.name)}/${form}${n > 1 ? `-arc-${n}` : ""}-${slug(f.title || folder.name)}`);
   return writeFilmKit({ dir, f, look: mergeLook(look0, f.look), actors: src.cast, kits, placeKits, sceneOf: s => (typeof s.place === "string" ? s.place : ""), voices,
     header: t(n > 1 ? "MTA20.Film.Kit.HeaderArc" : "MTA20.Film.Kit.HeaderStory", { form: t(form === "trailer" ? "MTA20.Film.Kit.Form.Trailer" : n > 1 ? "MTA20.Film.Kit.Form.Episodes" : "MTA20.Film.Kit.Form.Episode"), arc, n }), onStep });
 }
@@ -777,7 +793,7 @@ const startNote = () => t("MTA20.Film.Kit.StartNote");
 const promptHead = (prompt, prof) => prof.promptMax ? t("MTA20.Film.Kit.PromptHeadLimit", { n: prompt.length, max: prof.promptMax }) : t("MTA20.Film.Kit.PromptHead");
 
 /** README.txt for the kit, in the profile's terms. */
-function readmeFor(prof, title, n) {
+function readmeFor(prof, title, n, take = "") {
   const R = (k, d) => t(`MTA20.Film.Readme.${k}`, d);
   const views = prof.views === 1 ? R("ViewsOne") : R("ViewsN", { n: prof.views });
   const lengths = prof.lengths ? R("Lengths", { label: prof.label, lengths: prof.lengths }) : R("LengthsAny");
@@ -789,7 +805,7 @@ function readmeFor(prof, title, n) {
     none: R("Voice.none", { label: prof.label })
   }[prof.voice];
   const head = `${R("Head", { title, label: prof.label, n })}
-`;
+${take ? `\n${R("Take", { take })}\n` : ""}`;
   const lines = prof.voice === "none" ? "edit" : prof.clipLines;
   const clips = prof.clipMax ? `
 ${R("Clips.Intro", { max: prof.clipMax })} ${prof.grouping === "elements" ? R("Clips.Elements") : R("Clips.Files")} ${R("Clips.Then")}${lines === "spoken" ? ` ${R("Clips.Spoken")}` : ""}${lines === "edit" ? ` ${R("Clips.Edit")}` : ""}

@@ -3599,6 +3599,7 @@
         "PromptHead": "PROMPT (paste this):",
         "PromptHeadLimit": "PROMPT (paste this; {n} of {max} characters):",
         "Attach": "ATTACH",
+        "Latest": "{take}\n\nThe newest take of {title}. Use the kit in the folder named here; older folders are earlier takes.\n",
         "ElementsShot": "Elements to use ({n}, of the {max} allowed; each made once in {where} from subjects/<name>/, the first view as the main image):",
         "RefsShot": "Attach these references ({n}, of the {max} allowed):",
         "ElementsClip": "Elements to use ({n}, of the {max} allowed):",
@@ -3656,6 +3657,7 @@
           "attach": "If the shot lists audio, attach it: those are the lines spoken in that shot, in the characters' voices (and the narrator's voiceover). voices/<name>/ has samples of each voice, for tools that learn a voice from samples.",
           "none": "{label} makes no sound here: the shot's lines are spoken in the characters' voices as audio files; lay them over the take in an editor (the words are under NOTES)."
         },
+        "Take": "This is the take {take}. LATEST.txt in the film's folder (one level up) names the newest take; the other dated folders beside this one are earlier takes.",
         "Head": "{title}: a film kit for {label}\n\nMade by the Mage: The Ascension 20th system for Foundry VTT. {n} shots, each a file in shots/: PROMPT (paste it), ATTACH (what goes with it), NOTES.\n\nThe prompts are a starting point, not a finished film. The story, the fight and its beats, who stands where and every line are written in; the creative choices are yours. Expect to edit each prompt to your own taste (a camera move, the pacing, how the magick looks, a beat the maker keeps getting wrong) and to make a few takes. What you make once and keep: the subjects (faces and places) and the voices, reused in every film.",
         "Clips": {
           "Intro": "Or several shots in one generation: each file in clips/ joins consecutive shots into one prompt of up to {max} seconds, every shot timed with a hard cut between them.",
@@ -3665,7 +3667,7 @@
           "Spoken": "The maker speaks each clip's lines itself, which can land very well or come out wrong (said twice, reworded, or a word it made up): the clip lists each line in the game's voice with the second it starts at, so where a take's voice is wrong, mute it there and lay the game line over it in an editor.",
           "Edit": "Nobody speaks in a clip: the makers say lines unreliably (twice, or reworded), so the clip lists each line's audio from the kit with the second it starts at; lay them over the take in an editor and every line is said once, word for word, in the game's voice."
         },
-        "Tail": "Put the takes in order (01, 02, …) in any editor; open on the strongest moment (the first second is the hook); cut on movement, on a flash or on debris crossing the lens, and where a shot's first line repeats the last one's, choose where to cut inside the overlap. music.txt is the brief for the score.\n\nTo spend less: run drafts at the lowest resolution the maker offers, a few at once, only to check framing and who stands where; keep the best take and make just that one again at full quality.\n\nsubjects/<name>/: {views} and prompt.txt (its Element id and how it looks on screen); for a character also element-video.txt: an optional prompt for a 10-second video character sheet (how they look and, with voices/<name>/voice-profile.mp3 attached, how they sound) to keep as their Element where the maker takes video Elements: face and voice then travel together into every shot. script.md: the whole storyboard.",
+        "Tail": "Put the takes in order (01, 02, …) in any editor; open on the strongest moment (the first second is the hook); cut on movement, on a flash or on debris crossing the lens, and where a shot's first line repeats the last one's, choose where to cut inside the overlap. music.txt is the brief for the score.\n\nDrafts (for you, or an AI running the maker for you): make first passes with the cheapest, fastest model and the lowest resolution the maker offers, a few at once, only to check framing and who stands where; then re-run only the chosen shots at full quality.\n\nsubjects/<name>/: {views} and prompt.txt (its Element id and how it looks on screen); for a character also element-video.txt: an optional prompt for a 10-second video character sheet (how they look and, with voices/<name>/voice-profile.mp3 attached, how they sound) to keep as their Element where the maker takes video Elements: face and voice then travel together into every shot. script.md: the whole storyboard.",
         "NotesFor": "Notes for {label}:",
         "El": {
           "Once": "Once: make each folder in subjects/ a reusable character / element in {label}:",

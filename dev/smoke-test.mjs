@@ -37,6 +37,7 @@ const headless = process.env.SMOKE_HEADLESS === "1";
 // SMOKE_CDP=http://localhost:9333 drives a browser that's already open and logged in as the Storyteller (for filming
 // the test); its AI settings are put back afterwards.
 const CDP = process.env.SMOKE_CDP;
+let smokeWorld = null;
 const browser = CDP ? await pw.chromium.connectOverCDP(CDP) : await pw.chromium.launch({ channel: process.env.SMOKE_CHANNEL ?? "msedge", headless,
   // A fake microphone (a tone), allowed without asking: push-to-talk records from it.
   args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", ...(headless ? ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] : ["--window-position=40,40", "--window-size=1600,1000"])], slowMo: headless ? 0 : Number(process.env.SMOKE_SLOW ?? 0) });
@@ -68,6 +69,8 @@ try {
   await page.keyboard.press("Shift"); await page.waitForTimeout(300);
 
   // Install the checks in the page; each runs in its own call, so a crash names the step.
+  // Film kits made by the checks go under a temporary root, removed at the end (nothing test-made stays in mta20-films).
+  smokeWorld = await page.evaluate(() => { CONFIG.MTA20 = { ...(CONFIG.MTA20 ?? {}), filmRoot: `worlds/${game.world.id}/mta20-films-smoke` }; return game.world.id; });
   await page.evaluate(async ({ MOCK, MOCK_PORT }) => {
     window.MOCK = MOCK;
     // This test browser's own AI settings (client settings, in its fresh profile) point at the mock.
@@ -2115,7 +2118,7 @@ try {
             must(fight && fight.actors.includes(mage.uuid) && fight.actors.includes(npc.uuid), `no film card: ${JSON.stringify(fight)}`);
             // A reference kit: four views, a description, six voice samples, in the world's folder.
             const kit = await F.makeKit(mage);
-            must(kit.images.length === 4 && kit.voices.length === 7 && kit.voices.some(p => /voice-profile/.test(p)) && kit.images.every(p => p.startsWith(`worlds/${game.world.id}/mta20-films/kits/`)), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices })}`);
+            must(kit.images.length === 4 && kit.voices.length === 7 && kit.voices.some(p => /voice-profile/.test(p)) && kit.images.every(p => p.startsWith(`${F.filmRoot()}/kits/`)) && /mta20-films-smoke$/.test(F.filmRoot()), `kit: ${JSON.stringify({ i: kit.images, v: kit.voices })}`);
             must(kit.images.every(p => /\.png$/.test(p)), `kit views aren't lossless PNG: ${kit.images}`);
             // A kit from before voice profiles gets one (from voice.txt) when it's used.
             const old = { ...kit, voices: kit.voices.filter(p => !/voice-profile/.test(p)) };
@@ -2123,7 +2126,13 @@ try {
             must(fixed.voices.length === 7 && fixed.voices.some(p => /voice-profile/.test(p)) && F.kitOf(mage).voices.some(p => /voice-profile/.test(p)), `older kit: ${JSON.stringify(fixed.voices)}`);
             // The film: the other kits made, shot prompts with the look, references within the limit, the lines spoken.
             const film = await F.makeFightFilm(fight, { makeKits: true, voices: true }); journal = film.journal;
-            must(film.shots.length === 2 && film.dir.startsWith(`worlds/${game.world.id}/mta20-films/`), `film: ${film.dir}, ${film.shots.length} shots`);
+            must(film.shots.length === 2 && film.dir.startsWith(`${F.filmRoot()}/`) && /\/\d{4}-\d\d-\d\d_\d{4}(-\d+)?$/.test(film.dir), `film: ${film.dir}, ${film.shots.length} shots`);
+            // Each make is a dated take in the film's folder; LATEST.txt names the newest, the README says which take it is.
+            const take = film.dir.split("/").pop(), latest = await (await fetch(`${film.dir.split("/").slice(0, -1).join("/")}/LATEST.txt`)).text();
+            must(latest.startsWith(`${take}\n`) && /Use the kit in the folder named here; older folders are earlier takes/.test(latest), `LATEST.txt: ${latest}`);
+            must(new RegExp(`This is the take ${take}\\.`).test(await (await fetch(`${film.dir}/README.txt`)).text()), "the README doesn't say which take");
+            const next = await F.takeDir(film.dir.split("/").slice(0, -1).join("/"));   // (the same minute: -2; a minute later: the new time)
+            must(next === `${film.dir}-2` || next.split("/").pop() > take, `the next take would overwrite this one: ${next}`);
             const txt = await (await fetch(`${film.dir}/shots/01.txt`)).text();
             must(/World and look \(identical in every shot\)/.test(txt) && /laundromat at midnight/.test(txt) && /Attach these references/.test(txt) && /subjects\/smoke-test-mage\//.test(txt), `shot 01: ${txt.slice(0, 300)}`);
             must(film.shots[0].refs.length <= 12 && film.shots[0].audio.length === 1, `refs ${film.shots[0].refs.length}, audio ${film.shots[0].audio.length}`);
@@ -2191,7 +2200,7 @@ try {
             const header = ui.journal.element.querySelector(`[data-uuid="${adv.uuid}"] .folder-header`);
             must(opts.find(o => /Make a film kit \(trailer or episode\)/.test(game.i18n.localize(o.label)))?.visible(header), "no film kit in the adventure folder's menu");
             const film = await F.makeStoryFilm(adv, { form: "trailer" }); journal = film.journal;
-            must(film.dir.startsWith(`worlds/${game.world.id}/mta20-films/${F.slug(adv.name)}/trailer-`), `dir ${film.dir}`);
+            must(film.dir.startsWith(`${F.filmRoot()}/${F.slug(adv.name)}/trailer-`), `dir ${film.dir}`);
             must(film.shots.length === 2 && film.shots[1].audio.some(p => /voiceover/.test(p)), `voiceover: ${JSON.stringify(film.shots.map(s => s.audio))}`);
             must(F.kitOf(npc)?.images.length === 4, "the cast's kit wasn't made");
             const txt = await (await fetch(`${film.dir}/shots/02.txt`)).text();
@@ -2235,7 +2244,7 @@ try {
             must(sAll.chain.length === 3 && /Plan of Smoke Arc One/.test(sAll.plan) && (await F.storySources(two, { back: Infinity })).chain.length === 2, "to the seed");
             // The kit: named for the arc, under the latest adventure's story folder.
             const film = await F.makeStoryFilm(three, { form: "episode", back: 2, makeKits: false, voices: false }); journals.push(film.journal);
-            must(film.dir.startsWith(`worlds/${game.world.id}/mta20-films/${F.slug(three.name)}/episode-arc-3-`), `dir ${film.dir}`);
+            must(film.dir.startsWith(`${F.filmRoot()}/${F.slug(three.name)}/episode-arc-3-`), `dir ${film.dir}`);
             const md = await (await fetch(`${film.dir}/script.md`)).text();
             must(/Episodes · Smoke Arc One → Smoke Arc Three \(3 adventures\)/.test(md), `script header: ${md.slice(0, 300)}`);
             // The dialog lists how far back it can go.
@@ -3466,6 +3475,11 @@ try {
     window.__smokeCleanup = async () => {
       CONFIG.Dice.randomUniform = realDice;
       await Actor.implementation.deleteDocuments([mage.id, npc.id]);
+      // Film kits made under the temporary root (its folder is removed after the run): forget them, the scene's included.
+      try {
+        const GS = await import("/systems/mta20/module/gm-store.mjs"), root = CONFIG.MTA20?.filmRoot;
+        if (root) for (const [k, v] of Object.entries(GS.gmGet("filmKit", {}) ?? {})) if (String(v?.dir ?? v?.images?.[0] ?? "").startsWith(root)) await GS.gmSet(`filmKit.${k}`, null);
+      } catch (err) { console.warn("smoke | film kits", err); }
       const ids = game.messages.contents.slice(startMsgs).map(m => m.id);
       if (ids.length) await ChatMessage.implementation.deleteDocuments(ids);
     };
@@ -3487,6 +3501,12 @@ try {
 } finally {
   if (CDP) { await page.evaluate(async () => { for (const [k, v] of Object.entries(window.__smokeAiWas ?? {})) await game.settings.set("mta20", k, v); }).catch(() => {}); }
   else await browser.close();
+  // The test films and kits (local server only: the Data folder is on this machine).
+  if (smokeWorld) {
+    const { rmSync, existsSync } = await import("node:fs");
+    const root = join(process.env.FOUNDRY_DATA || join(process.env.LOCALAPPDATA ?? "", "FoundryVTT"), "Data", "worlds", smokeWorld, "mta20-films-smoke");
+    if (existsSync(root)) rmSync(root, { recursive: true, force: true });
+  }
 }
 for (const r of results) if (!r.ok) failed++;
 for (const r of results.filter(r => ["harness", "cleanup"].includes(r.name))) console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}  (${r.note})`);
