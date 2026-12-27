@@ -11,7 +11,7 @@
  * Open the window with the scales button in the Token tools, or "/mod" in chat.
  */
 import { t } from "../i18n.mjs";
-import { matches, appliesChoices, appliesLabel } from "./bonuses.mjs";
+import { matches, appliesChoices, appliesLabel, castAsDiff } from "./bonuses.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const KEY = "stMods";
@@ -33,9 +33,12 @@ export function storytellerConditions(actor, ctx = null) {
   const pc = actor?.hasPlayerOwner;
   const wide = (token ? sceneMods(scene) : []).filter(m => m.who !== "pcs" || pc).map(m => ({ ...m, where: "scene" }));
   // A modifier scoped to one kind of roll (dodge, Perception...) only shows on those.
+  // On a casting roll an all-rolls dice modifier is offered unticked: Arete isn't a usual dice pool, so it counts only if ticked.
+  const castOpt = m => ctx?.kind === "cast" && m.kind === "dice" && (m.applies ?? "all") === "all";
   return [...own, ...wide].filter(m => matches(m.applies ?? "all", ctx)).map(m => ({
     id: `st:${m.id}`, stId: m.id, label: t("MTA20.StMods.CondLabel", { label: m.label }), kind: m.kind, value: m.value, auto: true, storyteller: true, applies: m.applies ?? "all",
-    hint: t(m.where === "scene" ? "MTA20.StMods.CondHintScene" : "MTA20.StMods.CondHint", { duration: DURATIONS[m.duration] ?? "" })
+    ...(castOpt(m) ? { off: true } : {}),
+    hint: [t(m.where === "scene" ? "MTA20.StMods.CondHintScene" : "MTA20.StMods.CondHint", { duration: DURATIONS[m.duration] ?? "" }), castOpt(m) ? t("MTA20.StMods.CastOptional") : ""].filter(Boolean).join(" ")
   }));
 }
 
@@ -50,7 +53,8 @@ export async function useUpStorytellerMods(actor, stIds = []) {
 /** Add a modifier to actors or to a scene. */
 export async function addStorytellerMod({ target = "selected", label, kind = "dice", value = -1, duration = "scene", applies = "all" }) {
   if (!game.user.isGM) return ui.notifications.warn(t("MTA20.StMods.Warn.GMOnlyAdd"));
-  const mod = { id: foundry.utils.randomID(8), label: String(label || t("MTA20.StMods.DefaultLabel")).slice(0, 80), kind, value: Number(value) || 0, duration, sceneId: canvas.scene?.id ?? null, applies: String(applies || "all") };
+  // (one for casting is a difficulty change: no dice into Arete)
+  const mod = castAsDiff({ id: foundry.utils.randomID(8), label: String(label || t("MTA20.StMods.DefaultLabel")).slice(0, 80), kind, value: Number(value) || 0, duration, sceneId: canvas.scene?.id ?? null, applies: String(applies || "all") });
   if (!mod.value) return ui.notifications.warn(t("MTA20.StMods.Warn.NoAmount"));
   if (target === "scene" || target === "scenePcs") {
     if (!canvas.scene) return ui.notifications.warn(t("MTA20.StMods.Warn.NoScene"));

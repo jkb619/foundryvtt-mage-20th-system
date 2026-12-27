@@ -213,7 +213,7 @@
         <div class="mta-bonus-row">
           <select name="system.bonuses.{{this.i}}.applies" aria-label="{{localize 'MTA20.Bonus.AppliesTo'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusApplies selected=this.applies}}</select>
           <input type="number" name="system.bonuses.{{this.i}}.value" value="{{this.value}}" min="-10" max="10" aria-label="{{localize 'MTA20.StMods.App.Amount'}}" {{#unless ../editable}}disabled{{/unless}}/>
-          <select name="system.bonuses.{{this.i}}.kind" aria-label="{{localize 'MTA20.StMods.App.Changes'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusKinds selected=this.kind}}</select>
+          <select name="system.bonuses.{{this.i}}.kind" aria-label="{{localize 'MTA20.StMods.App.Changes'}}" {{#unless ../editable}}disabled{{/unless}}>{{#if this.castOnly}}{{selectOptions ../bonusDiffOnly selected=this.kind}}{{else}}{{selectOptions ../bonusKinds selected=this.kind}}{{/if}}</select>
           <select name="system.bonuses.{{this.i}}.when" aria-label="{{localize 'MTA20.Bonus.When'}}" {{#unless ../editable}}disabled{{/unless}}>{{selectOptions ../bonusWhen selected=this.when}}</select>
           {{#if ../editable}}<a class="mta-btn small" data-action="removeBonus" data-index="{{this.i}}" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}" role="button" tabindex="0"><i class="fa-solid fa-xmark"></i></a>{{/if}}
         </div>

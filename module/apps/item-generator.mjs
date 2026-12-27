@@ -14,7 +14,7 @@ import { AiSettingsApp } from "../ai/settings.mjs";
 import { eraArt } from "../era.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
-import { APPLIES, WHEN, validApplies } from "../dice/bonuses.mjs";
+import { APPLIES, WHEN, validApplies, castAsDiff } from "../dice/bonuses.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
@@ -50,7 +50,7 @@ Vehicles (M20 pp. 458-462): cls cycle, car, truck, military, aircraft, boat or o
 Rotes: the fewest Spheres at the lowest ranks that do the job (each 0-5), style coincidental, vulgar, or either (it can be hidden behind a plausible cover or cast openly), what one, two, three or more successes do, instruments and practice.
 Powers: kind charm, path, ritual, numina or power; value is its rating or dice (1-5); cost such as "1 Willpower" or "none"; pool the roll used; difficulty 6-8.
 Traits: value in points or dots; category physical, mental, social, supernatural or other.
-bonuses: for a weapon, armour, Wonder or gear whose description gives a plain bonus to one kind of roll (a charm that adds 2 dice to dodge, goggles that take 1 off Perception difficulty in the dark, a lucky coin worth +1 initiative), up to three, each with applies (all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind, or trait with the trait's name in trait), kind dice or diff (negative diff makes it easier), value -3 to 3, and when: always, equipped (only while carried ready) or fight (only in a fight). Leave it empty when the item's own numbers already say it (a weapon's damage, armour's rating, a Wonder's Spheres) and for anything that's a magickal Effect rather than a steady bonus; a Wonder's bonus is the steady help it gives, not its Effects.
+bonuses: for a weapon, armour, Wonder or gear whose description gives a plain bonus to one kind of roll (a charm that adds 2 dice to dodge, goggles that take 1 off Perception difficulty in the dark, a lucky coin worth +1 initiative), up to three, each with applies (all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind, or trait with the trait's name in trait), kind dice or diff (negative diff makes it easier), value -3 to 3, and when: always, equipped (only while carried ready) or fight (only in a fight). A bonus to cast is always diff (a focus or Wonder makes magick easier; gear never adds dice to Arete), and a dice bonus for all rolls doesn't reach casting. Leave it empty when the item's own numbers already say it (a weapon's damage, armour's rating, a Wonder's Spheres) and for anything that's a magickal Effect rather than a steady bonus; a Wonder's bonus is the steady help it gives, not its Effects.
 description: what it looks like, where it came from and how it works in play, in two or three short paragraphs of original prose. image_prompt: one sentence describing a picture of the item alone on a dark background (for a trait or rote, a symbol of it), no text or lettering.`;
 
 const sphereObj = { type: "object", additionalProperties: false, required: MTA.spheres, properties: Object.fromEntries(MTA.spheres.map(k => [k, { type: "integer" }])) };
@@ -119,7 +119,7 @@ export function itemFromAnswer(d, { source = t("MTA20.ItemGenerator.Source") } =
   // Item bonuses ("+2 dice to dodge"): checked, at most three, only on the types that carry them.
   if (["weapon", "armor", "wonder", "gear"].includes(type)) base.system.bonuses = (Array.isArray(d.bonuses) ? d.bonuses : []).map(b => ({
     applies: validApplies(b?.applies === "trait" ? `trait:${b.trait ?? ""}` : b?.applies), kind: b?.kind === "diff" ? "diff" : "dice", value: clamp(b?.value, -3, 3), when: WHEN.includes(b?.when) ? b.when : "always"
-  })).filter(b => b.applies && b.value).slice(0, 3);
+  })).map(castAsDiff).filter(b => b.applies && b.value).slice(0, 3);
   return base;
 }
 

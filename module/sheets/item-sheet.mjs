@@ -1,6 +1,7 @@
 import { MTA } from "../config.mjs";
 import { aiCan } from "../ai/caps.mjs";
 import { t } from "../i18n.mjs";
+import { castAsDiff } from "../dice/bonuses.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -119,9 +120,10 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     ctx.bonusable = ["weapon", "armor", "wonder", "gear"].includes(item.type);
     if (ctx.bonusable) {
       const B = await import("../dice/bonuses.mjs");
-      ctx.bonusRows = (s.bonuses ?? []).map((b, i) => ({ ...b, i }));
+      ctx.bonusRows = (s.bonuses ?? []).map((b, i) => ({ ...b, i, castOnly: b.applies === "cast" }));
       ctx.bonusApplies = Object.fromEntries(B.appliesChoices().map(c => [c.value, c.label]));
       ctx.bonusKinds = { dice: t("MTA20.StMods.App.KindDice"), diff: t("MTA20.StMods.App.KindDiff") };
+      ctx.bonusDiffOnly = { diff: ctx.bonusKinds.diff };
       ctx.bonusWhen = Object.fromEntries(B.WHEN.map(w => [w, t(`MTA20.Bonus.When${w[0].toUpperCase()}${w.slice(1)}`)]));
     }
     if (item.type === "vehicle") {
@@ -168,6 +170,9 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     for (const [field, key] of [["aspectsText", "aspects"], ["pathsText", "paths"], ["phenomenaText", "phenomena"]]) {
       if (data.system && field in data.system) { data.system[key] = toList(data.system[field]); delete data.system[field]; }
     }
+    // A bonus for casting is a difficulty change only (no dice into Arete): a dice one turns into its difficulty match.
+    const bn = data.system?.bonuses;
+    if (bn && typeof bn === "object") for (const k of Object.keys(bn)) bn[k] = castAsDiff(bn[k]);
     return data;
   }
 

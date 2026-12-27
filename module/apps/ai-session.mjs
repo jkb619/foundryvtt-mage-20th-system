@@ -166,10 +166,7 @@ export class AiSessionApp extends ApplicationV2 {
     this.error = "";
     await game.settings.set("mta20", "cogmLevel", 3);
     if (!this.solo) await game.settings.set("mta20", "cogmSolo", "");
-    // With nobody at the Storyteller's screen to press "Play for table", the AI's narration is read aloud by itself (a voice
-    // provider set up; the box in this window turns it off).
-    const { voiceReady } = await import("../ai/voice.mjs");
-    if (voiceReady() && !S("aiVoiceAuto", false)) await game.settings.set("mta20", "aiVoiceAuto", true);
+    // Read-aloud stays as the Storyteller left it: off unless they ticked the box in this window (it costs voice credits).
     await ChatMessage.implementation.create({
       speaker: { alias: t("MTA20.AiSession.Speaker") },
       content: `<div class="mta-card mta-ai-session-card"><h3><i class="fa-solid fa-hat-wizard"></i> ${esc(t("MTA20.AiSession.Card.Title"))}</h3><p>${esc(t(this.solo ? "MTA20.AiSession.Card.Solo" : "MTA20.AiSession.Card.Text"))}</p></div>`,

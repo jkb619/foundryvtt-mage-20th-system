@@ -966,10 +966,10 @@ try {
           await N.narrate(lastMsg()); await sleep(800);
           must(game.messages.contents.slice(-3).some(m => /Vex came in low/.test(m.content)), "no narration posted"); return "prose posted";
         });
-        await check("AI Storyteller (mock): what's missing and its fixes; Start game (level 3, the waiting card, who's here); Start playing (the co-GM starts the session); solo in one window: the Storyteller's in-character line as their character reaches the co-GM, while out of character, whispers, commands and the AI's own posts don't", async () => {
+        await check("AI Storyteller (mock): what's missing and its fixes; Start game (level 3, the waiting card, who's here, read-aloud left off); Start playing (the co-GM starts the session); solo in one window: the Storyteller's in-character line as their character reaches the co-GM, while out of character, whispers, commands and the AI's own posts don't", async () => {
           const A = await import("/systems/mta20/module/apps/ai-session.mjs");
           const C = await import("/systems/mta20/module/apps/cogm.mjs");
-          const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"), session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null) };
+          const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"), voice: game.settings.get("mta20", "aiVoiceAuto"), session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null) };
           const made = [];
           const out = [];
           try {
@@ -985,11 +985,13 @@ try {
             if (app.solo) await game.settings.set("mta20", "cogmSolo", mage.id);
             await app.render(); await sleep(500);
             must(app.element.querySelector("[data-who]"), "no list of who's here");
+            await game.settings.set("mta20", "aiVoiceAuto", false);   // read-aloud costs voice credits: Start game leaves it off
             const n0 = game.messages.size;
             app.element.querySelector('[data-action="startGame"]')?.click();
             for (let i = 0; i < 30 && app.phase !== "waiting"; i++) await sleep(100);
             must(app.phase === "waiting", `Start game didn't start (phase ${app.phase}, ${app.error})`);
             must(game.settings.get("mta20", "cogmLevel") === 3, "the co-GM isn't the Game master (level 3)");
+            must(!game.settings.get("mta20", "aiVoiceAuto"), "Start game turned read-aloud on");
             const card = game.messages.contents.slice(n0).find(m => m.flags?.mta20?.kind === "aiSessionWaiting"); must(card, "no waiting card in chat"); made.push(card);
             out.push("Start game");
             app.element.querySelector('[data-action="startPlaying"]')?.click();
@@ -1050,7 +1052,7 @@ try {
             }
             await app.close();
           } finally {
-            await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts);
+            await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts); await game.settings.set("mta20", "aiVoiceAuto", was.voice);
             if (was.session) await game.user.setFlag("mta20", "cogmSession", was.session); else await game.user.unsetFlag("mta20", "cogmSession");
             C.reloadSession();
             for (const m of made) await m.delete().catch(() => {});
@@ -1938,7 +1940,7 @@ try {
             await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
           }
         });
-        await check("Bonuses: an item's bonus shows on the rolls it applies to only (dodge, a trait, soak, initiative), a Storyteller or co-GM scene modifier can be scoped, the item generator fills bonuses, an unarmed NPC improvises", async () => {
+        await check("Bonuses: an item's bonus shows on the rolls it applies to only (dodge, a trait, soak, initiative; casting by difficulty only, all-rolls dice optional there), a Storyteller or co-GM scene modifier can be scoped, the item generator fills bonuses, an unarmed NPC improvises", async () => {
           const Bn = await import("/systems/mta20/module/dice/bonuses.mjs"), SM = await import("/systems/mta20/module/dice/st-mods.mjs"), CB = await import("/systems/mta20/module/dice/combat.mjs");
           const [charm] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Ghost-step Charm", type: "gear", system: { bonuses: [
             { applies: "dodge", kind: "dice", value: 2, when: "always" }, { applies: "trait:perception", kind: "diff", value: -1, when: "always" }, { applies: "soak", kind: "dice", value: 2, when: "always" }, { applies: "initiative", kind: "dice", value: 2, when: "always" }] } }]);
@@ -1965,11 +1967,23 @@ try {
             await mage.setFlag("mta20", "stMods", [...mods0, { id: "smkIni", label: "Smoke quick", kind: "dice", value: 1, duration: "always", applies: "initiative" }]);
             must(mage.getRollData().initiative.rating === baseIni + 3, `the Storyteller initiative modifier: ${mage.getRollData().initiative.rating} (base ${baseIni}); rows ${JSON.stringify(SM.storytellerConditions(mage, { kind: "initiative" }).map(r => [r.label, r.applies, r.value]))}`);
             await mage.setFlag("mta20", "stMods", mods0);
+            // Casting takes no item dice (Arete isn't raised by gear): an "all rolls" die skips it, a difficulty bonus counts, and a dice bonus for casting becomes difficulty.
+            const [focus] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Focus", type: "gear", system: { bonuses: [{ applies: "all", kind: "dice", value: 1, when: "always" }, { applies: "cast", kind: "diff", value: -1, when: "always" }] } }]);
+            try {
+              const castRows = Bn.itemBonuses(mage, { kind: "cast" }).filter(r => r.item === focus.id), plainRows = Bn.itemBonuses(mage, { kind: "trait", traits: ["attribute.wits"] }).filter(r => r.item === focus.id);
+              must(castRows.length === 1 && castRows[0].kind === "diff" && castRows[0].value === -1 && plainRows.some(r => r.kind === "dice"), `cast rows ${JSON.stringify(castRows.map(r => [r.kind, r.value]))}`);
+              must(JSON.stringify(Bn.castAsDiff({ applies: "cast", kind: "dice", value: 2, when: "always" })) === JSON.stringify({ applies: "cast", kind: "diff", value: -2, when: "always" }), "a casting dice bonus isn't turned into difficulty");
+            } finally { await focus.delete(); }
+            // A Storyteller all-rolls dice modifier is offered unticked on casting (optional there); a difficulty one stays ticked.
+            await mage.setFlag("mta20", "stMods", [...mods0, { id: "smkAllD", label: "Smoke smoke", kind: "dice", value: -1, duration: "always", applies: "all" }, { id: "smkAllF", label: "Smoke glare", kind: "diff", value: 1, duration: "always", applies: "all" }]);
+            const castSt = SM.storytellerConditions(mage, { kind: "cast" }), plainSt = SM.storytellerConditions(mage, { kind: "trait", traits: ["attribute.wits"] });
+            must(castSt.find(r => r.stId === "smkAllD")?.off === true && !castSt.find(r => r.stId === "smkAllF")?.off && !plainSt.find(r => r.stId === "smkAllD")?.off, `casting rows ${JSON.stringify(castSt.map(r => [r.stId, r.off]))}`);
+            await mage.setFlag("mta20", "stMods", mods0);
             // The item generator: bonuses checked (a trait by name, a bad one dropped, values capped, not on rotes).
             const IG = await import("/systems/mta20/module/apps/item-generator.mjs");
             const gen = IG.itemFromAnswer({ type: "gear", name: "Smoke Lucky Coin", description: "x", bonuses: [{ applies: "initiative", trait: "", kind: "dice", value: 1, when: "fight" },
-              { applies: "trait", trait: "Perception", kind: "diff", value: -9, when: "always" }, { applies: "nonsense", trait: "", kind: "dice", value: 2, when: "always" }] });
-            must(JSON.stringify(gen.system.bonuses) === JSON.stringify([{ applies: "initiative", kind: "dice", value: 1, when: "fight" }, { applies: "trait:perception", kind: "diff", value: -3, when: "always" }]), `generated bonuses: ${JSON.stringify(gen.system.bonuses)}`);
+              { applies: "trait", trait: "Perception", kind: "diff", value: -9, when: "always" }, { applies: "nonsense", trait: "", kind: "dice", value: 2, when: "always" }, { applies: "cast", trait: "", kind: "dice", value: 1, when: "always" }] });
+            must(JSON.stringify(gen.system.bonuses) === JSON.stringify([{ applies: "initiative", kind: "dice", value: 1, when: "fight" }, { applies: "trait:perception", kind: "diff", value: -3, when: "always" }, { applies: "cast", kind: "diff", value: -1, when: "always" }]), `generated bonuses: ${JSON.stringify(gen.system.bonuses)}`);
             must(!("bonuses" in IG.itemFromAnswer({ type: "rote", name: "R", description: "x", bonuses: [{ applies: "dodge", trait: "", kind: "dice", value: 1, when: "always" }] }).system), "a rote got bonuses");
             // An unarmed NPC: bare hands, or the object it grabs.
             const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");

@@ -7779,6 +7779,7 @@
       },
       "CondLabel": "Storyteller: {label}",
       "CondHint": "{duration}. Set by the Storyteller.",
+      "CastOptional": "On a casting roll it starts unticked: tick it if it should touch the Arete pool.",
       "CondHintScene": "{duration} · whole scene. Set by the Storyteller.",
       "DefaultLabel": "Modifier",
       "Warn": {
@@ -8230,9 +8231,9 @@
       "MakePlayer": "Make a player in Foundry's User Management first (Game Settings → Users), then assign them a character.",
       "DraftsOn": "Drafts first is on: you approve each step the AI takes in the co-GM window. Turn it off there to let it act at once.",
       "DraftsOff": "Drafts first is off: the AI acts at once. Turn it on in the co-GM window to approve each step.",
-      "ReadAloud": "Read the AI's narration aloud to the table",
-      "ReadAloudOn": "Read-aloud is on: each narration uses voice credits (about a cent each). Untick the box above to turn it off.",
-      "ReadAloudHint": "Each narration is spoken in the narrator voice on every connected computer as soon as it is written (your voice provider, a cent or so per passage). Start game turns this on; players can replay a passage with the play button on its card.",
+      "ReadAloud": "Read the AI's narration aloud to the table (uses voice credits: about a cent per passage)",
+      "ReadAloudOn": "Read-aloud is on: each narration uses voice credits (about a cent per passage). Untick the box above to turn it off.",
+      "ReadAloudHint": "Each narration is spoken in the narrator voice on every connected computer as soon as it is written (your voice provider, a cent or so per passage). Off unless you tick it; players can replay a passage with the play button on its card.",
       "Adventure": {
         "Title": "The adventure",
         "Continue": "Carrying on: {name}.",

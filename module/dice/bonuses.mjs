@@ -28,6 +28,13 @@ export const appliesLabel = a => a?.startsWith?.("trait:")
   ? t("MTA20.Bonus.Applies.trait", { name: MTA.attributeLabels[a.slice(6)] ?? MTA.abilityLabels[a.slice(6)] ?? a.slice(6) })
   : t(`MTA20.Bonus.Applies.${(APPLIES.includes(a) ? a : "all").replace(".", "_")}`);
 
+/** Casting takes no extra dice: gear doesn't raise Arete (M20: tools, foci and Wonders change the difficulty, or a Wonder
+ *  rolls its own Arete). A dice bonus meant for casting becomes the same help as difficulty: +1 die -> -1 difficulty. */
+export function castAsDiff(b) {
+  if (b?.applies === "cast" && b.kind !== "diff") return { ...b, kind: "diff", value: -(Number(b.value) || 0) };
+  return b;
+}
+
 /** A checked "applies to" from outside (the AI, a chat command): a known kind or trait, else null. */
 export function validApplies(a) {
   const v = String(a ?? "all").trim();
@@ -66,6 +73,7 @@ export function itemBonuses(actor, ctx = null) {
   for (const item of actor?.items ?? []) {
     (item.system?.bonuses ?? []).forEach((b, i) => {
       if (!b || !Number(b.value) || !matches(b.applies, ctx) || !inForce(actor, item, b.when)) return;
+      if (ctx?.kind === "cast" && b.kind !== "diff") return;   // an item's dice never go into the Arete pool (an "all rolls" one included)
       out.push({ id: `item:${item.id}:${i}`, label: t("MTA20.Bonus.CondLabel", { item: item.name, applies: appliesLabel(b.applies) }), kind: b.kind === "diff" ? "diff" : "dice",
         value: Number(b.value), auto: true, item: item.id, hint: t("MTA20.Bonus.CondHint") });
     });
