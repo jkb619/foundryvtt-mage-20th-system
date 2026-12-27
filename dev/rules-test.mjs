@@ -30,7 +30,7 @@ globalThis.foundry = new Proxy({ utils: { escapeHTML: s => String(s), randomID: 
 globalThis.game = { settings: { get: (ns, k) => SETTINGS[k], set: async (ns, k, v) => { SETTINGS[k] = v; }, register: () => {}, registerMenu: () => {} }, user: { isGM: true, id: "u1", targets: new Set() }, i18n: EN_I18N, actors: [], messages: [],
   time: { worldTime: 0, set: async t => { game.time.worldTime = t; } }, scenes: { active: null, get: () => null } };
 // Document classes the modules extend, chat messages (kept so a test can read what was posted), and a bare DOM template.
-globalThis.Actor = class {}; globalThis.Item = class {}; globalThis.Combat = class {};
+globalThis.Actor = class {}; globalThis.Item = class {}; globalThis.Combat = class {}; globalThis.Combatant = class {};
 const POSTED = [];
 globalThis.ChatMessage = { implementation: { getSpeaker: () => ({}), getWhisperRecipients: () => [],
   create: async d => { const m = { id: `m${POSTED.length}`, ...d, update: async u => Object.assign(m, u) }; POSTED.push(m); return m; } } };

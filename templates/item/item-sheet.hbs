@@ -76,6 +76,7 @@
         <label class="mta-check"><input type="checkbox" name="system.technocratic" {{checked system.technocratic}}/><span>{{localize "MTA20.ItemSheet.Field.TechnocraticDevice"}}</span></label>
         <label class="mta-check"><input type="checkbox" name="system.vulgar" {{checked system.vulgar}}/><span>{{localize "MTA20.ItemSheet.Field.Vulgar"}}</span></label>
         {{#if system.canCounter}}<label class="mta-check" data-tooltip="{{localize "MTA20.ItemSheet.Field.CountersMagickHint"}}"><input type="checkbox" name="system.counters" {{checked system.counters}}/><span>{{localize "MTA20.ItemSheet.Field.CountersMagick"}}</span></label>{{/if}}
+        <label class="mta-check" data-tooltip="{{localize "MTA20.ItemSheet.Field.TouchHint"}}"><input type="checkbox" name="system.touch" {{checked system.touch}}/><span>{{localize "MTA20.ItemSheet.Field.Touch"}}</span></label>
         <label><span>{{localize "MTA20.ItemSheet.Field.Convention"}}</span><input type="text" name="system.convention" value="{{system.convention}}"/></label>
       {{/if}}
       {{#if is_power}}
@@ -111,6 +112,7 @@
       {{/if}}
       {{#if is_gear}}
         <label><span>{{localize "MTA20.ItemSheet.Field.Quantity"}}</span><input type="number" name="system.quantity" value="{{system.quantity}}"/></label>
+        <label class="mta-check" data-tooltip="{{localize "MTA20.ItemSheet.Field.TouchHint"}}"><input type="checkbox" name="system.touch" {{checked system.touch}}/><span>{{localize "MTA20.ItemSheet.Field.Touch"}}</span></label>
         <label data-tooltip="{{localize 'MTA20.ItemSheet.Tip.GearStatus'}}"><span>{{localize "MTA20.ItemSheet.Field.GearStatus"}}</span><select name="system.status">{{selectOptions onHitOptions selected=system.status}}</select></label>
         {{#if system.status}}<label><span>{{localize "MTA20.Combat.OnHit.ResistWith"}}</span><select name="system.statusResist">{{selectOptions resistOptions selected=system.statusResist}}</select></label>
         <label><span>{{localize "MTA20.Combat.OnHit.ResistDiff"}}</span><input type="number" name="system.statusDiff" value="{{system.statusDiff}}" min="2" max="10"/></label>

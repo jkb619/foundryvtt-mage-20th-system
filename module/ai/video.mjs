@@ -18,7 +18,7 @@ import { imageConfig } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { companyKey, providerUrl } from "./defaults.mjs";
 import { eraVisual } from "../era.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const VIDEO_PROVIDERS = {
@@ -263,6 +263,7 @@ async function videoBlob(cfg, part, signal) {
  * @returns {Promise<{blob: Blob, cost: number}>}
  */
 export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null, feature = null }) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   feature ||= featureFromStack();
   const base = videoConfig(provider);
   prompt = eraVisual(prompt, 4000);

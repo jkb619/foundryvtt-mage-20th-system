@@ -9,7 +9,7 @@
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { withEra } from "../era.mjs";
 import { withLanguage, t } from "../i18n.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { companyKey } from "./defaults.mjs";
 const S = k => game.settings.get("mta20", k);
 
@@ -104,6 +104,7 @@ function limitFor(maxTokens, timeoutMs) { return timeoutMs ?? (maxTokens >= 6000
 const minutes = ms => Math.round(ms / 60000);
 
 export async function generateStructured(opts) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const feature = opts.feature || featureFromStack();
   const o = { ...opts, system: withLanguage(withEra(opts.system)) };
   const cfg = _textOverride ?? aiConfig();
@@ -478,6 +479,7 @@ const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 :
  * @returns {Promise<{text, calls, raw, usage, cost, model}>}
  */
 export async function chatWithTools(opts) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const feature = opts.feature || featureFromStack();
   const o = { ...opts, system: withLanguage(withEra(opts.system)) };
   const cfg = _textOverride ?? aiConfig();

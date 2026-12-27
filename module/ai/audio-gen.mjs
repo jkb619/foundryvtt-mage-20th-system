@@ -18,7 +18,7 @@ import { AiError, creditError } from "./providers.mjs";
 import { companyKey as anyKey, providerUrl } from "./defaults.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const MUSIC_PROVIDERS = {
@@ -75,6 +75,7 @@ function findAudio(obj, depth = 0) {
 
 /** Make an instrumental track. @returns {Promise<Blob>} */
 export async function generateMusic(opts) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const feature = opts.feature || featureFromStack();
   const blob = await makeMusic(opts);
   const c = musicConfig();
@@ -105,6 +106,7 @@ async function makeMusic({ prompt, seconds = 120, signal = null }) {
 
 /** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
 export async function generateSfx(opts) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const feature = opts.feature || featureFromStack();
   const blob = await makeSfx(opts);
   addUsage({ provider: sfxConfig().provider, feature, cost: sfxCost(opts.seconds ?? 5), sfx: 1 });

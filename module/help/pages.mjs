@@ -237,7 +237,7 @@ export const PAGES = {
     title: "Combat", group: "play", keys: "attack damage soak initiative dodge block parry maneuver ambush hazard vehicle ram",
     purpose: "Attacks, defences, damage and soak by the M20 rules, with Mage details in Foundry's combat tracker.",
     steps: [
-      "Start a combat in the Combat tracker and roll initiative.",
+      "Start a combat in the Combat tracker and roll initiative (Dexterity + Wits + 1d10). When the Storyteller calls for another pair, such as Dexterity + Stealth from hiding, use Roll initiative with… on the fighter's right-click menu in the tracker, or the running figure by Initiative on the sheet's Combat tab.",
       "Attack from a weapon on the sheet. A hit gets a Roll Damage button; the target soaks and its health track fills in.",
       "Reserve a dodge, block or parry, and use it from the attack card.",
       "The Storyteller can deal damage to a group, or set a hazard (fire, falling, cold) for everyone in it."
@@ -762,7 +762,7 @@ export const FILE_PAGES = {
   "apps/tarot-draw.mjs": "tarot-draw", "apps/timetravel.mjs": "time-travel", "apps/voice-learn.mjs": "speech",
   "dice/cast.mjs": "casting", "dice/chat.mjs": "rolling", "dice/combat-extras.mjs": "combat", "dice/combat.mjs": "combat",
   "dice/helpers.mjs": "rolling", "dice/quick-roll.mjs": "rolling", "dice/rolls.mjs": "rolling", "dice/traits.mjs": "rolling",
-  "dice/sorcery.mjs": "sorcery", "dice/turn.mjs": "combat", "dice/vehicles.mjs": "combat",
+  "dice/sorcery.mjs": "sorcery", "dice/turn.mjs": "combat", "dice/initiative.mjs": "combat", "dice/vehicles.mjs": "combat",
   "sheets/actor-sheet.mjs": "character-sheet", "sheets/item-sheet.mjs": "item-sheet", "zones/overlay.mjs": "zones"
 };
 export const PASS_THROUGH = new Set(["dice/helpers.mjs", "dice/rolls.mjs"]);

@@ -61,6 +61,12 @@ export function tierAllows(feature) {
   return !t || t.shows[feature] !== false;
 }
 
+/** The last line of defence for the Basic tier: every call to an AI service (text, pictures, voices, music, sound
+ *  effects, video, speech to text) checks this first, so no button or path can reach one while the tier hides the AI. */
+export function assertAiAllowed(feature = "ai") {
+  if (!tierAllows(feature)) throw new Error(t("MTA20.Tiers.Error.NoAi", { tier: tierLabel() }));
+}
+
 /** The settings a tier would change, as [key, from, to] (for the window that offers it). */
 export function tierChanges(tier) {
   return Object.entries(TIERS[tier]?.settings ?? {}).map(([k, v]) => [k, S(k), v]).filter(([, from, to]) => from !== to);

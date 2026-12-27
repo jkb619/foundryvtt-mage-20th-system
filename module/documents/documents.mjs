@@ -3,6 +3,7 @@ import * as XP from "../rules/experience.mjs";
 import { t } from "../i18n.mjs";
 import { initiativeBonus } from "../dice/bonuses.mjs";
 import { storytellerConditions } from "../dice/st-mods.mjs";
+import { initiativeRating } from "../dice/initiative.mjs";
 
 export class MtaActor extends Actor {
   /** The Create Actor dialog: Sorcerers only with M20 Sorcerer in the PDF library. */
@@ -234,14 +235,14 @@ export class MtaItem extends Item {
   }
 }
 
-/** Initiative ties go to the higher rating, then Wits, then Dexterity (M20 p. 400). */
+/** Initiative ties go to the higher rating (the pair a fighter rolled with, if not Dexterity + Wits), then Wits, then Dexterity (M20 p. 400). */
 export class MtaCombat extends Combat {
   _sortCombatants(a, b) {
     const ia = Number.isNumeric(a.initiative) ? a.initiative : -Infinity;
     const ib = Number.isNumeric(b.initiative) ? b.initiative : -Infinity;
     if (ib !== ia) return ib - ia;
     const sa = a.actor?.system ?? {}, sb = b.actor?.system ?? {};
-    const r = (sb.initiative?.rating ?? 0) - (sa.initiative?.rating ?? 0);
+    const r = initiativeRating(b) - initiativeRating(a);
     if (r) return r;
     const w = (sb.attributes?.wits?.value ?? 0) - (sa.attributes?.wits?.value ?? 0);
     if (w) return w;

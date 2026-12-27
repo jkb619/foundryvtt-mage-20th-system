@@ -74,6 +74,7 @@ import { registerStorytellerMods } from "./module/dice/st-mods.mjs";
 import { registerConditionStatuses } from "./module/dice/conditions.mjs";
 import { registerCombatExtras } from "./module/dice/combat-extras.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
+import { MtaCombatant, registerInitiative } from "./module/dice/initiative.mjs";
 import { registerCameraFrames } from "./module/apps/camera-frames.mjs";
 import { registerExperience, paysXp } from "./module/rules/experience.mjs";
 import { registerLivingTokens } from "./module/apps/living-token.mjs";
@@ -110,6 +111,7 @@ Hooks.once("init", () => {
   CONFIG.Actor.documentClass = MtaActor;
   CONFIG.Item.documentClass = MtaItem;
   CONFIG.Combat.documentClass = MtaCombat;
+  CONFIG.Combatant.documentClass = MtaCombatant;   // (initiative with another pair of traits)
   CONFIG.Combat.initiative = { formula: "1d10 + @initiative.rating", decimals: 0 };
 
   Object.assign(CONFIG.Actor.dataModels, { mage: MageData, mortal: MortalData, spirit: SpiritData, creature: CreatureData, sorcerer: SorcererData });
@@ -154,6 +156,7 @@ Hooks.once("init", () => {
   rolls.registerChatListeners();
   rolls.Turn.registerTurnHooks();
   registerCombatTracker();
+  registerInitiative();
   registerCameraFrames();
   registerLivingTokens();
   registerPaintArt();

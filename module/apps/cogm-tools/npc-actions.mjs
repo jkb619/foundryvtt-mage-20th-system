@@ -10,6 +10,7 @@ import { onDefend, soakAndApply } from "../../dice/combat.mjs";
 import { offerStatus, resistStatus } from "../../dice/status-resist.mjs";
 import { findToken, npcOnly, notStunned, notAborted } from "./common.mjs";
 import { t } from "../../i18n.mjs";
+import { approach, planApproach } from "./reach.mjs";
 import { MTA } from "../../config.mjs";
 
 const DEFENCES = ["dodge", "block", "parry", "countermagick"];
@@ -140,11 +141,15 @@ export const tools = {
     const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items");
     const it = pickItem(tok.actor, item);
     const tgts = list(targets).map(findToken);
+    // An item that works only by touch (an injector): next to its target first, if it can get there and still act.
+    const touchOn = it.system?.touch ? tgts.find(x => x.id !== tok.id) : null;
+    const moved = touchOn ? await approach(tok, touchOn, `use ${it.name}`) : null;
+    const was = moved ? { moved: `${moved.from} → ${moved.to}` } : {};
     if (it.type === "gear") {
       if (!tgts.length) throw new Error(`Name who ${it.name} is used on.`);
       const s = it.system, source = t("MTA20.Combat.Damage.Source", { name: tok.name, label: it.name });
       for (const tg of tgts) await offerStatus(tg.actor, s.status, { resist: s.statusResist ?? "", difficulty: s.statusDiff ?? 7, source, delivery: s.delivery ?? "" });
-      return { used: it.name, on: tgts.map(x => x.name), note: s.statusResist ? "Each target may resist it: the card offers the roll." : "Applied." };
+      return { used: it.name, on: tgts.map(x => x.name), ...was, note: s.statusResist ? "Each target may resist it: the card offers the roll." : "Applied." };
     }
     const w = it.system;
     if (w.arete > 0 && !["periapt", "matrix", "fetish"].includes(w.kind)) {
@@ -152,7 +157,7 @@ export const tools = {
       const r = await planned(tok.actor, o => castMagick(tok.actor, { wonder: it, ...o, targets: tgts, form: { effect: String(effect ?? "") } }));
       if (!r) throw new Error(`${it.name} wasn't used.`);
       const healed = heal ? await healTargets(r, tgts, w.spheres?.life ?? 0) : null;
-      return { used: it.name, arete: w.arete, targets: tgts.map(x => x.name), successes: r.successes, outcome: r.outcome, ...(healed ? { healed } : {}),
+      return { used: it.name, arete: w.arete, targets: tgts.map(x => x.name), ...was, successes: r.successes, outcome: r.outcome, ...(healed ? { healed } : {}),
         note: r.outcome === "success" ? "The card shows what it does; damage or healing buttons are there when it has successes for them, and a target holding countermagick can answer it." : "It didn't work." };
     }
     // A Periapt or Matrix gives up its Quintessence, a Fetish wakes its spirit: the same as a player pressing Use.
@@ -234,7 +239,10 @@ export const tools = {
 };
 
 export const checks = {
-  npc_use_item: ({ name, item, targets = [] }) => { const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items"); const it = pickItem(tok.actor, item); return t("MTA20.CoGM.Title.NpcUseItem", { name: tok.name, item: it.name, targets: list(targets).map(x => findToken(x).name).join(", ") || "—" }); },
+  npc_use_item: ({ name, item, targets = [] }) => { const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items"); const it = pickItem(tok.actor, item);
+    const on = it.system?.touch ? list(targets).map(findToken).find(x => x.id !== tok.id) : null, plan = on ? planApproach(tok, on, `use ${it.name}`) : null;
+    const title = t("MTA20.CoGM.Title.NpcUseItem", { name: tok.name, item: it.name, targets: list(targets).map(x => findToken(x).name).join(", ") || "—" });
+    return plan ? t("MTA20.CoGM.Title.MovesFirst", { name: tok.name, target: on.name, yards: plan.yards, then: title }) : title; },
   npc_cast: ({ name, spheres = {}, rote = "" }) => { const tok = findToken(name); npcOnly(tok, "casting"); notStunned(tok, "casting"); notAborted(tok, "casting"); const lv = sphereLevels(spheres); if (!rote) overOwn(tok.actor, lv); return t("MTA20.CoGM.Title.NpcCast", { name: tok.name, effect: rote || Object.entries(lv).filter(([, v]) => v).map(([k, v]) => `${MTA.sphereLabels?.[k] ?? k} ${v}`).join(", ") }); },
   npc_take_damage: ({ name }) => { const tok = findToken(name); npcOnly(tok, "taking damage"); if (!pendingDamage(tok)) throw new Error(`No damage aimed at ${tok.name} is waiting: the attacker rolls the damage first.`); return t("MTA20.CoGM.Title.NpcTakeDamage", { name: tok.name }); },
   npc_resist: ({ name }) => { const tok = findToken(name); npcOnly(tok, "resisting"); const p = pendingStatus(tok); if (!p) throw new Error(`No status is waiting for ${tok.name} to resist.`); return t("MTA20.CoGM.Title.NpcResist", { name: tok.name, status: p.data.status }); },

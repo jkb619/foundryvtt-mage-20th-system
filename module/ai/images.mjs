@@ -15,7 +15,7 @@ import { aiConfig, AiError, PROVIDERS, creditError, offerProviderSwitch } from "
 import { companyKey } from "./defaults.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const IMAGE_PROVIDERS = {
@@ -131,6 +131,7 @@ const b64 = (data, mime = "image/png") => `data:${mime};base64,${data}`;
  * @returns {Promise<{images: {src, revised}[], cost: number|null}>}
  */
 export async function generateImages(opts) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const o = { ...opts, prompt: eraVisual(opts.prompt), feature: opts.feature || featureFromStack() };
   const cfg = _imageOverride ?? imageConfig();
   try { return await paint(cfg, { ...o, model: o.model || cfg.model || DEFAULT_IMAGE_MODEL }); }

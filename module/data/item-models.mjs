@@ -144,7 +144,9 @@ export class WonderData extends foundry.abstract.TypeDataModel {
       vulgar: bool(false),
       /** With its own Arete and Prime 2+, it counters magick for whoever carries it (a null-field, a ward) unless
        *  this is off (a Quintessence store, a Prime battery). */
-      counters: bool(true)
+      counters: bool(true),
+      /** It works only by contact (an injector, a charm pressed to the skin): an NPC moves next to its target first. */
+      touch: bool(false)
     };
   }
   prepareDerivedData() {
@@ -179,7 +181,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
    */
   static defineSchema() {
     return { ...base(),
-      bonuses: bonuses(), quantity: int(1, 0, 9999),
+      bonuses: bonuses(), quantity: int(1, 0, 9999), touch: bool(false),
       status: str(), statusResist: str("attribute.stamina"), statusDiff: int(7, 2, 10), delivery: str(),
       // Protective equipment (a gas mask, a hazmat suit): a way in it guards against, and by how much.
       protects: str(), protectBy: int(2, 0, 5) };

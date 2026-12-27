@@ -169,6 +169,7 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       willpower: MtaActorSheet.#onWillpower,
       damage: MtaActorSheet.#onDamage,
       initiative: MtaActorSheet.#onInitiative,
+      initiativeWith: MtaActorSheet.#onInitiativeWith,
       itemCreate: MtaActorSheet.#onItemCreate,
       itemEdit: MtaActorSheet.#onItemEdit,
       itemDelete: MtaActorSheet.#onItemDelete,
@@ -511,6 +512,9 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
     return this.actor.rollInitiative({ createCombatants: true });
   }
+
+  /** Initiative with another pair of traits (Dexterity + Stealth from hiding): the Storyteller's call. */
+  static async #onInitiativeWith() { const I = await import("../dice/initiative.mjs"); return I.initiativeWithFor(this.actor); }
 
   static async #onItemCreate(event, target) {
     const type = target.dataset.type;

@@ -21,7 +21,7 @@ import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { findPart } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { companyKey, providerUrl } from "./defaults.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const VOICE_PROVIDERS = {
@@ -145,6 +145,7 @@ function pcmToWav(b64, rate = 24000) {
  * @returns {Promise<{blob: Blob, ext: string}>}
  */
 export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null, feature = null } = {}) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   feature ||= featureFromStack();
   const cfg = voiceConfig(provider || S("aiVoiceProvider"));
   if (!cfg.def || !cfg.apiKey) throw new AiError(cfg.def ? t("MTA20.Voice.Error.NeedsKey", { provider: cfg.def.label }) : t("MTA20.Voice.Error.NeedsProviderKey"), { kind: "config" });
@@ -249,6 +250,7 @@ const audioBlob = (b64data, type) => {
  * Returns { text, provider, previews: [{ id, blob, url }] } (object URLs: revoke them when done).
  */
 export async function designVoices(description, { text = "", signal = null, provider = designProviders()[0] ?? "elevenlabs", name = "" } = {}) {
+  assertAiAllowed("ai");   // (the Basic tier: no AI at all)
   const feature = featureFromStack();
   const cfg = voiceConfig(provider);
   if (!cfg.apiKey) throw new AiError(t("MTA20.Voice.Error.DesignNeedsKey"), { kind: "config" });

@@ -12,7 +12,7 @@ import { validApplies, appliesLabel, castAsDiff } from "../../dice/bonuses.mjs";
 /* -------------------------------------------- */
 
 /** Where a token would go: a cell ("F4"), a zone's name, or "next to <name>"; checked against the scene and walls. */
-function destination(doc, to) {
+export function destination(doc, to) {
   const sc = doc.parent;
   const g = sc.grid.size, { sceneX, sceneY, sceneWidth, sceneHeight } = sc.dimensions;
   const text = String(to ?? "").trim();
@@ -52,7 +52,7 @@ function destination(doc, to) {
 }
 
 /** Does a wall block the straight line from the token's centre to its centre at `spot`? */
-function blocked(doc, spot) {
+export function blocked(doc, spot) {
   const g = doc.parent.grid.size;
   const a = { x: doc.x + doc.width * g / 2, y: doc.y + doc.height * g / 2 }, b = { x: spot.x + doc.width * g / 2, y: spot.y + doc.height * g / 2 };
   try { return !!CONFIG.Canvas.polygonBackends.move.testCollision(a, b, { type: "move", mode: "any" }); } catch { return false; }
@@ -111,7 +111,7 @@ export const tools = {
   },
 
   /** Start a fight on this scene with the named tokens (or every visible token); NPCs roll initiative. */
-  async start_combat({ tokens = [] } = {}) {
+  async start_combat({ tokens = [], ambush = [] } = {}) {
     const sc = canvas.scene;
     if (!sc) throw new Error("No scene is open.");
     if (game.combats.find(c => c.scene?.id === sc.id && c.started)) throw new Error("A fight is already running on this scene.");
@@ -119,6 +119,12 @@ export const tools = {
     if (!docs.length) throw new Error("No tokens to put in the fight.");
     const combat = await Combat.implementation.create({ scene: sc.id, active: true });
     await combat.createEmbeddedDocuments("Combatant", docs.map(t => ({ tokenId: t.id, sceneId: sc.id, actorId: t.actorId, hidden: t.hidden })));
+    // An NPC opening from hiding rolls initiative with another pair (Dexterity + Stealth): kept on its combatant.
+    for (const a of Array.isArray(ambush) ? ambush : []) {
+      const doc = findToken(a.token), c = combat.combatants.find(x => x.tokenId === doc.id);
+      const pool = ambushPool(doc.actor, a);
+      if (c && pool && !doc.actor?.hasPlayerOwner) await c.setFlag("mta20", "initPool", pool);
+    }
     await combat.rollNPC();
     // The round starts once everyone has initiative: with players still to roll, it waits for them (and then starts by
     // itself), so no NPC acts before the order is known.
@@ -158,6 +164,18 @@ export const tools = {
   },
 };
 
+/** An ambush entry's initiative pair as trait keys (an Attribute, plus an Ability or Attribute, or the actor's own
+ *  Secondary Ability by name), or null when it names something the actor doesn't have. */
+function ambushPool(actor, { attribute = "", ability = "" } = {}) {
+  const key = v => String(v ?? "").trim().toLowerCase().replace(/[^a-z]/g, "");
+  const find = (labels, v) => Object.keys(labels).find(x => key(x) === v || key(labels[x]) === v);   // (keys can be camelCase)
+  const attrs = CONFIG.MTA.attributeLabels, abil = CONFIG.MTA.abilityLabels;
+  const fa = find(attrs, key(attribute)), first = fa ? `attribute.${fa}` : null;
+  const k = key(ability), sa = k && find(attrs, k), sb = k && !sa && find(abil, k), own = k && actor?.items.find(i => i.type === "ability" && key(i.name) === k);
+  const second = !k ? "" : sa ? `attribute.${sa}` : sb ? `ability.${sb}` : own ? `item.${own.id}` : null;
+  return first && second !== null ? { first, second } : null;
+}
+
 /** What each map tool would do, checked, for its draft. */
 export const checks = {
   move_token: ({ name, to }) => { const doc = findToken(name); npcOnly(doc, "moving them"); const { shown } = destination(doc, to); return t("MTA20.CoGM.Title.Move", { name: doc.name, from: cell(doc), to: shown }); },
@@ -168,7 +186,8 @@ export const checks = {
     for (const m of Array.isArray(modifiers) ? modifiers : []) if (validApplies(m.applies) == null) throw new Error(`"${m.applies}" isn't a kind of roll: use all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind or trait:<name> (trait:perception).`);
     return (Array.isArray(modifiers) && modifiers.length
     ? t(replace ? "MTA20.CoGM.Title.SetMods" : "MTA20.CoGM.Title.AddMods", { list: modifiers.map(x => castAsDiff({ ...x, applies: validApplies(x.applies) })).map(m => t(m.kind === "dice" ? "MTA20.CoGM.Title.ModDice" : "MTA20.CoGM.Title.ModDiff", { label: (validApplies(m.applies) ?? "all") !== "all" ? `${m.label} (${appliesLabel(validApplies(m.applies))})` : m.label, value: `${Number(m.value) > 0 ? "+" : ""}${m.value}` })).join(", ") }) : t("MTA20.CoGM.Title.ClearMods")); },
-  start_combat: ({ tokens = [] } = {}) => { if (tokens.length) tokens.forEach(findToken); return tokens.length ? t("MTA20.CoGM.Title.StartCombat", { list: tokens.join(", ") }) : t("MTA20.CoGM.Title.StartCombatAll"); },
+  start_combat: ({ tokens = [], ambush = [] } = {}) => { if (tokens.length) tokens.forEach(findToken);
+    for (const a of Array.isArray(ambush) ? ambush : []) { const doc = findToken(a.token); if (doc.actor?.hasPlayerOwner) throw new Error(`${doc.name} is a player's character: players pick their own initiative.`); if (!ambushPool(doc.actor, a)) throw new Error(`"${a.attribute} + ${a.ability}" isn't a pair of ${doc.name}'s traits.`); } return tokens.length ? t("MTA20.CoGM.Title.StartCombat", { list: tokens.join(", ") }) : t("MTA20.CoGM.Title.StartCombatAll"); },
   next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.NextTurn"); },
   end_combat: () => { if (!game.combat && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.EndFight"); },
   change_scene: ({ name }) => { const q = String(name ?? "").toLowerCase(); const sc = game.scenes.find(x => x.name.toLowerCase().includes(q)); if (!sc) throw new Error(`No scene called "${name}".`); return t("MTA20.CoGM.Title.ChangeScene", { name: sc.name }); },

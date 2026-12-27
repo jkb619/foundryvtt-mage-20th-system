@@ -1992,7 +1992,8 @@ try {
             const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
             const [bare] = await Actor.implementation.createDocuments([{ name: "Smoke Unarmed NPC", type: "mortal" }]);
             try {
-              toks = await place([bare, 0, 1300], [mage, 100, 1300]);
+              const g = canvas.grid.size, dm = canvas.dimensions;   // side by side on the map (bare hands are hand to hand: in reach)
+              toks = await place([bare, dm.sceneX, dm.sceneY + 3 * g], [mage, dm.sceneX + g, dm.sceneY + 3 * g]);
               const bt = toks.find(x => x.actorId === bare.id), mt = toks.find(x => x.actorId === mage.id);
               dice([9, 9]); const r1 = await B.TOOLS.npc_attack({ attacker: bt.name, target: mt.name }); await sleep(300);
               dice([9, 9]); const r2 = await B.TOOLS.npc_attack({ attacker: bt.name, target: mt.name, improvised: "mop handle" }); await sleep(300);
@@ -2011,6 +2012,78 @@ try {
           } finally {
             await mage.setFlag("mta20", "stMods", mods0);
             await charm.delete();
+          }
+        });
+        await check("Initiative with another pair: the tracker's menu offers it, Dexterity + Stealth rolls and names the pair, it stays for later rolls and breaks ties, Dexterity + Wits clears it, the co-GM can ambush with an NPC", async () => {
+          const I = await import("/systems/mta20/module/dice/initiative.mjs");
+          let toks = [], combat;
+          const st0 = mage.system.abilities.stealth.value;
+          try {
+            await mage.update({ "system.abilities.stealth.value": 3 });
+            toks = await place([mage, 0, 1500], [npc, 100, 1500]);
+            combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await combat.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            const mc = combat.combatants.find(c => c.actorId === mage.id);
+            await ui.combat.render(); await sleep(300);
+            const opts = []; Hooks.callAll("getCombatantContextOptions", ui.combat, opts);
+            must(opts.some(o => o.label === "MTA20.Initiative.With.Menu"), "no Roll initiative with… in the tracker's menu");
+            const dex = mage.system.attributes.dexterity.value, bonus = mage.getRollData().initiative.bonus ?? 0;
+            dice([7]); const n = game.messages.size;
+            await I.rollInitiativeWith(mc, { first: "attribute.dexterity", second: "ability.stealth" }); await sleep(300);
+            must(mc.initiative === 7 + dex + 3 + bonus, `initiative ${mc.initiative}, wanted ${7 + dex + 3 + bonus}`);
+            const msg = game.messages.contents.slice(n).find(m => m.rolls?.length);
+            must(/\[Dexterity \+ Stealth\]/.test(msg?.rolls?.[0]?.formula ?? ""), `formula: ${msg?.rolls?.[0]?.formula}`);
+            // Foundry's own reroll keeps the pair; it breaks ties too.
+            dice([2]); await combat.rollInitiative([mc.id]); await sleep(200);
+            must(mc.initiative === 2 + dex + 3 + bonus && I.initiativeRating(mc) === dex + 3 + bonus, `reroll ${mc.initiative}, rating ${I.initiativeRating(mc)}`);
+            // Dexterity + Wits clears it.
+            dice([5]); await I.rollInitiativeWith(mc, I.DEFAULT_POOL); await sleep(200);
+            must(!I.poolOf(mc) && mc.initiative === 5 + mage.getRollData().initiative.rating, `back to Dex + Wits: ${mc.initiative}`);
+            await combat.delete(); combat = null;
+            // The co-GM: an NPC opening from hiding; a player's character is refused (players pick their own).
+            const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs"), MP = await import("/systems/mta20/module/apps/cogm-tools/map.mjs");
+            const nt = toks.find(t => t.actorId === npc.id), mt = toks.find(t => t.actorId === mage.id);
+            let bad = ""; try { MP.checks.start_combat({ tokens: [nt.name, mt.name], ambush: [{ token: nt.name, attribute: "dexterity", ability: "juggling" }] }); } catch (e) { bad = e.message; }
+            must(/isn't a pair/.test(bad), `a made-up trait was drafted: ${bad}`);
+            dice([6]); await B.TOOLS.start_combat({ tokens: [nt.name, mt.name], ambush: [{ token: nt.name, attribute: "Dexterity", ability: "Stealth" }] }); await sleep(300);
+            combat = game.combats.find(c => c.scene?.id === canvas.scene.id);
+            const ncb = combat.combatants.find(c => c.actorId === npc.id);
+            must(I.poolOf(ncb)?.second === "ability.stealth" && ncb.initiative === 6 + npc.system.attributes.dexterity.value + (npc.system.abilities.stealth?.value ?? 0) + (npc.getRollData().initiative.bonus ?? 0), `ambush: ${JSON.stringify(I.poolOf(ncb))} ${ncb.initiative}`);
+          } finally {
+            await combat?.delete(); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300);
+            await mage.update({ "system.abilities.stealth.value": st0 });
+          }
+        });
+        await check("Reach: a hand-to-hand attack or a touch-only item moves the NPC next to its target first (its draft says so), and is refused when the target is out of reach this turn; the director's step closes in", async () => {
+          const R = await import("/systems/mta20/module/apps/cogm-tools/reach.mjs"), B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+          const RL = await import("/systems/mta20/module/apps/cogm-tools/rolls.mjs");
+          const g = canvas.grid.size, h0 = foundry.utils.deepClone(npc.toObject().system.health), dm = canvas.dimensions, X = dm.sceneX, Y = dm.sceneY + 2 * g;   // on the map, on the grid
+          let toks = [], made = [];
+          try {
+            made = await npc.createEmbeddedDocuments("Item", [{ name: "Smoke Knife", type: "weapon", system: { kind: "melee", ability: "melee", attribute: "dexterity", difficulty: 4, damage: { base: 1, strength: true, type: "lethal" }, equipped: true } },
+              { name: "Smoke Injector", type: "gear", system: { touch: true, status: "sedated", statusResist: "attribute.stamina", statusDiff: 6 } }]);
+            toks = await place([npc, X, Y], [mage, X + 3 * g, Y]);
+            const nt = toks.find(t => t.actorId === npc.id), mt = toks.find(t => t.actorId === mage.id);
+            must(!R.inReach(nt, mt) && R.moveYards(npc) > 0, "the test tokens start apart");
+            must(/moves next to/.test(RL.checks.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Knife" })), "the draft doesn't say it moves first");
+            dice([9, 9, 9, 9, 9]); const r = await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Knife" }); await sleep(300);
+            must(r.moved && R.inReach(nt, mt), `didn't step in: ${JSON.stringify(r)}`);
+            // A touch-only item: back off, then use it; it steps in too.
+            await nt.update({ x: X, y: Y }); await sleep(300);
+            const u = await B.TOOLS.npc_use_item({ name: nt.name, item: "Smoke Injector", targets: [mt.name] }); await sleep(300);
+            must(u.moved && R.inReach(nt, mt), `the injector didn't step in: ${JSON.stringify(u)}`);
+            // Crippled: one yard a turn, so three squares off is out of reach; the tool refuses, the director's step closes in.
+            await nt.update({ x: X, y: Y }); await npc.update({ "system.health.lethal": 6 }); await sleep(300);
+            must(R.moveYards(npc) <= 1, `crippled moves ${R.moveYards(npc)}`);
+            let far = ""; try { await B.TOOLS.npc_attack({ attacker: nt.name, target: mt.name, attack: "Smoke Knife" }); } catch (e) { far = e.message; }
+            must(/can't reach/.test(far) && !R.inReach(nt, mt), `out of reach wasn't refused: ${far}`);
+            await npc.update({ system: { health: h0 } }); await sleep(200);
+            const x0 = nt.x; await R.closeIn(nt, mt); await sleep(300);
+            must(nt.x > x0, "the director's step didn't close in");
+          } finally {
+            await npc.update({ system: { health: h0 } });
+            await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300);
+            if (made.length) await npc.deleteEmbeddedDocuments("Item", made.map(i => i.id));
           }
         });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
@@ -2727,6 +2800,12 @@ try {
           must(s("featureTier") === "basic" && !s("sttEnabled") && !s("aiAutoHandouts") && !s("aiVoiceAuto"), "Basic didn't set its settings");
           must(!C.aiCaps().any && !T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), "Basic still allows AI");
           must(s("aiApiKey") === key, "Basic changed the AI key");
+          // Every AI service call refuses at Basic, whatever opened it (text, pictures, voices, music, sound effects, speech to text).
+          const aiRefused = async (path, fn, args) => { try { await (await import(path))[fn](...args); return false; } catch (e) { return /No AI at the/.test(e.message); } };
+          for (const [path, fn, args] of [["/systems/mta20/module/ai/providers.mjs", "generateStructured", [{ system: "x", prompt: "x", schema: { type: "object" }, name: "x" }]],
+            ["/systems/mta20/module/ai/images.mjs", "generateImages", [{ prompt: "x" }]], ["/systems/mta20/module/ai/voice.mjs", "speak", ["x"]],
+            ["/systems/mta20/module/ai/audio-gen.mjs", "generateSfx", [{ prompt: "x", seconds: 1 }]], ["/systems/mta20/module/ai/audio-gen.mjs", "generateMusic", [{ prompt: "x", seconds: 5 }]],
+            ["/systems/mta20/module/ai/stt.mjs", "transcribe", [new Blob(["x"])]]]) must(await aiRefused(path, fn, args), `${fn} wasn't refused at Basic`);
           await sidebars();
           must(!ui.scenes.element.querySelector(".mta-maptest-btn") && !ui.journal.element.querySelector(".mta-journalgen-btn") && !ui.items.element.querySelector(".mta-itemgen-btn"), "an AI sidebar button is still there");
           must(ui.journal.element.querySelector(".mta-handout-btn"), "the hand-made Player handout button went too");

@@ -17,7 +17,7 @@ import { aiConfig, AiError, creditError, PROVIDERS } from "./providers.mjs";
 import { voiceKey, VOICE_PROVIDERS } from "./voice.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { providerUrl } from "./defaults.mjs";
-import { tierAllows } from "../tiers.mjs";
+import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
 export const STT_PROVIDERS = {
@@ -82,6 +82,7 @@ async function send(url, init, label, signal) {
  * @returns {Promise<string>}
  */
 export async function transcribe(blob, { seconds = null, signal, hints = [], cfg = sttConfig() } = {}) {
+  assertAiAllowed("stt");   // (the Basic tier: no AI at all)
   hints = [...new Set(hints.map(h => String(h ?? "").trim()).filter(h => h.length >= 2))].slice(0, 40);
   const feature = featureFromStack();
   if (!cfg.def) throw new AiError(t("MTA20.Stt.Error.NoProvider"), { kind: "config" });

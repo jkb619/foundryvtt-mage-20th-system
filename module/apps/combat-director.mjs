@@ -51,8 +51,8 @@ function situation(combat, me) {
 }
 function options(a) {
   const w = a.items.filter(i => i.type === "weapon").map(i => `${i.name} (${i.system.kind === "ranged" ? "ranged" : "melee"})`);
-  const items = a.items.filter(i => i.type === "wonder" || (i.type === "gear" && i.system.status)).map(i => i.type === "wonder"
-    ? `${i.name} (Wonder: ${Object.entries(i.system.spheres ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; Arete ${i.system.arete ?? 0})` : `${i.name} (causes ${i.system.status})`);
+  const items = a.items.filter(i => i.type === "wonder" || (i.type === "gear" && i.system.status)).map(i => (i.type === "wonder"
+    ? `${i.name} (Wonder: ${Object.entries(i.system.spheres ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}; Arete ${i.system.arete ?? 0}` : `${i.name} (causes ${i.system.status}`) + (i.system.touch ? "; by touch only)" : ")"));
   const d = Turn.defencesFor(a);
   return [`Weapons: ${w.join("; ") || "none (bare hands)"}`, `Items: ${items.join("; ") || "none"}`,
     `Defences it can hold: ${Object.keys(d).join(", ") || "none"}`,
@@ -65,6 +65,9 @@ cast (a mage only), flee (leave the fight), or wait. Pick a target by its exact 
 for an attack; an ally for a healing item. Play the character true to its agenda in the story notes; fleeing is right when the agenda says so.
 With no weapon (or when it suits the moment), it can grab something from this scene and swing it: name the object in
 "improvised" (a mop handle, a fire extinguisher); with no weapon and nothing named, it fights bare-handed.
+Hand to hand (a melee weapon, bare hands, a grabbed object) and items used by touch need the target next to it: it steps
+there first when it's close enough (positions are in the fight list); a target farther off means a turn spent closing in, so prefer
+a ranged weapon or a nearer target when it has one.
 "say" is one short line the character speaks, or empty.`;
 const DECIDE_SCHEMA = { type: "object", additionalProperties: false, required: ["hold", "action", "target", "weapon", "improvised", "mode", "called_shot", "shooter_cover", "item", "heal", "spheres", "effect", "style", "say", "intent"],
   properties: {
@@ -131,6 +134,14 @@ const fullyAvoided = attackMsg => game.messages.contents.some(m => m.getFlag("mt
 
 /* ---------------- an NPC's turn ---------------- */
 
+/** As far toward a fighter as the NPC can go this turn (its whole move, no action). */
+async function closeInOn(tok, targetName) {
+  const target = game.combat?.combatants.find(x => x.name === targetName)?.token;
+  if (!tok || !target) return;
+  const { closeIn } = await import("./cogm-tools/reach.mjs");
+  await closeIn(tok, target).catch(err => console.warn("mta20 | director: close in", err.message));
+}
+
 const handled = new Set();
 let span = null;   // the turn being played: { who, pc, from, id }
 
@@ -152,7 +163,10 @@ async function npcTurn(combat, cb) {
   }
   if (c.action === "use_item" || c.action === "cast") {
     const n0 = game.messages.size;
-    if (c.action === "use_item") await T.npc_use_item({ name, item: c.item, targets: [c.target], heal: c.heal }).catch(err => console.warn("mta20 | director: item", err.message));
+    if (c.action === "use_item") await T.npc_use_item({ name, item: c.item, targets: [c.target], heal: c.heal }).catch(async err => {
+      console.warn("mta20 | director: item", err.message);
+      if (/can't reach/.test(err.message)) await closeInOn(tok, c.target);   // a touch item out of reach: the turn goes on closing in
+    });
     else {
       // No Sphere above the caster's own rating (the cast window holds players to theirs too).
       const spheres = Object.fromEntries(String(c.spheres).split(/[,;]/).map(x => x.split(":").map(y => y.trim())).filter(([k, v]) => k && Number(v))
@@ -168,8 +182,11 @@ async function npcTurn(combat, cb) {
   if (c.action === "attack") {
     const n0 = game.messages.size;
     let ok = true;
+    let far = false;
     await T.npc_attack({ attacker: name, target: c.target, attack: c.weapon, mode: c.mode, called_shot: c.called_shot, shooter_cover: c.shooter_cover, improvised: c.improvised ?? "" })
-      .catch(async err => { ok = false; console.warn("mta20 | director: attack", err.message); });
+      .catch(async err => { ok = false; far = /can't reach/.test(err.message); console.warn("mta20 | director: attack", err.message); });
+    // Out of reach for hand to hand: the turn goes on closing in (M20 p. 400).
+    if (!ok && far) await closeInOn(tok, c.target);
     if (!ok) return;
     const atk = msgsSince(n0).find(m => m.getFlag("mta20", "kind") === "attack");
     if (!atk || !/data-mta-action="damage"/.test(atk.content)) return;   // a miss

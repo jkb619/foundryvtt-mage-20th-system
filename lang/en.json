@@ -38,6 +38,22 @@
     }
   },
   "MTA20": {
+    "Initiative": {
+      "With": {
+        "Menu": "Roll initiative with…",
+        "Title": "{name}: roll initiative with…",
+        "Hint": "Initiative is Dexterity + Wits + 1d10. The Storyteller may call for another pair (Dexterity + Stealth to open from hiding, Perception + Alertness for a sentry). The pair stays for this fight's later initiative rolls until Dexterity + Wits is picked again; initiative bonuses still add.",
+        "First": "Attribute",
+        "Second": "Plus",
+        "None": "Nothing",
+        "Attributes": "Attributes",
+        "Abilities": "Abilities",
+        "Roll": "Roll initiative",
+        "Flavor": "Initiative ({pool})",
+        "SheetTip": "Roll initiative with other traits (the Storyteller's call, e.g. Dexterity + Stealth from hiding)",
+        "NoToken": "This character has no token on the scene to put in the fight."
+      }
+    },
     "Common": {
       "Save": "Save",
       "Cancel": "Cancel",
@@ -1104,6 +1120,7 @@
         "RollDamage": "Roll {name}'s damage",
         "Move": "Move {name} from {from} to {to}",
         "NextTo": "next to {name}",
+        "MovesFirst": "{name} moves next to {target} ({yards} yards), then: {then}",
         "Reveal": "Reveal {name}",
         "Hide": "Hide {name}",
         "Darkness": "Darkness {n}%",
@@ -2888,6 +2905,7 @@
         "Costs": "AI requests are paid on your own key, as you've set things up."
       },
       "Error": {
+        "NoAi": "No AI at the {tier} tier: nothing is sent to an AI service (text, pictures, voices, music or sound effects). Choose a higher tier to use it.",
         "NotGM": "Only the Storyteller can choose the feature tier.",
         "Unknown": "No feature tier \"{tier}\"."
       }
@@ -5843,6 +5861,8 @@
         "BackgroundCost": "Background cost",
         "TechnocraticDevice": "Technocratic Device",
         "CountersMagick": "Counters magick",
+        "Touch": "Must touch the target",
+        "TouchHint": "It works only by contact: an injector, a charm pressed to the skin, a powder blown in a face. The co-GM moves an NPC next to its target before using it, and refuses when the target is out of reach this turn.",
         "CountersMagickHint": "With its own Arete and Prime 2, this Wonder lets whoever carries it hold and roll countermagick with its dice (a null-field, a ward). Untick it for one that isn't made for that, such as a Quintessence store or a Prime battery.",
         "Vulgar": "Vulgar",
         "Convention": "Convention",
