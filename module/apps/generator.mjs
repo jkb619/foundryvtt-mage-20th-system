@@ -1,6 +1,6 @@
 import { MTA } from "../config.mjs";
 import { isVictorian } from "../era.mjs";
-import { blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic, affinityTable } from "../rules/creation.mjs";
+import { blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic, affinityTable, AFFINITY, VICTORIAN_AFFINITY } from "../rules/creation.mjs";
 import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
@@ -58,7 +58,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       };
     }
     return {
-      form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", t("MTA20.Generator.LetItChoose")], ...affs.map(a => [a, a])]), showAff: affs.length > 0,
+      form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", t("MTA20.Generator.LetItChoose")], ...affs.map(a => [a, a]), ...(this.inputs.affiliation && !affs.includes(this.inputs.affiliation) ? [[this.inputs.affiliation, this.inputs.affiliation]] : [])]), showAff: affs.length > 0,
       aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
       busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step
@@ -84,8 +84,11 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     // own Affinity Spheres from the rules table.
     if (["mage", "technocrat"].includes(this.inputs.type)) {
       const l = eraFactions(this.inputs.type);
-      if (!aff || !l.includes(aff)) aff = l[Math.floor(Math.random() * l.length)];
-      technocratic = isTechnocratic(aff);
+      // Only an empty choice is rolled; a name given (a homebrew faction, a compendium one) is kept as it is. A modern-only
+      // faction in a Victorian world is kept too, with a word that the era doesn't have it.
+      if (!aff) aff = l[Math.floor(Math.random() * l.length)];
+      else if (isVictorian() && aff in AFFINITY && !(aff in VICTORIAN_AFFINITY)) ui.notifications.warn(t("MTA20.Generator.Warn.ModernFaction", { name: aff }));
+      technocratic = isTechnocratic(aff) || this.inputs.type === "technocrat";
     }
     const spec = randomSpec(kind, { affiliation: aff, technocratic });
     if (kind === "sorcerer") { await fillSorcerer(spec); if (this.inputs.affiliation) spec.affiliation = this.inputs.affiliation; }

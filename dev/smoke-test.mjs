@@ -724,6 +724,12 @@ try {
                 g.result = null; g.element.querySelector('[data-action="random"]').click();
                 for (let i = 0; i < 40 && !g.result; i++) await sleep(150);
                 must(Cr.VICTORIAN_CONVENTIONS.includes(g.result?.spec.affiliation) && g.result.spec.technocratic, `a random Technocrat: ${g.result?.spec.affiliation}, technocratic ${g.result?.spec.technocratic}`);
+                // A name given is kept (a homebrew faction); a modern-only one too, with a warning that the era doesn't have it.
+                const roll = async (type, name) => { g.inputs.type = type; g.inputs.affiliation = name; await g.render(); await sleep(300); g.result = null; g.element.querySelector('[data-action="random"]').click(); for (let i = 0; i < 40 && !g.result; i++) await sleep(150); return g.result?.spec; };
+                must((await roll("mage", "Smoke Homebrew Coven"))?.affiliation === "Smoke Homebrew Coven", "a homebrew faction was replaced");
+                const warned = []; const w0 = ui.notifications.warn; ui.notifications.warn = (m, o) => { warned.push(String(m)); return w0.call(ui.notifications, m, o); };
+                let va; try { va = await roll("mage", "Virtual Adepts"); } finally { ui.notifications.warn = w0; }
+                must(va?.affiliation === "Virtual Adepts" && warned.some(m => /isn't a Victorian Age faction/.test(m)), `a modern-only faction: ${va?.affiliation}, warned ${warned.join(" | ")}`);
               } finally { await g.close(); }
               out.push("the generator's factions too");
             }

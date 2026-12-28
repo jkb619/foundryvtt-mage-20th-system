@@ -3400,7 +3400,8 @@
         "PortraitSent": "Portrait sent to the Storyteller to save."
       },
       "Warn": {
-        "PortraitNotSaved": "The portrait was not saved: {message}"
+        "PortraitNotSaved": "The portrait was not saved: {message}",
+        "ModernFaction": "{name} isn't a Victorian Age faction; using it anyway."
       },
       "F": {
         "CharacterType": "Character type",
