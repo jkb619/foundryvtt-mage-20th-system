@@ -710,6 +710,23 @@ try {
               const bad = [...bb.element.querySelectorAll(".mta-issues.bad li")].map(x => x.textContent);
               must(bad.some(e => /cannot learn Entropy/.test(e)), `no Entropy error for a Batini: ${bad.join(" | ")}`);
             } finally { await bb.close(); }
+            // The Character Generator offers the era's factions too: no modern-only ones; a random Technocrat is a Convention.
+            {
+              const { CharacterGenerator } = await import("/systems/mta20/module/apps/generator.mjs");
+              const g = new CharacterGenerator(); g.inputs.type = "mage"; await g.render({ force: true }); await sleep(700);
+              try {
+                const affOpts = () => [...g.element.querySelectorAll('select[data-field="affiliation"] option')].map(o => o.value).filter(Boolean);
+                const mageOpts = affOpts(), modernOnly = ["Virtual Adepts", "Society of Ether", "Cult of Ecstasy", "Celestial Chorus", "Dreamspeakers", "Euthanatos", "Iteration X", "Orphans", "Disparate / Other"];
+                must(mageOpts.includes("Sahajiya") && mageOpts.includes("Bata'a") && !mageOpts.some(n => modernOnly.includes(n) || Cr.isTechnocratic(n)), `the generator's mage factions: ${mageOpts.join(", ")}`);
+                g.inputs.type = "technocrat"; g.inputs.affiliation = ""; await g.render(); await sleep(500);
+                const techOpts = affOpts();
+                must(techOpts.length === Cr.VICTORIAN_CONVENTIONS.length && techOpts.every(n => Cr.VICTORIAN_CONVENTIONS.includes(n)), `the generator's Technocrat factions: ${techOpts.join(", ")}`);
+                g.result = null; g.element.querySelector('[data-action="random"]').click();
+                for (let i = 0; i < 40 && !g.result; i++) await sleep(150);
+                must(Cr.VICTORIAN_CONVENTIONS.includes(g.result?.spec.affiliation) && g.result.spec.technocratic, `a random Technocrat: ${g.result?.spec.affiliation}, technocratic ${g.result?.spec.technocratic}`);
+              } finally { await g.close(); }
+              out.push("the generator's factions too");
+            }
             // On the sheet: raising a Batini's Entropy warns.
             const warned = []; const warn0 = ui.notifications.warn;
             ui.notifications.warn = (m, o) => { warned.push(String(m)); return warn0.call(ui.notifications, m, o); };

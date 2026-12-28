@@ -1,6 +1,6 @@
 import { MTA } from "../config.mjs";
 import { isVictorian } from "../era.mjs";
-import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic } from "../rules/creation.mjs";
+import { blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic, affinityTable } from "../rules/creation.mjs";
 import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
@@ -32,8 +32,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   progress = new AiProgress(this);
 
   async _prepareContext() {
-    const affs = isVictorian() && ["mage", "technocrat"].includes(this.inputs.type) ? (await victorianFactions(this.inputs.type)).map(a => a.name)
-      : this.inputs.type === "technocrat" ? TECHNOCRACY : this.inputs.type === "mage" ? Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a))
+    const affs = ["mage", "technocrat"].includes(this.inputs.type) ? eraFactions(this.inputs.type)
       : this.inputs.type === "sorcerer" ? (await listItems("society")).map(s => s.name).sort() : [];
     const r = this.result;
     let view = null;
@@ -80,16 +79,15 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     const kind = this.#kind();
     if (kind === "creature") { this.error = t("MTA20.Generator.Error.CreatureNeedsAi"); return this.render(); }
     let aff = this.inputs.affiliation;
-    let affinityList = null, technocratic = undefined;
-    if (isVictorian() && ["mage", "technocrat"].includes(this.inputs.type)) {
-      // Victorian: a faction from the Victorian packs (Traditions and Crafts, or the Order of Reason's Guilds) with its own Affinity Spheres.
-      const l = await victorianFactions(this.inputs.type);
-      const e = (aff && l.find(x => x.name === aff)) || l[Math.floor(Math.random() * l.length)];
-      if (e) { aff = e.name; affinityList = e.affinityList?.length ? e.affinityList : null; technocratic = !!e.technocratic; }
+    let technocratic = undefined;
+    // The era's factions (in a Victorian world its Traditions and Crafts, or the Order of Reason's Conventions), each with its
+    // own Affinity Spheres from the rules table.
+    if (["mage", "technocrat"].includes(this.inputs.type)) {
+      const l = eraFactions(this.inputs.type);
+      if (!aff || !l.includes(aff)) aff = l[Math.floor(Math.random() * l.length)];
+      technocratic = isTechnocratic(aff);
     }
-    if (!aff && this.inputs.type === "technocrat") aff = TECHNOCRACY[Math.floor(Math.random() * TECHNOCRACY.length)];
-    if (!aff && this.inputs.type === "mage") { const l = Object.keys(AFFINITY).filter(a => !TECHNOCRACY.includes(a)); aff = l[Math.floor(Math.random() * l.length)]; }
-    const spec = randomSpec(kind, { affiliation: aff, affinityList, technocratic });
+    const spec = randomSpec(kind, { affiliation: aff, technocratic });
     if (kind === "sorcerer") { await fillSorcerer(spec); if (this.inputs.affiliation) spec.affiliation = this.inputs.affiliation; }
     spec.name ||= t("MTA20.Generator.Unnamed");
     this.error = "";
@@ -168,10 +166,10 @@ function typeLabels() {
 }
 
 /** The Victorian factions for the generator: Traditions and Crafts for mages, the Order of Reason's Guilds for Luminaries. */
-async function victorianFactions(type) {
-  const all = (await listItems("affiliation")).filter(a => a.victorian);
-  return all.filter(a => type === "technocrat" ? a.category === "Order of Reason" && a.name !== "Order of Reason" : a.category !== "Order of Reason")
-    .sort((a, b) => a.name.localeCompare(b.name));
+/** The era's factions for a mage (Traditions, Crafts, the unaffiliated) or a Technocrat (the Union's Conventions, or the
+ *  Victorian Order of Reason's), from the same table the Character Builder uses. */
+function eraFactions(type) {
+  return Object.keys(affinityTable()).filter(n => type === "technocrat" ? isTechnocratic(n) && n !== "Order of Reason" : !isTechnocratic(n));
 }
 
 const KIND_OF = { technocrat: "mage", mage: "mage", sleeper: "sleeper", sorcerer: "sorcerer", spirit: "spirit", creature: "creature" };
