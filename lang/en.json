@@ -3267,6 +3267,7 @@
         "Merits": "Merits"
       },
       "Error": {
+        "SphereForbidden": "{affiliation} cannot learn {sphere} ({ref}).",
         "AttributeRange": "{trait} must be 1-5 at creation.",
         "AbilityRange": "No Ability may exceed 5 at creation.",
         "BackgroundRange": "{name}: Backgrounds run 0-10.",
@@ -3289,6 +3290,7 @@
         }
       },
       "Warn": {
+        "SphereForbiddenSheet": "{name} is of the {affiliation}, who cannot learn {sphere} ({ref}).",
         "UnspentAttributeOne": "{n} unspent {group} Attribute point.",
         "UnspentAttributeOther": "{n} unspent {group} Attribute points.",
         "UnspentAbilityOne": "{n} unspent {group} point.",
@@ -3308,6 +3310,7 @@
         "SpiritEssence": "Essence is usually Willpower + Rage + Gnosis ({base}); {n} is a Storyteller adjustment (M20 p. 489)."
       },
       "Fix": {
+        "SphereForbidden": "{sphere} removed: the {affiliation} cannot learn it.",
         "Spirit": {
           "willpower": "willpower set to {n}.",
           "rage": "rage set to {n}.",

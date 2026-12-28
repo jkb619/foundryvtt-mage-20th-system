@@ -1030,6 +1030,73 @@ test("Sorcerer: the book's 21 Paths and 22 phenomena (M20 Sorcerer p. 3 contents
 });
 
 /* ---------------- creating and advancing sorcerers (M20 Sorcerer pp. 103-106) ---------------- */
+/* Mage creation (M20 pp. 249-257; printed page = PDF page - 1): the Character Creation Process chart (p. 249), the
+   Freebie Points chart (p. 253), Spheres and Arete (p. 257). */
+/** A legal starting mage: 7/5/3 and 13/9/5 spent, 7 Backgrounds (Avatar 3), 6 Spheres with the Affinity, and the 15
+ *  freebies spent exactly: Arete 3 (8), Willpower 7 (2), two Ability dots past the pools (4), one Background dot (1). */
+function legalMage(over = {}) {
+  const s = Cr.blankSpec("mage");
+  Object.assign(s, { name: "Test Mage", affiliation: "Verbenae", affinity: "life", arete: 3, willpower: 7, quintessence: 3 });
+  Object.assign(s.attributes, { strength: 3, dexterity: 4, stamina: 3, charisma: 3, manipulation: 2, appearance: 3, perception: 2, intelligence: 2, wits: 2 });
+  Object.assign(s.abilities, { alertness: 3, athletics: 3, awareness: 3, brawl: 3, empathy: 1, craft: 3, meditation: 3, stealth: 3, occult: 3, medicine: 2, cosmology: 2 });
+  s.backgrounds = [{ name: "Avatar", value: 3 }, { name: "Mentor", value: 2 }, { name: "Resources", value: 3 }];
+  Object.assign(s.spheres, { life: 3, forces: 2, spirit: 1 });
+  return Object.assign(s, over);
+}
+test("Mage: creation is 7/5/3, 13/9/5 (none above 3), 7 Backgrounds, 6 Spheres, Arete 1 (at most 3), Willpower 5, 15 freebies (M20 p. 249, p. 257)", () => {
+  const T = Cr.TEMPLATES.mage;
+  assert.deepEqual([T.attr, T.abil, T.abilCap, T.backgrounds, T.spheres, T.arete, T.areteMax, T.willpower, T.freebies, T.flawMax],
+    [[7, 5, 3], [13, 9, 5], 3, 7, 6, 1, 3, 5, 15, 7]);
+  const b = Cr.blankSpec("mage");
+  assert.equal(b.arete, 1); assert.equal(b.willpower, 5);
+  assert.ok(Object.values(b.attributes).every(v => v === 1), "each Attribute starts with its one free dot (p. 249)");
+});
+test("Mage: freebie costs: Attribute 5, Ability 2, Background 1, Sphere 7, Arete 4, Willpower 1, Quintessence 1 per four (M20 p. 253)", () => {
+  const C = Cr.COSTS;
+  assert.deepEqual([C.attribute, C.ability, C.background, C.sphere, C.arete, C.willpower, C.quintessence], [5, 2, 1, 7, 4, 1, 0.25]);
+});
+test("Mage creation: a legal mage checks clean with its 15 freebies spent, and the priorities are found by themselves (M20 pp. 249, 253)", () => {
+  const a = Cr.analyze(legalMage());
+  assert.deepEqual(a.errors, []);
+  assert.equal(a.freebies.available, 15); assert.equal(a.freebies.spent, 15); assert.equal(a.freebies.remaining, 0);
+  assert.deepEqual(Object.values(a.priorities.attributes).map(x => x.pool), [7, 5, 3], "Physical primary, Social secondary, Mental tertiary");
+  assert.deepEqual(Object.values(a.priorities.abilities).map(x => x.pool), [13, 9, 5]);
+});
+test("Mage creation: dots past the pools cost freebies: an Attribute 5, an Ability 2, and an Ability above 3 always 2 a dot (M20 pp. 249, 253)", () => {
+  const base = Cr.analyze(legalMage()).freebies.spent;
+  assert.equal(Cr.analyze(legalMage({ attributes: { ...legalMage().attributes, wits: 3 } })).freebies.spent, base + 5);
+  assert.equal(Cr.analyze(legalMage({ abilities: { ...legalMage().abilities, law: 1 } })).freebies.spent, base + 2);
+  // Occult 4 costs its fourth dot from freebies whatever the pools (no Ability above 3 at this stage).
+  const four = legalMage({ abilities: { ...legalMage().abilities, occult: 4 } });
+  assert.equal(Cr.analyze(four).freebies.spent, base + 2);
+});
+test("Mage creation: no Sphere above Arete; the Affinity Sphere must be one of the group's and hold a dot (M20 p. 257)", () => {
+  assert.ok(Cr.analyze(legalMage({ arete: 2, willpower: 11 })).errors.length, "Life 3 with Arete 2 is refused");
+  assert.ok(Cr.analyze(legalMage({ affinity: "mind" })).errors.length, "a Verbena can't take Mind as affinity");
+  assert.ok(Cr.analyze(legalMage({ affinity: "forces", spheres: { ...legalMage().spheres, forces: 0, matter: 2 } })).errors.length, "the Affinity needs a dot");
+  assert.deepEqual(Cr.affinityOptions({ affiliation: "Euthanatos" }), ["entropy", "life", "spirit"], "a Chakravanti needs Entropy, Life or Spirit (p. 257)");
+  assert.deepEqual(Cr.affinityOptions({ affiliation: "Verbenae" }), ["life", "forces"]);
+});
+test("Mage creation: Arete starts at 1 and stops at 3; extra dots cost 4 (M20 pp. 253, 257)", () => {
+  assert.ok(Cr.analyze(legalMage({ arete: 0, spheres: Object.fromEntries(MTA.spheres.map(k => [k, 0])) })).errors.length, "no mage without Arete");
+  assert.ok(Cr.analyze(legalMage({ arete: 4 })).errors.length, "Arete 4 at creation is refused");
+  assert.equal(Cr.analyze(legalMage({ arete: 2, spheres: { ...legalMage().spheres, life: 2, forces: 2, spirit: 2 } })).freebies.spent, 15 - 4);
+});
+test("Mage creation: Quintessence starts at the Avatar rating; more costs 1 freebie per four points (M20 pp. 249, 253)", () => {
+  const base = Cr.analyze(legalMage()).freebies.spent;
+  assert.equal(Cr.avatarRating(legalMage()), 3);
+  assert.equal(Cr.analyze(legalMage({ quintessence: 7 })).freebies.spent, base + 1);
+  assert.equal(Cr.analyze(legalMage({ quintessence: 8 })).freebies.spent, base + 2);
+});
+test("Mage creation: Willpower starts at 5; Flaws give back up to 7 freebies; overspending is an error (M20 pp. 249, 253)", () => {
+  const a = Cr.analyze(legalMage({ flaws: [{ name: "Nightmares", value: 1 }, { name: "Dark Secret", value: 9 }] }));
+  assert.equal(a.freebies.flawBonus, 7); assert.equal(a.freebies.available, 22);
+  assert.ok(Cr.analyze(legalMage({ willpower: 9 })).errors.some(e => /freebie|Freebie/.test(e)), "two more Willpower than the freebies allow");
+});
+test("Mage creation: a Convention marks the character a Technocrat, with its own Affinity Spheres (M20 pp. 251-252)", () => {
+  assert.ok(Cr.TECHNOCRACY.includes("Iteration X") && !Cr.TECHNOCRACY.includes("Verbenae"));
+  assert.deepEqual(Cr.affinityOptions({ affiliation: "Iteration X" }), ["forces", "matter", "time"]);
+});
 test("Sorcerer: creation is 6/4/3, 11/7/4 (none above 3), 5 Backgrounds, 5 Numina, Willpower 5, 21 freebies (M20 Sorcerer pp. 104-105)", () => {
   assert.deepEqual(SC.creation, { attributes: [6, 4, 3], abilities: [11, 7, 4], abilityCap: 3, backgrounds: 5, numina: 5, willpower: 5, freebies: 21 });
   const T = Cr.TEMPLATES.sorcerer;
@@ -1139,6 +1206,40 @@ test("Victorian: Finance takes Computer's place; Energy Weapons and Jetpack don'
   });
   assert.notEqual(MTA.abilityLabels.computer, "Finance");
   assert.equal(Era.anachronism("Jetpack"), false, "a modern world keeps them");
+});
+test("Victorian creation: the era's affiliations: eight Traditions, ten Order of Reason Conventions (Technocratic) and the Crafts, each with its entry's Affinity Spheres (M20 Victorian Age pp. 47-113)", async () => {
+  await victorian(() => {
+    const T = Cr.affinityTable();
+    assert.equal(T, Cr.VICTORIAN_AFFINITY);
+    for (const n of ["Ahl-i-Batin", "Akashayana", "Chakravanti", "Chorus Celestial", "Dream-Speakers", "Order of Hermes", "Sahajiya", "Verbenae"]) assert.ok(n in T, `${n} is a Victorian Tradition`);
+    for (const n of ["Society of Ether", "Virtual Adepts", "Iteration X", "Orphans"]) assert.ok(!(n in T), `${n} isn't offered in the Victorian Age`);
+    assert.equal(Cr.VICTORIAN_CONVENTIONS.length, 10);
+    assert.ok(Cr.VICTORIAN_CONVENTIONS.every(n => n in T && Cr.isTechnocratic(n)), "every Convention is in the list and Technocratic");
+    assert.ok(!Cr.isTechnocratic("Verbenae") && Cr.isTechnocratic("Iteration X") && Cr.isTechnocratic("Order of Reason"));
+    assert.deepEqual(Cr.affinityOptions({ affiliation: "Verbenae" }), ["life", "matter", "prime"], "Life; Matter, or Prime (p. 63)");
+    assert.deepEqual(Cr.affinityOptions({ affiliation: "Guild of Electrodyne Engineers" }), ["matter", "prime", "forces"], "p. 87");
+    assert.deepEqual(Cr.affinityOptions({ affiliation: "Hollow Ones" }), MTA.spheres, "Any (p. 106)");
+    assert.deepEqual(Cr.affinityOptions({ affiliation: "Kopa Loei" }), MTA.spheres, "varies by island (p. 110)");
+    // The first Sphere dot is still one of the affiliation's own (M20 Victorian Age p. 122, as M20 p. 257).
+    const s = Cr.blankSpec("mage"); Object.assign(s, { affiliation: "Verbenae", affinity: "forces" }); s.spheres.forces = 1;
+    assert.ok(Cr.analyze(s).errors.some(e => /Life|Matter|Prime/.test(e)), "a Victorian Verbena can't take Forces as affinity");
+  });
+  // Back in a modern world, the modern list (and its Verbenae: Life or Forces).
+  assert.equal(Cr.affinityTable(), Cr.AFFINITY);
+  assert.deepEqual(Cr.affinityOptions({ affiliation: "Verbenae" }), ["life", "forces"]);
+});
+test("Victorian creation: the Batini can't learn Entropy: an error in the Rules check, and the repair pass takes the dots away (M20 Victorian Age p. 48)", async () => {
+  await victorian(() => {
+    const s = Cr.blankSpec("mage");
+    Object.assign(s, { name: "Test Batini", affiliation: "Ahl-i-Batin", affinity: "correspondence", arete: 2 });
+    Object.assign(s.spheres, { correspondence: 2, mind: 2, entropy: 2 });
+    assert.ok(Cr.analyze(s).errors.some(e => /cannot learn Entropy/.test(e) && /p\. 48/.test(e)), "no error for a Batini's Entropy");
+    const { spec, fixes } = Cr.repair(s);
+    assert.equal(spec.spheres.entropy, 0, "the repair pass left Entropy");
+    assert.ok(fixes.some(f => /Entropy removed/.test(f)), `fixes: ${fixes.join(" | ")}`);
+    assert.ok(!Cr.analyze(spec).errors.some(e => /cannot learn/.test(e)));
+    assert.deepEqual(Cr.forbiddenSpheres("Verbenae"), [], "no other affiliation forbids a Sphere");
+  });
 });
 test("Victorian: the Straits on a success: Elegant 0, Uncanny 1, Catastrophic 2 (M20 Victorian Age pp. 130-131)", async () => {
   await withSettings({ era: "victorian" }, () => {

@@ -45,6 +45,15 @@ export class MtaActor extends Actor {
     if ((await super._preUpdate(changed, options, user)) === false) return false;
     // Raising a trait pays for it with experience (when this character pays with experience); unaffordable raises are refused.
     if (user.id === game.user.id && XP.chargeActorUpdate(this, changed, options) === false) return false;
+    // A Sphere the character's affiliation can never learn (the Batini and Entropy): a warning, the Storyteller's call.
+    if (user.id === game.user.id && this.type === "mage") {
+      const { FORBIDDEN_SPHERES } = await import("../rules/creation.mjs");
+      const aff = foundry.utils.getProperty(changed, "system.identity.affiliation") ?? this.system.identity?.affiliation, rule = FORBIDDEN_SPHERES[aff];
+      for (const k of rule?.spheres ?? []) {
+        const v = foundry.utils.getProperty(changed, `system.spheres.${k}.value`);
+        if (v > 0 && v > (this.system.spheres?.[k]?.value ?? 0)) ui.notifications.warn(t("MTA20.Creation.Warn.SphereForbiddenSheet", { name: this.name, affiliation: aff, sphere: MTA.sphereLabels[k], ref: rule.ref }));
+      }
+    }
     const hv = foundry.utils.getProperty(changed, "system.health.value");
     if (hv !== undefined && this.type !== "spirit" && !options.mtaHealth) {
       const h = this.system.health;

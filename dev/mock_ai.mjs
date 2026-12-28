@@ -28,6 +28,28 @@ const character = {
   biography: "Vivian spent thirty years on cruise-ship stages.\n\nA séance in Chicago went wrong, and something answered.", storyteller_notes: "Her dead assistant's ghost may still be around.",
   spirit: { willpower: 0, rage: 0, gnosis: 0, essence: 0, charms: [] }
 };
+// A hedge sorcerer (asked for with the Sorcerer template's line): Paths, rituals on the ladder, a casting Attribute and
+// affinity Path; one Willpower dot over budget, so the repair pass has something to do.
+const sorcererCharacter = {
+  name: "Marta Kessel", concept: "Bookbinder who reads fortunes", nature: "Survivor", demeanor: "Gallant", essence: "Pattern",
+  affiliation: "", sect: "", affinity: "none",
+  attributes: { strength: 2, dexterity: 3, stamina: 2, charisma: 2, manipulation: 2, appearance: 2, perception: 3, intelligence: 4, wits: 3 },
+  abilities: [{ key: "occult", value: 3, specialty: "" }, { key: "academics", value: 3, specialty: "" }, { key: "investigation", value: 3, specialty: "" }, { key: "esoterica", value: 2, specialty: "" },
+    { key: "alertness", value: 3, specialty: "" }, { key: "awareness", value: 2, specialty: "" }, { key: "empathy", value: 2, specialty: "" }, { key: "research", value: 3, specialty: "" }, { key: "craft", value: 1, specialty: "Bookbinding" }],
+  secondary: [], backgrounds: [{ name: "Library", value: 3 }, { name: "Mentor", value: 2 }], merits: [], flaws: [],
+  spheres: { correspondence: 0, entropy: 0, forces: 0, life: 0, matter: 0, mind: 0, prime: 0, spirit: 0, time: 0 }, arete: 0, willpower: 9, quintessence: 0,
+  paths: [{ name: "Divination", value: 3, detail: "" }, { name: "Conjuration", value: 2, detail: "" }], phenomena: [],
+  rituals: [{ name: "Reading the Leaves", path: "Divination", level: 1 }, { name: "The Second Sight", path: "Divination", level: 2 }, { name: "Calling the Lost Thing", path: "Conjuration", level: 1 }],
+  casting_attribute: "intelligence", affinity_path: "Divination",
+  rotes: [], gear: [], focus: { paradigm: "", practice: "", instruments: "" },
+  biography: "Marta binds books in a cellar shop and reads fortunes for the neighbours.", storyteller_notes: "",
+  spirit: { willpower: 0, rage: 0, gnosis: 0, essence: 0, charms: [] }
+};
+// A Victorian-era Hermetic (asked for with the Victorian mage line): Finance (the computer key) in her Knowledges.
+const victorianCharacter = { ...character, name: "Lavinia Ashcombe", concept: "Hermetic scholar of the British Museum", affiliation: "Order of Hermes", sect: "House Bonisagus", affinity: "forces",
+  abilities: [...character.abilities, { key: "computer", value: 2, specialty: "Consols" }],
+  spheres: { correspondence: 1, entropy: 0, forces: 3, life: 0, matter: 0, mind: 1, prime: 1, spirit: 0, time: 0 }, arete: 3,
+  biography: "Lavinia keeps the Museum's lesser catalogue and its larger secrets.", storyteller_notes: "" };
 const effect = {
   title: "Forgotten Footsteps", summary: "The guard's memory of the intruders blurs, and the fire door's lock simply gives.",
   spheres: [{ sphere: "mind", rank: 3, purpose: "Erase a short recent memory" }, { sphere: "matter", rank: 2, purpose: "Shift the lock's tumblers" }],
@@ -107,7 +129,7 @@ function answerFor(schema, hint = "") {
   if ("cover" in p) return tarotRote;
   if ("quintessence" in p && "kind" in p) return tarotWonder;
   if ("hooks" in p && "reading" in p) return tarotReading;
-  if ("attributes" in p) return character;
+  if ("attributes" in p) return /hedge sorcerer or psychic/.test(hint) ? sorcererCharacter : /Victorian-era mage of a Tradition/.test(hint) ? victorianCharacter : character;
   if ("style_reason" in p) return /Patch and Pull test/i.test(hint) ? wrongEffect : effect;
   return { ok: true };
 }

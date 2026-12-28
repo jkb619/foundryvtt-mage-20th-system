@@ -138,7 +138,30 @@ export function registerEra() {
     hint: "MTA20.Settings.victorianResonance.Hint",
     scope: "world", config: false, type: Boolean, default: false
   });
-  if (!isVictorian()) return;
+  if (isVictorian()) active = applyEra();
+  // A scene can be set in another era than the world's: the labels (Elegant / Uncanny / Catastrophic, the Straits, Finance)
+  // follow the scene being viewed, as the rules already do.
+  Hooks.on("canvasReady", syncEra);
+  Hooks.on("updateScene", (scene, changed) => { if (scene.id === globalThis.canvas?.scene?.id && foundry.utils.hasProperty(changed, "flags.mta20")) syncEra(); });
+}
+
+let active = null;   // the restore function while the era's tables are applied
+/** Apply or put back the era's tables when the viewed scene's era differs from what's applied; open sheets redraw. */
+export function syncEra() {
+  const want = isVictorian();
+  if (want === !!active) return;
+  if (want) active = applyEra(); else { active(); active = null; }
+  for (const app of foundry.applications.instances.values()) if (app.rendered && app.document?.documentName === "Actor") app.render();
+}
+
+let hooked = false;
+/**
+ * The Victorian era's tables (style names and difficulties, Finance for Computer) and its relabelling hooks. Runs at load
+ * in a Victorian world; also callable later (a test with a Victorian scene). Returns a function that puts the modern
+ * tables back. The hooks are added once and look at the era each time, so they do nothing once it's modern again.
+ */
+export function applyEra() {
+  const saved = { styles: foundry.utils.deepClone(MTA.castingStyles), en: foundry.utils.deepClone(MTA.en?.castingStyles ?? {}), computer: MTA.abilityLabels.computer, enComputer: MTA.en?.abilityLabels?.computer };
   // The era's names: English now (and in MTA.en, for the AI), in Foundry's language once its translations are loaded
   // (this runs after the tables are localized at i18nInit, see mta20.mjs).
   const ERA_NAMES = { coincidental: "Elegant", vulgar: "Uncanny", witnessed: "Catastrophic" };
@@ -147,15 +170,21 @@ export function registerEra() {
   for (const [k, label] of Object.entries(ERA_NAMES)) { st[k].label = label; if (MTA.en?.castingStyles?.[k]) MTA.en.castingStyles[k].label = label; }
   MTA.abilityLabels.computer = "Finance";
   if (MTA.en?.abilityLabels) MTA.en.abilityLabels.computer = "Finance";
-  Hooks.once("i18nInit", () => {
-    for (const k of Object.keys(ERA_NAMES)) st[k].label = t(`MTA20.Era.Style.${k}`);
-    MTA.abilityLabels.computer = t("MTA20.Era.Finance");
-  });
+  const localized = () => { for (const k of Object.keys(ERA_NAMES)) st[k].label = t(`MTA20.Era.Style.${k}`); MTA.abilityLabels.computer = t("MTA20.Era.Finance"); };
+  if (game.i18n?.translations && Object.keys(game.i18n.translations).length) localized(); else Hooks.once("i18nInit", localized);
   document.body.classList.add("mta20-victorian");
+  const restore = () => {
+    for (const [k, v] of Object.entries(saved.styles)) Object.assign(MTA.castingStyles[k], v);
+    for (const [k, v] of Object.entries(saved.en)) if (MTA.en?.castingStyles?.[k]) Object.assign(MTA.en.castingStyles[k], v);
+    MTA.abilityLabels.computer = saved.computer; if (MTA.en?.abilityLabels) MTA.en.abilityLabels.computer = saved.enComputer;
+    document.body.classList.remove("mta20-victorian");
+  };
+  if (hooked) return restore;
+  hooked = true;
   Hooks.on("renderApplicationV2", (app, el) => {
     if (el?.classList?.contains("mta20") || app.document?.documentName === "Actor") relabel(el);
     // The AI windows say which era they write for.
-    if (el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder, .mta-translator, .mta-scape, .mta-scape-menu, .mta-seeking, .mta-sorc-ai")) {
+    if (isVictorian() && el?.matches?.(".mta-generator, .mta-tarot, .mta-item-gen, #mta20-cogm, .mta-journal-gen, .mta-maptest, .mta-builder, .mta-translator, .mta-scape, .mta-scape-menu, .mta-seeking, .mta-sorc-ai")) {
       const title = el.querySelector(".window-header .window-title");
       if (title && !title.querySelector(".mta-era-badge")) title.insertAdjacentHTML("beforeend", ` <span class="mta-era-badge">${t("MTA20.Era.Badge")}</span>`);
     }
@@ -164,7 +193,7 @@ export function registerEra() {
   Hooks.on("renderChatMessageHTML", (msg, el) => { if (msg.getFlag?.("mta20", "kind") || el?.querySelector?.(".message-content [class*='mta-'], .message-content .mta20")) relabel(el); });
   // The scene's Territory, in the Scene configuration (Basics tab).
   Hooks.on("renderSceneConfig", (app, html) => {
-    if (!game.user.isGM) return;
+    if (!game.user.isGM || !isVictorian()) return;
     const root = html?.nodeType === 1 ? html : html[0];
     if (root.querySelector(".mta-territory")) return;
     const cur = app.document.getFlag("mta20", "territory") ?? "";
@@ -177,4 +206,5 @@ export function registerEra() {
     const where = root.querySelector(".tab[data-tab=basics] .form-group") ?? root.querySelector(".form-group");
     if (where) where.before(box); else root.querySelector("form, .window-content")?.prepend(box);
   });
+  return restore;
 }

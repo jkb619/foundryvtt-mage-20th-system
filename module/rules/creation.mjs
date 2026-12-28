@@ -11,7 +11,7 @@
  *   spirit{willpower,rage,gnosis,essence,charms[{name,description}]} }
  */
 import { MTA } from "../config.mjs";
-import { anachronism } from "../era.mjs";
+import { anachronism, isVictorian } from "../era.mjs";
 import { t } from "../i18n.mjs";
 
 export const COSTS = { attribute: 5, ability: 2, background: 1, sphere: 7, arete: 4, willpower: 1, quintessence: 0.25, path: 7, ritual: 3 };
@@ -36,6 +36,59 @@ export const AFFINITY = {
   "Hollow Ones": null, "Orphans": null, "Disparate / Other": null
 };
 export const TECHNOCRACY = ["Iteration X", "New World Order", "Progenitors", "Syndicate", "Void Engineers"];
+
+/**
+ * The Victorian Age's affiliations (M20 Victorian Age, printed page = PDF page - 1): the Council's eight Traditions
+ * (pp. 47-63), the Order of Reason's Conventions (pp. 80-99) and the Crafts (pp. 102-113), each with the Affinity Spheres
+ * from its own entry, as a list to choose from; null where the book gives any ("Any", "varies by island", or no line).
+ * Some entries name one Sphere first and others after it ("Life; Matter, or Prime"): every one named can be chosen.
+ * Names follow the compendium's Victorian factions, so a dropped one and a picked one agree.
+ */
+export const VICTORIAN_AFFINITY = {
+  "Ahl-i-Batin": ["correspondence", "mind"],                         // p. 48 (they can't learn Entropy)
+  "Akashayana": ["mind", "life", "forces", "prime"],                  // p. 51 (Forces or Prime more rarely)
+  "Chakravanti": ["entropy", "life", "spirit"],                       // p. 53 (the Euthanatoi)
+  "Chorus Celestial": ["prime", "forces", "spirit"],                  // p. 55
+  "Dream-Speakers": ["spirit", "forces", "life"],                     // p. 57 (the most common; all know some Spirit)
+  "Order of Hermes": ["forces", "spirit", "matter"],                  // p. 59
+  "Sahajiya": ["time", "mind", "life"],                               // p. 61 (Cultus Ecstasis)
+  "Verbenae": ["life", "matter", "prime"],                            // p. 63
+  "Order of Reason": null,                                            // pp. 65-99: a Luminary of no one Convention
+  "Guild of Analytical Reckoners": ["matter", "time"],                // p. 81
+  "Society of Celestial Masters": ["spirit", "correspondence", "time"], // p. 83
+  "Hippocratic Circle": ["life", "prime"],                            // p. 85
+  "Guild of Electrodyne Engineers": ["matter", "prime", "forces"],    // p. 87 (Ether is Prime)
+  "Void Seekers": ["spirit", "correspondence", "prime"],              // p. 89
+  "Golden Guild": ["entropy", "mind", "prime"],                       // p. 91
+  "Invisible Exchequers": ["entropy", "time", "prime"],               // p. 93
+  "Lightkeepers": ["mind", "forces", "prime"],                        // p. 95
+  "Brotherhood of Mechanicians": ["matter", "forces", "time"],        // p. 97
+  "Skeleton Keys": ["mind", "correspondence"],                        // p. 99
+  "Bata'a": ["spirit", "forces", "life"],                             // p. 104
+  "Hollow Ones": null,                                                // p. 106: Any
+  "Wulong": ["spirit", "forces", "matter", "life"],                   // p. 108 (the most common)
+  "Comanche Puha": ["life", "forces", "spirit"],                      // p. 109
+  "Kopa Loei": null,                                                  // p. 110: varies by island and duties
+  "Ngoma": ["life", "spirit", "forces", "mind", "prime"],             // p. 110
+  "Sisters of Hippolyta": ["life", "mind"],                           // p. 111
+  "Taftani": ["forces", "matter", "prime", "spirit"],                 // p. 111
+  "Independent Technomancers": null,                                  // p. 111: no line
+  "Dalou'laoshi": ["forces", "matter", "time"],                       // p. 112
+  "Jidai": ["forces", "matter", "prime"],                             // p. 113
+  "Zulu Mechanists": ["forces", "matter", "life"]                     // p. 113
+};
+/** The Order of Reason's Conventions: Technocratic (Enlightenment, the Technocratic Sphere names) like the modern Union. */
+export const VICTORIAN_CONVENTIONS = ["Guild of Analytical Reckoners", "Society of Celestial Masters", "Hippocratic Circle", "Guild of Electrodyne Engineers",
+  "Void Seekers", "Golden Guild", "Invisible Exchequers", "Lightkeepers", "Brotherhood of Mechanicians", "Skeleton Keys"];
+/** Spheres an affiliation can never learn, with the page that says so: the Batini can't use Entropy (M20 Victorian Age p. 48). */
+export const FORBIDDEN_SPHERES = { "Ahl-i-Batin": { spheres: ["entropy"], ref: "M20 Victorian Age p. 48" } };
+export const forbiddenSpheres = affiliation => FORBIDDEN_SPHERES[affiliation]?.spheres ?? [];
+/** The affiliations the era offers, with their Affinity Spheres (null: any). */
+export const affinityTable = () => isVictorian() ? VICTORIAN_AFFINITY : AFFINITY;
+/** An affiliation's Affinity Spheres in this era (a modern name still works in a Victorian world, and the other way round). */
+const affinityOf = name => (isVictorian() && name in VICTORIAN_AFFINITY) ? VICTORIAN_AFFINITY[name] : (name in AFFINITY ? AFFINITY[name] : VICTORIAN_AFFINITY[name]);
+/** Is this affiliation Technocratic (the Union, or the Victorian Order of Reason's Conventions)? */
+export const isTechnocratic = name => TECHNOCRACY.includes(name) || VICTORIAN_CONVENTIONS.includes(name) || name === "Order of Reason";
 
 export const BACKGROUND_NAMES = ["Allies", "Alternate Identity", "Arcane", "Avatar", "Backup", "Blessing", "Certification", "Chantry", "Contacts",
   "Cult", "Demesne", "Destiny", "Dream", "Enhancement", "Fame", "Familiar", "Influence", "Library", "Mentor", "Node", "Past Lives", "Patron",
@@ -69,7 +122,7 @@ export function templateFor(spec) { return TEMPLATES[spec.kind] ?? TEMPLATES.mag
 export function affinityOptions(spec) {
   // An affiliation dropped from a compendium carries its own affinity list.
   if (Array.isArray(spec.affinityList)) return spec.affinityList.length ? spec.affinityList : MTA.spheres;
-  const list = AFFINITY[spec.affiliation];
+  const list = affinityOf(spec.affiliation);
   return list ?? MTA.spheres;
 }
 export function avatarRating(spec) {
@@ -135,11 +188,12 @@ export function analyze(spec) {
     if (spec.arete < 1) errors.push(C("Error.AreteMin"));
     if (spec.arete > T.areteMax) errors.push(C("Error.AreteMax", { n: T.areteMax }));
     add(C("Line.Arete", { n: Math.max(0, spec.arete - 1) }), Math.max(0, spec.arete - 1) * COSTS.arete);
+    for (const k of forbiddenSpheres(spec.affiliation)) if ((spec.spheres[k] ?? 0) > 0) errors.push(C("Error.SphereForbidden", { affiliation: spec.affiliation, sphere: MTA.sphereLabels[k], ref: FORBIDDEN_SPHERES[spec.affiliation].ref }));
     for (const k of MTA.spheres) if ((spec.spheres[k] ?? 0) > spec.arete) errors.push(C("Error.SphereAboveArete", { sphere: MTA.sphereLabels[k], n: spec.spheres[k], arete: spec.arete }));
     add(C("Line.Spheres", { pool: T.spheres, n: Math.max(0, sTotal - T.spheres) }), Math.max(0, sTotal - T.spheres) * COSTS.sphere);
     if (sTotal < T.spheres) warnings.push(C("Warn.UnspentSphere", { n: T.spheres - sTotal }));
     const aff = affinityOptions(spec);
-    if (!spec.affinity || !aff.includes(spec.affinity)) errors.push(AFFINITY[spec.affiliation] ? C("Error.ChooseAffinityFrom", { affiliation: spec.affiliation, spheres: aff.map(k => MTA.sphereLabels[k]).join(", ") }) : C("Error.ChooseAffinity"));
+    if (!spec.affinity || !aff.includes(spec.affinity)) errors.push(affinityOf(spec.affiliation) ? C("Error.ChooseAffinityFrom", { affiliation: spec.affiliation, spheres: aff.map(k => MTA.sphereLabels[k]).join(", ") }) : C("Error.ChooseAffinity"));
     else if ((spec.spheres[spec.affinity] ?? 0) < 1) errors.push(C("Error.AffinityNoDot", { sphere: MTA.sphereLabels[spec.affinity] }));
     const avatar = avatarRating(spec);
     const qExtra = Math.max(0, spec.quintessence - avatar);
@@ -232,6 +286,8 @@ export function repair(input) {
       if (v !== (spec.spheres[k] ?? 0)) note(C("Fix.SphereLowered", { sphere: MTA.sphereLabels[k], n: v, arete: spec.arete }));
       spec.spheres[k] = v;
     }
+    // Dots in a Sphere the affiliation can never learn go (the Batini and Entropy); the pools below fill back up.
+    for (const k of forbiddenSpheres(spec.affiliation)) if (spec.spheres[k]) { spec.spheres[k] = 0; note(C("Fix.SphereForbidden", { sphere: MTA.sphereLabels[k], affiliation: spec.affiliation })); }
     const aff = affinityOptions(spec);
     if (!aff.includes(spec.affinity)) {
       spec.affinity = [...aff].sort((a, b) => (spec.spheres[b] ?? 0) - (spec.spheres[a] ?? 0))[0];
@@ -397,8 +453,8 @@ export function randomSpec(kind = "mage", { affiliation = "", affinityList = nul
   spread(bgs, bgPool.filter((v, i, a) => a.indexOf(v) === i), T.backgrounds, 4, 0);
   spec.backgrounds = Object.entries(bgs).map(([name, value]) => ({ name, value }));
   if (kind === "mage") {
-    spec.affiliation = affiliation || pick(Object.keys(AFFINITY));
-    spec.technocratic = technocratic ?? TECHNOCRACY.includes(spec.affiliation);
+    spec.affiliation = affiliation || pick(Object.keys(affinityTable()));
+    spec.technocratic = technocratic ?? isTechnocratic(spec.affiliation);
     if (affinityList?.length) spec.affinityList = affinityList;
     spec.arete = pick([1, 2, 2, 3]);
     spec.affinity = pick(affinityOptions(spec));

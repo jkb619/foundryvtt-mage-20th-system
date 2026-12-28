@@ -1,6 +1,6 @@
 import { MTA } from "../config.mjs";
 import { isVictorian } from "../era.mjs";
-import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRating } from "../rules/creation.mjs";
+import { AFFINITY, TECHNOCRACY, blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic } from "../rules/creation.mjs";
 import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
@@ -417,7 +417,7 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   spec.appearance = s(d.appearance);
   spec.biography = looks(spec.appearance) + toHtml(d.biography); spec.notes = toHtml(d.storyteller_notes);
   if (kind === "mage") {
-    spec.technocratic = TECHNOCRACY.includes(spec.affiliation) || form.type === "technocrat";
+    spec.technocratic = isTechnocratic(spec.affiliation) || form.type === "technocrat";
     for (const k of MTA.spheres) spec.spheres[k] = Number(d.spheres?.[k]) || 0;
     spec.arete = Number(d.arete) || 1;
     spec.affinity = d.affinity !== "none" ? d.affinity : "";

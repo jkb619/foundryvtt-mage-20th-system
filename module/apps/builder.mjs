@@ -1,5 +1,5 @@
 import { MTA } from "../config.mjs";
-import { TEMPLATES, AFFINITY, TECHNOCRACY, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avatarRating } from "../rules/creation.mjs";
+import { TEMPLATES, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avatarRating, affinityTable, isTechnocratic } from "../rules/creation.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { withoutSorcerer } from "../rules/books.mjs";
 import { t } from "../i18n.mjs";
@@ -52,7 +52,8 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       template: T, analysis: a,
       templateLine: T?.ref ? t("MTA20.Builder.TemplateRef", { label: foundry.utils.escapeHTML(T.label), ref: foundry.utils.escapeHTML(T.ref) })
         : t("MTA20.Builder.Template", { label: foundry.utils.escapeHTML(T?.label ?? "") }),
-      affiliations: Object.fromEntries([...Object.keys(AFFINITY), ...(s.affiliation && !(s.affiliation in AFFINITY) ? [s.affiliation] : [])].map(k => [k, k])),
+      // The era's affiliations (the Victorian Age's Traditions, Order of Reason Conventions and Crafts in a Victorian world).
+      affiliations: Object.fromEntries([...Object.keys(affinityTable()), ...(s.affiliation && !(s.affiliation in affinityTable()) ? [s.affiliation] : [])].map(k => [k, k])),
       affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),
       essences: { "": "—", ...Object.fromEntries(["Dynamic", "Pattern", "Primordial", "Questing"].map(e => [e, t(`MTA20.Builder.Essence.${e}`)])) },
       backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
@@ -92,8 +93,8 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       foundry.utils.setProperty(this.spec, path, v);
       if (path === "affiliation") {
         delete this.spec.affinityList;
-        this.spec.technocratic = TECHNOCRACY.includes(v);
-        const aff = AFFINITY[v];
+        this.spec.technocratic = isTechnocratic(v);
+        const aff = affinityTable()[v];
         if (aff && !aff.includes(this.spec.affinity)) this.spec.affinity = aff[0];
       }
       if (inp.tagName === "SELECT" || inp.type === "number" || inp.type === "checkbox" || inp.dataset.rerender) this.render();

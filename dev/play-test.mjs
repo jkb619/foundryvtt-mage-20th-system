@@ -416,9 +416,12 @@ try {
         { name: "Play Test Ada", type: "mage", prototypeToken: { actorLink: true }, system: { arete: 3, attributes: { dexterity: { value: 3 } }, abilities: { athletics: { value: 2 } }, spheres: { forces: { value: 2 }, prime: { value: 1 } } } },
         { name: "Play Test Bram", type: "mortal", prototypeToken: { actorLink: true }, system: { attributes: { dexterity: { value: 2 } }, abilities: { athletics: { value: 2 } } } },
         { name: "Play Test Watcher", type: "mortal", prototypeToken: { actorLink: true } },
-        { name: "Play Test Nephandus", type: "mage", prototypeToken: { actorLink: true }, system: { arete: 4, attributes: { dexterity: { value: 3 }, strength: { value: 2 } }, abilities: { melee: { value: 2 } }, spheres: { entropy: { value: 3 } } } }]);
+        { name: "Play Test Nephandus", type: "mage", prototypeToken: { actorLink: true }, system: { arete: 4, attributes: { dexterity: { value: 3 }, strength: { value: 2 } }, abilities: { melee: { value: 2 } }, spheres: { entropy: { value: 3 } } } },
+        // P2's second character, a hedge sorcerer (M20 Sorcerer): Fortune 2, Intelligence 3 + Occult 2.
+        { name: "Play Test Corvin", type: "sorcerer", prototypeToken: { actorLink: true }, system: { willpower: { value: 5, max: 5 }, attributes: { intelligence: { value: 3 } }, abilities: { occult: { value: 2 } } } }]);
       const id = n => made.find(a => a.name === `Play Test ${n}`).id;
-      const ada = id("Ada"), bram = id("Bram"), watcher = id("Watcher"), neph = id("Nephandus");
+      const ada = id("Ada"), bram = id("Bram"), watcher = id("Watcher"), neph = id("Nephandus"), corvin = id("Corvin");
+      await game.actors.get(corvin).createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 2, ability: "occult" } }]);
       const [knife] = await game.actors.get(neph).createEmbeddedDocuments("Item", [{ name: "Play Test knife", type: "weapon", system: { kind: "melee", ability: "melee", difficulty: 6, damage: { base: 1, strength: true, type: "lethal" } } }]);
       const users = await User.implementation.createDocuments([
         { name: "Play Test P1", role: CONST.USER_ROLES.PLAYER, password: "", character: ada },
@@ -426,7 +429,8 @@ try {
       const p1 = users.find(u => u.name === "Play Test P1").id, p2 = users.find(u => u.name === "Play Test P2").id;
       await game.actors.get(ada).update({ [`ownership.${p1}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
       await game.actors.get(bram).update({ [`ownership.${p2}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
-      return { ada, bram, watcher, neph, knife: knife.id, p1, p2, note: `tier ${T.featureTier()}, world time ${game.time.worldTime}, active scene ${game.scenes.active?.name ?? "none"}` };
+      await game.actors.get(corvin).update({ [`ownership.${p2}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+      return { ada, bram, watcher, neph, corvin, knife: knife.id, p1, p2, note: `tier ${T.featureTier()}, world time ${game.time.worldTime}, active scene ${game.scenes.active?.name ?? "none"}` };
     }, { MOCK_PORT, BASIC }));
     for (const [who, user] of [["P1", "Play Test P1"], ["P2", "Play Test P2"]]) {
       try { await login(who, user); record(who, true, `logged in as ${user} (no password)`); }
@@ -646,6 +650,50 @@ try {
       if (gm) PT.must(game.actors.get(ada).system.wheel.paradox > before, "the Storyteller doesn't see Ada's Paradox");
       return "";
     }, { id: cast.id, t0, p1: S.p1, ada: S.ada, before: cast.before, gm: who === "GM" });
+    // Sorcery at the table: P2's sorcerer casts a Path spell at level 1 (difficulty 1 + 4, 1 Willpower; M20 Sorcerer p. 12).
+    const spell = await check("P2", "casts a Fortune spell as Corvin (a Sorcerer): level 1, difficulty 5, 1 Willpower", async S => {
+      const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
+      const c = game.actors.get(S.corvin), wp0 = c.system.willpower.value, path = c.items.find(i => i.type === "path");
+      PT.dice([9]);
+      try {
+        const p = Sc.castPath(c, path); const d = await PT.dialog(/Fortune/); await PT.sleep(300);
+        const asp = d.element.querySelector('select[name^="aspect."]'); PT.must(asp, "no Aspect in the Cast window");
+        asp.value = "1"; asp.dispatchEvent(new Event("change", { bubbles: true })); await PT.sleep(200);
+        PT.submit(d); await p;
+      } finally { PT.restoreDice(); }
+      const m = await PT.until(() => game.messages.contents.findLast(x => x.flags?.mta20?.sorcery?.path === "Fortune" && x.speaker?.actor === S.corvin), "Corvin's spell card");
+      const diff = Number(PT.text(m.content).match(/[Dd]ifficulty\D{0,3}(\d+)/)?.[1]);
+      PT.must(diff === 5 && m.flags.mta20.sorcery.level === 1, `difficulty ${diff}, level ${m.flags.mta20.sorcery.level}`);
+      await PT.until(() => c.system.willpower.value === wp0 - 1, "Corvin's Willpower point spent");
+      return { id: m.id, note: `level 1, difficulty ${diff}, Willpower ${wp0} → ${c.system.willpower.value}` };
+    }, S);
+    for (const who of ["GM", "P1"]) await check(who, "sees Corvin's spell card", async id => { await PT.until(() => game.messages.get(id) && PT.chatHas(id), "the spell card"); return ""; }, spell.id);
+  });
+
+  /* ---------- 3b. A Victorian scene ---------- */
+  if (ready) await step("3b. A Victorian scene: the Storyteller sets the scene in the Victorian Age; P1 casts an Uncanny Effect and the Straits rise by 1 on every client (M20 Victorian Age pp. 130-131)", async () => {
+    await check("GM", "sets the active scene in the Victorian Age", async S => { await game.scenes.get(S.sceneId).setFlag("mta20", "era", "victorian"); return ""; }, S);
+    const cast = await check("P1", "casts Uncanny Forces 2: 1 Straits", async S => {
+      const E = await import("/systems/mta20/module/era.mjs"), R = await import("/systems/mta20/module/dice/rolls.mjs");
+      await PT.until(() => E.isVictorian(), "the scene's era to reach P1");
+      const ada = game.actors.get(S.ada), before = ada.system.wheel.paradox;
+      PT.dice([9]);
+      try {
+        const p = R.castMagick(ada); const d = await PT.dialog(/Cast Magick/);
+        PT.set(d, "sphere.forces", 2);
+        const v = d.element.querySelector("[name=style][value=vulgar]"); v.checked = true; v.dispatchEvent(new Event("change", { bubbles: true }));
+        PT.submit(d); await p;
+      } finally { PT.restoreDice(); }
+      const m = await PT.until(() => game.messages.contents.findLast(x => x.speaker?.actor === S.ada && x.flags?.mta20?.kind === "magick" && /Paradox gained:?\s*1/.test(PT.text(x.content))), "the Uncanny card with 1 Straits");
+      await PT.until(() => ada.system.wheel.paradox === before + 1, "Ada's Straits to rise by 1");
+      return { id: m.id, before, note: `Straits ${before} → ${ada.system.wheel.paradox}` };
+    }, S);
+    for (const who of ["GM", "P2"]) await check(who, who === "GM" ? "sees the Uncanny card and Ada's Straits" : "sees the Uncanny card", async ({ id, ada, before, gm }) => {
+      await PT.until(() => game.messages.get(id) && PT.chatHas(id), "the card");
+      if (gm) await PT.until(() => game.actors.get(ada).system.wheel.paradox === before + 1, "Ada's Straits");
+      return "";
+    }, { id: cast.id, ada: S.ada, before: cast.before, gm: who === "GM" });
+    await check("GM", "puts the scene back in the world's era", async S => { await game.scenes.get(S.sceneId).unsetFlag("mta20", "era"); return ""; }, S);
   });
 
   /* ---------- 4. Combat ---------- */

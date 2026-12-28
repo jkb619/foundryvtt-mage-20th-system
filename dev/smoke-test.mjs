@@ -614,6 +614,163 @@ try {
           await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete();
         }
       });
+      await check("Sorcery in play: a Path spell from the sheet (Cast window, difficulty level + 4, 1 Willpower, the card), a ritual at its level + 4, and a phenomenon rolling Willpower at level + 3 (M20 Sorcerer pp. 12, 14, 54)", async () => {
+        const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
+        const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Diviner", type: "sorcerer", system: { willpower: { value: 6, max: 6 }, quintessence: 0, attributes: { intelligence: { value: 3 } }, abilities: { occult: { value: 3 } } } }]);
+        const [tok] = await place([sorc, 700, 200]);
+        const out = [];
+        const lastCard = () => game.messages.contents.at(-1);
+        const cardDiff = m => Number((m?.content ?? "").replace(/<[^>]+>/g, " ").match(/[Dd]ifficulty\D{0,3}(\d+)/)?.[1]);
+        try {
+          const made = await sorc.createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 3, ability: "occult" } },
+            { name: "Smoke Ward of Luck", type: "ritual", system: { path: "Fortune", level: 2, boost: "unique", successes: 1 } },
+            { name: "Psychokinesis", type: "phenomenon", system: { value: 2 } }]);
+          const path = made.find(i => i.type === "path"), rite = made.find(i => i.type === "ritual"), phen = made.find(i => i.type === "phenomenon");
+          // A Path spell at level 2 (one Aspect at 2): difficulty 6, 1 Willpower, Intelligence + Occult.
+          let n = game.messages.size;
+          dice([8, 8, 8]); const p1 = go(Sc.castPath(sorc, path)); const d1 = await dialog(/Fortune/); await sleep(300);
+          const asp = d1.element.querySelector('select[name^="aspect."]'); must(asp, "no Aspect in the Path's Cast window");
+          asp.value = "2"; asp.dispatchEvent(new Event("change", { bubbles: true })); await sleep(250);
+          const sum = d1.element.querySelector("[data-summary]")?.textContent ?? "";
+          must(/6/.test(sum.match(/[Dd]ifficulty\D{0,3}\d+/)?.[0] ?? ""), `the window's summary: ${sum.slice(0, 200)}`);
+          submit(d1); await p1; await sleep(500);
+          let m = game.messages.contents.slice(n).find(x => x.getFlag("mta20", "sorcery")?.path === "Fortune");
+          must(m && m.getFlag("mta20", "sorcery").level === 2 && cardDiff(m) === 6 && sorc.system.willpower.value === 5, `Path card: level ${m?.getFlag("mta20", "sorcery")?.level}, difficulty ${cardDiff(m)}, Willpower ${sorc.system.willpower.value}`);
+          out.push("Path spell 2: difficulty 6, 1 Willpower");
+          // The ritual: its level 2 + 4 = 6, 1 Willpower.
+          n = game.messages.size;
+          dice([8, 8, 8]); const p2 = go(Sc.castRitual(sorc, rite)); const d2 = await dialog(/Smoke Ward of Luck/); await sleep(300); submit(d2); await p2; await sleep(500);
+          m = game.messages.contents.slice(n).find(x => x.getFlag("mta20", "sorcery")?.ritual === "Smoke Ward of Luck");
+          must(m && cardDiff(m) === 6 && sorc.system.willpower.value === 4, `ritual card: difficulty ${cardDiff(m)}, Willpower ${sorc.system.willpower.value}`);
+          out.push("ritual 2: difficulty 6");
+          // The phenomenon at level 2: Willpower 6 dice at 2 + 3 = 5, 1 Willpower.
+          n = game.messages.size;
+          dice([8, 8, 8, 8, 8, 8]); const p3 = go(Sc.usePhenomenon(sorc, phen)); const d3 = await dialog(/Psychokinesis/); await sleep(300); set(d3, "level", "2"); submit(d3); await p3; await sleep(500);
+          m = game.messages.contents.slice(n).find(x => x.getFlag("mta20", "sorcery")?.phenomenon === "Psychokinesis");
+          must(m && cardDiff(m) === 5 && sorc.system.willpower.value === 3 && m.rolls?.[0]?.dice?.[0]?.number === 6, `phenomenon card: difficulty ${cardDiff(m)}, Willpower ${sorc.system.willpower.value}, dice ${m?.rolls?.[0]?.dice?.[0]?.number}`);
+          out.push("phenomenon 2: 6 dice at 5");
+          return out.join("; ");
+        } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete(); }
+      });
+      await check("Victorian era in play (a scene set in the Victorian Age): Elegant / Uncanny / Catastrophic at +3 / +4 / +5 with 0 / 1 / 2 Straits and an Elegant botch's 1, the era's labels on the card and in the guardrail note, Finance on the sheet and in the builder, the Victorian prose voice (M20 Victorian Age pp. 120, 130-131)", async () => {
+        const E = await import("/systems/mta20/module/era.mjs"), Bk = await import("/systems/mta20/module/rules/books.mjs"), GR = await import("/systems/mta20/module/rules/guardrails.mjs");
+        const Ad = await import("/systems/mta20/module/advanced.mjs"), PV = await import("/systems/mta20/module/prose-voice.mjs");
+        const sc = canvas.scene, era0 = sc.getFlag("mta20", "era") ?? null, styleKey = Ad.STYLE_KEYS.narration, style0 = Ad.adv(styleKey);
+        const made = [], toks = [], out = [];
+        let restore = null;
+        try {
+          Bk.BOOKS.override = new Set(["M20 Sorcerer", "M20 Victorian Age"]);
+          // The scene set in the Victorian Age: its labels follow by themselves (and go when it's modern again, below).
+          await sc.setFlag("mta20", "era", "victorian"); await sleep(400);
+          must(game.mta20.config.castingStyles.vulgar.label !== "Vulgar" && game.mta20.config.abilityLabels.computer !== "Computer", `labels didn't follow the scene: ${game.mta20.config.castingStyles.vulgar.label}, ${game.mta20.config.abilityLabels.computer}`);
+          const st = game.mta20.config.castingStyles;
+          must(E.isVictorian() && [st.coincidental.base, st.vulgar.base, st.witnessed.base].join() === "3,4,5", `era ${E.isVictorian()}, bases ${[st.coincidental.base, st.vulgar.base, st.witnessed.base]}`);
+          must(/Forces 2, Uncanny/.test(GR.checkMagickDifficulty({ spheres: { forces: 2 }, style: "vulgar", claimed: 5 }).note ?? ""), "the guardrail note doesn't name Uncanny");
+          // Casting with Forces 2 (Arete 3): each style's difficulty and Straits, from the card.
+          const [vm] = await Actor.implementation.createDocuments([{ name: "Smoke Test Gaslight Mage", type: "mage", system: { arete: 3, spheres: { forces: { value: 2 } }, willpower: { value: 5, max: 5 } } }]); made.push(vm);
+          toks.push(...await place([vm, 800, 200]));
+          const cast = async (style, faces) => {
+            const n = game.messages.size; dice(faces); const p = go(R.castMagick(vm)); const d = await dialog(/Cast Magick/);
+            set(d, "sphere.forces", 2); const r = d.element.querySelector(`[name=style][value=${style}]`); must(r, `no ${style} style`); r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true }));
+            submit(d); await p; await sleep(700);
+            const m = game.messages.contents.slice(n).find(x => x.flags.mta20?.kind === "magick");
+            const plain = (m?.content ?? "").replace(/<[^>]+>/g, " ");
+            const shown = document.querySelector(`[data-message-id="${m?.id}"]`)?.textContent ?? "";
+            return { diff: Number(plain.match(/[Dd]ifficulty\D{0,3}(\d+)/)?.[1]), straits: Number(plain.match(/Paradox gained:?\s*(\d+)/)?.[1] ?? 0), shown, m };
+          };
+          for (const [style, diff, straits, label] of [["coincidental", 5, 0, "Elegant"], ["vulgar", 6, 1, "Uncanny"], ["witnessed", 7, 2, "Catastrophic"]]) {
+            const c = await cast(style, [9, 9, 9]);
+            must(c.diff === diff && c.straits === straits, `${label}: difficulty ${c.diff} (want ${diff}), Straits ${c.straits} (want ${straits})`);
+            must(c.shown.includes(label) && (!straits || /Straits/.test(c.shown)) && !/Paradox/.test(c.shown), `${label} card reads: ${c.shown.replace(/\s+/g, " ").slice(0, 200)}`);
+            out.push(`${label} ${diff}/${straits}`);
+          }
+          const b = await cast("coincidental", [1, 1, 1]);
+          must(b.straits === 1, `an Elegant botch gave ${b.straits} Straits`); out.push("Elegant botch 1");
+          // Finance takes Computer's place: on the sheet and in the builder's Abilities step (p. 120).
+          await vm.sheet.render({ force: true }); await sleep(900);
+          const sheetText = vm.sheet.element.textContent; await vm.sheet.close();
+          must(sheetText.includes("Finance") && !/\bComputer\b/.test(sheetText), "the sheet doesn't show Finance in Computer's place");
+          // The builder's affiliations are the era's: Traditions, the Order of Reason's Conventions (Technocratic, Enlightenment) and the Crafts.
+          {
+            const Cr = await import("/systems/mta20/module/rules/creation.mjs");
+            const { CharacterBuilder } = await import("/systems/mta20/module/apps/builder.mjs");
+            const bb = new CharacterBuilder(); await bb.render({ force: true }); await sleep(700);
+            try {
+              const opts = [...bb.element.querySelectorAll('select[data-bind="affiliation"] option')].map(o => o.value).filter(Boolean);
+              must(["Ahl-i-Batin", "Sahajiya", "Guild of Electrodyne Engineers", "Void Seekers", "Bata'a", "Hollow Ones"].every(n => opts.includes(n)) && !opts.some(n => ["Virtual Adepts", "Society of Ether", "Iteration X", "Orphans"].includes(n)), `affiliations offered: ${opts.join(", ")}`);
+              const sel = bb.element.querySelector('select[data-bind="affiliation"]'); sel.value = "Void Seekers"; sel.dispatchEvent(new Event("change", { bubbles: true })); await sleep(300);
+              must(bb.spec.technocratic && ["spirit", "correspondence", "prime"].includes(bb.spec.affinity), `a Convention: technocratic ${bb.spec.technocratic}, affinity ${bb.spec.affinity}`);
+              bb.step = "magick"; await bb.render(); await sleep(400);
+              must(bb.element.textContent.includes(game.i18n.localize("MTA20.Builder.P.Enlightenment")), "a Convention's builder doesn't say Enlightenment");
+              // The Batini can't learn Entropy (p. 48): a dot of it is an error in the Rules check.
+              bb.step = "concept"; await bb.render(); await sleep(400);
+              const sel2 = bb.element.querySelector('select[data-bind="affiliation"]'); sel2.value = "Ahl-i-Batin"; sel2.dispatchEvent(new Event("change", { bubbles: true })); await sleep(300);
+              bb.step = "magick"; await bb.render(); await sleep(400);
+              bb.element.querySelector('[data-path="spheres.entropy"] [data-value="1"]').click(); await sleep(400);
+              const bad = [...bb.element.querySelectorAll(".mta-issues.bad li")].map(x => x.textContent);
+              must(bad.some(e => /cannot learn Entropy/.test(e)), `no Entropy error for a Batini: ${bad.join(" | ")}`);
+            } finally { await bb.close(); }
+            // On the sheet: raising a Batini's Entropy warns.
+            const warned = []; const warn0 = ui.notifications.warn;
+            ui.notifications.warn = (m, o) => { warned.push(String(m)); return warn0.call(ui.notifications, m, o); };
+            try {
+              const [bat] = await Actor.implementation.createDocuments([{ name: "Smoke Test Batini", type: "mage", system: { arete: 2, identity: { affiliation: "Ahl-i-Batin" } } }]); made.push(bat);
+              await bat.update({ "system.spheres.entropy.value": 1 }); await sleep(200);
+            } finally { ui.notifications.warn = warn0; }
+            must(warned.some(m => /cannot learn Entropy/.test(m)), `no warning on the sheet: ${warned.join(" | ")}`);
+            // The compendium's Victorian factions agree with the built-in list (names and Affinity Spheres).
+            const pack = game.packs.get("mta-compendium.vic-factions");
+            if (pack) {
+              const idx = await pack.getIndex({ fields: ["type", "system.affinity"] });
+              const diff = [];
+              for (const e of idx.filter(x => x.type === "affiliation")) {
+                const ours = Cr.VICTORIAN_AFFINITY[e.name], theirs = e.system?.affinity ?? [];
+                if (ours === undefined) diff.push(`${e.name}: not in the builder's list`);
+                else if ((ours ?? []).slice().sort().join() !== [...theirs].sort().join()) diff.push(`${e.name}: builder ${ours ?? "any"} / compendium ${theirs.join("/") || "any"}`);
+              }
+              must(!diff.length, `vic-factions disagrees: ${diff.join("; ")}`);
+            }
+            out.push("the era's affiliations in the builder");
+          }
+          // The builder walked for a Victorian Hermetic: same template (15 freebies, M20 VA p. 118), Finance 2 among her Knowledges.
+          const h = await builderWalk({ kind: "mage", concept: { name: "Smoke Walk Hermetic", concept: "Museum scholar", nature: "Pedagogue", demeanor: "Traditionalist", affiliation: "Order of Hermes", essence: "Pattern", affinity: "forces" },
+            attributes: { strength: 3, dexterity: 4, stamina: 3, charisma: 3, manipulation: 2, appearance: 3, perception: 2, intelligence: 2, wits: 2 },
+            abilities: { alertness: 3, athletics: 3, awareness: 3, brawl: 3, empathy: 1, craft: 3, meditation: 3, stealth: 3, occult: 3, medicine: 2, computer: 2 },
+            backgrounds: [["Avatar", 3], ["Mentor", 2], ["Resources", 3]], willpower: 7, arete: 3, spheres: { forces: 3, prime: 2, correspondence: 1 } });
+          made.push(h.actor);
+          must(h.actor.system.abilities.computer.value === 2 && game.mta20.config.abilityLabels.computer === "Finance", "Finance didn't come through the builder");
+          const { CharacterBuilder } = await import("/systems/mta20/module/apps/builder.mjs");
+          const bw = new CharacterBuilder(); bw.step = "abilities"; await bw.render({ force: true }); await sleep(700);
+          const bt = bw.element.textContent; await bw.close();
+          must(bt.includes("Finance") && !/\bComputer\b/.test(bt), "the builder's Abilities step doesn't show Finance");
+          out.push("Finance on the sheet and in the builder");
+          // The table's prose: the Victorian voice when the Storyteller has no house style of their own; a narration runs with it.
+          await Ad.setAdvanced(styleKey, "");
+          must(Ad.houseStyle("narration").includes(PV.VICTORIAN_VOICE.slice(0, 60)), "narration isn't in the Victorian voice");
+          if (window.MOCK) {
+            const N = await import("/systems/mta20/module/apps/narrate.mjs"), G = await import("/systems/mta20/module/apps/generator.mjs");
+            const n = game.messages.size; await N.narrate(b.m); await sleep(800);
+            must(game.messages.contents.slice(n).some(m => /Vex came in low/.test(m.content)), "no Victorian narration posted");
+            // The Character Generator in the era: a Victorian Hermetic with Finance (the computer key).
+            const { spec } = await G.aiCharacter({ type: "mage", description: "A Hermetic scholar at the British Museum" });
+            must(spec.name === "Lavinia Ashcombe" && spec.abilities.computer === 2 && spec.affiliation === "Order of Hermes", `generated: ${spec.name}, Finance ${spec.abilities.computer}, ${spec.affiliation}`);
+            out.push("Victorian narration and generator");
+          }
+          // Back to the world's era: the modern labels and Computer return.
+          if (!era0) {
+            await sc.unsetFlag("mta20", "era"); await sleep(400);
+            must(!E.isVictorian() && game.mta20.config.castingStyles.vulgar.label !== game.i18n.localize("MTA20.Era.Style.vulgar") && game.mta20.config.abilityLabels.computer !== game.i18n.localize("MTA20.Era.Finance"), `the era's labels stayed: ${game.mta20.config.castingStyles.vulgar.label}, ${game.mta20.config.abilityLabels.computer}`);
+            out.push("labels follow the scene there and back");
+          }
+          return out.join("; ");
+        } finally {
+          await Ad.setAdvanced(styleKey, style0);
+          if (era0) await sc.setFlag("mta20", "era", era0); else await sc.unsetFlag("mta20", "era");
+          Bk.BOOKS.override = null;
+          if (toks.length) await sc.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+          if (made.length) await Actor.implementation.deleteDocuments(made.map(a => a.id));
+        }
+      });
       await check("Magick: a botch (Paradox 1 + highest)", async () => {
         dice([1]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
         set(d, "sphere.forces", 3); const v = d.element.querySelector("[name=style][value=vulgar]"); v.checked = true; v.dispatchEvent(new Event("change", { bubbles: true }));
@@ -646,6 +803,94 @@ try {
         try { for (const a of made) { await a.sheet.render({ force: true }); await sleep(900); must(a.sheet.element?.isConnected, `${a.type} sheet`); await a.sheet.close(); } }
         finally { await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
         return `builder + ${made.length} actor types`;
+      });
+      // The Character Builder walked end to end through its own controls: each step filled with legal picks (M20 pp. 249-257;
+      // M20 Sorcerer pp. 104-105), no errors in its Rules check, every freebie spent, and the actor it makes.
+      const builderWalk = async (plan) => {
+        const { CharacterBuilder } = await import("/systems/mta20/module/apps/builder.mjs");
+        const b = new CharacterBuilder(); await b.render({ force: true }); await sleep(700);
+        const el = () => b.element, settle = () => sleep(220);
+        const change = async (q, v) => { const x = el().querySelector(q); must(x, `builder: no ${q} on ${b.step}`); if (x.type === "checkbox") x.checked = !!v; else x.value = v; x.dispatchEvent(new Event("change", { bubbles: true })); await settle(); };
+        const bind = (path, v) => change(`[data-bind="${path}"]`, v);
+        const dot = async (path, v) => { const d = el().querySelector(`[data-path="${path}"] [data-value="${v}"]`); must(d, `builder: no ${path} dot ${v} on ${b.step}`); if (!d.classList.contains("on") || el().querySelector(`[data-path="${path}"] [data-value="${v + 1}"].on`)) d.click(); await settle(); };
+        const add = async (list, name, value) => { const btn = el().querySelector(`[data-action="addCustom"][data-list="${list}"]`); must(btn, `builder: no add row for ${list}`); const row = btn.closest(".mta-add-row");
+          const n = row.querySelector("input[data-name], select[data-name]"); n.value = name; const vIn = row.querySelector("input[data-value]"); if (vIn && value != null) vIn.value = value; btn.click(); await settle();
+          // A row added without a number (Backgrounds start at one dot): its dots set the rating.
+          if (!vIn && value > 1) await dot(`${list}.${b.spec[list].length - 1}.value`, value); };
+        const next = async () => { el().querySelector('[data-action="next"]').click(); await settle(); };
+        const visited = [];
+        try {
+          if (plan.kind !== "mage") await change("select[data-kind-select]", plan.kind);
+          for (const [k, v] of Object.entries(plan.concept)) await bind(k, v);
+          visited.push(b.step); await next();
+          for (const [k, v] of Object.entries(plan.attributes)) await dot(`attributes.${k}`, v);
+          visited.push(b.step); await next();
+          for (const [k, v] of Object.entries(plan.abilities)) await dot(`abilities.${k}`, v);
+          visited.push(b.step); await next();
+          for (const [n, v] of plan.backgrounds) await add("backgrounds", n, v);
+          await dot("willpower", plan.willpower);
+          visited.push(b.step); await next();
+          if (plan.kind === "mage") {
+            if (plan.enlightenment) must(el().textContent.includes(game.i18n.localize("MTA20.Builder.P.Enlightenment")), "a Technocrat's builder doesn't say Enlightenment");
+            await dot("arete", plan.arete);
+            for (const [k, v] of Object.entries(plan.spheres)) await dot(`spheres.${k}`, v);
+          } else for (const [n, v] of plan.paths) await add("paths", n, v);
+          visited.push(b.step); await next();
+          for (const [k, v] of Object.entries(plan.focus ?? {})) await bind(k, v);
+          visited.push(b.step); await next();
+          must(b.step === "review", `ended on ${b.step}, not the review`);
+          const bad = [...el().querySelectorAll(".mta-issues.bad li")].map(x => x.textContent);
+          must(!bad.length, `the Rules check has errors: ${bad.join(" | ")}`);
+          must(el().querySelector(".mta-budget .big")?.textContent.trim() === "0", `freebies left: ${el().querySelector(".mta-budget .big")?.textContent}`);
+          const n0 = game.actors.size;
+          el().querySelector('[data-action="finish"]').click();
+          for (let i = 0; i < 60 && game.actors.size === n0; i++) await sleep(150);
+          const actor = game.actors.getName(plan.concept.name);
+          must(actor, `no actor ${plan.concept.name} was made`);
+          for (const a of [...foundry.applications.instances.values()]) if (a.document === actor) await a.close();
+          return { actor, visited };
+        } finally { if (b.rendered) await b.close(); }
+      };
+      await check("Builder walk: a Tradition mage (Verbenae), a Technocrat (Iteration X, Enlightenment) and a Sorcerer (Paths; a ritual on the sheet), each step filled, no rules errors, every freebie spent, the actor matches", async () => {
+        const Bk = await import("/systems/mta20/module/rules/books.mjs");
+        const made = [], out = [];
+        try {
+          Bk.BOOKS.override = new Set(["M20 Sorcerer", "M20 Victorian Age"]);
+          // A Verbena: 7/5/3, 13/9/5, 7 Backgrounds (Avatar 3), Arete 3, Spheres Life 3 Forces 2 Spirit 1, Willpower 7: 15 freebies.
+          const m = await builderWalk({ kind: "mage", concept: { name: "Smoke Walk Verbena", concept: "Herbalist", nature: "Caregiver", demeanor: "Loner", affiliation: "Verbenae", essence: "Dynamic", affinity: "life" },
+            attributes: { strength: 3, dexterity: 4, stamina: 3, charisma: 3, manipulation: 2, appearance: 3, perception: 2, intelligence: 2, wits: 2 },
+            abilities: { alertness: 3, athletics: 3, awareness: 3, brawl: 3, empathy: 1, craft: 3, meditation: 3, stealth: 3, occult: 3, medicine: 2, cosmology: 2 },
+            backgrounds: [["Avatar", 3], ["Mentor", 2], ["Resources", 3]], willpower: 7, arete: 3, spheres: { life: 3, forces: 2, spirit: 1 },
+            focus: { "focus.paradigm": "All things are alive and connected.", "focus.practice": "Witchcraft", "focus.instruments": "Herbs, blood, a knife" } });
+          made.push(m.actor); const ms = m.actor.system;
+          must(m.visited.join(",") === "concept,attributes,abilities,advantages,magick,focus", `steps: ${m.visited}`);
+          must(ms.arete === 3 && ms.spheres.life.value === 3 && ms.spheres.forces.value === 2 && ms.attributes.dexterity.value === 4 && ms.abilities.occult.value === 3 && ms.willpower.max === 7 && ms.wheel.quintessence === 3 && !ms.technocratic && ms.identity.affiliation === "Verbenae",
+            `Verbena traits: ${JSON.stringify({ arete: ms.arete, life: ms.spheres.life.value, q: ms.wheel.quintessence, wp: ms.willpower.max })}`);
+          must(m.actor.items.find(i => i.type === "background" && /^Avatar/i.test(i.name))?.system.value === 3, `the Avatar background didn't come through: ${m.actor.items.filter(i => i.type === "background").map(i => `${i.name} ${i.system.value}`)}`);
+          out.push("Verbena");
+          // A Technocrat: Iteration X marks it so; Forces 3 Matter 2 Time 1 (its Affinity Forces).
+          const t = await builderWalk({ kind: "mage", enlightenment: true, concept: { name: "Smoke Walk Technocrat", concept: "Field engineer", nature: "Architect", demeanor: "Director", affiliation: "Iteration X", essence: "Pattern", affinity: "forces" },
+            attributes: { strength: 2, dexterity: 3, stamina: 3, charisma: 2, manipulation: 2, appearance: 2, perception: 3, intelligence: 4, wits: 3 },
+            abilities: { technology: 3, research: 3, firearms: 3, drive: 2, computer: 3, science: 3, academics: 3, investigation: 2, law: 2, alertness: 3, athletics: 2 },
+            backgrounds: [["Avatar", 2], ["Requisitions", 3], ["Allies", 2]], willpower: 8, arete: 3, spheres: { forces: 3, matter: 2, time: 1 } });
+          made.push(t.actor);
+          must(t.actor.system.technocratic && t.actor.system.spheres.forces.value === 3 && t.actor.system.identity.affiliation === "Iteration X", "the Technocrat isn't one");
+          out.push("Technocrat");
+          // A Sorcerer: 6/4/3, 11/7/4, 5 Backgrounds, Divination 3 and Conjuration 3 (one Numina dot over: 7), 21 freebies.
+          const sc = await builderWalk({ kind: "sorcerer", concept: { name: "Smoke Walk Sorcerer", concept: "Antiquarian", nature: "Scholar", demeanor: "Curmudgeon" },
+            attributes: { strength: 2, dexterity: 3, stamina: 2, charisma: 2, manipulation: 2, appearance: 2, perception: 3, intelligence: 4, wits: 3 },
+            abilities: { occult: 3, academics: 3, investigation: 3, esoterica: 2, alertness: 3, awareness: 2, empathy: 2, athletics: 2, research: 3, meditation: 1 },
+            backgrounds: [["Library", 2], ["Mentor", 3], ["Resources", 2]], willpower: 8, paths: [["Divination", 3], ["Conjuration", 3]] });
+          made.push(sc.actor);
+          const paths = sc.actor.items.filter(i => i.type === "path");
+          must(sc.actor.type === "sorcerer" && paths.length === 2 && paths.find(p => p.name === "Divination")?.system.value === 3 && sc.actor.system.willpower.max === 8, `sorcerer: ${sc.actor.type}, ${paths.map(p => `${p.name} ${p.system.value}`)}`);
+          // Rituals go on the sheet (the builder says so): one at level 1 of Divination, and the sheet shows it.
+          await sc.actor.createEmbeddedDocuments("Item", [{ name: "Smoke Rite of the Open Eye", type: "ritual", system: { path: "Divination", level: 1 } }]);
+          await sc.actor.sheet.render({ force: true }); await sleep(900);
+          must(sc.actor.sheet.element.textContent.includes("Smoke Rite of the Open Eye"), "the ritual isn't on the sorcerer's sheet"); await sc.actor.sheet.close();
+          out.push("Sorcerer");
+          return out.join(", ");
+        } finally { Bk.BOOKS.override = null; if (made.length) await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
       });
       await check("Phone width: the character sheet and the Cast Magick dialog at 400px stack to one column, no sideways scrolling, 44px dots (and at full width they don't)", async () => {
         const sheet = mage.sheet; await sheet.render({ force: true, position: { width: 860, height: 820 } }); await sleep(900);
@@ -957,6 +1202,19 @@ try {
           const G = await import("/systems/mta20/module/apps/generator.mjs");
           const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
           must(/Vivian/.test(JSON.stringify(r ?? {})), "no character"); return "Vivian Okafor";
+        });
+        await check("AI (mock): the Character Generator makes a Sorcerer: its Paths, rituals on the ladder and casting Path, repaired to the 21-freebie template (M20 Sorcerer pp. 104-105)", async () => {
+          const G = await import("/systems/mta20/module/apps/generator.mjs"), Cr = await import("/systems/mta20/module/rules/creation.mjs"), Bk = await import("/systems/mta20/module/rules/books.mjs");
+          try {
+            Bk.BOOKS.override = new Set(["M20 Sorcerer"]);
+            const { spec, fixes } = await G.aiCharacter({ type: "sorcerer", description: "A bookbinder who reads fortunes" });
+            const a = Cr.analyze(spec);
+            must(spec.kind === "sorcerer" && spec.name === "Marta Kessel", `kind ${spec.kind}, ${spec.name}`);
+            must(spec.paths.find(p => p.name === "Divination")?.value === 3 && spec.rituals.length === 3 && spec.casting.affinity === "Divination", `paths ${JSON.stringify(spec.paths)}, rituals ${spec.rituals.length}`);
+            must(!a.errors.length && a.freebies.spent <= a.freebies.available, `rules: ${a.errors.join(" | ")} (${a.freebies.spent}/${a.freebies.available})`);
+            must(spec.willpower <= 9 && Array.isArray(fixes), "no repair result");
+            return `${spec.name}: ${spec.paths.map(p => `${p.name} ${p.value}`).join(", ")}; ${spec.rituals.length} rituals; ${a.freebies.spent}/${a.freebies.available} freebies`;
+          } finally { Bk.BOOKS.override = null; }
         });
         await check("AI (mock): the Item Creator makes a vehicle", async () => {
           const I = await import("/systems/mta20/module/apps/item-generator.mjs");
