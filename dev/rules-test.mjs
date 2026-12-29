@@ -1975,7 +1975,7 @@ test("supplement content follows its book: core always, a supplement only with i
   assert.equal(Bk.sourceAllowed("Book of Secrets p. 45", new Set(["Book of Secrets"])), true);
 });
 
-test("Enhancement, Sanctum and Totem cost double at creation (M20 p. 252) and Enhancement/Sanctum double under XP", () => {
+test("Enhancement, Sanctum and Totem cost double at creation (M20 p. 253) and Enhancement/Sanctum double under XP", () => {
   assert.equal(Cr.doubleBackground("Enhancement"), true);
   assert.equal(Cr.doubleBackground("Sanctum (the loft)"), true);
   assert.equal(Cr.doubleBackground("Totem"), true);

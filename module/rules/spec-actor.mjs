@@ -2,7 +2,9 @@
 import { MTA } from "../config.mjs";
 import { isVictorian, anachronism } from "../era.mjs";
 import { t } from "../i18n.mjs";
-import { libraryBooks, sourceAllowed } from "./books.mjs";
+import { libraryBooks, sourceAllowed, bookOfSource, CORE } from "./books.mjs";
+/** 0 for the core book's entry, 1 for a supplement's: of two entries with one name ("Alchemy", "Alchemy (Prism of Focus)"), the core one wins. */
+const coreFirst = e => (bookOfSource(e.source) === CORE ? 0 : 1);
 
 const isVictorianPack = pack => pack.metadata.packageName === "mta-compendium" && pack.metadata.name.startsWith("vic-");
 /** Item types whose lists are period-specific. */
@@ -55,7 +57,8 @@ export async function listItems(type, { kind } = {}) {
   const out = [];
   // A supplement's entries are offered only with its PDF in the library (the core book's always).
   const books = await libraryBooks();
-  const all = (await itemIndex()).filter(e => e.type === type && (!kind || e.kind === kind) && !anachronism(e.name) && sourceAllowed(e.source, books));
+  const all = (await itemIndex()).filter(e => e.type === type && (!kind || e.kind === kind) && !anachronism(e.name) && sourceAllowed(e.source, books))
+    .sort((a, b) => a.rank - b.rank || coreFirst(a) - coreFirst(b));
   // In a Victorian world, period lists (factions, focus, gear) come only from the Victorian packs when they're installed;
   // in a modern world the Victorian packs are left out.
   const victorianOnly = isVictorian() && ERA_TYPES.has(type) && all.some(e => e.victorian);
@@ -81,7 +84,7 @@ export async function findItem(type, name) {
   const score = e => e.full === n ? 0 : e.parts.includes(n) ? 1 : (e.full.startsWith(n + " ") || n.startsWith(e.full + " ")) ? 2 : 9;
   let best = null, bestScore = 9;
   for (const e of pool) {
-    const sc = (e.rank >= 3 ? 100 : 0) + score(e) * 10 + e.rank;
+    const sc = (e.rank >= 3 ? 100 : 0) + score(e) * 10 + e.rank + coreFirst(e) / 2;
     if (score(e) < 9 && (best === null || sc < bestScore)) { best = e; bestScore = sc; }
   }
   return best;

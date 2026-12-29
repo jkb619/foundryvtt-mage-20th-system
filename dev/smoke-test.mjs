@@ -1252,6 +1252,17 @@ try {
               for (const a of [...(foundry.applications.instances?.values?.() ?? [])]) if (a.collection === pack) await a.close();
             }
           }
+          // A core focus entry carries only the core book's text; a supplement's take is its own entry (compendium A3).
+          if (comp && game.packs.get("mta-compendium.m20-focus")) {
+            const prac = async () => (await SA.listItems("practice")).filter(e => /^alchemy\b/i.test(e.name));
+            const core = await prac();
+            must(core.length === 1 && core[0].name === "Alchemy" && B.bookOfSource(core[0].source) === B.CORE, `core-only Alchemy: ${core.map(e => `${e.name} [${e.source}]`).join(", ")}`);
+            B.BOOKS.override = new Set(["Prism of Focus"]);
+            const withPrism = await prac();
+            must(withPrism[0]?.name === "Alchemy", `with Prism of Focus the core Alchemy should still win: ${withPrism.map(e => e.name).join(", ")}`);
+            must((await SA.findItem("practice", "Alchemy"))?.name === "Alchemy", "findItem picked a supplement's Alchemy over the core one");
+            note += "; core Alchemy clean, Prism's apart";
+          }
           B.BOOKS.override = new Set(B.BOOK_LIST.map(b => b[0]));   // every book
           must(!!Nat.naturalAttack("gores with its horns"), "no Gore with Gods & Monsters");
           must((await kinds()).includes("path"), "no sorcerer kinds with M20 Sorcerer");

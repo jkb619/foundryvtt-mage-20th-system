@@ -95,7 +95,7 @@ export const BACKGROUND_NAMES = ["Allies", "Alternate Identity", "Arcane", "Avat
   "Cult", "Demesne", "Destiny", "Dream", "Enhancement", "Fame", "Familiar", "Influence", "Library", "Mentor", "Node", "Past Lives", "Patron",
   "Rank", "Requisitions", "Resources", "Retainers", "Sanctum", "Secret Weapons", "Spies", "Status", "Totem", "Wonder"];
 
-/** The Backgrounds that cost double the usual points (M20 p. 252, marked "$"). */
+/** The Backgrounds that cost double the usual points (M20 p. 253, marked "$"). */
 export const DOUBLE_BACKGROUNDS = ["enhancement", "sanctum", "totem"];
 export const doubleBackground = name => { const n = String(name ?? "").toLowerCase().replace(/\s*\(.*$/, "").split("/")[0].trim().replace(/s$/, ""); return DOUBLE_BACKGROUNDS.includes(n); };
 
@@ -177,7 +177,7 @@ export function analyze(spec) {
   add(Cn("Line.Abilities", abilOver, { pools: T.abil.join("/"), cap: T.abilCap }), abilOver * COSTS.ability);
   bp.unused.forEach((u, g) => { if (u) warnings.push(Cn("Warn.UnspentAbility", u, { group: MTA.abilityGroupLabels[abilGroups[g]] })); });
 
-  // Backgrounds (Enhancement, Sanctum and Totem cost double, M20 p. 252: each dot counts as two, from the pool and in freebies)
+  // Backgrounds (Enhancement, Sanctum and Totem cost double, M20 p. 253: each dot counts as two, from the pool and in freebies)
   const bgTotal = sum(spec.backgrounds.map(b => b.value * (doubleBackground(b.name) ? 2 : 1)));
   add(C("Line.Backgrounds", { pool: T.backgrounds, n: Math.max(0, bgTotal - T.backgrounds) }), Math.max(0, bgTotal - T.backgrounds) * COSTS.background);
   if (bgTotal < T.backgrounds) warnings.push(C("Warn.UnspentBackground", { n: T.backgrounds - bgTotal }));
