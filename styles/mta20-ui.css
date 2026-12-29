@@ -429,3 +429,7 @@ h3.mta-settings-group { margin: 0.9em 0 0.2em; padding-bottom: 2px; border-botto
 .mta20-start-here ol { margin: 0.2em 0 0.3em 1.3em; padding: 0; }
 .mta20-start-here li { margin: 0.25em 0; }
 .mta20-start-here .mta-hint { display: block; font-size: 0.9em; }
+
+/* A compendium window: a supplement's entries hidden until its PDF is in the library. */
+.mta-book-hidden { display: none !important; }
+.mta-book-note { margin: 0.3em 0.5em; }

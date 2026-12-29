@@ -10,6 +10,7 @@ import { aiReady, generateStructured, usageText } from "../ai/providers.mjs";
 import { isVictorian } from "../era.mjs";
 import { hungSpellPenalty } from "./conditions.mjs";
 import { t } from "../i18n.mjs";
+import { ruleOn } from "../rules/optional-rules.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -202,16 +203,17 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
       <div data-suggestion></div></fieldset>` : ""}
     ${aspects.length ? `<fieldset class="mta-fieldset"><legend>${t(simple ? "MTA20.Sorcery.Cast.AspectsSimple" : "MTA20.Sorcery.Cast.AspectsDots")}</legend><div class="mta-aspect-grid">${aspectRows(aspects, cap, simple)}</div></fieldset>` : ""}
     <div class="mta-form-row">
-      ${ritual ? "" : `<label data-tooltip="${esc(t("MTA20.Sorcery.Cast.TurnsSavedTip"))}">${t("MTA20.Sorcery.Cast.TurnsSaved")} <input type="number" name="fast" value="0" min="0" max="4"/></label>`}
-      <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.WitnessesTip"))}">${t("MTA20.Sorcery.Cast.Witnesses")} <select name="witnesses">${witnessOptions()}</select></label>
+      ${ritual || !ruleOn("hedge-fast-casting") ? "" : `<label data-tooltip="${esc(t("MTA20.Sorcery.Cast.TurnsSavedTip"))}">${t("MTA20.Sorcery.Cast.TurnsSaved")} <input type="number" name="fast" value="0" min="0" max="4"/></label>`}
+      ${ruleOn("hedge-witness-penalty") ? `<label data-tooltip="${esc(t("MTA20.Sorcery.Cast.WitnessesTip"))}">${t("MTA20.Sorcery.Cast.Witnesses")} <select name="witnesses">${witnessOptions()}</select></label>` : ""}
       <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.DifficultyTip"))}">${t("MTA20.Sorcery.Cast.DifficultyMod")} <input type="number" name="mod" value="0" min="-5" max="5"/></label>
       <label data-tooltip="${esc(t("MTA20.Sorcery.Cast.DiceTip"))}">${t("MTA20.Sorcery.Cast.DiceMod")} <input type="number" name="dice" value="0" min="-10" max="10"/></label>
     </div>
     <div class="mta-form-row checks">
-      <label class="mta-check" data-tooltip="${esc(t(hasQuintPath(actor) ? "MTA20.Sorcery.Cast.QuintTipPath" : "MTA20.Sorcery.Cast.QuintTipTass"))}"><span>${t("MTA20.Sorcery.Cast.Quint")}</span><input type="number" name="quint" value="0" min="0" max="${quint || 20}" style="width:4em"/><em>${t("MTA20.Sorcery.Cast.QuintRate")}</em></label>
+      ${ruleOn("hedge-quintessence") ? `<label class="mta-check" data-tooltip="${esc(t(hasQuintPath(actor) ? "MTA20.Sorcery.Cast.QuintTipPath" : "MTA20.Sorcery.Cast.QuintTipTass"))}"><span>${t("MTA20.Sorcery.Cast.Quint")}</span><input type="number" name="quint" value="0" min="0" max="${quint || 20}" style="width:4em"/><em>${t("MTA20.Sorcery.Cast.QuintRate")}</em></label>` : ""}
       <label class="mta-check"><input type="checkbox" name="wounds" ${actor.system.woundPenalty ? "checked" : ""}/><span>${t("MTA20.Sorcery.Cast.Wounds", { n: actor.system.woundPenalty ?? 0 })}</span></label>
       <label class="mta-check"><input type="checkbox" name="extraWp"/><span>${t("MTA20.Sorcery.Cast.ExtraWp")}</span></label>
-      ${store ? "" : `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.HangTip"))}"><input type="checkbox" name="hang"/><span>${t("MTA20.Sorcery.Cast.Hang")}</span></label>`}
+      ${attr.value >= 4 || ab.value >= 4 || rating >= 4 ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.SpecialtyTip"))}"><input type="checkbox" name="specialty"/><span>${t("MTA20.Sorcery.Cast.Specialty")}</span></label>` : ""}
+      ${store || !ruleOn("hedge-hanging-spells") ? "" : `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.HangTip"))}"><input type="checkbox" name="hang"/><span>${t("MTA20.Sorcery.Cast.Hang")}</span></label>`}
     </div>
     <div class="mta-sorc-summary" data-summary></div>
     <p class="mta-ref-links"><i class="fa-solid fa-book-open"></i> <a data-reference="sorcerer aspects">${t("MTA20.Sorcery.Cast.RefAspects")}</a> · <a data-reference="sorcerer complications">${t("MTA20.Sorcery.Cast.RefComplications")}</a></p>
@@ -232,7 +234,7 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
     // Odds: each die succeeds on diff..10 and 1s cancel successes, so a die is worth about (10 - diff) / 10 successes.
     const expected = Math.max(0, pool * (10 - Math.min(10, diff)) / 10) + (f.extraWp ? 1 : 0);
     const intent = String(f.intent ?? "").trim().slice(0, 500);
-    return { chosen, level, cost, witnessLoss, needed: cost + witnessLoss, q, hangOk: hq.ok, base, diff, pool, wp, turns, expected, intent, hang: !!f.hang, extraWp: !!f.extraWp, mod: num(f.mod), fast };
+    return { chosen, level, cost, witnessLoss, needed: cost + witnessLoss, q, hangOk: hq.ok, base, diff, pool, wp, turns, expected, intent, hang: !!f.hang, extraWp: !!f.extraWp, specialty: !!f.specialty, mod: num(f.mod), fast };
   };
   /** Power check: a spell that can't succeed, or is unlikely to, with ways to make it fit. */
   const fitWarning = c => {
@@ -375,7 +377,7 @@ async function resolveCast(actor, path, c, ritual) {
   const r = await rollPool({
     actor, title: c.hang ? t("MTA20.Sorcery.Roll.Hung", { name }) : c.store ? t("MTA20.Sorcery.Roll.Stored", { name, object: c.store.object }) : name, kind: "sorcery",
     subtitle: `${ritual ? t("MTA20.Sorcery.Roll.RitualLevel", { level: ritual.system.level }) : t("MTA20.Sorcery.Roll.SpellLevel", { level: c.level })} · ${notes.join(" · ")}`,
-    pool: c.pool, difficulty: c.diff, needed: c.needed, willpower: c.extraWp,
+    pool: c.pool, difficulty: c.diff, needed: c.needed, willpower: c.extraWp, specialty: !!c.specialty,
     parts: [{ label: c.attr.label, value: c.attr.value }, { label: c.ab.label, value: c.ab.value }],
     flags: { sorcery: { path: path.name, ritual: ritual?.name ?? null, level: c.level, aspects: Object.fromEntries(c.chosen.map(a => [a.label, a.v])) } }
   });
@@ -457,6 +459,10 @@ export async function usePhenomenon(actor, phen) {
       <label>${t("MTA20.Sorcery.Phenomenon.SuccessesNeeded")} <input type="number" name="needed" value="1" min="1" max="20"/></label>
       <label>${t("MTA20.Sorcery.Cast.DifficultyMod")} <input type="number" name="mod" value="0" min="-5" max="5"/></label>
     </div>
+    <div class="mta-form-row checks">
+      <label class="mta-check"><input type="checkbox" name="wounds" ${actor.system.woundPenalty ? "checked" : ""}/><span>${t("MTA20.Sorcery.Cast.Wounds", { n: actor.system.woundPenalty ?? 0 })}</span></label>
+      ${phen.system.value >= 4 ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.Sorcery.Cast.SpecialtyTip"))}"><input type="checkbox" name="specialty"/><span>${t("MTA20.Sorcery.Cast.Specialty")}</span></label>` : ""}
+    </div>
     <p class="mta-hint">${t("MTA20.Sorcery.Phenomenon.Hint", { n: actor.system.willpower.value })}</p>
   </form>`;
   const { DialogV2 } = foundry.applications.api;
@@ -467,8 +473,12 @@ export async function usePhenomenon(actor, phen) {
   if (!(await payWillpower(actor, 1))) return null;
   const level = num(f.level, 1);
   const diff = phenomenonDifficulty({ level, hung: actor.system.hung?.length ?? 0, mod: f.mod });
-  const r = await rollPool({ actor, title: phen.name, kind: "sorcery", subtitle: t("MTA20.Sorcery.Phenomenon.Subtitle", { level }), pool: wpMax, difficulty: diff, needed: num(f.needed, 1),
-    parts: [{ label: t("MTA20.Sorcery.Phenomenon.WillpowerPart"), value: wpMax }], flags: { sorcery: { phenomenon: phen.name, level } } });
+  // Wound penalties cut the Willpower pool as they do a Path roll (the Detached Merit, Sorcerer p. 107, assumes so).
+  const wounds = f.wounds ? (actor.system.woundPenalty ?? 0) : 0;
+  const pool = Math.max(0, wpMax + wounds);
+  const r = await rollPool({ actor, title: phen.name, kind: "sorcery", subtitle: t("MTA20.Sorcery.Phenomenon.Subtitle", { level }), pool, difficulty: diff, needed: num(f.needed, 1),
+    specialty: !!f.specialty,
+    parts: [{ label: t("MTA20.Sorcery.Phenomenon.WillpowerPart"), value: wpMax }, ...(wounds ? [{ label: t("MTA20.Sorcery.Phenomenon.WoundsPart"), value: wounds }] : [])], flags: { sorcery: { phenomenon: phen.name, level } } });
   const extra = [];
   if (r.outcome === "success" && levels[level - 1]) extra.push(`<p class="mta-note">${t("MTA20.Sorcery.Phenomenon.LevelText", { level, text: esc(levels[level - 1]) })}</p>`);
   if (r.outcome === "botch") extra.push(`<p class="mta-paradox">${t("MTA20.Sorcery.Phenomenon.Botch", { text: esc(phen.system.botch || t("MTA20.Sorcery.Phenomenon.SomethingWrong")) })}</p>`);

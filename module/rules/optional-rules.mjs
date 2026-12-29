@@ -10,17 +10,26 @@
  * but are switched from here.
  */
 import { OPTIONAL_RULES } from "./optional-rules-data.mjs";
+import { MTA } from "../config.mjs";
 import { t } from "../i18n.mjs";
 
 /** Rules stored in their own (older) settings: on/off values. */
-const BOUND = {
+export const BOUND = {
   "dividing-successes": { key: "dividingSuccesses" },
   "paradox-revised": { key: "paradoxRule", on: "revised", off: "m20" },
   "hedge-simplified-aspects": { key: "sorcSimplifiedAspects" },
   "va-resonance-instead-of-straits": { key: "victorianResonance" },
   "raising-backgrounds-xp": { key: "xpBackgrounds" },
   "initiative-each-turn": { key: "initiativeEachTurn" },
-  "do-masters-level": { key: "doMasters" }
+  "do-masters-level": { key: "doMasters" },
+  // On by default, as the Storyteller chose (both optional in M20: pp. 512, 642).
+  "technocratic-spheres": { key: "techSphereNames", default: true },
+  "merits-and-flaws": { key: "meritsFlaws", default: true },
+  // M20 Sorcerer's complications (pp. 14-16, "many of the following are optional"): on by default, so play doesn't change.
+  "hedge-witness-penalty": { key: "hedgeWitness", default: true },
+  "hedge-hanging-spells": { key: "hedgeHanging", default: true },
+  "hedge-quintessence": { key: "hedgeQuintessence", default: true },
+  "hedge-fast-casting": { key: "hedgeFastCasting", default: true }
 };
 /** Rules the system carries out itself when they are on. */
 export const AUTOMATED = new Set([...Object.keys(BOUND), "cinematic-damage", "weapon-length"]);
@@ -50,15 +59,24 @@ const BOOK_PDF = {
   "How Do You DO That?": { name: /how.?do.?you.?do.?that/i, text: /\b\d{1,3} How Do You DO That\?/g, min: 10 },
   "Gods & Monsters": { name: /gods.?(and|&|_).?monsters/i, text: /\b\d{1,3} Gods (?:&|and) Monsters\b/g, min: 10 }
 };
+/** Every book with a text signature: the five above and those of books.mjs's BOOK_LIST that have one. */
+let _sigs = null;
+async function signatures() {
+  if (_sigs) return _sigs;
+  const { BOOK_LIST } = await import("./books.mjs");
+  _sigs = { ...BOOK_PDF };
+  for (const [b, name, , sig] of BOOK_LIST) if (sig && !_sigs[b]) _sigs[b] = { name, text: sig.text, min: sig.min };
+  return _sigs;
+}
 /** Books found in an index, cached per index build. */
 let _fromIndex = null;
-function booksInIndex(data) {
+function booksInIndex(data, sigs) {
   if (_fromIndex?.built === data.built) return _fromIndex.books;
   const text = new Map();
   for (const c of data.chunks) text.set(c.book, (text.get(c.book) ?? "") + " " + c.text);
   const books = new Set();
   for (const t of text.values())
-    for (const [b, sig] of Object.entries(BOOK_PDF)) if ((t.match(sig.text) ?? []).length >= sig.min) books.add(b);
+    for (const [b, sig] of Object.entries(sigs)) if ((t.match(sig.text) ?? []).length >= sig.min) books.add(b);
   _fromIndex = { built: data.built, books };
   return books;
 }
@@ -74,10 +92,16 @@ export async function ownedBooks() {
     if (!st?.folder || st.missing) return { books: new Set(), byName: 0 };
     const data = await libraryData();
     const indexed = new Set((data?.files ?? []).map(f => f.toLowerCase()));
-    const books = data ? new Set(booksInIndex(data)) : new Set();
+    const sigs = await signatures();
+    const books = data ? new Set(booksInIndex(data, sigs)) : new Set();
     const loose = st.pdfs.map(f => decodeURIComponent(f.split("/").pop())).filter(n => !indexed.has(n.toLowerCase()));
     const names = loose.map(n => n.replace(/_/g, " "));
-    for (const [b, sig] of Object.entries(BOOK_PDF)) if (names.some(n => sig.name.test(n))) books.add(b);
+    // A PDF not indexed yet: by its file name. An indexed one: by its page headers (above).
+    for (const [b, sig] of Object.entries(sigs)) if (names.some(n => sig.name.test(n))) books.add(b);
+    // A book with no usable header (books.mjs): by its PDF's file name, indexed or not.
+    const { BOOK_LIST } = await import("./books.mjs");
+    const all = st.pdfs.map(f => decodeURIComponent(f.split("/").pop()).replace(/_/g, " "));
+    for (const [b, file] of BOOK_LIST) if (!sigs[b] && all.some(n => file.test(n))) books.add(b);
     return { books, byName: loose.length };
   } catch { return null; }
 }
@@ -88,20 +112,29 @@ const BOOK_ORDER = ["M20 core", "M20 Sorcerer", "M20 Victorian Age", "Book of Se
 export function ruleOn(id) {
   try {
     const b = BOUND[id];
-    if (b) { const v = game.settings.get("mta20", b.key); return b.on ? v === b.on : !!v; }
+    if (b) { const v = game.settings.get("mta20", b.key); if (v === undefined || v === null) return !!b.default; return b.on ? v === b.on : !!v; }
     return !!game.settings.get("mta20", "optionalRules")?.[id];
   } catch { return false; }
 }
+
+/** A Sphere's Technocratic name (Data, Dimensional Science, Primal Utility; Cosmologia and Essentia in the Victorian Age),
+ *  or undefined: only while the optional rule is on (M20 p. 512). */
+export const techSphereName = k => (ruleOn("technocratic-spheres") ? MTA.sphereTechLabels[k] : undefined);
 
 async function setRule(id, on) {
   const b = BOUND[id];
   if (b) return game.settings.set("mta20", b.key, b.on ? (on ? b.on : b.off) : !!on);
 }
 
-/** The book's core rules only: every optional rule off (the setup wizard's choice with a preset). Returns how many were on. */
+/**
+ * The book's core rules only: every optional rule off (the setup wizard's choice with a preset), except those on by
+ * default (Technocratic Sphere names, Merits & Flaws, the four Sorcerer complications), which are left as they are.
+ * Returns how many it turned off.
+ */
+export const KEPT_BY_CORE = Object.keys(BOUND).filter(id => BOUND[id].default === true);
 export async function coreRulesOnly() {
-  const on = OPTIONAL_RULES.filter(r => ruleOn(r.id)).length;
-  for (const id of Object.keys(BOUND)) if (ruleOn(id)) await setRule(id, false);
+  const on = OPTIONAL_RULES.filter(r => !KEPT_BY_CORE.includes(r.id) && ruleOn(r.id)).length;
+  for (const id of Object.keys(BOUND)) if (!KEPT_BY_CORE.includes(id) && ruleOn(id)) await setRule(id, false);
   await game.settings.set("mta20", "optionalRules", {});
   return on;
 }
@@ -128,12 +161,15 @@ export class OptionalRulesApp extends ApplicationV2 {
     const filter = this._filter ?? "";
     const showAll = gm || this._showAll;
     // A supplement's optional rules appear once its PDF is in the AI library (core always; rules already on stay).
-    const lib = gm ? await ownedBooks() : null, owned = lib?.books ?? null;
+    // If the library can't be read, only the core book's rules show (fail closed), and the window says why.
+    const lib = gm ? await ownedBooks() : null;
+    const { BOOKS } = await import("./books.mjs");
+    const owned = BOOKS.override ?? lib?.books ?? new Set(), unreadable = gm && !BOOKS.override && !lib;
     // Victorian Age's rules are for Victorian-era worlds only.
     const victorian = game.settings.get("mta20", "era") === "victorian";
     const eraOk = r => r.book !== "M20 Victorian Age" || victorian;
-    const hasBook = r => ruleOn(r.id) || (eraOk(r) && (r.book === "M20 core" || !owned || owned.has(r.book)));
-    const missing = owned ? Object.keys(BOOK_PDF).filter(b => !owned.has(b) && (b !== "M20 Victorian Age" || victorian)) : [];
+    const hasBook = r => ruleOn(r.id) || (eraOk(r) && (r.book === "M20 core" || owned.has(r.book)));
+    const missing = unreadable ? [] : Object.keys(BOOK_PDF).filter(b => !owned.has(b) && (b !== "M20 Victorian Age" || victorian));
     const rules = OPTIONAL_RULES.filter(r => (showAll || ruleOn(r.id)) && hasBook(r));
     const byBook = BOOK_ORDER.map(book => ({ book, rules: rules.filter(r => r.book === book) })).filter(g => g.rules.length);
     const row = r => {
@@ -153,6 +189,7 @@ export class OptionalRulesApp extends ApplicationV2 {
         ? t("MTA20.OptionalRules.IntroGM", { count })
         : t("MTA20.OptionalRules.IntroPlayer", { count })}</p>
       ${gm && !victorian ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-hourglass"></i> ${t("MTA20.OptionalRules.VictorianOnly")}</p>` : ""}
+      ${unreadable ? `<p class="mta-hint mta-or-missing mta-warn" data-unreadable><i class="fa-solid fa-triangle-exclamation"></i> ${t("MTA20.OptionalRules.Unreadable")}</p>` : ""}
       ${missing.length ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-book"></i> ${t("MTA20.OptionalRules.NotShown", { books: missing.map(esc).join(", ") })}</p>` : ""}
       ${lib?.byName ? `<p class="mta-hint mta-or-missing"><i class="fa-solid fa-magnifying-glass"></i> ${t(lib.byName > 1 ? "MTA20.OptionalRules.ByNameOther" : "MTA20.OptionalRules.ByNameOne", { n: lib.byName })}</p>` : ""}
       <div class="mta-or-tools"><input type="search" name="_filter" placeholder="${t("MTA20.OptionalRules.FindPlaceholder")}" value="${esc(filter)}">
@@ -228,6 +265,9 @@ export function openOptionalRules() { return new OptionalRulesApp().render({ for
 
 export function registerOptionalRules() {
   game.settings.register("mta20", "optionalRules", { scope: "world", config: false, type: Object, default: {} });
+  game.settings.register("mta20", "techSphereNames", { scope: "world", config: false, type: Boolean, default: true });
+  game.settings.register("mta20", "meritsFlaws", { scope: "world", config: false, type: Boolean, default: true });
+  for (const k of ["hedgeWitness", "hedgeHanging", "hedgeQuintessence", "hedgeFastCasting"]) game.settings.register("mta20", k, { scope: "world", config: false, type: Boolean, default: true });
   game.settings.registerMenu("mta20", "optionalRulesMenu", {
     name: "MTA20.Settings.optionalRulesMenu.Name", label: "MTA20.Settings.optionalRulesMenu.Label", icon: "fa-solid fa-scale-balanced", type: OptionalRulesApp, restricted: true,
     hint: "MTA20.Settings.optionalRulesMenu.Hint"

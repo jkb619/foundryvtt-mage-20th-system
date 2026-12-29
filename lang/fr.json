@@ -2392,9 +2392,7 @@
         "noFocus": "Travail sans vos instruments habituels",
         "distracted": "Distrait ou sous pression",
         "badResonance": "La Résonance s'oppose à l'Effet",
-        "domino": "L'Effet est invraisemblable ou très au-delà de la norme",
         "sympathy": "Lien sympathique avec la cible (cheveux, sang, objet précieux)",
-        "unfamiliar": "Instruments inhabituels",
         "distant": "Cible distante ou cachée (Correspondance 3 l'ignore)",
         "juggling": "Autres Effets à maintenir (+1 pour deux maintenus)",
         "avatar": "L'Effet va à l'encontre de l'Avatar du mage",
@@ -6255,7 +6253,6 @@
         "NoWillpower": "{name} n'a pas de Volonté à dépenser.",
         "Title": "Repousser la Quiétude",
         "Note": "1 point de Volonté dépensé",
-        "Hint": "Un succès tient l'illusion à distance et retire 1 point de Paradoxe (M20 p. 330).",
         "Fades": "L'illusion s'estompe pour l'instant ; 1 point de Paradoxe disparaît."
       },
       "Backlash": {
@@ -6359,7 +6356,6 @@
         "EnhanceTip": "La magie renforce la violence : après une incantation réussie, votre prochaine attaque gagne −1 de difficulté par succès, jusqu'à −3. Coïncident si cela peut passer pour de la chance ou du talent.",
         "Enhance": "Cet Effet renforce mon prochain jet (une attaque ou une Capacité)",
         "Extended": "Rituel étendu",
-        "AssistTip": "Assistants mineurs : +1 dé chacun, 5 au maximum ; ils ne peuvent pas annuler un échec critique (M20 p. 542)",
         "Assistants": "Assistants",
         "CultTip": "Un Historique Culte : +1 dé par point, 5 au maximum (M20 p. 542)",
         "CultDice": "Dés de Culte",

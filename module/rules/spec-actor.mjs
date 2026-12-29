@@ -2,6 +2,7 @@
 import { MTA } from "../config.mjs";
 import { isVictorian, anachronism } from "../era.mjs";
 import { t } from "../i18n.mjs";
+import { libraryBooks, sourceAllowed } from "./books.mjs";
 
 const isVictorianPack = pack => pack.metadata.packageName === "mta-compendium" && pack.metadata.name.startsWith("vic-");
 /** Item types whose lists are period-specific. */
@@ -30,13 +31,13 @@ export async function itemIndex() {
   const packs = game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))
     .sort((a, b) => packRank(a) - packRank(b));
   for (const pack of packs) {
-    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation", "system.path", "system.level", "system.ability", "system.paths", "system.category", "system.affinity", "system.technocratic"] });
+    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation", "system.path", "system.level", "system.ability", "system.paths", "system.category", "system.affinity", "system.technocratic", "system.source"] });
     for (const e of idx) {
       const full = norm(e.name);
       const parts = e.name.includes("/") ? e.name.split("/").map(norm).filter(Boolean) : [];
       index.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, type: e.type, kind: e.system?.kind, style: e.system?.style, affiliation: e.system?.affiliation,
         spheres: e.system?.spheres, path: e.system?.path, level: e.system?.level, ability: e.system?.ability, favoured: e.system?.paths, category: e.system?.category, affinityList: e.system?.affinity, technocratic: e.system?.technocratic,
-        victorian: isVictorianPack(pack),
+        victorian: isVictorianPack(pack), source: e.system?.source ?? "",
         full, parts, rank: packRank(pack) });
     }
   }
@@ -52,7 +53,9 @@ export async function itemIndex() {
 export async function listItems(type, { kind } = {}) {
   const seen = new Set();
   const out = [];
-  const all = (await itemIndex()).filter(e => e.type === type && (!kind || e.kind === kind) && !anachronism(e.name));
+  // A supplement's entries are offered only with its PDF in the library (the core book's always).
+  const books = await libraryBooks();
+  const all = (await itemIndex()).filter(e => e.type === type && (!kind || e.kind === kind) && !anachronism(e.name) && sourceAllowed(e.source, books));
   // In a Victorian world, period lists (factions, focus, gear) come only from the Victorian packs when they're installed;
   // in a modern world the Victorian packs are left out.
   const victorianOnly = isVictorian() && ERA_TYPES.has(type) && all.some(e => e.victorian);

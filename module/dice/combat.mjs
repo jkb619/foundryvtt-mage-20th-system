@@ -260,7 +260,7 @@ export function damagePool(actor, weapon, attackSuccesses, called = 0) {
 
 /** Roll damage dice (difficulty 6, 1s ignored, after the adjust window) and offer to apply it. */
 /** Roll damage; `direct` (the co-GM) rolls the pool as the rules give it, without the adjustment window. */
-export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA20.Combat.Damage.DefaultLabel"), targets = [], auto = 0, breakdown = "", exchange = "", direct = false, onHit = "" }) {
+export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA20.Combat.Damage.DefaultLabel"), targets = [], auto = 0, breakdown = "", exchange = "", direct = false, onHit = "", noArmour = false }) {
   const who = targets.map(u => fromUuidSync(u)?.name).filter(Boolean).join(", ");
   const source = actor?.name && !label.startsWith(actor.name) ? t("MTA20.Combat.Damage.Source", { name: actor.name, label }) : label;
   // Items and Storyteller modifiers that add to damage: their dice in the pool, named in the breakdown.
@@ -279,7 +279,7 @@ export async function rollDamage({ actor, pool, type = "lethal", label = t("MTA2
   if (r.successes > 0) {
     await appendToMessage(r.message, "", [
       { action: "apply", label: who ? t("MTA20.Combat.Apply.SoakTo", { who }) : t("MTA20.Combat.Apply.Soak"), icon: "fa-solid fa-shield-halved", tooltip: t("MTA20.Combat.Apply.SoakTooltip"),
-        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source, exchange, onhit: onHit } },
+        data: { amount: r.successes, type, targets: targets.join(","), soak: 1, source, exchange, onhit: onHit, ...(noArmour ? { noarmour: 1 } : {}) } },
       { action: "apply", label: t("MTA20.Combat.Apply.NoSoak"), icon: "fa-solid fa-heart-crack", data: { amount: r.successes, type, targets: targets.join(","), soak: 0, source, exchange, onhit: onHit } }
     ]);
   }
@@ -322,7 +322,7 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "", direct = false, armorHalf = false } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "", direct = false, armorHalf = false, noArmour = false } = {}) {
   let soaked = 0;
   const from = source ? ` ${t("MTA20.Combat.Soak.FromSource", { source })}` : "";
   const word = dmgWord(type);
@@ -333,6 +333,8 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     let partsFor = psychic ? [{ label: t("MTA20.Combat.Soak.WillpowerPsychic"), value: actor.system.willpower?.value ?? 0 }] : spiritSoak ? [sph ? { label: t("MTA20.Combat.Soak.SpiritSphere"), value: sph } : { label: t("MTA20.Combat.Soak.AreteAvatar"), value: actor.system.effectiveArete ?? actor.system.arete ?? 0 }] : soakParts(actor, type);
     // A fall: armour counts half its rating, rounded down (M20 p. 440).
     if (armorHalf) partsFor = partsFor.map(p => p.armour ? { ...p, value: Math.floor(p.value / 2), label: t("MTA20.Combat.Soak.ArmourHalf", { label: p.label }) } : p);
+    // The Burn: armour doesn't help against lethal or aggravated Burn (M20 p. 551); other protection still can.
+    if (noArmour) partsFor = partsFor.map(p => p.armour ? { ...p, value: 0, label: t("MTA20.Combat.Soak.ArmourNoBurn", { label: p.label }) } : p);
     // Items and Storyteller modifiers that add to soak (a shield, a hardened coat): their dice in the pool, by name.
     const ex = await extraFor(actor, { kind: "soak" });
     const partsAll = [...partsFor, ...ex.parts];

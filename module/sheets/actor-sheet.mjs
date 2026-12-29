@@ -272,6 +272,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       ctx.areteLabel = t(s.technocratic ? "MTA20.Sheet.Magick.Enlightenment" : "MTA20.Sheet.Magick.Arete");
       ctx.wheel = s.wheel;
       ctx.resonanceKinds = MTA.resonanceKinds;
+      // Resonance is "extremely optional" (M20 p. 333): the panel shows only while its optional rule is on.
+      ctx.resonanceOn = (await import("../rules/optional-rules.mjs")).ruleOn("resonance-trait");
       ctx.areteCapped = s.effectiveArete < s.arete;
       ctx.avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
       // Improvised Effects already cast, so they can be cast again without another trip to the AI.
@@ -288,6 +290,8 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     if (actor.type === "sorcerer") ctx.sorc = sorcererContext(actor);
     // Group assets (M20 p. 301): the Chantries this character belongs to, with their size and Backgrounds.
     ctx.chantries = (await import("../apps/chantry.mjs")).chantriesOf(actor);
+    // Merits & Flaws are an optional rule (M20 p. 642), on by default; off, the sheet leaves them out.
+    ctx.meritsOn = (await import("../rules/optional-rules.mjs")).ruleOn("merits-and-flaws");
     ctx.items = {
       rotes: byType("rote"), weapons: byType("weapon"), vehicles: byType("vehicle"), armor: byType("armor"), wonders: byType("wonder"),
       backgrounds: byType("background"), merits: byType("merit"), flaws: byType("flaw"), powers: byType("power"),
@@ -521,7 +525,9 @@ export class MtaActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     // A Secondary Ability: offer the Book of Secrets list (Pilot, Security, History...) before a blank one.
     if (type === "ability" && target.dataset.group) {
       const group = target.dataset.group;
-      const list = MTA.secondaryAbilities?.[group] ?? {};
+      // The list is Book of Secrets' (pp. 18-34): only with the book in the library and its optional rule on.
+      const { hasBookOfSecrets } = await import("../rules/books.mjs"), { ruleOn } = await import("../rules/optional-rules.mjs");
+      const list = (await hasBookOfSecrets()) && ruleOn("bos-expanded-abilities") ? (MTA.secondaryAbilities?.[group] ?? {}) : {};
       const have = new Set(this.actor.items.filter(i => i.type === "ability").map(i => i.name.toLowerCase()));
       const esc = foundry.utils.escapeHTML;
       const opts = Object.entries(list).filter(([n]) => !have.has(n.toLowerCase()))

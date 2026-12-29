@@ -53,7 +53,7 @@
       <label class="mta-stack"><span>{{localize "MTA20.Sheet.Label.Practice"}}</span><input type="text" name="system.focus.practice" value="{{system.focus.practice}}"/></label>
       <label class="mta-stack"><span>{{localize "MTA20.Sheet.Label.Instruments"}}</span><textarea name="system.focus.instruments" rows="2">{{system.focus.instruments}}</textarea></label>
     </div>
-    <div class="mta-panel">
+    {{#if resonanceOn}}<div class="mta-panel">
       <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Magick.Resonance"}}</h3>
       {{#each system.resonance}}
       <div class="mta-resonance">
@@ -64,7 +64,7 @@
       </div>
       {{/each}}
       <a class="mta-add" data-action="resonance" data-op="add"><i class="fa-solid fa-plus"></i> {{localize "MTA20.Sheet.Magick.Resonance"}}</a>
-    </div>
+    </div>{{/if}}
   </div>
   {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Rotes" type="rote" list=items.rotes use="MTA20.Sheet.List.UseCast" useIcon="fa-solid fa-wand-sparkles" cols="rote"}}
   {{#if improvised.length}}

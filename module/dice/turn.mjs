@@ -23,7 +23,7 @@ export const DEFENCES = {
   dodge: { get label() { return t("MTA20.Turn.Defence.Dodge"); }, first: "attribute.dexterity", second: "ability.athletics", difficulty: 6, icon: "fa-solid fa-person-running" },
   block: { get label() { return t("MTA20.Turn.Defence.Block"); }, first: "attribute.dexterity", second: "ability.brawl", difficulty: 6, icon: "fa-solid fa-hand" },
   parry: { get label() { return t("MTA20.Turn.Defence.Parry"); }, first: "attribute.dexterity", second: "ability.melee", difficulty: 6, icon: "fa-solid fa-khanda" },
-  countermagick: { get label() { return t("MTA20.Turn.Defence.Countermagick"); }, first: "arete", second: "", difficulty: 8, icon: "fa-solid fa-shield-halved", mageOnly: true }
+  countermagick: { get label() { return t("MTA20.Turn.Defence.Countermagick"); }, first: "arete", second: "", difficulty: 7, icon: "fa-solid fa-shield-halved", mageOnly: true }
 };
 
 /** Spirits dodge with Willpower (M20 p. 445, combat summary) and have no block or parry. */

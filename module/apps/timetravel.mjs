@@ -2,7 +2,7 @@
  * Time travel (Storyteller), on the chronicle's clock (clock.mjs).
  *
  *  - M20: travelling in time is Time 5 (Common Effects, p. 509). Going backwards adds +3 difficulty, is always vulgar,
- *    and stacks Paradox (p. 522); it's left to the Storyteller (p. 523), and How Do You DO That? (p. 13) lets a chronicle
+ *    and stacks Paradox (p. 522); it's left to the Storyteller (p. 523), and How Do You DO That? (p. 111) calls it very hard; a chronicle may still
  *    forbid it (the "Backward time travel" setting).
  *  - Travel in time…: who goes and to when (a date, or a scene set in another time); the caster's Time is checked, and
  *    Cast Magick can open first with Time 5, vulgar. Then the clock follows the travellers and home time is held.

@@ -273,7 +273,7 @@ test("status resistance: a weapon's after-effect packs status, trait and difficu
   assert.deepEqual(SRm.protectionFrom({ items: items([mask]) }, "injected"), []);
 });
 
-test("Life healing follows the Base Damage chart's Damage column (M20 p. 434)", async () => {
+test("Life healing follows the Base Damage chart's Damage column (M20 p. 504)", async () => {
   const Cm = await import("../module/dice/cast.mjs");
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(Cm.chartLevels), [0, 2, 6, 8, 10, 12, 14]);
 });
@@ -1315,7 +1315,7 @@ test("Victorian optional rules: pages, and Victorian Craft's successes from the 
   const pages = Object.fromEntries(OPTIONAL_RULES.filter(r => r.book === "M20 Victorian Age").map(r => [r.id, r.page]));
   assert.deepEqual(pages, { "va-victorian-resonance": "p. 133", "va-resonance-instead-of-straits": "pp. 133-134", "va-alienism": "p. 159",
     "va-teamwork-2": "p. 161", "va-military-tactics": "p. 163", "va-victorian-craft": "p. 164", "va-submarine-warfare": "p. 164",
-    "va-high-noon": "p. 170", "va-true-grit": "p. 170", "va-villain-master-plan-reversals": "pp. 174-175" });
+    "va-high-noon": "pp. 170-171", "va-true-grit": "p. 170", "va-villain-master-plan-reversals": "pp. 174-175" });
   // p. 164: Durability x Structure successes, an hour each; its two examples are vehicles from the M20 chart.
   const ds = n => { const v = MTA.vehicleChart.find(x => x.name === n); return v.durability * v.structure; };
   assert.equal(ds("Light motorcycle"), 6); assert.equal(ds("Riot tank"), 150);
@@ -1961,4 +1961,101 @@ test("Hazards: suffocation is 1 level a turn, automatic and unsoaked; bashing, o
   const p = HZ.hazardPlan({ kind: "suffocation", turns: 3 });
   assert.deepEqual([p.mode, p.levels, p.type, p.soak], ["levels", 3, "bashing", false]);
   assert.equal(HZ.hazardPlan({ kind: "suffocation", turns: 1, drowning: true }).type, "lethal");
+});
+
+/* ---------------- rules audit 2026-12-28: book gating and corrections (each cites its page) ---------------- */
+const Bk = await import("../module/rules/books.mjs");
+
+test("supplement content follows its book: core always, a supplement only with its PDF", () => {
+  assert.equal(Bk.bookOfSource("M20 p. 312"), Bk.CORE ?? "M20 core");
+  assert.equal(Bk.bookOfSource("Book of Secrets p. 45"), "Book of Secrets");
+  const none = new Set();
+  assert.equal(Bk.sourceAllowed("M20 p. 312", none), true);
+  assert.equal(Bk.sourceAllowed("Book of Secrets p. 45", none), false);
+  assert.equal(Bk.sourceAllowed("Book of Secrets p. 45", new Set(["Book of Secrets"])), true);
+});
+
+test("Enhancement, Sanctum and Totem cost double at creation (M20 p. 252) and Enhancement/Sanctum double under XP", () => {
+  assert.equal(Cr.doubleBackground("Enhancement"), true);
+  assert.equal(Cr.doubleBackground("Sanctum (the loft)"), true);
+  assert.equal(Cr.doubleBackground("Totem"), true);
+  assert.equal(Cr.doubleBackground("Allies"), false);
+  assert.equal(Exp.costBetween("background", 1, 2), 3, "current rating × 3");
+  assert.equal(Exp.costBetween("background", 1, 2, { double: true }), 6);
+});
+
+test("Backgrounds the story alone raises are refused under experience (M20 p. 336)", () => {
+  for (const n of ["Avatar", "Destiny", "Mentor", "Node"]) assert.equal(Exp.xpStoryOnly(n), true, n);
+  assert.equal(Exp.xpStoryOnly("Allies"), false);
+});
+
+test("Chantry: only the p. 301 list (and Contacts, p. 309) goes above five", () => {
+  assert.deepEqual([...Ch.OVER_FIVE].sort(), ["Allies", "Backup", "Contacts", "Influence", "Library", "Node", "Requisitions", "Resources", "Spies"]);
+  assert.equal(Ch.maxFor("Cult", true), 5);
+  assert.equal(Ch.maxFor("Library", true), 10);
+});
+
+test("Requisitions roll at difficulty 7 (M20 p. 302); Destiny 8; others 6", () => {
+  assert.equal(GR.standardTraitDifficulty(["Requisitions"]).diff, 7);
+  assert.equal(GR.standardTraitDifficulty(["Destiny"]).diff, 8);
+  assert.equal(GR.standardTraitDifficulty(["Allies"]).diff, 6);
+});
+
+test("countermagick as a defence: Arete at 7 (M20 p. 545)", () => {
+  assert.equal(Turn.DEFENCES.countermagick.difficulty, 7);
+});
+
+test("magick modifiers follow the p. 503 chart: unfamiliar +2, then +1; needless and mythic −1; outlandish +1", () => {
+  const v = id => MTA.magickModifiers.find(m => m.id === id)?.value;
+  assert.equal(v("unfamiliar"), 2);
+  assert.equal(v("unfamiliarUsed"), 1);
+  assert.equal(v("needless"), -1);
+  assert.equal(v("mythic"), -1);
+  assert.equal(v("outlandish"), 1);
+});
+
+test("Technocratic Sphere names and Merits & Flaws: optional rules, on by default, switchable (Merits & Flaws optional, M20 p. 642)", () => {
+  const before = { ...SETTINGS };
+  delete SETTINGS.techSphereNames; delete SETTINGS.meritsFlaws;
+  assert.equal(Opt.ruleOn("technocratic-spheres"), true);
+  assert.equal(Opt.ruleOn("merits-and-flaws"), true);
+  assert.equal(Opt.techSphereName("spirit"), MTA.sphereTechLabels.spirit);
+  SETTINGS.techSphereNames = false; SETTINGS.meritsFlaws = false;
+  assert.equal(Opt.techSphereName("spirit"), undefined);
+  assert.equal(Opt.ruleOn("merits-and-flaws"), false);
+  for (const k of Object.keys(SETTINGS)) delete SETTINGS[k];
+  Object.assign(SETTINGS, before);
+});
+
+test("Sorcerer complications are optional rules, on by default (Sorcerer pp. 13-15)", () => {
+  for (const id of ["hedge-witness-penalty", "hedge-hanging-spells", "hedge-quintessence", "hedge-fast-casting"]) assert.equal(Opt.ruleOn(id), true, id);
+});
+
+test("audit page cites: HDYDT pp. 16, 96, 102; VA pp. 170-171", () => {
+  const page = id => OPTIONAL_RULES.find(r => r.id === id)?.page;
+  assert.equal(page("hdydt-bit-of-spirit"), "p. 16");
+  assert.equal(page("hdydt-resonance-wards"), "p. 96");
+  assert.equal(page("hdydt-paradigm-ward-lockout"), "p. 102");
+  assert.equal(page("va-high-noon"), "pp. 170-171");
+});
+
+test("every supplement has a has<Book>() helper and, where its PDF has page headers, a text signature", async () => {
+  const helpers = Object.entries(Bk).filter(([k, v]) => /^has[A-Z]/.test(k) && k !== "hasBook" && typeof v === "function");
+  assert.equal(helpers.length, Bk.BOOK_LIST.length, `helpers ${helpers.length}, books ${Bk.BOOK_LIST.length}`);
+  const noHeader = ["M20 Sorcerer", "M20 Victorian Age", "Book of Secrets", "How Do You DO That?", "Gods & Monsters",   // BOOK_PDF's own
+    "The Nine Spheres", "Paradigm Explored: Wyrd and Weft", "Never-Real Worlds", "Storyteller's Screen Reincarnated"];
+  for (const [b, , , sig] of Bk.BOOK_LIST) {
+    if (noHeader.includes(b)) { assert.equal(sig, undefined, b); continue; }
+    assert.ok(sig?.text?.global && sig.min >= 6, `${b}: a global signature with a threshold`);
+  }
+  // A header is counted; a citation in another book ("see Faces of Magick, p. 40") is not.
+  const fom = Bk.BOOK_LIST.find(b => b[0] === "Faces of Magick")[3];
+  assert.ok(("Faces of Magick 12 ".repeat(10)).match(fom.text).length >= fom.min);
+  assert.equal(("see Faces of Magick, p. 40. ".repeat(10)).match(fom.text), null);
+  Bk.BOOKS.override = new Set(["Faces of Magick"]);
+  try { assert.equal(await Bk.hasFacesOfMagick(), true); assert.equal(await Bk.hasPrismOfFocus(), false); } finally { Bk.BOOKS.override = null; }
+});
+
+test("core rules only keeps the six rules on by default (the user's choice): Technocratic names, Merits & Flaws, the Sorcerer complications", () => {
+  assert.deepEqual([...Opt.KEPT_BY_CORE].sort(), ["hedge-fast-casting", "hedge-hanging-spells", "hedge-quintessence", "hedge-witness-penalty", "merits-and-flaws", "technocratic-spheres"]);
 });

@@ -1,6 +1,8 @@
 /**
- * Chases. M20 gives the pieces (stunt driving capped by Maneuverability, speed penalties, crashes: pp. 458-459;
- * Athletics on foot) but no chase procedure, so this is a light one on top of them:
+ * Chases. M20's Pursuit (Dramatic Feats, note #16, p. 405) is a resisted roll: the quarry starts with a head start of one to
+ * four successes, each pursuer success takes one away, the pursuer catches up on matching them and the quarry escapes on
+ * more than doubling them. This window runs that idea in legs, with the vehicle rules (stunt driving capped by
+ * Maneuverability, speed penalties, crashes: pp. 458-459) and Athletics on foot:
  *
  *  - A lead track: the quarry starts a few lengths ahead; they get away at the escape mark and are caught at 0.
  *  - The chase runs in legs. Each leg is an obstacle with its own rolls: Dexterity + Drive (or Pilot, Helmsman) for

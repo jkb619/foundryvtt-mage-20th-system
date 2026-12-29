@@ -232,10 +232,10 @@ export async function magickDamage(b, message = null) {
   }
 }
 
-/** Health levels by the Base Damage chart's Damage column (M20 p. 434): 1 → 0, 2 → 2, 3 → 6, 4 → 8, 5 → 10, then ×2. Pure. */
+/** Health levels by the Base Damage chart's Damage column (M20 p. 504): 1 → 0, 2 → 2, 3 → 6, 4 → 8, 5 → 10, then ×2. Pure. */
 export const chartLevels = s => s <= 1 ? 0 : s === 2 ? 2 : s === 3 ? 6 : s === 4 ? 8 : s === 5 ? 10 : s * 2;
 
-/** Healing from a Life Effect's successes (M20 p. 434): the Damage column, without Forces' extra; the type the Storyteller's call. */
+/** Healing from a Life Effect's successes (M20 p. 504): the Damage column, without Forces' extra; the type the Storyteller's call. */
 export async function magickHeal(b) {
   const types = Object.fromEntries(["lethal", "bashing", "aggravated"].map(k => [k, MTA.damageTypes[k] ?? k]));
   const amount = chartLevels(num(b.successes));
@@ -411,6 +411,7 @@ export async function castMagick(actor, opts = {}) {
   // (it always goes into the Wonder). Without the book, the user takes it (M20 p. 652).
   const absorbRule = !!wonder && await (await import("../rules/books.mjs")).hasBookOfSecrets();
   const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
+  const resOn = (await import("../rules/optional-rules.mjs")).ruleOn("resonance-trait");
   const spheres = MTA.spheres.map(k => ({
     key: k, label: actor.sphereLabel(k), rating: s.spheres[k].value,
     value: rote ? rote.system.spheres[k] : (opts.preset?.spheres?.[k] ?? 0), tip: sphereTip(k, s.spheres[k].value, actor.sphereLabel(k))
@@ -455,13 +456,16 @@ export async function castMagick(actor, opts = {}) {
     style: castStyle(opts.preset?.style ?? (rote?.system.style === "vulgar" ? "vulgar" : "coincidental"), zone),
     zoneNotes: castZoneNotes(zone),
     // A caller can tick modifiers up front (preset.mods: ids), e.g. turning time backwards for time travel.
-    styles: MTA.castingStyles, modifiers: MTA.magickModifiers.map(m => ({ ...m, on: !!opts.preset?.mods?.includes?.(m.id) })),
+    // Resonance is an optional rule (M20 p. 333): its toggles only while it's on. Technocrats always need their focus
+    // (pp. 329, 567): no casting "without your usual instruments" for them.
+    styles: MTA.castingStyles, modifiers: MTA.magickModifiers.filter(m => (resOn || !["resonance", "badResonance"].includes(m.id)) && !(s.technocratic && m.id === "noFocus"))
+      .map(m => ({ ...m, on: !!opts.preset?.mods?.includes?.(m.id) })),
     // Going back in time: how far, for the Paradox it stacks (M20 p. 522). Time travel fills it in (preset.back).
     backOn: !!opts.preset?.mods?.includes?.("backTime"), backTurns: opts.preset?.back?.kind === "turns",
     backTurnsN: Math.max(1, num(opts.preset?.back?.turns, 1)),
     backSpans: MTA.timeSpans.map((t, i) => ({ i: i + 1, label: t.label, times: 2 * (i + 1), sel: i + 1 === num(opts.preset?.back?.interval, 1) })),
     /** A reminder of the caster's Resonance traits; the suits/opposes toggles stay a manual call. */
-    resonance: (s.resonance ?? []).filter(r => r.name?.trim()).map(r => ({
+    resonance: (resOn ? (s.resonance ?? []) : []).filter(r => r.name?.trim()).map(r => ({
       name: r.name.trim(), kind: MTA.resonanceKinds[r.kind] ?? r.kind, dots: "\u25CF".repeat(Math.max(0, r.value ?? 0))
     })),
     arete: wonder ? wonder.system.arete : s.effectiveArete,
@@ -639,8 +643,9 @@ export async function castMagick(actor, opts = {}) {
   const specialty = !!form.specialty;
   const ext = opts.extended ?? (form.extended && !toTray ? { target: Math.max(1, num(form.target, 1)), total: Math.max(0, num(form.collab)), rolls: 0,
     assist: Math.min(5, Math.max(0, num(form.assist))), cult: Math.min(5, Math.max(0, num(form.cult))), fails: 0, px: 0 } : null);
-  // Ritual helpers (M20 p. 542): assistants and a Cult add dice on every roll.
-  const ritualDice = ext ? (ext.assist ?? 0) + (ext.cult ?? 0) : 0;
+  // Ritual helpers (M20 p. 542): a Cult adds a die per dot (up to 5) to every roll; Enlightened assistants add automatic
+  // successes instead (below), never dice.
+  const ritualDice = ext ? (ext.cult ?? 0) : 0;
   if (form.extended && toTray) ui.notifications.info(t("MTA20.Cast.Warn.ExtendedToTray"));
   const title = roteItem?.name ?? (form.effectTitle || form.effect || wonder?.name || t("MTA20.Cast.DefaultTitle"));
   const styleLabel = MTA.castingStyles[form.style].label;
@@ -728,6 +733,11 @@ export async function castMagick(actor, opts = {}) {
     else {
       if (r.outcome !== "success") ext.fails = (ext.fails ?? 0) + 1;
       ext.total += r.successes;
+      // Enlightened assistants: one automatic success each, up to 5, only to enhance a successful roll, and lost on a botch (M20 p. 542).
+      if (r.outcome === "success" && (ext.assist ?? 0) > 0 && !ext.assistAdded) {
+        ext.total += ext.assist; ext.assistAdded = true;
+        lines.push(`<li class="mta-good">${t("MTA20.Cast.Card.Assistants", { n: ext.assist })}</li>`);
+      }
       lines.push(`<li>${t(ext.rolls > 1 ? "MTA20.Cast.Card.ExtendedOther" : "MTA20.Cast.Card.ExtendedOne", { total: ext.total, target: ext.target, n: ext.rolls })}</li>`);
       const maxRolls = ritualMaxRolls(s);
       if (ext.total < ext.target && ext.rolls < maxRolls) buttons.push({
@@ -799,7 +809,7 @@ export async function castMagick(actor, opts = {}) {
     tooltip: t("MTA20.Cast.Card.DamageTip"),
     data: { actor: actor.uuid, successes: rs, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, aggr, targets: targets.join(","), label: title } });
-  // Healing from the successes (M20 p. 434, the Base Damage or Duration chart's note): Life heals by the Damage column, so
+  // Healing from the successes (M20 p. 504, the Base Damage or Duration chart's note): Life heals by the Damage column, so
   // 2 successes heal 2, 3 heal 6, 4 heal 8... (another's body needs Life 3).
   if (!ext && r.outcome === "success" && metNeed && rs >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
     tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: rs, targets: targets.join(","), label: title } });
@@ -860,11 +870,14 @@ export async function pushBackQuiet(actor) {
   if (wp < 1) return ui.notifications.warn(t("MTA20.Cast.Quiet.NoWillpower", { name: actor.name }));
   await actor.update({ "system.willpower.value": wp - 1 });
   const r = await rollTrait(actor, { first: "willpower", difficulty: 7, title: t("MTA20.Cast.Quiet.Title"), direct: true, note: t("MTA20.Cast.Quiet.Note"), hint: t("MTA20.Cast.Quiet.Hint") });
-  if (r && r.outcome === "success") {
+  // Rising Out of Quiet (M20 p. 556): all or nothing, three successes on the one roll take a point of Paradox off for the
+  // scene; one or two make the delusion seem more real; a botch makes it a hobgoblin. The Willpower point is spent either way.
+  if (r?.outcome === "success" && r.successes >= 3) {
     const w = actor.system.wheel;
     if (w.paradox > (w.permanent ?? 0)) await actor.update({ "system.wheel.paradox": w.paradox - 1 });
     await appendToMessage(r.message, `<p class="mta-good">${t("MTA20.Cast.Quiet.Fades")}</p>`);
-  }
+  } else if (r?.outcome === "success") await appendToMessage(r.message, `<p class="mta-paradox">${t("MTA20.Cast.Quiet.MoreReal", { n: r.successes })}</p>`);
+  else if (r?.outcome === "botch") await appendToMessage(r.message, `<p class="mta-paradox">${t("MTA20.Cast.Quiet.Hobgoblin")}</p>`);
   return r;
 }
 

@@ -847,7 +847,7 @@
       },
       "backwardTravel": {
         "Name": "Backward time travel",
-        "Hint": "M20 p. 522: going back in time is extremely difficult (+3 difficulty, always vulgar, Paradox stacks) but possible, at the Storyteller's discretion (p. 523). How Do You DO That? p. 13 lets a chronicle rule it out.",
+        "Hint": "M20 p. 522: going back in time is extremely difficult (+3 difficulty, always vulgar, Paradox stacks) but possible, at the Storyteller's discretion (p. 523). How Do You DO That? p. 111 calls it very hard; a chronicle can still choose to rule it out.",
         "Choices": {
           "allowed": "Allowed, by the book's rules",
           "forbidden": "Not in this chronicle"
@@ -2496,13 +2496,17 @@
         "noFocus": "Working without your usual instruments",
         "distracted": "Distracted or under pressure",
         "badResonance": "Resonance opposes the Effect",
-        "domino": "Effect is implausible or far beyond the norm",
+        "domino": "Domino Effect: a chain of coincidences (+1 per two after the first, p. 539)",
         "sympathy": "Sympathetic link to the target (hair, blood, a treasured item)",
-        "unfamiliar": "Unfamiliar instruments",
+        "unfamiliar": "Working with unfamiliar instruments",
         "distant": "Distant or hidden target (Correspondence 3 ignores it)",
         "juggling": "Juggling other Effects (+1 per two kept up)",
         "avatar": "The Effect goes against the mage's Avatar",
-        "backTime": "Turning time backwards"
+        "backTime": "Turning time backwards",
+        "outlandish": "Outlandish to godlike feat",
+        "unfamiliarUsed": "Unfamiliar instruments you've got used to",
+        "needless": "Using instruments when you don't need to",
+        "mythic": "Manipulating Mythic Threads / hypernarrative"
       },
       "MagickFeat": {
         "Feat": {
@@ -2957,7 +2961,8 @@
         "Title": "<b>A week passes</b> (M20 p. 549): Paradox under 5 fades by 1 for mages who stayed quiet.",
         "Nobody": "Nobody's Paradox changed.",
         "Undo": "Undo any mage who worked overt magick this week."
-      }
+      },
+      "Unreadable": "The PDF library can't be read, so only the core book's optional rules are shown. Set it up under PDF library to see a supplement's rules (its PDF must be there)."
     },
     "Core": {
       "Sheet": {
@@ -3081,7 +3086,8 @@
       "Willpower": "Willpower",
       "Warn": {
         "NeedsForThat": "{name} needs {n} experience for that ({list}) but has {left} unspent.",
-        "NeedsFor": "{name} needs {n} experience for {what} but has {left} unspent."
+        "NeedsFor": "{name} needs {n} experience for {what} but has {left} unspent.",
+        "StoryOnly": "{name} can't be bought or raised with experience: it comes from the story (M20 p. 336)."
       },
       "Info": {
         "Spent": "{name} spent {n} experience: {list}. {left} left.",
@@ -3573,8 +3579,8 @@
       "TierNowUnchosen": "How much of the system the table sees. Now: <b>{tier}</b> (this world hasn't chosen a tier).",
       "WizardButton": "Setup wizard…",
       "UseTier": "Use this tier",
-      "CoreRules": "The book's core rules only (every optional rule off)",
-      "CoreRulesTip": "Ticked, the optional rules all start off, as M20 is written; turn any on later under Optional rules. Unticked, they stay as they are."
+      "CoreRules": "The book's core rules only (optional rules off, apart from the few on by default)",
+      "CoreRulesTip": "Ticked, the optional rules start off, as M20 is written, except Technocratic Sphere names, Merits & Flaws and the four Sorcerer complications, which stay on; turn any on or off later under Optional rules. Unticked, they stay as they are."
     },
     "SpecActor": {
       "NewSpirit": "New Spirit",
@@ -6568,7 +6574,8 @@
         "ThroughSuccess": "<b>Cast through {weapon}:</b> roll the attack to see if it hits; the Effect goes off on a hit, this turn.",
         "ThroughFail": "<b>Cast through {weapon}:</b> the magick fails, but the blow can still land: roll the attack.",
         "HealButton": "Heal from successes",
-        "HealTip": "A Life Effect heals by the Base Damage chart: 2 successes heal 2 levels, 3 heal 6, 4 heal 8."
+        "HealTip": "A Life Effect heals by the Base Damage chart: 2 successes heal 2 levels, 3 heal 6, 4 heal 8.",
+        "Assistants": "Enlightened assistants add {n} automatic success(es) to the ritual (M20 p. 542; lost on a botch)."
       },
       "Wonder": {
         "NoQuintessence": "{name} holds no Quintessence.",
@@ -6585,8 +6592,10 @@
         "NoWillpower": "{name} has no Willpower to spend.",
         "Title": "Push back the Quiet",
         "Note": "1 Willpower spent",
-        "Hint": "Success holds the delusion off and removes 1 Paradox (M20 p. 330).",
-        "Fades": "The delusion fades for now; 1 Paradox is gone."
+        "Hint": "Three successes on this one roll hold the delusion off for the scene and remove 1 Paradox; one or two make it seem more real (M20 p. 556).",
+        "Fades": "The delusion fades for now; 1 Paradox is gone.",
+        "MoreReal": "Only {n} of the 3 successes needed: the delusion seems more real (M20 p. 556).",
+        "Hobgoblin": "A botch: the delusion manifests as a hobgoblin (M20 p. 556)."
       },
       "Backlash": {
         "NoParadox": "{name} has no Paradox to discharge.",
@@ -6689,7 +6698,7 @@
         "EnhanceTip": "Magick enhances violence: after a successful casting, your next attack gets −1 difficulty per success, up to −3. Coincidental if it could pass for luck or skill.",
         "Enhance": "This Effect enhances my next roll (an attack or an Ability)",
         "Extended": "Extended ritual",
-        "AssistTip": "Lesser assistants: +1 die each, at most 5; they can't cancel a botch (M20 p. 542)",
+        "AssistTip": "Enlightened assistants: one automatic success each, at most 5, added to a successful roll only; they vanish on a botch (M20 p. 542)",
         "Assistants": "Assistants",
         "CultTip": "A Cult Background: +1 die per dot, at most 5 (M20 p. 542)",
         "CultDice": "Cult dice",
@@ -6764,6 +6773,8 @@
         "QuintRate": "(2 per −1)",
         "Wounds": "Wound penalty ({n})",
         "ExtraWp": "Spend another Willpower: 1 automatic success",
+        "Specialty": "Specialty applies",
+        "SpecialtyTip": "A specialty in a trait rated 4 or more (Attribute, Ability, Path or phenomenon): each 10 counts as two successes (M20: Sorcerer p. 106).",
         "HangTip": "Prepare it now, release it later in one turn: 1 more Willpower and 1 Quintessence or Tass, spent (p. 15). Every two hung spells add +1 difficulty to all rolls.",
         "Hang": "Hang it for later",
         "RefAspects": "Aspect scales",
@@ -6836,6 +6847,7 @@
       },
       "Phenomenon": {
         "Willpower": "Willpower ({n})",
+        "WoundsPart": "Wounds",
         "UsableAt": "(usable at {n})",
         "Level": "Level",
         "SuccessesNeeded": "Successes needed",
@@ -7286,7 +7298,8 @@
         "StunnedNote": "is <b>stunned</b> by the blow ({taken} damage ≥ Stamina {stamina}): can do little but stagger until the end of next turn; attacks against them are at −2 (M20 p. 417)",
         "SoaksAll": "soaks all {amount} {type} damage",
         "SoaksAllFrom": "soaks all {amount} {type} damage from {source}",
-        "ArmourHalf": "{label}, half for a fall"
+        "ArmourHalf": "{label}, half for a fall",
+        "ArmourNoBurn": "{label}: no help against the Burn"
       },
       "Rage": {
         "Title": "Rage Damage",
@@ -8053,6 +8066,7 @@
         "OverTenOne": "rolled at 10, needs {n} more success",
         "OverTenOther": "rolled at 10, needs {n} more successes",
         "Destiny": "Destiny or Past Lives 8",
+        "Requisitions": "Requisitions 7 (M20 p. 302)",
         "Standard": "standard 6",
         "Circumstance": "circumstance",
         "NoneNamed": "no circumstances named"
@@ -8439,6 +8453,10 @@
         "fight": "Into combat"
       },
       "Video": "Video: {video}, “{chapter}” at {time}"
+    },
+    "Books": {
+      "HiddenOne": "1 entry from a book that isn't in your PDF library is hidden.",
+      "HiddenOther": "{n} entries from books that aren't in your PDF library are hidden."
     }
   }
 }

@@ -74,7 +74,7 @@
           <div class="mta-add-row"><select data-name><option value="">{{localize "MTA20.Builder.F.AddBackground"}}</option>{{#each backgroundNames}}<option>{{this}}</option>{{/each}}</select><a class="mta-btn small" data-action="addCustom" data-list="backgrounds" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
           <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Backgrounds"}}</p>
         </div>
-        <div>
+        {{#if meritsOn}}<div>
           <div class="mta-panel mta-drop" data-drop="merits">
             <h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Merits"}}</h3>
             {{#each spec.merits}}<div class="mta-list-row"><span>{{name}}</span><input type="number" data-bind="merits.{{@index}}.value" value="{{value}}" min="1" max="7"/><a class="mta-row-ctl" data-action="remove" data-list="merits" data-index="{{@index}}" aria-label="{{localize 'MTA20.Common.Delete'}}"><i class="fa-solid fa-trash"></i></a></div>{{/each}}
@@ -87,7 +87,7 @@
             <div class="mta-add-row"><input type="text" data-name placeholder="{{localize 'MTA20.Builder.F.CustomFlaw'}}"/><input type="number" data-value value="1" min="1" max="7"/><a class="mta-btn small" data-action="addCustom" data-list="flaws" aria-label="{{localize 'MTA20.A11y.AddRow'}}"><i class="fa-solid fa-plus"></i></a></div>
             <p class="mta-drop-hint"><i class="fa-solid fa-hand-pointer"></i> {{localize "MTA20.Builder.Drop.Flaws"}}</p>
           </div>
-        </div>
+        </div>{{/if}}
       </div>
       <div class="mta-panel"><h3 class="mta-panel-title">{{localize "MTA20.Builder.P.Willpower"}} <small class="mta-pool">{{localize "MTA20.Builder.P.WillpowerSub" n=template.willpower}}</small></h3>{{mtaBDots spec.willpower 10 "willpower" min=1}}</div>
       {{/if}}

@@ -43,7 +43,7 @@ async function onChatButton(event, message) {
       if (!targets.length) return ui.notifications.warn(t("MTA20.Dice.Chat.ApplyNoTargets"));
       for (const tg of targets) {
         if (!tg.isOwner) { ui.notifications.warn(t("MTA20.Dice.Chat.ApplyNotOwner", { name: tg.name })); continue; }
-        await soakAndApply(tg, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "", exchange: b.exchange ?? "", rage: b.rage === "1", onHit: b.onhit ?? "" });
+        await soakAndApply(tg, num(b.amount), b.type, { soak: b.soak === "1", source: b.source ?? "", exchange: b.exchange ?? "", rage: b.rage === "1", onHit: b.onhit ?? "", noArmour: b.noarmour === "1" });
       }
       return;
     }

@@ -35,8 +35,8 @@ export const TIERS = [
 export const ADDABLE = ["Allies", "Arcane", "Backup", "Cult", "Familiar", "Influence", "Library", "Mentor", "Node", "Patron", "Retainers", "Resources", "Spies", "Wonder"];
 /** Of those, the ones p. 336 keeps out of a player's hands: raised only by the story (the Storyteller). */
 export const STORY_ONLY = ["Arcane", "Familiar", "Mentor", "Node", "Patron", "Resources", "Wonder"];
-/** Backgrounds that may go above five dots, with the Storyteller's agreement (p. 301). */
-export const OVER_FIVE = ["Allies", "Backup", "Influence", "Library", "Node", "Resources", "Retainers", "Spies", "Wonder", "Cult"];
+/** Backgrounds that may go above five dots, with the Storyteller's agreement (p. 301; Contacts by its own entry, p. 309). */
+export const OVER_FIVE = ["Allies", "Backup", "Contacts", "Influence", "Library", "Node", "Requisitions", "Resources", "Spies"];
 export const RATES = [1, 2, 3];
 export const DEFAULT_RATE = 3;
 

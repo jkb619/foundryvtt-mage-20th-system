@@ -2392,9 +2392,7 @@
         "noFocus": "Trabajas sin tus instrumentos habituales",
         "distracted": "Distraído o bajo presión",
         "badResonance": "La Resonancia se opone al Efecto",
-        "domino": "El Efecto es inverosímil o va mucho más allá de lo normal",
         "sympathy": "Vínculo simpático con el objetivo (pelo, sangre, un objeto querido)",
-        "unfamiliar": "Instrumentos desconocidos",
         "distant": "Objetivo lejano u oculto (Correspondencia 3 lo ignora)",
         "juggling": "Mantienes otros Efectos (+1 por cada dos activos)",
         "avatar": "El Efecto va en contra del Avatar del mago",
@@ -6255,7 +6253,6 @@
         "NoWillpower": "{name} no tiene Fuerza de Voluntad que gastar.",
         "Title": "Rechazar la Quietud",
         "Note": "1 de Fuerza de Voluntad gastado",
-        "Hint": "Un éxito mantiene a raya el delirio y elimina 1 de Paradoja (M20 p. 330).",
         "Fades": "El delirio se desvanece por ahora; se elimina 1 de Paradoja."
       },
       "Backlash": {
@@ -6359,7 +6356,6 @@
         "EnhanceTip": "La magia potencia la violencia: tras un lanzamiento con éxito, tu siguiente ataque tiene −1 a la dificultad por éxito, hasta −3. Coincidente si puede pasar por suerte o habilidad.",
         "Enhance": "Este Efecto potencia mi siguiente tirada (un ataque o una Habilidad)",
         "Extended": "Ritual extendido",
-        "AssistTip": "Ayudantes menores: +1 dado cada uno, máximo 5; no pueden anular un fracaso (M20 p. 542)",
         "Assistants": "Ayudantes",
         "CultTip": "Un Trasfondo de Culto: +1 dado por punto, máximo 5 (M20 p. 542)",
         "CultDice": "Dados de Culto",

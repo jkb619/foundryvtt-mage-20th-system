@@ -1,5 +1,6 @@
 import { MTA } from "../config.mjs";
 import { t } from "../i18n.mjs";
+import { techSphereName } from "../rules/optional-rules.mjs";
 
 const F = foundry.data.fields;
 const int = (initial = 0, min = 0, max = 99) => new F.NumberField({ required: true, nullable: false, integer: true, initial, min, max });
@@ -21,7 +22,7 @@ const sphereLevels = () => {
 /** Shared helper: "Forces 3, Prime 2" from a sphere-level object. */
 function sphereText(spheres, technocratic = false) {
   return MTA.spheres.filter(k => spheres[k] > 0)
-    .map(k => `${(technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]} ${spheres[k]}`).join(", ");
+    .map(k => `${(technocratic && techSphereName(k)) || MTA.sphereLabels[k]} ${spheres[k]}`).join(", ");
 }
 
 export class AbilityData extends foundry.abstract.TypeDataModel {
@@ -205,7 +206,7 @@ export class AffiliationData extends foundry.abstract.TypeDataModel {
     };
   }
   prepareDerivedData() {
-    this.affinityText = this.affinity.length ? this.affinity.map(k => (this.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]).join(", ") : t("MTA20.Item.AnySphere");
+    this.affinityText = this.affinity.length ? this.affinity.map(k => (this.technocratic && techSphereName(k)) || MTA.sphereLabels[k]).join(", ") : t("MTA20.Item.AnySphere");
   }
 }
 

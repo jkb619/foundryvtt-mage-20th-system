@@ -2,6 +2,7 @@ import { MTA } from "../config.mjs";
 import { aiCan } from "../ai/caps.mjs";
 import { t } from "../i18n.mjs";
 import { castAsDiff } from "../dice/bonuses.mjs";
+import { techSphereName } from "../rules/optional-rules.mjs";
 
 const { HandlebarsApplicationMixin } = foundry.applications.api;
 const { ItemSheetV2 } = foundry.applications.sheets;
@@ -83,7 +84,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       item, system: s, type: item.type, editable: this.isEditable, config: MTA, owned: !!item.actor,
       typeLabel: game.i18n.localize(CONFIG.Item.typeLabels?.[item.type] ?? item.type),
       enriched: await TE.enrichHTML(s.description ?? "", { relativeTo: item, secrets: item.isOwner }),
-      sphereList: MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], value: s.spheres?.[k] ?? 0 })),
+      sphereList: MTA.spheres.map(k => ({ key: k, label: (s.technocratic && techSphereName(k)) || MTA.sphereLabels[k], value: s.spheres?.[k] ?? 0 })),
       attributeOptions: Object.fromEntries(Object.entries(MTA.attributeLabels)),
       abilityOptions: Object.fromEntries(Object.entries(MTA.abilityLabels)),
       groupOptions: { talent: t("MTA20.ItemSheet.Group.talent"), skill: t("MTA20.ItemSheet.Group.skill"), knowledge: t("MTA20.ItemSheet.Group.knowledge") },
@@ -146,7 +147,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       ctx.sorcSpecial = s.special ?? [];
     }
     if (item.type === "affiliation") {
-      ctx.affinityChoices = MTA.spheres.map(k => ({ key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], on: s.affinity.includes(k) }));
+      ctx.affinityChoices = MTA.spheres.map(k => ({ key: k, label: (s.technocratic && techSphereName(k)) || MTA.sphereLabels[k], on: s.affinity.includes(k) }));
       ctx.categoryOptions = { "Traditions": t("MTA20.ItemSheet.Category.Traditions"), "Technocratic Union": t("MTA20.ItemSheet.Category.Technocracy"), "Disparates": t("MTA20.ItemSheet.Category.Disparates"), "Nephandi": t("MTA20.ItemSheet.Category.Nephandi"), "Marauders": t("MTA20.ItemSheet.Category.Marauders") };
     }
     ctx.dropToSheet = ["affiliation", "sect", "archetype", "essence", "concept", "paradigm", "practice", "instrument"].includes(item.type);

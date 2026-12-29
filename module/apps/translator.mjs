@@ -10,6 +10,7 @@ import { isVictorian, sceneTerritory, TERRITORIES } from "../era.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
 import { checkMagickDifficulty, effectFitFlags } from "../rules/guardrails.mjs";
+import { techSphereName } from "../rules/optional-rules.mjs";
 
 /** What each style is called in this world's era. */
 const styleNames = () => isVictorian()
@@ -135,7 +136,7 @@ export class EffectTranslator extends HandlebarsApplicationMixin(ApplicationV2) 
       const lacking = actor ? MTA.spheres.filter(k => levels[k] > actor.system.spheres[k].value) : [];
       view = {
         ...r, levels, highest, style, styleLabel: styleLabel(style), reason: String(r.style_reason ?? "").replace(/^\s*(catastrophic|uncanny|elegant|coincidental|vulgar)\s*:\s*/i, ""), easyLine: t(isVictorian() ? "MTA20.Translator.MakeElegant" : "MTA20.Translator.MakeCoincidental"), difficulty: d.diff, extra: overTenExtra(d.diff), diffNote: guard.note, fitFlags,
-        sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && MTA.sphereTechLabels[x.sphere]) || MTA.sphereLabels[x.sphere],
+        sphereChips: (r.spheres ?? []).map(x => ({ ...x, label: (actor?.system.technocratic && techSphereName(x.sphere)) || MTA.sphereLabels[x.sphere],
           known: actor ? actor.system.spheres[x.sphere]?.value ?? 0 : null, short: actor ? (actor.system.spheres[x.sphere]?.value ?? 0) < x.rank : false })),
         formula: (r.spheres ?? []).map(x => `${MTA.sphereLabels[x.sphere]} ${x.rank}`).join(" + "),
         paradoxOk: paradoxGained({ style, highest, outcome: "success" }), paradoxBotch: paradoxGained({ style, highest, outcome: "botch" }),

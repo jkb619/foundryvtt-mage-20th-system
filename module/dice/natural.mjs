@@ -3,6 +3,7 @@
  * gives the damage, so it can be used like any weapon.
  */
 import { t } from "../i18n.mjs";
+import { booksNow } from "../rules/books.mjs";
 
 /**
  * Natural weapons a creature power may be named for, and the M20 hand-to-hand maneuver each uses
@@ -18,7 +19,11 @@ const NATURAL_ATTACKS = [
   { re: /\b(claws?|talons?|rake|rend|pincers?|sting|stinger|swipe|tentacles?)\b/i, difficulty: 6, maneuver: "Claw" },
   { re: /\b(tail|buffet|punch|butt|wings?)\b/i, difficulty: 6, maneuver: "Punch" }
 ];
-export function naturalAttack(name) { return NATURAL_ATTACKS.find(m => m.re.test(String(name ?? ""))) ?? null; }
+export function naturalAttack(name) {
+  // The gore maneuver is Gods & Monsters' (p. 203): only with that book in the library.
+  const gm = booksNow().has("Gods & Monsters");
+  return NATURAL_ATTACKS.find(m => (gm || m.maneuver !== "Gore") && m.re.test(String(name ?? ""))) ?? null;
+}
 
 const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 

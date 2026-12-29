@@ -7,6 +7,7 @@
 import { MTA } from "../config.mjs";
 import { eraHtml } from "../era.mjs";
 import { t } from "../i18n.mjs";
+import { techSphereName } from "../rules/optional-rules.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const abs = src => { try { return new URL(src, window.location.href).href; } catch { return ""; } };
@@ -79,7 +80,7 @@ async function characterHtml(actor) {
   const id = s.identity ?? {};
   const items = t => actor.items.filter(i => i.type === t).sort((a, b) => a.name.localeCompare(b.name));
   const tech = mage && s.technocratic;
-  const sphereLabel = k => (tech && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k];
+  const sphereLabel = k => (tech && techSphereName(k)) || MTA.sphereLabels[k];
 
   // ---- Page 1
   const identity = `<div class="identity">

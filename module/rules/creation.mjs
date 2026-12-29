@@ -12,6 +12,7 @@
  */
 import { MTA } from "../config.mjs";
 import { anachronism, isVictorian } from "../era.mjs";
+import { ruleOn } from "./optional-rules.mjs";
 import { t } from "../i18n.mjs";
 
 export const COSTS = { attribute: 5, ability: 2, background: 1, sphere: 7, arete: 4, willpower: 1, quintessence: 0.25, path: 7, ritual: 3 };
@@ -94,6 +95,10 @@ export const BACKGROUND_NAMES = ["Allies", "Alternate Identity", "Arcane", "Avat
   "Cult", "Demesne", "Destiny", "Dream", "Enhancement", "Fame", "Familiar", "Influence", "Library", "Mentor", "Node", "Past Lives", "Patron",
   "Rank", "Requisitions", "Resources", "Retainers", "Sanctum", "Secret Weapons", "Spies", "Status", "Totem", "Wonder"];
 
+/** The Backgrounds that cost double the usual points (M20 p. 252, marked "$"). */
+export const DOUBLE_BACKGROUNDS = ["enhancement", "sanctum", "totem"];
+export const doubleBackground = name => { const n = String(name ?? "").toLowerCase().replace(/\s*\(.*$/, "").split("/")[0].trim().replace(/s$/, ""); return DOUBLE_BACKGROUNDS.includes(n); };
+
 export const ATTR_GROUPS = MTA.attributes;
 export const ABIL_GROUPS = MTA.abilities;
 const ALL_ATTRS = Object.values(ATTR_GROUPS).flat();
@@ -172,8 +177,8 @@ export function analyze(spec) {
   add(Cn("Line.Abilities", abilOver, { pools: T.abil.join("/"), cap: T.abilCap }), abilOver * COSTS.ability);
   bp.unused.forEach((u, g) => { if (u) warnings.push(Cn("Warn.UnspentAbility", u, { group: MTA.abilityGroupLabels[abilGroups[g]] })); });
 
-  // Backgrounds
-  const bgTotal = sum(spec.backgrounds.map(b => b.value));
+  // Backgrounds (Enhancement, Sanctum and Totem cost double, M20 p. 252: each dot counts as two, from the pool and in freebies)
+  const bgTotal = sum(spec.backgrounds.map(b => b.value * (doubleBackground(b.name) ? 2 : 1)));
   add(C("Line.Backgrounds", { pool: T.backgrounds, n: Math.max(0, bgTotal - T.backgrounds) }), Math.max(0, bgTotal - T.backgrounds) * COSTS.background);
   if (bgTotal < T.backgrounds) warnings.push(C("Warn.UnspentBackground", { n: T.backgrounds - bgTotal }));
   for (const b of spec.backgrounds) {
@@ -225,10 +230,11 @@ export function analyze(spec) {
   if (spec.willpower < T.willpower) warnings.push(C("Warn.WillpowerBelowBase", { base: T.willpower, n: spec.willpower }));
   add(C("Line.Willpower", { base: T.willpower, n: Math.max(0, spec.willpower - T.willpower) }), Math.max(0, spec.willpower - T.willpower) * COSTS.willpower);
 
-  // Merits and Flaws
-  const meritCost = sum(spec.merits.map(m => m.value));
+  // Merits and Flaws (an optional rule, M20 p. 642: off, they cost and give nothing)
+  const mf = ruleOn("merits-and-flaws");
+  const meritCost = mf ? sum(spec.merits.map(m => m.value)) : 0;
   add(C("Line.Merits"), meritCost);
-  const flawTotal = sum(spec.flaws.map(f => f.value));
+  const flawTotal = mf ? sum(spec.flaws.map(f => f.value)) : 0;
   const flawBonus = Math.min(flawTotal, T.flawMax);
   if (flawTotal > T.flawMax) warnings.push(C("Warn.FlawsCapped", { n: flawTotal, max: T.flawMax }));
 

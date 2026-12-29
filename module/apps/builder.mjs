@@ -3,6 +3,7 @@ import { TEMPLATES, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avata
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { withoutSorcerer } from "../rules/books.mjs";
 import { t } from "../i18n.mjs";
+import { techSphereName, ruleOn } from "../rules/optional-rules.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -56,7 +57,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       affiliations: Object.fromEntries([...Object.keys(affinityTable()), ...(s.affiliation && !(s.affiliation in affinityTable()) ? [s.affiliation] : [])].map(k => [k, k])),
       affinityChoices: Object.fromEntries(affinityOptions(s).map(k => [k, MTA.sphereLabels[k]])),
       essences: { "": "—", ...Object.fromEntries(["Dynamic", "Pattern", "Primordial", "Questing"].map(e => [e, t(`MTA20.Builder.Essence.${e}`)])) },
-      backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
+      backgroundNames: BACKGROUND_NAMES, avatar: avatarRating(s), meritsOn: ruleOn("merits-and-flaws"), hasCompendium: !!game.packs.get("mta-compendium.m20-traits")
     };
     if (this.step === "attributes") ctx.attrGroups = Object.entries(MTA.attributes).map(([g, keys]) => ({
       g, label: t(`MTA20.Builder.AttrGroup.${g}`), pool: a.priorities?.attributes[g]?.pool, spent: a.priorities?.attributes[g]?.spent,
@@ -68,7 +69,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       secondary: s.secondary.map((x, i) => ({ ...x, i })).filter(x => x.group === g)
     }));
     if (this.step === "magick" && s.kind === "mage") ctx.spheres = MTA.spheres.map(k => ({
-      key: k, label: (s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k], value: s.spheres[k], affinity: k === s.affinity, over: s.spheres[k] > s.arete
+      key: k, label: (s.technocratic && techSphereName(k)) || MTA.sphereLabels[k], value: s.spheres[k], affinity: k === s.affinity, over: s.spheres[k] > s.arete
     }));
     if (this.step === "review") {
       ctx.summary = {

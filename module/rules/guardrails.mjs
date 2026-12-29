@@ -78,11 +78,13 @@ export function checkMagickDifficulty({ spheres, style = "coincidental", mods = 
 
 /**
  * The difficulty the rules set for a trait roll before circumstances: 8 for Destiny and Past Lives (M20 pp. 312, 320),
- * otherwise the standard 6 (M20 p. 386). names: the traits' names or keys.
+ * 7 for Requisitions (requisitioning, M20 p. 302), otherwise the standard 6 (M20 p. 386). names: the traits' names or keys.
  */
 export function standardTraitDifficulty(names = []) {
-  return (Array.isArray(names) ? names : [names]).some(n => /destiny|past\s*lives/i.test(String(n ?? "")))
-    ? { diff: 8, why: t("MTA20.Guard.Why.Destiny") } : { diff: 6, why: t("MTA20.Guard.Why.Standard") };
+  const list = (Array.isArray(names) ? names : [names]).map(n => String(n ?? ""));
+  if (list.some(n => /destiny|past\s*lives/i.test(n))) return { diff: 8, why: t("MTA20.Guard.Why.Destiny") };
+  if (list.some(n => /requisition/i.test(n))) return { diff: 7, why: t("MTA20.Guard.Why.Requisitions") };
+  return { diff: 6, why: t("MTA20.Guard.Why.Standard") };
 }
 
 /**

@@ -12,6 +12,7 @@ import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs
 import { withoutSorcerer } from "../rules/books.mjs";
 import { withHouseStyle } from "../advanced.mjs";
 import { t } from "../i18n.mjs";
+import { techSphereName, ruleOn } from "../rules/optional-rules.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2 } = foundry.applications.api;
 
@@ -45,7 +46,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
         attrs: Object.entries(MTA.attributes).map(([g, keys]) => ({ g: t(`MTA20.Creation.Group.${g}`), list: keys.map(k => `${MTA.attributeLabels[k]} ${s.attributes[k]}`).join(", ") })),
         abils: [...Object.values(MTA.abilities).flat().filter(k => s.abilities[k] > 0).map(k => `${MTA.abilityLabels[k]} ${s.abilities[k]}${s.specs[k] ? ` (${s.specs[k]})` : ""}`), ...s.secondary.map(x => `${x.name} ${x.value}`)].join(", "),
         bgs: s.backgrounds.map(b => `${b.name} ${b.value}`).join(", "),
-        spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${(s.technocratic && MTA.sphereTechLabels[k]) || MTA.sphereLabels[k]} ${s.spheres[k]}${k === s.affinity ? "★" : ""}`).join(", "),
+        spheres: MTA.spheres.filter(k => s.spheres[k] > 0).map(k => `${(s.technocratic && techSphereName(k)) || MTA.sphereLabels[k]} ${s.spheres[k]}${k === s.affinity ? "★" : ""}`).join(", "),
         arete: s.arete, willpower: s.willpower, quintessence: s.quintessence, paths: [...s.paths, ...(s.phenomena ?? [])].map(p => `${p.name} ${p.value}${p.name === s.casting?.affinity ? "★" : ""}${p.detail ? ` (${p.detail})` : ""}`).join("; ")
           + ((s.rituals ?? []).length ? ` · ${t("MTA20.Generator.View.Rituals", { list: s.rituals.map(r => `${r.name} (${r.level})`).join(", ") })}` : ""),
         merits: s.merits.map(m => `${m.name} (${m.value})`).join(", "), flaws: s.flaws.map(m => `${m.name} (${m.value})`).join(", "),
@@ -409,8 +410,10 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   for (const a of d.abilities ?? []) if (a.key in spec.abilities) { spec.abilities[a.key] = Number(a.value) || 0; if (a.specialty) spec.specs[a.key] = s(a.specialty); }
   spec.secondary = (d.secondary ?? []).map(x => ({ name: s(x.name), group: x.group, value: Number(x.value) || 0, spec: s(x.specialty) })).filter(x => x.value > 0);
   spec.backgrounds = (d.backgrounds ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 0, detail: s(b.detail) })).filter(b => b.value > 0);
-  spec.merits = (d.merits ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) }));
-  spec.flaws = (d.flaws ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) }));
+  // Merits and Flaws only while that optional rule is on (M20 p. 642).
+  const mf = ruleOn("merits-and-flaws");
+  spec.merits = mf ? (d.merits ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) })) : [];
+  spec.flaws = mf ? (d.flaws ?? []).map(b => ({ name: s(b.name), value: Number(b.value) || 1, detail: s(b.detail) })) : [];
   spec.willpower = Number(d.willpower) || 0;
   const gear = (list, type) => (list ?? []).map(g => ({ name: s(g.name), detail: s(g.detail), type })).filter(g => g.name);
   spec.gear = [...gear(d.weapons, "weapon"), ...gear(d.armor, "armor"), ...gear(d.wonders, "wonder"), ...gear(d.other_gear, null).map(g => ({ ...g, type: undefined }))];

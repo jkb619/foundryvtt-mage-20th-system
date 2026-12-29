@@ -2,6 +2,7 @@ import { MTA } from "../config.mjs";
 import * as XP from "../rules/experience.mjs";
 import { t } from "../i18n.mjs";
 import { initiativeBonus } from "../dice/bonuses.mjs";
+import { ruleOn } from "../rules/optional-rules.mjs";
 import { storytellerConditions } from "../dice/st-mods.mjs";
 import { initiativeRating } from "../dice/initiative.mjs";
 
@@ -14,7 +15,8 @@ export class MtaActor extends Actor {
 
   /** Label a Sphere using Technocratic names when the actor is a Technocrat. */
   sphereLabel(key) {
-    if (this.system.technocratic && MTA.sphereTechLabels[key]) return MTA.sphereTechLabels[key];
+    // Technocratic Sphere names are an optional rule (M20 p. 512), on by default here; the Victorian Age has its own (VA p. 130).
+    if (this.system.technocratic && MTA.sphereTechLabels[key] && ruleOn("technocratic-spheres")) return MTA.sphereTechLabels[key];
     return MTA.sphereLabels[key] ?? key;
   }
 
@@ -172,6 +174,9 @@ export class MtaItem extends Item {
     if (!data.img) this.updateSource({ img: `systems/mta20/assets/icons/${this.type}.svg` });
     // A rote (or a new Ability or Background) on a character who pays with experience costs experience.
     if (this.parent instanceof Actor && user.id === game.user.id && options.mtaXp !== false) {
+      // A story-only Background can't be bought with experience (M20 p. 336).
+      const no = this.type === "background" ? XP.xpBackgroundRefusal(this.parent, this.name) : "";
+      if (no) { ui.notifications.warn(no); return false; }
       const cost = XP.itemCost(this.parent, { ...data, type: this.type, system: this.system.toObject?.() ?? data.system });
       if (!XP.canAfford(this.parent, cost, `${this.name} (${this.type})`)) return false;
       if (cost) options.mtaXpCost = { ...(options.mtaXpCost ?? {}), [this.name]: cost };
@@ -185,6 +190,9 @@ export class MtaItem extends Item {
   async _preUpdate(changed, options, user) {
     if ((await super._preUpdate(changed, options, user)) === false) return false;
     if (user.id === game.user.id && options.mtaXp !== false) {
+      const raise = this.type === "background" && Number(foundry.utils.getProperty(changed, "system.value") ?? -1) > Number(this.system.value ?? 0);
+      const no = raise ? XP.xpBackgroundRefusal(this.parent, this.name) : "";
+      if (no) { ui.notifications.warn(no); return false; }
       const cost = XP.itemUpdateCost(this, changed);
       if (cost) {
         const field = this.type === "ritual" ? "level" : "value";

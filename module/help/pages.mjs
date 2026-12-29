@@ -299,7 +299,7 @@ export const PAGES = {
   chase: {
     title: "Chases", group: "story", gm: true, keys: "chase pursuit car drive run escape vehicle lead legs",
     open: () => M().chase(),
-    purpose: "A chase in legs around a lead track. The quarry gets away at the escape mark and is caught at 0. Drive rolls are capped by the vehicle's Maneuverability.",
+    purpose: "A chase in legs around a lead track, after M20's Pursuit (Dramatic Feats note #16, p. 405): the quarry starts with a head start, the pursuers' successes eat into it, and they catch up at 0; the quarry gets away at the escape mark. Drive rolls are capped by the vehicle's Maneuverability.",
     steps: [
       "Put people in the chase from their tokens (the running figure in the Token HUD).",
       "Plan the chase: the AI plans the legs from the scene, or a built-in set does. Or Run the prepared chase.",

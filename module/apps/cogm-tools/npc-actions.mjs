@@ -124,7 +124,7 @@ export async function planned(actor, run) {
 }
 
 /**
- * A healing Effect that worked (heal: true): its targets heal by the Base Damage chart (M20 p. 434), as the card's Heal
+ * A healing Effect that worked (heal: true): its targets heal by the Base Damage chart (M20 p. 504), as the card's Heal
  * from successes would. Life is needed (2 for the caster, 3 for another). Returns what was healed.
  */
 async function healTargets(r, tgts, lifeLevel) {

@@ -161,7 +161,11 @@ let hooked = false;
  * tables back. The hooks are added once and look at the era each time, so they do nothing once it's modern again.
  */
 export function applyEra() {
-  const saved = { styles: foundry.utils.deepClone(MTA.castingStyles), en: foundry.utils.deepClone(MTA.en?.castingStyles ?? {}), computer: MTA.abilityLabels.computer, enComputer: MTA.en?.abilityLabels?.computer };
+  const saved = { styles: foundry.utils.deepClone(MTA.castingStyles), en: foundry.utils.deepClone(MTA.en?.castingStyles ?? {}), computer: MTA.abilityLabels.computer, enComputer: MTA.en?.abilityLabels?.computer,
+    tech: { ...MTA.sphereTechLabels } };
+  // The Order of Reason's Sphere names (VA p. 130): no Data yet (Correspondence keeps its name); Cosmologia; Essentia.
+  for (const k of Object.keys(MTA.sphereTechLabels)) delete MTA.sphereTechLabels[k];
+  Object.assign(MTA.sphereTechLabels, { spirit: "Cosmologia", prime: "Essentia" });
   // The era's names: English now (and in MTA.en, for the AI), in Foundry's language once its translations are loaded
   // (this runs after the tables are localized at i18nInit, see mta20.mjs).
   const ERA_NAMES = { coincidental: "Elegant", vulgar: "Uncanny", witnessed: "Catastrophic" };
@@ -177,6 +181,8 @@ export function applyEra() {
     for (const [k, v] of Object.entries(saved.styles)) Object.assign(MTA.castingStyles[k], v);
     for (const [k, v] of Object.entries(saved.en)) if (MTA.en?.castingStyles?.[k]) Object.assign(MTA.en.castingStyles[k], v);
     MTA.abilityLabels.computer = saved.computer; if (MTA.en?.abilityLabels) MTA.en.abilityLabels.computer = saved.enComputer;
+    for (const k of Object.keys(MTA.sphereTechLabels)) delete MTA.sphereTechLabels[k];
+    Object.assign(MTA.sphereTechLabels, saved.tech);
     document.body.classList.remove("mta20-victorian");
   };
   if (hooked) return restore;

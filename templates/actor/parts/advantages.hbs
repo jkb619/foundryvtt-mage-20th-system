@@ -2,8 +2,8 @@
   <div class="mta-columns two">
     {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Backgrounds" type="background" list=items.backgrounds use="MTA20.Common.Roll" cols="dots"}}
     <div>
-      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Merits" type="merit" list=items.merits cols="merit"}}
-      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Flaws" type="flaw" list=items.flaws cols="merit"}}
+      {{#if meritsOn}}{{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Merits" type="merit" list=items.merits cols="merit"}}
+      {{> "systems/mta20/templates/actor/parts/item-list.hbs" title="MTA20.Sheet.List.Flaws" type="flaw" list=items.flaws cols="merit"}}{{/if}}
     </div>
   </div>
   {{#if chantries.length}}

@@ -225,7 +225,8 @@ async function applyEffect(message, e) {
   if (!actor) throw new Error(t("MTA20.Paradox.MageGone"));
   if (e.kind === "burn") {
     const { rollDamage } = await import("../dice/rolls.mjs");
-    await rollDamage({ actor, pool: e.amount, type: e.damage, label: t("MTA20.Paradox.BurnLabel"), targets: [actor.uuid] });
+    // Bashing Burn soaks as usual; armour doesn't help against lethal or aggravated Burn (M20 p. 551).
+    await rollDamage({ actor, pool: e.amount, type: e.damage, label: t("MTA20.Paradox.BurnLabel"), targets: [actor.uuid], noArmour: e.damage !== "bashing" });
     return true;
   }
   if (e.kind === "flaw" || e.kind === "quiet" || e.kind === "realm") {

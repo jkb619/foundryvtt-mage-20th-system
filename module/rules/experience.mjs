@@ -40,8 +40,19 @@ export function paysXp(actor) {
   return f ?? (xpOf(actor).total ?? 0) > 0;
 }
 
+/** Raising Backgrounds with experience (optional rule, M20 p. 336): which can't be bought, and which cost double. */
+const XP_STORY_ONLY = ["arcane", "avatar", "genius", "destiny", "dream", "familiar", "mentor", "node", "patron", "resources", "requisitions", "secret weapons", "totem", "wonder"];
+const bgKey = name => String(name ?? "").toLowerCase().replace(/\s*\(.*$/, "").split("/")[0].trim();
+export const xpStoryOnly = name => XP_STORY_ONLY.includes(bgKey(name)) || XP_STORY_ONLY.includes(bgKey(name).replace(/s$/, ""));
+const xpDouble = name => ["enhancement", "sanctum"].includes(bgKey(name).replace(/s$/, ""));
+/** Why experience can't buy this Background ("" when it can): a story-only one under the optional rule. */
+export function xpBackgroundRefusal(actor, name) {
+  if (!actor || !paysXp(actor) || !S("xpBackgrounds", true) || !xpStoryOnly(name)) return "";
+  return t("MTA20.Experience.Warn.StoryOnly", { name });
+}
+
 /** Experience for raising a trait one step from `cur`. secondary: a sorcerer's first Numina of the other kind. */
-function stepCost(kind, cur, { affinity = false, secondary = false } = {}) {
+function stepCost(kind, cur, { affinity = false, secondary = false, double = false } = {}) {
   const X = MTA.sorcerer.xp;
   switch (kind) {
     case "path": return cur === 0 ? (secondary ? X.secondaryNumina : X.newNumina) : cur * (affinity ? X.affinityPath : X.numina);
@@ -51,7 +62,7 @@ function stepCost(kind, cur, { affinity = false, secondary = false } = {}) {
     case "sphere": return cur === 0 ? 10 : cur * (affinity ? 7 : 8);
     case "arete": return cur * 8;
     case "willpower": return Math.max(1, cur) * 1;
-    case "background": return Math.max(1, cur) * 3;
+    case "background": return Math.max(1, cur) * 3 * (double ? 2 : 1);
     default: return 0;
   }
 }
@@ -140,7 +151,7 @@ export function itemCost(actor, data) {
     return mode === "free" ? 0 : mode === "total" ? lv.reduce((a, b) => a + b, 0) : Math.max(0, ...lv);
   }
   if (data.type === "ability") return costBetween("ability", 0, Number(sys.value ?? 0));
-  if (data.type === "background") return S("xpBackgrounds", true) ? costBetween("background", 0, Number(sys.value ?? 0)) : 0;
+  if (data.type === "background") return S("xpBackgrounds", true) ? costBetween("background", 0, Number(sys.value ?? 0), { double: xpDouble(data.name) }) : 0;
   if (actor.type !== "sorcerer") return 0;
   if (data.type === "path" || data.type === "phenomenon") return costBetween(data.type, 0, Number(sys.value ?? 0), numinaPricing(actor, { ...data, system: sys }));
   // A new ritual costs its level (M20 Sorcerer p. 105).
@@ -161,7 +172,7 @@ export function itemUpdateCost(item, changed) {
   const v = foundry.utils.getProperty(changed, "system.value");
   if (v === undefined || v === item.system.value) return 0;
   if (item.type === "background" && !S("xpBackgrounds", true)) return 0;
-  return costBetween(item.type, item.system.value ?? 0, v, numina ? numinaPricing(actor, item) : undefined);
+  return costBetween(item.type, item.system.value ?? 0, v, numina ? numinaPricing(actor, item) : item.type === "background" ? { double: xpDouble(item.name) } : undefined);
 }
 
 /** Pay for an item change after it happened (on the client that made it); one at a time per character. */

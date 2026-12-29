@@ -133,19 +133,24 @@ export async function itemFolder(name = ITEM_FOLDER) {
  * created), so callers can put it in a folder or on an actor.
  */
 export async function aiItem({ description, type = "auto", context: extra = "", picture = false, signal = null, onStep = () => {} }) {
+  // Sorcerer items (rituals, Paths, psychic powers, tools) only with M20 Sorcerer in the library.
+  const sorcOk = await (await import("../rules/books.mjs")).hasSorcerer();
+  if (!sorcOk && SORC_TYPES.includes(type)) type = "auto";
   onStep(t("MTA20.ItemGenerator.Step.Library"));
   const lib = await libraryContext(description.slice(0, 600)).catch(() => "");
   // Sorcerer items name a real Path where one fits: list the installed ones.
   let paths = "";
-  if (type === "auto" || SORC_TYPES.includes(type)) {
+  if (sorcOk && (type === "auto" || SORC_TYPES.includes(type))) {
     const { listItems } = await import("../rules/spec-actor.mjs");
     const names = (await listItems("path")).map(p => p.name).sort();
     if (names.length) paths = `Installed hedge-magic Paths: ${names.join("; ")}`;
   }
   onStep(t("MTA20.ItemGenerator.Step.Waiting", { model: aiConfig().model }));
   const res = await generateStructured({ system: withHouseStyle([SHARED_RULES, TASK], "generators"), context: [extra, paths, lib].filter(Boolean).join("\n\n"),
-    prompt: `${type !== "auto" ? `Type: ${type}.\n` : ""}Description from the Storyteller:\n${description}`, schema: ITEM_SCHEMA, name: "item", maxTokens: 4000, signal });
+    prompt: `${type !== "auto" ? `Type: ${type}.\n` : ""}Description from the Storyteller:\n${description}`, name: "item", maxTokens: 4000, signal,
+    schema: sorcOk ? ITEM_SCHEMA : { ...ITEM_SCHEMA, properties: { ...ITEM_SCHEMA.properties, type: enm(Object.keys(ITEM_KINDS).filter(k => k !== "auto" && !SORC_TYPES.includes(k))) } } });
   if (type !== "auto") res.data.type = type;
+  if (!sorcOk && SORC_TYPES.includes(res.data.type)) res.data.type = "gear";
   const data = itemFromAnswer(res.data);
   if (picture && imagesReady() && canUpload() && res.data.image_prompt) {
     onStep(t("MTA20.ItemGenerator.Step.Painting"));
@@ -171,7 +176,8 @@ export class ItemGenerator extends HandlebarsApplicationMixin(ApplicationV2) {
   progress = new AiProgress(this);
 
   async _prepareContext() {
-    return { form: this.inputs, kinds: ITEM_KINDS, aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created };
+    const sorcOk = await (await import("../rules/books.mjs")).hasSorcerer();
+    return { form: this.inputs, kinds: Object.fromEntries(Object.entries(ITEM_KINDS).filter(([k]) => sorcOk || !SORC_TYPES.includes(k))), aiReady: aiReady(), canPaint: imagesReady() && canUpload(), busy: this.busy, step: this.progress.step, error: this.error, created: this.created };
   }
 
   _onRender() {

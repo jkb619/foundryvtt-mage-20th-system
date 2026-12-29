@@ -47,10 +47,13 @@ let _rotes = null;
 export async function roteIndex() {
   if (_rotes) return _rotes;
   const docs = [];
+  // Only rotes from the core book and the supplements in the library.
+  const { libraryBooks, sourceAllowed } = await import("../rules/books.mjs");
+  const books = await libraryBooks();
   for (const pack of game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))) {
-    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.style", "system.description", "system.faction"] });
+    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.style", "system.description", "system.faction", "system.source"] });
     for (const e of idx) {
-      if (e.type !== "rote") continue;
+      if (e.type !== "rote" || !sourceAllowed(e.system?.source, books)) continue;
       const sp = Object.entries(e.system?.spheres ?? {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(", ");
       docs.push({ id: e._id, uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, spheres: e.system?.spheres ?? {}, style: e.system?.style,
         text: `${e.name}. ${sp}. ${e.system?.faction ?? ""}. ${plain(e.system?.description).slice(0, 900)}`, summary: plain(e.system?.description).slice(0, 320) });

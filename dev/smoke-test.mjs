@@ -575,6 +575,9 @@ try {
       await check("Sorcery: hung spells weigh on a trait roll; hanging needs Quintessence or Tass and spends it; a ritual can be hung (its Cast window detached too)", async () => {
         const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
         const two = [{ id: "smokeh1", name: "Smoke A", path: "Fortune", level: 1, successes: 1 }, { id: "smokeh2", name: "Smoke B", path: "Fortune", level: 1, successes: 1 }];
+        // The hanging and Quintessence complications are optional rules (Sorcerer pp. 14-15): on for this check, put back after.
+        const hedge0 = { hedgeHanging: game.settings.get("mta20", "hedgeHanging"), hedgeQuintessence: game.settings.get("mta20", "hedgeQuintessence") };
+        for (const k of Object.keys(hedge0)) await game.settings.set("mta20", k, true);
         const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Hedge", type: "sorcerer", system: { willpower: { value: 6, max: 6 }, quintessence: 0, abilities: { occult: { value: 3 } }, hung: two } }]);
         const [tok] = await place([sorc, 600, 200]);
         const away = app => app.element && app.element.ownerDocument !== document;
@@ -612,6 +615,7 @@ try {
         } finally {
           if (d2) { if (away(d2)) await d2.attachWindow().catch(() => {}); await d2.close().catch(() => {}); }
           await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete();
+          for (const [k, v] of Object.entries(hedge0)) await game.settings.set("mta20", k, v);
         }
       });
       await check("Sorcery in play: a Path spell from the sheet (Cast window, difficulty level + 4, 1 Willpower, the card), a ritual at its level + 4, and a phenomenon rolling Willpower at level + 3 (M20 Sorcerer pp. 12, 14, 54)", async () => {
@@ -651,6 +655,38 @@ try {
           out.push("phenomenon 2: 6 dice at 5");
           return out.join("; ");
         } finally { await canvas.scene.deleteEmbeddedDocuments("Token", [tok.id]); await sorc.delete(); }
+      });
+      await check("Sorcery options: the complications' fields follow their optional rules (Sorcerer pp. 13-15); a specialty box at 4+ (p. 106); phenomena take wound penalties (p. 107)", async () => {
+        const Sc = await import("/systems/mta20/module/dice/sorcery.mjs");
+        const keys = ["hedgeWitness", "hedgeHanging", "hedgeQuintessence", "hedgeFastCasting"];
+        const was = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+        const [sorc] = await Actor.implementation.createDocuments([{ name: "Smoke Test Hedge Options", type: "sorcerer", system: { willpower: { value: 6, max: 6 }, quintessence: 2, attributes: { intelligence: { value: 4 } }, abilities: { occult: { value: 3 } } } }]);
+        const out = [];
+        try {
+          const made = await sorc.createEmbeddedDocuments("Item", [{ name: "Fortune", type: "path", system: { value: 3, ability: "occult" } }, { name: "Psychokinesis", type: "phenomenon", system: { value: 2 } }]);
+          const path = made.find(i => i.type === "path"), phen = made.find(i => i.type === "phenomenon");
+          const fields = el => ["witnesses", "hang", "quint", "fast"].filter(n => el.querySelector(`[name="${n}"]`));
+          for (const k of keys) await game.settings.set("mta20", k, true);
+          let p = go(Sc.castPath(sorc, path)); let d = await dialog(/Fortune/); await sleep(300);
+          const on = fields(d.element), spec = !!d.element.querySelector('[name="specialty"]');
+          await d.close(); await p.catch(() => null);
+          must(on.length === 4, `with the rules on, fields shown: ${on.join(", ")}`);
+          must(spec, "no specialty box with Intelligence 4");
+          for (const k of keys) await game.settings.set("mta20", k, false);
+          p = go(Sc.castPath(sorc, path)); d = await dialog(/Fortune/); await sleep(300);
+          const off = fields(d.element); await d.close(); await p.catch(() => null);
+          must(!off.length, `with the rules off, fields still shown: ${off.join(", ")}`);
+          out.push("4 fields on, none off; specialty box at Intelligence 4");
+          // Wounded (Injured: −1): a phenomenon rolls Willpower 6 − 1 = 5 dice.
+          await sorc.update({ "system.health.bashing": 3 }); await sleep(200);
+          const pen = sorc.system.woundPenalty ?? 0;
+          const n = game.messages.size;
+          dice([8, 8, 8, 8, 8, 8]); p = go(Sc.usePhenomenon(sorc, phen)); d = await dialog(/Psychokinesis/); await sleep(300); submit(d); await p; await sleep(500);
+          const m = game.messages.contents.slice(n).find(x => x.getFlag("mta20", "sorcery")?.phenomenon === "Psychokinesis");
+          must(pen < 0 && m?.rolls?.[0]?.dice?.[0]?.number === 6 + pen, `wound penalty ${pen}, dice ${m?.rolls?.[0]?.dice?.[0]?.number}`);
+          out.push(`phenomenon wounded: ${6 + pen} dice`);
+          return out.join("; ");
+        } finally { for (const k of keys) await game.settings.set("mta20", k, was[k]); await sorc.delete(); }
       });
       await check("Victorian era in play (a scene set in the Victorian Age): Elegant / Uncanny / Catastrophic at +3 / +4 / +5 with 0 / 1 / 2 Straits and an Elegant botch's 1, the era's labels on the card and in the guardrail note, Finance on the sheet and in the builder, the Victorian prose voice (M20 Victorian Age pp. 120, 130-131)", async () => {
         const E = await import("/systems/mta20/module/era.mjs"), Bk = await import("/systems/mta20/module/rules/books.mjs"), GR = await import("/systems/mta20/module/rules/guardrails.mjs");
@@ -1135,11 +1171,25 @@ try {
         must(wasOn || (!document.getElementById("mta20-touchbar") && !document.body.className.includes("mta20-touch") && !Tm._test.listening()), "turning touch mode off left the bar, a class or the listeners");
         return out.join(", ");
       });
-      await check("Characters: a Secondary Ability from the Book of Secrets list", async () => {
-        await mage.sheet.render({ force: true }); await sleep(1200);
-        mage.sheet.element.querySelector('[data-action=itemCreate][data-type=ability][data-group=skill]').click();
-        const d = await dialog(/Secondary Skill/); set(d, "name", "Pilot"); submit(d); await sleep(800); await mage.sheet.close();
-        must(mage.items.some(i => i.type === "ability" && i.name === "Pilot"), "no Pilot ability"); return "Pilot added";
+      await check("Characters: a Secondary Ability from the Book of Secrets list, offered only with the book and its optional rule (BoS pp. 18-34)", async () => {
+        const B = await import("/systems/mta20/module/rules/books.mjs");
+        const rules0 = foundry.utils.deepClone(game.settings.get("mta20", "optionalRules") ?? {});
+        const listed = async () => {
+          await mage.sheet.render({ force: true }); await sleep(1200);
+          mage.sheet.element.querySelector('[data-action=itemCreate][data-type=ability][data-group=skill]').click();
+          const d = await dialog(/Secondary Skill/);
+          return { d, pilot: !!d.element.querySelector('select[name="name"] option[value="Pilot"]') };
+        };
+        try {
+          B.BOOKS.override = new Set();   // without the book: only the player's own
+          await game.settings.set("mta20", "optionalRules", { ...rules0, "bos-expanded-abilities": true });
+          let r = await listed(); must(!r.pilot, "the Book of Secrets list offered without the book"); await r.d.close(); await mage.sheet.close();
+          B.BOOKS.override = new Set(["Book of Secrets"]);
+          r = await listed(); must(r.pilot, "no Book of Secrets list with the book and its rule on");
+          set(r.d, "name", "Pilot"); submit(r.d); await sleep(800); await mage.sheet.close();
+          must(mage.items.some(i => i.type === "ability" && i.name === "Pilot"), "no Pilot ability");
+          return "not listed without the book; Pilot added with it";
+        } finally { B.BOOKS.override = null; await game.settings.set("mta20", "optionalRules", rules0); }
       });
       await check("Books: Sorcerers and the Victorian era only with their PDFs in the library", async () => {
         const B = await import("/systems/mta20/module/rules/books.mjs");
@@ -1165,6 +1215,48 @@ try {
           must((await createTypes(Item)).includes("path"), "no Sorcerer Path with M20 Sorcerer");
           must((await eraOptions()).includes("victorian"), "no Victorian era with its book");
           return "hidden without the books, offered with them";
+        } finally { B.BOOKS.override = null; }
+      });
+      await check("Books: a supplement's content, rules and options appear only with its PDF (audit A6)", async () => {
+        const B = await import("/systems/mta20/module/rules/books.mjs");
+        const SA = await import("/systems/mta20/module/rules/spec-actor.mjs");
+        const Nat = await import("/systems/mta20/module/dice/natural.mjs");
+        const IG = await import("/systems/mta20/module/apps/item-generator.mjs");
+        const OR = await import("/systems/mta20/module/rules/optional-rules.mjs");
+        const comp = !!game.modules.get("mta-compendium")?.active;
+        const kinds = async () => { const g = new IG.ItemGenerator(); await g.render({ force: true }); await sleep(800);
+          const v = [...g.element.querySelectorAll('select[data-field="type"] option')].map(o => o.value); await g.close(); return v; };
+        const orBooks = async () => { const a = new OR.OptionalRulesApp(); await a.render({ force: true }); await sleep(1200);
+          const h = [...a.element.querySelectorAll(".mta-or-book h3")].map(e => e.textContent.replace(/\s*\(.*$/, "").trim()); await a.close(); return h; };
+        const supplements = async () => {
+          const all = [];
+          for (const type of ["merit", "flaw", "background", "rote", "practice", "instrument"]) all.push(...(await SA.listItems(type)));
+          return all.filter(e => B.bookOfSource(e.source) !== B.CORE);
+        };
+        try {
+          B.BOOKS.override = new Set();   // the core book only
+          must(!(await supplements()).length, `supplement entries listed without their books: ${(await supplements()).slice(0, 3).map(e => e.name).join(", ")}`);
+          must(!Nat.naturalAttack("gores with its horns") || Nat.naturalAttack("gores with its horns").maneuver !== "Gore", "Gore offered without Gods & Monsters");
+          must(!(await kinds()).includes("path"), "the Item Generator offers sorcerer kinds without M20 Sorcerer");
+          const coreOnly = await orBooks();
+          must(coreOnly.every(b => b === "M20 core" || b === "Your own rules") || !coreOnly.includes("Book of Secrets"), `Optional rules show supplement books without them: ${coreOnly.join(", ")}`);
+          let note = "";
+          if (comp) {
+            const pack = game.packs.find(p => p.documentName === "Item" && p.collection.startsWith("mta-compendium") && p.index.some(e => /Book of Secrets|How Do You|Gods/.test(e.system?.source ?? "")))
+              ?? game.packs.find(p => p.documentName === "Item" && p.collection.startsWith("mta-compendium"));
+            if (pack) {
+              await pack.render(true); await sleep(1800);
+              const el = pack.apps?.[0]?.element ?? Object.values(ui.windows).find(w => w.collection === pack)?.element ?? foundry.applications.instances?.get?.(`compendium-${pack.collection.replace(/\./g, "_")}`)?.element;
+              const hid = el?.querySelectorAll?.(".mta-book-hidden").length ?? 0;
+              note = `; ${hid} hidden in ${pack.metadata.label}`;
+              for (const a of [...(foundry.applications.instances?.values?.() ?? [])]) if (a.collection === pack) await a.close();
+            }
+          }
+          B.BOOKS.override = new Set(B.BOOK_LIST.map(b => b[0]));   // every book
+          must(!!Nat.naturalAttack("gores with its horns"), "no Gore with Gods & Monsters");
+          must((await kinds()).includes("path"), "no sorcerer kinds with M20 Sorcerer");
+          if (comp) must((await supplements()).length > 0, "no supplement entries with every book");
+          return `core only: none listed, no gore or sorcerer kinds${note}; with the books: offered`;
         } finally { B.BOOKS.override = null; }
       });
       await check("Tarot: the deck loads and the reader opens", async () => {
@@ -3340,26 +3432,29 @@ try {
         }
       });
 
-      await check("Presets: picking a tier in the setup wizard with \"The book's core rules only\" ticked turns every optional rule off; unticked leaves them (nothing else changes)", async () => {
+      await check("Presets: picking a tier in the setup wizard with \"The book's core rules only\" ticked turns every optional rule off except the six on by default (Technocratic names, Merits & Flaws, the Sorcerer complications); unticked leaves them (nothing else changes)", async () => {
         const SW = await import("/systems/mta20/module/apps/setup-wizard.mjs"), OR = await import("/systems/mta20/module/rules/optional-rules.mjs");
-        const keys = ["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "lastTier", "optionalRules", "dividingSuccesses"];
+        // Every rule with its own setting comes back too (the preset turns them all off).
+        const keys = [...new Set(["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "lastTier", "optionalRules", "dividingSuccesses", ...Object.values(OR.BOUND).map(b => b.key)])];
         const kept = Object.fromEntries(keys.map(k => [k, foundry.utils.deepClone(game.settings.get("mta20", k))]));
         let w;
         try {
           const step = async (tier, ticked) => {
             await game.settings.set("mta20", "optionalRules", { archmastery: true }); await game.settings.set("mta20", "dividingSuccesses", true);
+            for (const id of OR.KEPT_BY_CORE) await game.settings.set("mta20", OR.BOUND[id].key, true);
             w = new SW.SetupWizard(); await w.render({ force: true }); await sleep(600);
             w.element.querySelector(`[data-action="pick"][data-tier="${tier}"]`).click(); await sleep(400);
             const box = w.element.querySelector("[data-core-rules]"); must(box, "no core-rules box in the wizard"); box.checked = ticked;
             w.element.querySelector('[data-action="next"]').click(); await sleep(900);
             await w.close(); w = null;
-            return [OR.ruleOn("archmastery"), OR.ruleOn("dividing-successes")];
+            return [OR.ruleOn("archmastery"), OR.ruleOn("dividing-successes"), OR.KEPT_BY_CORE.every(id => OR.ruleOn(id))];
           };
           const off = await step("basic", true);
           must(!off[0] && !off[1], `core rules only left rules on: ${off}`);
+          must(off[2] && OR.KEPT_BY_CORE.length === 6, `core rules only turned off a rule that's on by default (${OR.KEPT_BY_CORE.join(", ")})`);
           const kept2 = await step("basic", false);
           must(kept2[0] && kept2[1], `unticked turned rules off: ${kept2}`);
-          return "ticked: all off; unticked: kept";
+          return "ticked: all off but the six on by default; unticked: kept";
         } finally {
           if (w) await w.close();
           for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);

@@ -402,7 +402,9 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         try {
           const at = [r.place, r.where].filter(Boolean).join(", ");
           const description = `Their name is ${r.name}. ${r.brief}\nRole: ${r.role}.${at ? ` Usually found: ${at}.` : ""}\nThey appear in "${flag.title || this.journal.name}": ${flag.summary ?? ""}`;
-          const { spec } = await aiCharacter({ type: r.type, description, signal: P.signal, onStep: step => P.set(t("MTA20.JournalBuild.Progress.TagStep", { tag, step })) });
+          // A sorcerer only with M20 Sorcerer in the library; without it they're built as a Sleeper.
+          const type = r.type === "sorcerer" && !(await (await import("../rules/books.mjs")).hasSorcerer()) ? "sleeper" : r.type;
+          const { spec } = await aiCharacter({ type, description, signal: P.signal, onStep: step => P.set(t("MTA20.JournalBuild.Progress.TagStep", { tag, step })) });
           spec.name = r.name;
           const actor = await createActorFromSpec(spec, { render: false });
           if (!actor) throw new Error(t("MTA20.JournalBuild.Error.ActorNotCreated"));

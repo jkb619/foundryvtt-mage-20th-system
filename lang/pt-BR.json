@@ -2392,9 +2392,7 @@
         "noFocus": "Trabalhando sem seus instrumentos de costume",
         "distracted": "Distraído ou sob pressão",
         "badResonance": "A Ressonância se opõe ao Efeito",
-        "domino": "O Efeito é implausível ou vai muito além do normal",
         "sympathy": "Vínculo simpático com o alvo (cabelo, sangue, um objeto querido)",
-        "unfamiliar": "Instrumentos desconhecidos",
         "distant": "Alvo distante ou escondido (Correspondência 3 ignora)",
         "juggling": "Mantendo outros Efeitos (+1 a cada dois mantidos)",
         "avatar": "O Efeito vai contra o Avatar do mago",
@@ -6255,7 +6253,6 @@
         "NoWillpower": "{name} não tem Força de Vontade para gastar.",
         "Title": "Afastar a Quietude",
         "Note": "1 de Força de Vontade gasto",
-        "Hint": "Um sucesso mantém o delírio afastado e remove 1 de Paradoxo (M20 p. 330).",
         "Fades": "O delírio se dissipa por enquanto; 1 de Paradoxo se foi."
       },
       "Backlash": {
@@ -6359,7 +6356,6 @@
         "EnhanceTip": "Magia fortalece a violência: depois de uma conjuração bem-sucedida, seu próximo ataque recebe −1 de dificuldade por sucesso, até −3. Coincidente se puder passar por sorte ou habilidade.",
         "Enhance": "Este Efeito fortalece minha próxima rolagem (um ataque ou uma Habilidade)",
         "Extended": "Ritual estendido",
-        "AssistTip": "Assistentes menores: +1 dado cada, no máximo 5; eles não anulam uma falha crítica (M20 p. 542)",
         "Assistants": "Assistentes",
         "CultTip": "Antecedente Culto: +1 dado por ponto, no máximo 5 (M20 p. 542)",
         "CultDice": "Dados de Culto",
