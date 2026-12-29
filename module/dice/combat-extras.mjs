@@ -5,7 +5,7 @@
  *  - Ambush (p. 416): Dexterity + Stealth (+ Arcane) against the target's Perception + Alertness; the net successes become
  *    extra dice on the free attack.
  *  - Resisted rolls (p. 390) and teamwork (p. 391): "Resist" and "Join in" buttons on roll cards.
- *  - Environmental hazards (pp. 435-440): falls, fire, electricity and ramming, rolled and applied with soak.
+ *  - Environmental hazards (pp. 437-441, charts pp. 454-455): fire, electricity, falls, ramming, explosions, suffocation.
  */
 import { MTA } from "../config.mjs";
 import { t, hasT } from "../i18n.mjs";
@@ -174,39 +174,128 @@ export async function joinIn(message, b) {
 /* -------------------------------------------- */
 
 const H = k => t(`MTA20.Combat.Hazard.${k}`);
+/** The Explosives chart (M20 p. 455): Blast Power (dice, or dice per pound / stick / half gallon: perUnit), damage type
+ *  (lethal unless noted: #2 bashing, #3 aggravated), Blast Area in 10-foot steps, and the dodge difficulty (6 small, 8 large).
+ *  The damage roll is difficulty 6 for a concussion blast, 4 for a ball of fire (Molotov, gasoline, a gas tank: p. 438). */
+export const EXPLOSIVES = {
+  concussion: { dice: 8, type: "bashing", area: "3", dodge: 6 },
+  fragmentation: { dice: 12, type: "lethal", area: "3", dodge: 6 },
+  molotov: { dice: 8, type: "aggravated", area: "2", dodge: 6, fire: true },
+  ied: { dice: 8, max: 15, type: "lethal", area: "3-5", dodge: 8 },
+  suicide: { dice: 10, max: 15, type: "lethal", area: "4-6", dodge: 8 },
+  gasoline: { perUnit: 2, unit: "halfGallon", type: "aggravated", area: "3", dodge: 8, fire: true },
+  gastank: { dice: 12, type: "aggravated", area: "5", dodge: 8, fire: true },
+  carbomb: { dice: 20, type: "lethal", area: "5", dodge: 8 },
+  truckbomb: { dice: 30, type: "lethal", area: "20", dodge: 8 },
+  powder: { perUnit: 1, unit: "pound", type: "lethal", area: "1", dodge: 6 },
+  dynamite: { perUnit: 6, unit: "stick", type: "lethal", area: "3-5", dodge: 8 },
+  nitro: { perUnit: 3, unit: "pound", type: "lethal", area: "4", dodge: 8 },
+  plastique: { perUnit: 1, unit: "pound", max: 20, type: "lethal", area: "1-6", dodge: 8 },
+  rocket: { dice: 10, max: 15, type: "lethal", area: "3-6", dodge: 8 },
+  artillery: { dice: 20, max: 30, type: "lethal", area: "10", dodge: 8 }
+};
+/** The Fire Damage and Electrocution charts (M20 p. 454): levels per turn by size or source; soak difficulty by heat. */
+export const FIRE_SIZE = { torch: 1, bonfire: 2, inferno: 3 };
+export const FIRE_HEAT = { candle: 3, campfire: 5, bunsen: 7, electrical: 8, chemical: 9, lava: 10 };
+export const SHOCK = { minor: 2, major: 4, severe: 6, fatal: 8 };
+
+/**
+ * What a hazard does, by the book: { mode, pool?, levels?, type, soak, armorHalf, stamina?, stun, note }.
+ *  - Fire (p. 437): each victim rolls Stamina at the heat's difficulty; a success means no damage that turn, a failure the
+ *    fire's size in aggravated levels (half, rounded down, in flame-resistant protection).
+ *  - Electrocution (pp. 438-439): the source's levels, suffered (no soak); bashing from a small battery-powered unit (a Taser,
+ *    a car battery), lethal from an unlimited source (mains, a third rail, lightning); stunned a turn per level taken.
+ *  - A fall (p. 440): 1 die of bashing per full 10 feet from 10 to 100; lethal past 100; 10 dice at most; aggravated onto
+ *    something sharp; armour counts half (rounded down) unless it's made to cushion impact.
+ *  - Ramming (p. 440): 1 die of bashing per 10 feet of speed; armour as usual.
+ *  - An explosion (p. 455): the chart's Blast Power; lethal unless noted.
+ *  - Suffocation or drowning (p. 441): 1 level a turn, automatic, not rolled or soaked; bashing (drowning may be lethal).
+ */
+export function hazardPlan(f) {
+  const n = (v, d = 0) => Math.max(0, Math.round(Number(v)) || d);
+  switch (f.kind) {
+    case "fire": { const levels = FIRE_SIZE[f.size] ?? 1, diff = FIRE_HEAT[f.heat] ?? 5;
+      return { mode: "stamina", levels: f.resistant ? Math.floor(levels / 2) : levels, type: "aggravated", soak: false, stamina: diff, ref: "M20 pp. 437, 454" }; }
+    case "shock": return { mode: "levels", levels: SHOCK[f.source] ?? 2, type: f.power === "battery" ? "bashing" : "lethal", soak: false, stun: true, ref: "M20 pp. 438-439, 454" };
+    case "fall": { const ft = n(f.feet, 10), pool = Math.min(10, Math.floor(ft / 10));
+      return { mode: "pool", pool, type: f.sharp ? "aggravated" : ft > 100 ? "lethal" : "bashing", soak: true, armorHalf: !f.impact, ref: "M20 p. 440" }; }
+    case "ram": return { mode: "pool", pool: Math.floor(n(f.speed, 10) / 10), type: "bashing", soak: true, ref: "M20 p. 440" };
+    case "explosive": { const e = EXPLOSIVES[f.explosive] ?? EXPLOSIVES.fragmentation;
+      const pool = e.perUnit ? Math.min(e.max ?? 99, e.perUnit * Math.max(1, n(f.amount, 1))) : Math.min(e.max ?? e.dice, Math.max(e.dice, n(f.dice, e.dice)));
+      return { mode: "pool", pool, difficulty: e.fire ? 4 : 6, type: e.type, soak: true, area: e.area, dodge: e.dodge, ref: "M20 pp. 438, 455" }; }
+    case "suffocation": return { mode: "levels", levels: Math.max(1, n(f.turns, 1)), type: f.drowning ? "lethal" : "bashing", soak: false, ref: "M20 p. 441" };
+  }
+  return null;
+}
+
+const opt = (map, key, sel) => Object.keys(map).map(k => `<option value="${k}" ${k === sel ? "selected" : ""}>${H(`${key}.${k}`)}</option>`).join("");
 const HAZARDS = {
-  fall: { get label() { return H("Fall.Label"); }, get fields() { return `<label>${H("Fall.Height")} <input type="number" name="feet" value="20" min="10" max="2000"></label><label class="mta-check"><input type="checkbox" name="sharp"><span>${H("Fall.Sharp")}</span></label>`; } },
-  fire: { get label() { return H("Fire.Label"); }, get fields() { return `<label>${H("Fire.Size")} <select name="size"><option value="1">${H("Fire.Torch")}</option><option value="2">${H("Fire.Bonfire")}</option><option value="3">${H("Fire.Inferno")}</option></select></label>
-    <label>${H("Fire.Heat")} <select name="heat"><option value="3">${H("Fire.Candle")}</option><option value="5" selected>${H("Fire.Campfire")}</option><option value="7">${H("Fire.Bunsen")}</option><option value="8">${H("Fire.Electrical")}</option><option value="9">${H("Fire.Chemical")}</option><option value="10">${H("Fire.Lava")}</option></select></label>`; } },
-  shock: { get label() { return H("Shock.Label"); }, get fields() { return `<label>${H("Shock.Source")} <select name="volts"><option value="2">${H("Shock.Minor")}</option><option value="4">${H("Shock.Major")}</option><option value="6">${H("Shock.Severe")}</option><option value="8">${H("Shock.Fatal")}</option></select></label>
-    <label class="mta-check"><input type="checkbox" name="battery"><span>${H("Shock.Battery")}</span></label>`; } },
-  ram: { get label() { return H("Ram.Label"); }, get fields() { return `<label>${H("Ram.Speed")} <input type="number" name="speed" value="30" min="10" max="500"></label>`; } }
+  fire: () => `<label>${H("Fire.Size")} <select name="size">${opt(FIRE_SIZE, "Fire", "torch")}</select></label><label>${H("Fire.Heat")} <select name="heat">${opt(FIRE_HEAT, "Fire", "campfire")}</select></label>
+    <label class="mta-check"><input type="checkbox" name="resistant"><span>${H("Fire.Resistant")}</span></label>`,
+  shock: () => `<label>${H("Shock.Source")} <select name="source">${opt(SHOCK, "Shock", "minor")}</select></label>
+    <label>${H("Shock.Power")} <select name="power"><option value="mains">${H("Shock.Mains")}</option><option value="battery">${H("Shock.Battery")}</option></select></label>`,
+  fall: () => `<label>${H("Fall.Height")} <input type="number" name="feet" value="20" min="10" max="2000"></label><label class="mta-check"><input type="checkbox" name="sharp"><span>${H("Fall.Sharp")}</span></label>
+    <label class="mta-check"><input type="checkbox" name="impact"><span>${H("Fall.Impact")}</span></label>`,
+  ram: () => `<label>${H("Ram.Speed")} <input type="number" name="speed" value="30" min="10" max="500"></label>`,
+  explosive: () => `<label>${H("Explosive.Type")} <select name="explosive">${opt(EXPLOSIVES, "Explosive", "fragmentation")}</select></label>
+    <label data-tooltip="${H("Explosive.AmountTip")}">${H("Explosive.Amount")} <input type="number" name="amount" value="1" min="1" max="50"></label>
+    <label data-tooltip="${H("Explosive.DiceTip")}">${H("Explosive.Dice")} <input type="number" name="dice" value="0" min="0" max="30"></label>`,
+  suffocation: () => `<label>${H("Suffocation.Turns")} <input type="number" name="turns" value="1" min="1" max="20"></label><label class="mta-check"><input type="checkbox" name="drowning"><span>${H("Suffocation.Drowning")}</span></label>`
 };
 
-/** The Storyteller's hazard window (M20 pp. 435-440): rolls the damage and applies it (with soak) to the targeted or selected tokens. */
+/** Roll a hazard and apply it to the victims (actors), each by the book's own way for it. */
+export async function applyHazard(f, victims, { direct = false } = {}) {
+  const plan = hazardPlan(f);
+  if (!plan || !victims.length) return null;
+  const title = H(`Kind.${f.kind}`);
+  const card = text => ChatMessage.implementation.create({ content: `<div class="mta-card mta-hazard"><h3><i class="fa-solid fa-fire"></i> ${esc(title)}</h3><p>${text}</p><p class="mta-ref"><em>${esc(plan.ref)}</em></p></div>`, flags: { mta20: { kind: "hazard", hazard: f.kind, plan } } });
+  const out = [];
+  if (plan.mode === "pool") {
+    const r = plan.pool > 0 ? await R().rollPool({ title, subtitle: plan.ref, kind: "damage", pool: plan.pool, difficulty: plan.difficulty ?? 6, ignoreOnes: true, parts: [{ label: title, value: plan.pool }], flags: { hazard: f.kind } }) : { successes: 0 };
+    if (plan.dodge) await card(t("MTA20.Combat.Hazard.Explosive.Note", { area: plan.area, dodge: plan.dodge }));
+    for (const v of victims) { if (r.successes > 0) await R().soakAndApply(v, r.successes, plan.type, { soak: plan.soak, source: title, armorHalf: !!plan.armorHalf, direct }); out.push({ name: v.name, levels: r.successes }); }
+    return { plan, out, successes: r.successes };
+  }
+  if (plan.mode === "levels") {
+    await card(t(plan.levels === 1 ? "MTA20.Combat.Hazard.LevelsOne" : "MTA20.Combat.Hazard.LevelsOther", { title: esc(title), n: plan.levels, type: dmgWord(plan.type), note: esc(plan.stun ? H("Shock.Note") : f.kind === "suffocation" ? H("Suffocation.Note") : "") }));
+    for (const v of victims) {
+      await R().soakAndApply(v, plan.levels, plan.type, { soak: false, source: title });
+      if (plan.stun) await v.toggleStatusEffect?.("stun", { active: true });
+      out.push({ name: v.name, levels: plan.levels });
+    }
+    return { plan, out };
+  }
+  // Fire: each victim's Stamina roll at the heat's difficulty; a success is a minor burn and no damage this turn.
+  for (const v of victims) {
+    const st = v.system.attributes?.stamina?.value ?? 1;
+    const r = await R().rollPool({ actor: v, title: t("MTA20.Combat.Hazard.Fire.Roll", { name: v.name }), subtitle: plan.ref, pool: st, difficulty: plan.stamina, parts: [{ label: t("MTA20.Combat.Soak.Stamina"), value: st }], flags: { hazard: "fire" } });
+    const burnt = r.outcome === "success" ? 0 : plan.levels;
+    if (burnt > 0) await R().soakAndApply(v, burnt, "aggravated", { soak: false, source: title });
+    out.push({ name: v.name, levels: burnt, botch: r.outcome === "botch" });
+  }
+  return { plan, out };
+}
+
+/** The Storyteller's hazard window (M20 pp. 437-441, charts pp. 454-455): applied to the targeted or selected tokens. */
 export async function openHazard() {
   if (!game.user.isGM) return ui.notifications.warn(H("GMOnly"));
-  const content = `<form class="mta-roll-form"><label>${H("Field")} <select name="kind">${Object.entries(HAZARDS).map(([k, h]) => `<option value="${k}">${h.label}</option>`).join("")}</select></label>
-    ${Object.entries(HAZARDS).map(([k, h]) => `<div class="mta-form-row" data-hz="${k}" ${k === "fall" ? "" : "hidden"}>${h.fields}</div>`).join("")}
+  const content = `<form class="mta-roll-form"><label>${H("Field")} <select name="kind">${Object.keys(HAZARDS).map(k => `<option value="${k}">${H(`Kind.${k}`)}</option>`).join("")}</select></label>
+    ${Object.entries(HAZARDS).map(([k, h]) => `<div class="mta-form-row" data-hz="${k}" ${k === "fire" ? "" : "hidden"}>${h()}</div>`).join("")}
     <p class="mta-hint">${H("Hint")}</p></form>`;
   const f = await foundry.applications.api.DialogV2.prompt({ window: { title: "MTA20.Combat.Hazard.Title", icon: "fa-solid fa-fire" }, classes: ["mta20", "mta-dialog"], content,
     render: (_e, d) => { const el = d.element; el.querySelector("[name=kind]").addEventListener("change", ev => el.querySelectorAll("[data-hz]").forEach(x => { x.hidden = x.dataset.hz !== ev.target.value; })); },
-    ok: { label: "MTA20.Combat.Hazard.RollApply", icon: "fa-solid fa-dice-d10", callback: (_e, b) => new foundry.applications.ux.FormDataExtended(b.form).object }, rejectClose: false });
+    ok: { label: "MTA20.Combat.Hazard.RollApply", icon: "fa-solid fa-dice-d10", callback: (_e, b) => {
+      const all = new foundry.applications.ux.FormDataExtended(b.form).object;
+      // Only the chosen hazard's fields (the hidden rows share some names).
+      const row = b.form.querySelector(`[data-hz="${all.kind}"]`), out = { kind: all.kind };
+      for (const el of row.querySelectorAll("[name]")) out[el.name] = el.type === "checkbox" ? el.checked : el.value;
+      return out;
+    } }, rejectClose: false });
   if (!f) return;
   let victims = [...game.user.targets].map(t => t.actor).filter(Boolean);
   if (!victims.length) victims = canvas.tokens?.controlled.map(t => t.actor).filter(Boolean) ?? [];
   if (!victims.length) return ui.notifications.warn(H("NoVictims"));
-  let pool = 0, type = "bashing", levels = 0, title = HAZARDS[f.kind].label, note = "";
-  if (f.kind === "fall") { const ft = num(f.feet, 10); pool = Math.min(10, Math.floor(ft / 10)); type = f.sharp ? "aggravated" : ft > 100 ? "lethal" : "bashing"; note = t("MTA20.Combat.Hazard.Fall.Note", { n: ft }); }
-  if (f.kind === "ram") { pool = Math.floor(num(f.speed, 10) / 10); note = t("MTA20.Combat.Hazard.Ram.Note", { n: num(f.speed) }); }
-  if (f.kind === "fire") { levels = num(f.size, 1); type = "aggravated"; note = t("MTA20.Combat.Hazard.Fire.Note", { n: f.heat }); }
-  if (f.kind === "shock") { levels = num(f.volts, 2); type = f.battery ? "bashing" : "lethal"; note = H("Shock.Note"); }
-  if (pool > 0) {
-    const r = await R().rollPool({ title, subtitle: note, kind: "damage", pool, difficulty: 6, ignoreOnes: true, parts: [{ label: title, value: pool }] });
-    levels = r.successes;
-  } else await ChatMessage.implementation.create({ content: `<div class="mta-card"><p>${t(levels === 1 ? "MTA20.Combat.Hazard.LevelsOne" : "MTA20.Combat.Hazard.LevelsOther", { title: esc(title), n: levels, type: dmgWord(type), note: esc(note) })}</p></div>` });
-  if (levels <= 0) return;
-  for (const v of victims) await R().soakAndApply(v, levels, type, { soak: true, source: title });
+  return applyHazard(f, victims);
 }
 
 /* -------------------------------------------- */

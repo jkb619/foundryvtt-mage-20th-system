@@ -60,6 +60,8 @@ export class SetupWizard extends ApplicationV2 {
     super(options);
     this.step = 1;
     this.tier = tierChosen() ? featureTier() : null;
+    // A preset also sets the rules: the book's core rules only, ticked for a new world, left as they are in one that chose before.
+    this.coreRules = !tierChosen();
   }
 
   /** The steps for the chosen tier: Basic has no AI keys step. */
@@ -76,7 +78,8 @@ export class SetupWizard extends ApplicationV2 {
     if (this.step === 1) {
       body = `<h2>${t("MTA20.Setup.Step1.Heading")}</h2>
         <p>${t("MTA20.Setup.Step1.Intro")}</p>
-        ${tierCards(this.tier)}`;
+        ${tierCards(this.tier)}
+        <label class="mta-check" data-tooltip="${esc(t("MTA20.Setup.CoreRulesTip"))}"><input type="checkbox" data-core-rules ${this.coreRules ? "checked" : ""}/><span>${t("MTA20.Setup.CoreRules")}</span></label>`;
       footer = `${notNow}<button type="button" class="mta-btn active" data-action="next" ${this.tier ? "" : "disabled"}>${t("MTA20.Common.Next")} <i class="fa-solid fa-arrow-right"></i></button>`;
     } else if (this.step === 2) {
       const caps = aiCaps();
@@ -129,9 +132,14 @@ export class SetupWizard extends ApplicationV2 {
     }
     if (this.step === 1) {
       if (!this.tier) return;
+      this.coreRules = !!this.element.querySelector("[data-core-rules]")?.checked;
       if (this.tier !== S("featureTier")) {
         await applyTier(this.tier);
         ui.notifications.info(t("MTA20.Setup.Info.TierSet", { tier: tierLabel(this.tier) }));
+      }
+      if (this.coreRules) {
+        const { coreRulesOnly } = await import("../rules/optional-rules.mjs");
+        if (await coreRulesOnly()) ui.notifications.info(t("MTA20.Setup.Info.CoreRules"));
       }
     }
     const steps = this.steps;

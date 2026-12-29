@@ -140,6 +140,7 @@ export const tools = {
   async npc_use_item({ name, item, targets = [], effect = "", heal = false }) {
     const tok = findToken(name); npcOnly(tok, "using items"); notStunned(tok, "using items"); notAborted(tok, "using items");
     const it = pickItem(tok.actor, item);
+    if (it.getFlag?.("mta20", "destroyed")) throw new Error(`${it.name} was destroyed by Paradox and can't be used (M20 Book of Secrets p. 150).`);
     const tgts = list(targets).map(findToken);
     // An item that works only by touch (an injector): next to its target first, if it can get there and still act.
     const touchOn = it.system?.touch ? tgts.find(x => x.id !== tok.id) : null;
@@ -153,7 +154,7 @@ export const tools = {
     }
     const w = it.system;
     if (w.arete > 0 && !["periapt", "matrix", "fetish"].includes(w.kind)) {
-      if (tok.actor.type !== "mage") throw new Error(`${tok.name} isn't a mage: this system lets only mages fire a Wonder's Effect so far.`);
+      // Anyone may fire a Device or Talisman with its own Arete; the Paradox goes on the user's wheel (M20 pp. 651-652).
       const r = await planned(tok.actor, o => castMagick(tok.actor, { wonder: it, ...o, targets: tgts, form: { effect: String(effect ?? "") } }));
       if (!r) throw new Error(`${it.name} wasn't used.`);
       const healed = heal ? await healTargets(r, tgts, w.spheres?.life ?? 0) : null;

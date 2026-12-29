@@ -915,6 +915,50 @@ try {
           return out.join(", ");
         } finally { Bk.BOOKS.override = null; if (made.length) await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
       });
+      await check("Settings: the system's settings grouped by purpose; only the everyday ones until Show advanced settings is ticked, then all of them (nothing removed or changed)", async () => {
+        const L = await import("/systems/mta20/module/settings-layout.mjs");
+        const was = game.settings.get("mta20", "showAdvancedSettings");
+        const sc = game.settings.sheet; await sc.render({ force: true }); await sleep(1500);
+        try {
+          const row = k => sc.element.querySelector(`[name="mta20.${k}"], button[data-key="mta20.${k}"]`)?.closest(".form-group");
+          const shown = k => { const r = row(k); return !!r && getComputedStyle(r).display !== "none"; };
+          if (!was) {
+            must(shown("era") && shown("autoParadox") && row("cameraMarkers") && !shown("cameraMarkers") && !shown("mapMinSquares"), `without the switch: era ${shown("era")}, camera markers ${shown("cameraMarkers")}`);
+            const heads = [...sc.element.querySelectorAll("h3.mta-settings-group")].filter(h => !h.hidden).map(h => h.textContent);
+            must(heads.includes(game.i18n.localize("MTA20.SettingsGroups.rules")) && heads.includes(game.i18n.localize("MTA20.SettingsGroups.start")), `headings: ${heads.join(", ")}`);
+          }
+          const box = sc.element.querySelector('[name="mta20.showAdvancedSettings"]'); must(box, "no Show advanced settings switch");
+          box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); await sleep(300);
+          must(shown("cameraMarkers") && shown("mapMinSquares") && shown("era"), "the switch doesn't show the advanced settings");
+          box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true })); await sleep(300);
+          must(!shown("cameraMarkers") && shown("era"), "unticking doesn't hide them again");
+          // A search finds an advanced setting even with the switch off.
+          const find = sc.element.querySelector("[data-setting-find]");
+          if (find) {
+            find.value = row("mapMinSquares").querySelector("label")?.textContent.trim().slice(0, 14) ?? "map"; find.dispatchEvent(new Event("input", { bubbles: true })); await sleep(300);
+            must(shown("mapMinSquares"), "a search doesn't find an advanced setting");
+            find.value = ""; find.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200);
+          }
+          must(L.EVERYDAY.size <= 16, `${L.EVERYDAY.size} everyday settings`);
+          return `${L.EVERYDAY.size} everyday; the rest behind the switch`;
+        } finally { await sc.close(); }
+      });
+      await check("Start here: five steps (install, make a character, roll, cast, fight), each linked to its help page and named with its video chapter, in the welcome window and the help window", async () => {
+        const Hp = await import("/systems/mta20/module/help/help.mjs");
+        must(Hp.START_HERE.length === 5, "not five steps");
+        const W = (await import("/systems/mta20/module/ai/settings.mjs")).WelcomeApp;
+        const w = new W(); await w.render({ force: true }); await sleep(800);
+        try {
+          const items = [...w.element.querySelectorAll(".mta20-start-here li")];
+          must(items.length === 5 && items.every(li => li.querySelector("[data-mta-help]")) && items.every(li => /Video: .+ at \d+:\d\d/.test(li.textContent)), `welcome: ${items.length} steps`);
+          const pages = items.map(li => li.querySelector("[data-mta-help]").dataset.mtaHelp);
+          must(pages.join() === "setup,builder,rolling,casting,combat", `pages: ${pages}`);
+        } finally { await w.close(); }
+        await Hp.openHelp(null); await sleep(600);
+        const hw = Hp.HelpWindow.instance;
+        try { must(hw?.element?.querySelectorAll(".mta20-start-here li").length === 5, "no Start here in the help window's page list"); } finally { await hw?.close(); }
+        return "5 steps in both";
+      });
       await check("Phone width: the character sheet and the Cast Magick dialog at 400px stack to one column, no sideways scrolling, 44px dots (and at full width they don't)", async () => {
         const sheet = mage.sheet; await sheet.render({ force: true, position: { width: 860, height: 820 } }); await sleep(900);
         const cols = el => getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
@@ -2367,6 +2411,118 @@ try {
             if (made.length) await npc.deleteEmbeddedDocuments("Item", made.map(i => i.id));
           }
         });
+        await check("Primium: a bearer's dice roll by themselves (no action) at difficulty 7 against an Effect on them, take successes away, and make it fizzle below what it needed; the sheet warns a non-Technocrat (M20 pp. 545, 659)", async () => {
+          const g = canvas.grid.size, dm = canvas.dimensions;
+          const [agent] = await Actor.implementation.createDocuments([{ name: "Smoke Test HIT Mark", type: "mortal" }]);
+          let toks = [];
+          try {
+            const [plate] = await agent.createEmbeddedDocuments("Item", [{ name: "Smoke Primium plating", type: "armor", system: { rating: 2, primium: 3, equipped: true } }]);
+            toks = await place([mage, dm.sceneX, dm.sceneY + 4 * g], [agent, dm.sceneX + 2 * g, dm.sceneY + 4 * g]);
+            const at = toks.find(t => t.actorId === agent.id);
+            const cast = async faces => {
+              const n = game.messages.size; dice(faces); const p = go(R.castMagick(mage, { targets: [at] })); const d = await dialog(/Cast Magick/);
+              set(d, "sphere.forces", 2); submit(d); await p; await sleep(800);
+              const m = game.messages.contents.slice(n).find(x => x.flags.mta20?.kind === "magick");
+              return { m, txt: (m?.content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), primium: game.messages.contents.slice(n).find(x => x.flags.mta20?.primium) };
+            };
+            // 3 successes cast (2 needed on another); Primium 3 dice at 7 roll 9, 4, 4: 1 taken away, 2 left (it holds).
+            const a = await cast([9, 9, 9, 9, 4, 4]);
+            must(a.primium && a.primium.rolls?.[0]?.dice?.[0]?.number === 3 && /Primium on Smoke Test HIT Mark/.test(a.txt) && /1 of the Effect's successes taken away, 2 left/.test(a.txt), `Primium line: ${a.txt.match(/Primium on[^.]*\./)?.[0]}`);
+            // All three cancel: nothing left of the 1 needed: it fizzles.
+            const b = await cast([9, 9, 9, 9, 9, 9]);
+            must(/the Effect fizzles/.test(b.txt), `no fizzle: ${b.txt.match(/Primium on[^:]*:[^.]*\./)?.[0]}`);
+            // The item sheet: Primium on a non-Technocrat's item warns (it isn't stopped).
+            await plate.sheet.render({ force: true }); await sleep(700);
+            must(/only for a Technocrat in good standing/.test(plate.sheet.element.textContent), "no Technocrat warning on the item sheet"); await plate.sheet.close();
+            return "3 dice: 1 taken away, holds; all 3: fizzles; warned";
+          } finally { await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300); await agent.delete(); }
+        });
+        await check("Devices: a mortal operative fires a vulgar Device (its own Arete) and the Paradox goes on their wheel; a Silent Wonder makes none unless a Sleeper witnesses it (M20 pp. 651-652)", async () => {
+          const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+          const g = canvas.grid.size, dm = canvas.dimensions;
+          const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative", type: "mortal" }]);
+          let toks = [];
+          const auto0 = game.settings.get("mta20", "autoParadox");
+          const Bk = await import("/systems/mta20/module/rules/books.mjs");
+          try {
+            Bk.BOOKS.override = new Set();   // the core book's rule (without M20 Book of Secrets): the user takes it
+            await game.settings.set("mta20", "autoParadox", true);
+            await op.createEmbeddedDocuments("Item", [{ name: "Smoke Shock Baton", type: "wonder", system: { kind: "device", technocratic: true, rating: 2, arete: 3, spheres: { forces: 2 }, vulgar: true } },
+              { name: "Smoke Quiet Lens", type: "wonder", system: { kind: "device", technocratic: true, rating: 2, arete: 3, spheres: { forces: 2 }, vulgar: true, silent: true } }]);
+            toks = await place([op, dm.sceneX, dm.sceneY + 5 * g], [mage, dm.sceneX + 3 * g, dm.sceneY + 5 * g]);
+            const ot = toks.find(t => t.actorId === op.id), mt = toks.find(t => t.actorId === mage.id), oa = ot.actor;   // (the token's own actor: its wheel)
+            // The co-GM fires it for the NPC (no "isn't a mage" refusal any more): vulgar, unwitnessed: 1 Paradox on the operative.
+            dice([9, 9, 9]); await B.TOOLS.npc_use_item({ name: ot.name, item: "Smoke Shock Baton", targets: [mt.name] }); await sleep(600);
+            must(oa.system.wheel.paradox === 1, `the operative's Paradox: ${oa.system.wheel.paradox}`);
+            // A Silent Wonder, unwitnessed: no Paradox.
+            dice([9, 9, 9]); await B.TOOLS.npc_use_item({ name: ot.name, item: "Smoke Quiet Lens", targets: [mt.name] }); await sleep(600);
+            must(oa.system.wheel.paradox === 1, `a Silent Wonder made Paradox unwitnessed: ${oa.system.wheel.paradox}`);
+            // The same Silent Wonder seen by a Sleeper (the Cast window's witnessed style): its Paradox after all (1 for a vulgar success, M20 p. 546).
+            dice([9, 9, 9]); const p = go(R.castMagick(oa, { wonder: oa.items.getName("Smoke Quiet Lens") })); const d = await dialog(/Cast Magick/);
+            const w = d.element.querySelector("[name=style][value=witnessed]"); w.checked = true; w.dispatchEvent(new Event("change", { bubbles: true })); submit(d); await p; await sleep(600);
+            must(oa.system.wheel.paradox === 2, `a Silent Wonder witnessed: ${oa.system.wheel.paradox}`);
+            // The sheet shows the operative's Paradox.
+            await oa.sheet.render({ force: true }); await sleep(800);
+            must(oa.sheet.element.querySelector('[name="system.wheel.paradox"]')?.value === "2", "the mortal's sheet has no Paradox"); await oa.sheet.close();
+            return "vulgar 1; silent unwitnessed 0, witnessed 1; on the sheet";
+          } finally { Bk.BOOKS.override = null; await game.settings.set("mta20", "autoParadox", auto0); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300); await op.delete(); }
+        });
+        await check("Devices with M20 Book of Secrets (p. 150): an unAwakened user's Paradox goes into the Wonder, up to its Quintessence, then it backlashes and is destroyed; a mage chooses before use (the Wonder, or herself)", async () => {
+          const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs"), Bk = await import("/systems/mta20/module/rules/books.mjs");
+          const g = canvas.grid.size, dm = canvas.dimensions;
+          const [op] = await Actor.implementation.createDocuments([{ name: "Smoke Test Operative BoS", type: "mortal", prototypeToken: { actorLink: true } }]);
+          let toks = [];
+          const auto0 = game.settings.get("mta20", "autoParadox"), px0 = mage.system.wheel.paradox;
+          try {
+            Bk.BOOKS.override = new Set(["Book of Secrets"]);
+            await game.settings.set("mta20", "autoParadox", true);
+            const [dev] = await op.createEmbeddedDocuments("Item", [{ name: "Smoke Arc Gun", type: "wonder", system: { kind: "device", technocratic: true, rating: 2, arete: 3, spheres: { forces: 2 }, vulgar: true, quintessence: { value: 1, max: 1 } } }]);
+            toks = await place([op, dm.sceneX, dm.sceneY + 6 * g], [mage, dm.sceneX + 3 * g, dm.sceneY + 6 * g]);
+            const ot = toks.find(t => t.actorId === op.id), mt = toks.find(t => t.actorId === mage.id);
+            dice([9, 9, 9]); await B.TOOLS.npc_use_item({ name: ot.name, item: "Smoke Arc Gun", targets: [mt.name] }); await sleep(600);
+            must(op.system.wheel.paradox === 0 && dev.getFlag("mta20", "paradox") === 1 && !dev.getFlag("mta20", "destroyed"), `first use: wheel ${op.system.wheel.paradox}, Wonder ${dev.getFlag("mta20", "paradox")}`);
+            dice([9, 9, 9]); await B.TOOLS.npc_use_item({ name: ot.name, item: "Smoke Arc Gun", targets: [mt.name] }); await sleep(600);
+            must(dev.getFlag("mta20", "destroyed") && /backlashes and is destroyed/.test(game.messages.contents.at(-1)?.content ?? game.messages.contents.slice(-3).map(m => m.content).join("")), "past its Quintessence it wasn't destroyed");
+            let refused = ""; try { await B.TOOLS.npc_use_item({ name: ot.name, item: "Smoke Arc Gun", targets: [mt.name] }); } catch (e) { refused = e.message; }
+            must(/destroyed by Paradox/.test(refused), `a destroyed Wonder wasn't refused: ${refused}`);
+            // A mage: the Cast window asks; "I take it myself" puts it on her wheel, and the choice is remembered.
+            const [mdev] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Mage Lantern", type: "wonder", system: { kind: "talisman", rating: 2, arete: 3, spheres: { forces: 2 }, vulgar: true, quintessence: { value: 3, max: 3 } } }]);
+            try {
+              dice([9, 9, 9]); const p = go(R.castMagick(mage, { wonder: mdev })); const d = await dialog(/Cast Magick/);
+              const self = d.element.querySelector("[name=absorb][value=self]"); must(self, "the Cast window doesn't ask who takes the Paradox");
+              self.checked = true; submit(d); await p; await sleep(600);
+              must(mage.system.wheel.paradox === px0 + 1 && !(mdev.getFlag("mta20", "paradox") > 0) && mdev.getFlag("mta20", "absorbChoice") === "self", `mage took it: ${mage.system.wheel.paradox - px0}, Wonder ${mdev.getFlag("mta20", "paradox")}`);
+            } finally { await mage.update({ "system.wheel.paradox": px0 }); await mdev.delete(); }
+            return `absorbed 1/1, then destroyed${refused ? " and refused" : ""}; a mage's own choice`;
+          } finally { Bk.BOOKS.override = null; await game.settings.set("mta20", "autoParadox", auto0); await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id)); await sleep(300); await op.delete(); }
+        });
+        await check("Hazards by the book: the window lists fire, electrocution, a fall, ramming, an explosion and suffocation; fire is a Stamina roll each; a fall's armour counts half; electrocution and suffocation aren't soaked (M20 pp. 437-441, 454-455)", async () => {
+          const HZ = await import("/systems/mta20/module/dice/combat-extras.mjs");
+          const [v] = await Actor.implementation.createDocuments([{ name: "Smoke Test Bystander", type: "mortal", system: { attributes: { stamina: { value: 2 } } } }]);
+          try {
+            await v.createEmbeddedDocuments("Item", [{ name: "Smoke vest", type: "armor", system: { rating: 2, soaks: "lethal", equipped: true } }]);
+            const p0 = HZ.openHazard(); let d = null; for (let i = 0; i < 40 && !d; i++) { await sleep(100); d = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.("[data-hz]")); }
+            must(d && d.element.querySelectorAll("select[name=kind] option").length === 6, "the Hazard window doesn't list the six hazards"); await d.close(); await p0;
+            const filled = () => v.system.health.filled;
+            // Fire: Stamina 2 at the campfire's 5; 9s: a minor burn, nothing taken. 2s: the bonfire's 2 aggravated.
+            dice([9, 9]); await HZ.applyHazard({ kind: "fire", size: "bonfire", heat: "campfire" }, [v], { direct: true }); await sleep(300);
+            must(filled() === 0, `fire after a good Stamina roll: ${filled()}`);
+            dice([2, 2]); await HZ.applyHazard({ kind: "fire", size: "bonfire", heat: "campfire" }, [v], { direct: true }); await sleep(300);
+            must(v.system.health.aggravated === 2, `fire after a failed roll: ${v.system.health.aggravated} aggravated`);
+            await v.update({ "system.health.aggravated": 0 });
+            // A fall of 35 feet: 3 dice of bashing; the vest counts 1 of its 2 (half, rounded down): soak 2 + 1.
+            const n = game.messages.size; dice([9, 9, 9, 2, 2, 2]); await HZ.applyHazard({ kind: "fall", feet: 35 }, [v], { direct: true }); await sleep(400);
+            const soak = game.messages.contents.slice(n).find(m => m.flags.mta20?.kind === "soak" || /Soak/.test(m.flavor ?? "") || /half for a fall/.test(m.content));
+            must(soak && /half for a fall/.test(soak.content) && soak.rolls?.[0]?.dice?.[0]?.number === 3, `fall soak: ${soak?.rolls?.[0]?.dice?.[0]?.number} dice, ${/half for a fall/.test(soak?.content ?? "")}`);
+            await v.update({ "system.health.bashing": 0, "system.health.lethal": 0 });
+            // Electrocution, minor: 2 lethal, no soak, stunned. Suffocation, 2 turns: 2 bashing, no soak.
+            await HZ.applyHazard({ kind: "shock", source: "minor" }, [v], { direct: true }); await sleep(300);
+            must(v.system.health.lethal === 2 && v.statuses.has("stun"), `electrocution: ${v.system.health.lethal} lethal, stunned ${v.statuses.has("stun")}`);
+            await HZ.applyHazard({ kind: "suffocation", turns: 2 }, [v], { direct: true }); await sleep(300);
+            must(v.system.health.bashing === 2, `suffocation: ${v.system.health.bashing} bashing`);
+            return "six hazards; fire by Stamina; fall armour half; shock and suffocation unsoaked";
+          } finally { await v.delete(); }
+        });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;
           try {
@@ -3184,6 +3340,31 @@ try {
         }
       });
 
+      await check("Presets: picking a tier in the setup wizard with \"The book's core rules only\" ticked turns every optional rule off; unticked leaves them (nothing else changes)", async () => {
+        const SW = await import("/systems/mta20/module/apps/setup-wizard.mjs"), OR = await import("/systems/mta20/module/rules/optional-rules.mjs");
+        const keys = ["featureTier", "sttEnabled", "aiAutoHandouts", "aiVoiceAuto", "lastTier", "optionalRules", "dividingSuccesses"];
+        const kept = Object.fromEntries(keys.map(k => [k, foundry.utils.deepClone(game.settings.get("mta20", k))]));
+        let w;
+        try {
+          const step = async (tier, ticked) => {
+            await game.settings.set("mta20", "optionalRules", { archmastery: true }); await game.settings.set("mta20", "dividingSuccesses", true);
+            w = new SW.SetupWizard(); await w.render({ force: true }); await sleep(600);
+            w.element.querySelector(`[data-action="pick"][data-tier="${tier}"]`).click(); await sleep(400);
+            const box = w.element.querySelector("[data-core-rules]"); must(box, "no core-rules box in the wizard"); box.checked = ticked;
+            w.element.querySelector('[data-action="next"]').click(); await sleep(900);
+            await w.close(); w = null;
+            return [OR.ruleOn("archmastery"), OR.ruleOn("dividing-successes")];
+          };
+          const off = await step("basic", true);
+          must(!off[0] && !off[1], `core rules only left rules on: ${off}`);
+          const kept2 = await step("basic", false);
+          must(kept2[0] && kept2[1], `unticked turned rules off: ${kept2}`);
+          return "ticked: all off; unticked: kept";
+        } finally {
+          if (w) await w.close();
+          for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
+        }
+      });
       await check("Setup wizard: opens on a world with no tier, steps through (Basic skips the keys), works detached, and doesn't come back after Not now; Setup… in the hub still opens it", async () => {
         const T = await import("/systems/mta20/module/tiers.mjs");
         const W = await import("/systems/mta20/module/apps/setup-wizard.mjs");

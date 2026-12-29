@@ -390,18 +390,26 @@ function sphereTip(k, rating, label) {
  * @param {object} [opts]  {rote: Item, extended: {target, total, rolls}}
  */
 export async function castMagick(actor, opts = {}) {
-  if (actor.type !== "mage") return ui.notifications.warn(t("MTA20.Cast.Warn.NotMage"));
+  // Anyone may fire a Device or Talisman with its own Arete (M20 pp. 651-652: consors, extraordinary citizens); only a mage casts with their own.
+  if (actor.type !== "mage" && !opts.wonder) return ui.notifications.warn(t("MTA20.Cast.Warn.NotMage"));
   if (!opts.direct && Turn.isDesperate(actor)) return ui.notifications.warn(t("MTA20.Cast.Warn.Desperate"));
   if (Turn.abortedThisRound(actor)) ui.notifications.warn(t("MTA20.Turn.Abort.AlreadyUsed", { name: actor.name }));
   // Extended rituals take many turns, so they never share a turn's split pool.
   const toTray = !opts.extended && queued(actor, opts);
-  const s = actor.system;
+  // A non-mage firing a Wonder: no Spheres or Arete of their own; the Paradox goes on their own wheel.
+  const s = actor.type === "mage" ? actor.system : Object.assign(Object.create(actor.system), { spheres: Object.fromEntries(MTA.spheres.map(k => [k, { value: 0, spec: "" }])),
+    arete: 0, effectiveArete: 0, technocratic: false, wheel: actor.system.wheel ?? { quintessence: 0, paradox: 0, permanent: 0 } });
   const rote = opts.rote ?? null;
   // A Talisman or Device casts with its own Arete; the user takes the Paradox (M20 p. 652).
   const wonder = opts.wonder ?? null;
   // Targets: the user's, or given (the co-GM casting for an NPC: token documents).
   const targetDocs = () => opts.targets ?? [...game.user.targets].map(x => x.document);
   if (wonder) opts.preset = { ...(opts.preset ?? {}), spheres: wonder.system.spheres, style: wonder.system.vulgar ? "vulgar" : "coincidental", title: wonder.name };
+  // A Wonder burnt out by Paradox (M20 Book of Secrets p. 150) can't be used.
+  if (wonder?.getFlag("mta20", "destroyed")) return ui.notifications.warn(t("MTA20.Cast.Absorb.Destroyed", { name: wonder.name }));
+  // With M20 Book of Secrets (p. 150), a Wonder can soak up its own Paradox: a mage chooses before use, an unAwakened user can't
+  // (it always goes into the Wonder). Without the book, the user takes it (M20 p. 652).
+  const absorbRule = !!wonder && await (await import("../rules/books.mjs")).hasBookOfSecrets();
   const avatar = actor.items.find(i => i.type === "background" && /^avatar|^genius/i.test(i.name))?.system.value ?? 0;
   const spheres = MTA.spheres.map(k => ({
     key: k, label: actor.sphereLabel(k), rating: s.spheres[k].value,
@@ -461,6 +469,8 @@ export async function castMagick(actor, opts = {}) {
     // Low permanent Willpower limits the Spheres as well as the dice (M20 p. 329); a Wonder casts with its own Arete.
     wpLimit, wpLimited: wpLimit != null, areteFull: s.arete, areteName: areteWord,
     quintessence: s.wheel.quintessence, avatar, willpowerLeft: s.willpower.value,
+    absorbAsk: absorbRule && actor.type === "mage", absorbOn: (wonder?.getFlag("mta20", "absorbChoice") ?? "absorb") === "absorb",
+    absorbHeld: wonder ? `${wonder.getFlag("mta20", "paradox") ?? 0}/${wonder.system.quintessence?.max ?? 0}` : "",
     extended: opts.extended ?? null, effect: opts.effect ?? "", toTray,
     divide: !opts.extended && setting("dividingSuccesses"), divDurations: divDurations(),
     needs: { feats: MTA.magickFeats, ranges: MTA.correspondenceRanges, teleport: MTA.teleportDestinations, time: MTA.timeSpans,
@@ -654,6 +664,8 @@ export async function castMagick(actor, opts = {}) {
 
   // Paradox
   let gained = paradoxGained({ style: form.style, highest: c.highest, outcome: r.outcome });
+  // A Silent Wonder makes no Paradox unless a Sleeper sees the impossible (M20 p. 652): only a witnessed casting counts.
+  if (wonder?.system.silent && form.style !== "witnessed") gained = 0;
   // Going back in time stacks the Paradox (M20 p. 522).
   const basePx = gained;
   if (gained > 0 && c.back.times > 1) gained *= c.back.times;
@@ -675,6 +687,21 @@ export async function castMagick(actor, opts = {}) {
   if (c.q) lines.push(`<li>${t("MTA20.Cast.Card.QuintessenceSpent", { n: c.q })}</li>`);
   if (r.willpower) lines.push(`<li>${t("MTA20.Cast.Card.WillpowerSpent")}</li>`);
   if (resonanceDots) lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Card.ResonanceOne", { n: resonanceDots })}</li>`);
+  // Book of Secrets p. 150: the Wonder takes it (an unAwakened user's always; a mage's when chosen), up to its Quintessence;
+  // past that, a backlash, and it usually destroys itself.
+  const absorbed = absorbRule && gained > 0 && (actor.type !== "mage" || (opts.form ? true : form.absorb !== "self"));
+  if (absorbRule && actor.type === "mage" && !opts.form) await wonder.setFlag("mta20", "absorbChoice", form.absorb === "self" ? "self" : "absorb");
+  if (absorbed) {
+    const held = (wonder.getFlag("mta20", "paradox") ?? 0) + gained, cap = wonder.system.quintessence?.max ?? 0;
+    if (held > cap) {
+      await wonder.update({ "flags.mta20.paradox": held, "flags.mta20.destroyed": true });
+      lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Absorb.Backlash", { name: foundry.utils.escapeHTML(wonder.name), n: held, cap })}</li>`);
+    } else {
+      await wonder.setFlag("mta20", "paradox", held);
+      lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Absorb.Held", { name: foundry.utils.escapeHTML(wonder.name), gained, n: held, cap })}</li>`);
+    }
+    gained = 0;
+  }
   if (gained > 0) {
     const auto = setting("autoParadox");
     if (auto) await actor.addParadox(gained);
@@ -730,10 +757,25 @@ export async function castMagick(actor, opts = {}) {
   }
   if (roteItem?.system.successes) lines.push(`<li class="mta-note">${t("MTA20.Cast.SuccessesLine", { text: roteItem.system.successes })}</li>`);
   else if (!roteItem && picked?.successes) lines.push(`<li class="mta-note">${t("MTA20.Cast.SuccessesLine", { text: foundry.utils.escapeHTML(picked.successes) })}</li>`);
+  // Primium on a target: innate countermagick, rolled by itself with no action (M20 pp. 545, 659); each success takes one of
+  // the Effect's away, and below what it needed it fizzles. With one target the buttons below count only what got through.
+  let rs = r.successes;
+  if (!ext && r.outcome === "success" && r.successes > 0) {
+    const { rollPrimium } = await import("./primium.mjs");
+    const docs = targetDocs(), need0 = c.div?.needed ?? c.need?.n ?? 1;
+    for (const d of docs) {
+      const tgt = d.actor ?? d; if (!tgt?.items) continue;
+      const p = await rollPrimium(tgt, { successes: r.successes, needed: need0, title });
+      if (!p) continue;
+      lines.push(`<li class="${p.fizzles ? "mta-good" : "mta-paradox"}">${t(p.fizzles ? "MTA20.Primium.CardFizzles" : "MTA20.Primium.Card", { name: foundry.utils.escapeHTML(tgt.name), dice: p.dice, n: p.cancelled, left: p.left, needed: need0 })}</li>`);
+      lines.push(`<li class="mta-note">${t("MTA20.Primium.Welcome")}</li>`);
+      if (docs.length === 1) rs = p.left;
+    }
+  }
   // A target holding countermagick in reserve can roll it against this Effect; each success cancels one of the Effect's.
   const targets = targetDocs().map(t => t.uuid);
   // The successes the Effect needed (the card's "Needed" line): short of them it does no damage or healing by default.
-  const neededN = c.div?.needed ?? c.need?.n ?? 1, metNeed = r.successes >= neededN;
+  const neededN = c.div?.needed ?? c.need?.n ?? 1, metNeed = rs >= neededN;
   // Can this Effect do aggravated damage at all (M20 p. 543, Spheres and Damage; summarised on p. 504)? Any Sphere charged with Prime 2 and a point
   // of Quintessence; fire or electrical Forces (or "aggravated" in what it says it does: the rote's text or the effect
   // typed in); a vulgar Effect based on Entropy, Life or Prime (its highest Sphere); Entropy from Rank 4. Otherwise
@@ -743,24 +785,24 @@ export async function castMagick(actor, opts = {}) {
   const based = k => lvOf(k) > 0 && lvOf(k) === c.highest;
   const aggr = /\b(fire|flame|burn|lightning|electric|aggravated)/i.test(aggrText) || (lvOf("prime") >= 2 && (c.q ?? 0) >= 1) || lvOf("entropy") >= 4
     || (form.style !== "coincidental" && ["entropy", "life", "prime"].some(based)) ? 1 : 0;
-  if (!ext && r.outcome === "success" && r.successes > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
-    { attack: r.message.id, actor: actor.uuid, successes: r.successes, needed: neededN, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
+  if (!ext && r.outcome === "success" && rs > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
+    { attack: r.message.id, actor: actor.uuid, successes: rs, needed: neededN, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
       // What the damage button needs, so the countered card can offer damage from the successes left.
       ...(!c.div ? { dmg: 1, aggr, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
   // Resisting a Mind Effect with Willpower (M20 p. 544): mages and Night-Folk free, Sleepers pay a point.
-  if (!ext && r.outcome === "success" && r.successes > 0 && targets.length && c.lv[MTA.spheres.indexOf("mind")] > 0)
+  if (!ext && r.outcome === "success" && rs > 0 && targets.length && c.lv[MTA.spheres.indexOf("mind")] > 0)
     for (const uuid of targets) { const d = fromUuidSync(uuid); buttons.push({ action: "resistMind", label: t("MTA20.Cast.Resist.Button", { name: d?.name ?? t("MTA20.Cast.Resist.Target") }), icon: "fa-solid fa-brain", cls: "mta-defend",
-      tooltip: t("MTA20.Cast.Resist.ButtonTip"), data: { target: uuid, attack: r.message.id, actor: actor.uuid, successes: r.successes, label: title } }); }
+      tooltip: t("MTA20.Cast.Resist.ButtonTip"), data: { target: uuid, attack: r.message.id, actor: actor.uuid, successes: rs, label: title } }); }
   // Damage from the successes (M20 pp. 502-504, 543), when Dividing Successes isn't in use.
   // Forces adds a success to damage (M20 p. 504): one rolled success with Forces already does 2 levels.
-  if (!ext && !c.div && r.outcome === "success" && metNeed && r.successes + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
+  if (!ext && !c.div && r.outcome === "success" && metNeed && rs + (c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0) >= 2) buttons.push({ action: "magickDamage", label: t("MTA20.Cast.Card.DamageButton"), icon: "fa-solid fa-burst",
     tooltip: t("MTA20.Cast.Card.DamageTip"),
-    data: { actor: actor.uuid, successes: r.successes, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
+    data: { actor: actor.uuid, successes: rs, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0,
       vulgar: form.style !== "coincidental" ? 1 : 0, aggr, targets: targets.join(","), label: title } });
   // Healing from the successes (M20 p. 434, the Base Damage or Duration chart's note): Life heals by the Damage column, so
   // 2 successes heal 2, 3 heal 6, 4 heal 8... (another's body needs Life 3).
-  if (!ext && r.outcome === "success" && metNeed && r.successes >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
-    tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: r.successes, targets: targets.join(","), label: title } });
+  if (!ext && r.outcome === "success" && metNeed && rs >= 2 && c.lv[MTA.spheres.indexOf("life")] >= 2) buttons.push({ action: "magickHeal", label: t("MTA20.Cast.Card.HealButton"), icon: "fa-solid fa-heart-pulse",
+    tooltip: t("MTA20.Cast.Card.HealTip"), data: { actor: actor.uuid, successes: rs, targets: targets.join(","), label: title } });
   // Try again at +1 (M20 pp. 391, 537).
   if (!ext && r.outcome === "failure") buttons.push({ action: "recast", label: t("MTA20.Cast.Card.TryAgain"), icon: "fa-solid fa-arrow-rotate-right",
     tooltip: t("MTA20.Cast.Card.TryAgainTip"), data: roteItem ? { actor: actor.uuid, rote: roteItem.id, retry: (opts.retry ?? 0) + 1 } : { actor: actor.uuid, imp: improvId ?? "", retry: (opts.retry ?? 0) + 1 } });

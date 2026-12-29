@@ -6996,40 +6996,19 @@
       },
       "Hazard": {
         "Fall": {
-          "Label": "Caída",
           "Height": "Altura (pies)",
-          "Sharp": "Sobre algo afilado (agravado)",
-          "Note": "{n} pies; la armadura cuenta la mitad (M20 p. 439)"
+          "Sharp": "Sobre algo afilado (agravado)"
         },
         "Fire": {
-          "Label": "Fuego",
           "Size": "Tamaño",
-          "Torch": "Antorcha, parte del cuerpo (1 nivel)",
-          "Bonfire": "Hoguera, medio cuerpo (2)",
-          "Inferno": "Infierno, todo el cuerpo (3)",
-          "Heat": "Calor (dificultad de la tirada de Resistencia)",
-          "Candle": "Vela (3)",
-          "Campfire": "Fogata (5)",
-          "Bunsen": "Mechero Bunsen (7)",
-          "Electrical": "Fuego eléctrico (8)",
-          "Chemical": "Fuego químico (9)",
-          "Lava": "Lava fundida (10)",
-          "Note": "Tirada de Resistencia a dificultad {n} para sufrir solo una quemadura leve este turno (M20 p. 436)"
+          "Heat": "Calor (dificultad de la tirada de Resistencia)"
         },
         "Shock": {
-          "Label": "Electricidad",
           "Source": "Fuente",
-          "Minor": "Leve: enchufe de pared (2 niveles)",
-          "Major": "Grave: valla de seguridad (4)",
-          "Severe": "Muy grave: caja de conexiones (6)",
-          "Fatal": "Mortal: raíl del metro (8)",
-          "Battery": "Pila pequeña (contundente)",
           "Note": "Aturdido un turno por nivel recibido; soltarse es una tirada de Fuerza a 9 (M20 p. 438)"
         },
         "Ram": {
-          "Label": "Embestida o aterrizaje brusco",
-          "Speed": "Velocidad (pies por turno)",
-          "Note": "{n} pies por turno (M20 p. 439)"
+          "Speed": "Velocidad (pies por turno)"
         },
         "GMOnly": "Los peligros son cosa del Narrador.",
         "Field": "Peligro",
@@ -7037,8 +7016,8 @@
         "Title": "Peligro",
         "RollApply": "Tirar y aplicar",
         "NoVictims": "Marca como objetivo o selecciona a las víctimas.",
-        "LevelsOne": "<b>{title}:</b> {n} nivel {type} este turno. {note}.",
-        "LevelsOther": "<b>{title}:</b> {n} niveles {type} este turno. {note}."
+        "LevelsOne": "<b>{title}:</b> {n} nivel {type} este turno. {note}",
+        "LevelsOther": "<b>{title}:</b> {n} niveles {type} este turno. {note}"
       },
       "GroupDamage": {
         "GMOnly": "Solo el Narrador puede infligir daño de esta forma.",

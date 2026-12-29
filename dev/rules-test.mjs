@@ -1920,3 +1920,45 @@ test("Chantry: the rules text, the sheet's strings and the help page are in plac
   assert.equal(HelpP.CLASS_PAGES.ChantrySheet, "chantry");
   assert.ok(HelpP.PAGES.chantry && !HelpP.PAGES.chantry.gm && !HelpP.PAGES.chantry.tier, "the Chantry page is for players too, at any tier");
 });
+
+/* ---------------- Environmental hazards (M20 pp. 437-441; charts pp. 454-455) ---------------- */
+const HZ = await import("../module/dice/combat-extras.mjs");
+test("Hazards: fire is 1/2/3 aggravated levels by size, resisted by Stamina at the heat's difficulty 3/5/7/8/9/10; flame-resistant protection halves it (M20 pp. 437, 454)", () => {
+  assert.deepEqual(HZ.FIRE_SIZE, { torch: 1, bonfire: 2, inferno: 3 });
+  assert.deepEqual(HZ.FIRE_HEAT, { candle: 3, campfire: 5, bunsen: 7, electrical: 8, chemical: 9, lava: 10 });
+  const p = HZ.hazardPlan({ kind: "fire", size: "inferno", heat: "chemical" });
+  assert.deepEqual([p.mode, p.levels, p.type, p.stamina, p.soak], ["stamina", 3, "aggravated", 9, false]);
+  assert.equal(HZ.hazardPlan({ kind: "fire", size: "bonfire", heat: "campfire", resistant: true }).levels, 1);
+});
+test("Hazards: electrocution is 2/4/6/8 levels suffered (no soak), with a stun; bashing from a battery unit, lethal from mains (M20 pp. 438-439, 454)", () => {
+  assert.deepEqual(HZ.SHOCK, { minor: 2, major: 4, severe: 6, fatal: 8 });
+  const p = HZ.hazardPlan({ kind: "shock", source: "severe" });
+  assert.deepEqual([p.mode, p.levels, p.type, p.soak, p.stun], ["levels", 6, "lethal", false, true]);
+  // A small battery-powered unit (a Taser, a car battery) does bashing; an unlimited source lethal (p. 438).
+  assert.equal(HZ.hazardPlan({ kind: "shock", source: "minor", power: "battery" }).type, "bashing");
+});
+test("Hazards: a fall is 1 die of bashing per full 10 feet, lethal past 100, 10 dice at most, aggravated onto something sharp, armour half unless made for impact (M20 p. 440)", () => {
+  const f = o => HZ.hazardPlan({ kind: "fall", ...o });
+  assert.deepEqual([f({ feet: 35 }).pool, f({ feet: 35 }).type, f({ feet: 35 }).armorHalf], [3, "bashing", true]);
+  assert.deepEqual([f({ feet: 100 }).pool, f({ feet: 100 }).type], [10, "bashing"]);
+  assert.deepEqual([f({ feet: 250 }).pool, f({ feet: 250 }).type], [10, "lethal"]);
+  assert.equal(f({ feet: 40, sharp: true }).type, "aggravated");
+  assert.equal(f({ feet: 40, impact: true }).armorHalf, false);
+  assert.equal(HZ.hazardPlan({ kind: "ram", speed: 40 }).pool, 4, "ramming: 1 die per 10 feet of speed");
+});
+test("Hazards: explosives from the chart: Blast Power, lethal unless noted (concussion bashing; Molotov, gasoline, gas tank aggravated); a ball of fire rolls at 4 (M20 pp. 438, 455)", () => {
+  const e = o => HZ.hazardPlan({ kind: "explosive", ...o });
+  assert.deepEqual([e({ explosive: "fragmentation" }).pool, e({ explosive: "fragmentation" }).type, e({ explosive: "fragmentation" }).dodge], [12, "lethal", 6]);
+  assert.equal(e({ explosive: "concussion" }).type, "bashing");
+  assert.deepEqual([e({ explosive: "molotov" }).pool, e({ explosive: "molotov" }).type], [8, "aggravated"]);
+  assert.equal(e({ explosive: "dynamite", amount: 2 }).pool, 12, "6 dice a stick");
+  assert.equal(e({ explosive: "ied", dice: 12 }).pool, 12); assert.equal(e({ explosive: "ied", dice: 40 }).pool, 15, "capped at the chart's range");
+  assert.equal(e({ explosive: "truckbomb" }).pool, 30);
+  // The damage roll: difficulty 6 for a concussion blast, 4 for a ball of fire (p. 438).
+  assert.deepEqual([e({ explosive: "fragmentation" }).difficulty, e({ explosive: "molotov" }).difficulty, e({ explosive: "gastank" }).difficulty, e({ explosive: "gasoline" }).difficulty], [6, 4, 4, 4]);
+});
+test("Hazards: suffocation is 1 level a turn, automatic and unsoaked; bashing, or lethal for drowning (M20 p. 441)", () => {
+  const p = HZ.hazardPlan({ kind: "suffocation", turns: 3 });
+  assert.deepEqual([p.mode, p.levels, p.type, p.soak], ["levels", 3, "bashing", false]);
+  assert.equal(HZ.hazardPlan({ kind: "suffocation", turns: 1, drowning: true }).type, "lethal");
+});

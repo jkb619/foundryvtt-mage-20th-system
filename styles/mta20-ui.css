@@ -416,3 +416,16 @@ body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-hea
 .mta20 .mta-item-bonuses .mta-bonus-row select:first-child { flex: 1 1 100%; min-width: 0; }
 .mta20 .mta-item-bonuses .mta-bonus-row select:not(:first-child) { flex: 1 1 6em; min-width: 0; }
 .mta20 .mta-item-bonuses .mta-bonus-row input[type=number] { width: 4em; flex: 0 0 auto; }
+
+/* Foundry's settings window: the system's settings grouped by purpose; the advanced ones hidden until the switch is on. */
+.mta-adv-hidden { display: none !important; }
+/* A search finds advanced settings too (the rows it doesn't match it hides itself). */
+.mta20-searching .mta-adv-hidden:not(.mta20-find-hidden) { display: revert !important; }
+h3.mta-settings-group { margin: 0.9em 0 0.2em; padding-bottom: 2px; border-bottom: 1px solid var(--color-border-light-primary, #8884); font-size: 1.05em; }
+
+/* "Start here": five steps, one screen. */
+.mta20-start-here { border: 1px solid var(--mta-gold, #b8943f); border-radius: 6px; padding: 0.4em 0.8em; margin: 0.4em 0 0.8em; }
+.mta20-start-here h3 { margin: 0.2em 0; }
+.mta20-start-here ol { margin: 0.2em 0 0.3em 1.3em; padding: 0; }
+.mta20-start-here li { margin: 0.25em 0; }
+.mta20-start-here .mta-hint { display: block; font-size: 0.9em; }

@@ -71,6 +71,17 @@ export const tools = {
     return { moved: doc.name, from, to: cell({ ...doc.toObject(), ...spot, parent: doc.parent }), where: label };
   },
 
+  /** An environmental hazard on the named tokens, by the book (fire, electrocution, a fall, ramming, an explosion,
+   *  suffocation: M20 pp. 437-441, charts pp. 454-455), rolled and applied as the Storyteller's Hazard window does. */
+  async apply_hazard({ kind, targets = [], ...opts }) {
+    const toks = (Array.isArray(targets) ? targets : []).map(findToken);
+    if (!toks.length) throw new Error("Name the tokens the hazard hits.");
+    const { applyHazard } = await import("../../dice/combat-extras.mjs");
+    const r = await applyHazard({ kind, ...opts }, toks.map(t => t.actor), { direct: true });
+    if (!r) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive or suffocation.`);
+    return { hazard: kind, ref: r.plan.ref, result: r.out.map(o => `${o.name}: ${o.levels} ${r.plan.type} level(s) before soak${o.botch ? " (botched the Stamina roll: a major burn)" : ""}`) };
+  },
+
   /** Reveal a hidden token to the players, or hide one. */
   async show_token({ name, visible = true }) {
     const doc = findToken(name);
@@ -186,6 +197,12 @@ export const checks = {
     for (const m of Array.isArray(modifiers) ? modifiers : []) if (validApplies(m.applies) == null) throw new Error(`"${m.applies}" isn't a kind of roll: use all, initiative, attack, attack.melee, attack.ranged, damage, dodge, block, parry, countermagick, soak, cast, resist.status, resist.mind or trait:<name> (trait:perception).`);
     return (Array.isArray(modifiers) && modifiers.length
     ? t(replace ? "MTA20.CoGM.Title.SetMods" : "MTA20.CoGM.Title.AddMods", { list: modifiers.map(x => castAsDiff({ ...x, applies: validApplies(x.applies) })).map(m => t(m.kind === "dice" ? "MTA20.CoGM.Title.ModDice" : "MTA20.CoGM.Title.ModDiff", { label: (validApplies(m.applies) ?? "all") !== "all" ? `${m.label} (${appliesLabel(validApplies(m.applies))})` : m.label, value: `${Number(m.value) > 0 ? "+" : ""}${m.value}` })).join(", ") }) : t("MTA20.CoGM.Title.ClearMods")); },
+  apply_hazard: ({ kind, targets = [], ...opts }) => {
+    for (const n of Array.isArray(targets) ? targets : []) findToken(n);
+    if (!(Array.isArray(targets) && targets.length)) throw new Error("Name the tokens the hazard hits.");
+    if (!["fire", "shock", "fall", "ram", "explosive", "suffocation"].includes(kind)) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive or suffocation.`);
+    return t("MTA20.CoGM.Title.Hazard", { kind: t(`MTA20.Combat.Hazard.Kind.${kind}`), list: targets.join(", ") });
+  },
   start_combat: ({ tokens = [], ambush = [] } = {}) => { if (tokens.length) tokens.forEach(findToken);
     for (const a of Array.isArray(ambush) ? ambush : []) { const doc = findToken(a.token); if (doc.actor?.hasPlayerOwner) throw new Error(`${doc.name} is a player's character: players pick their own initiative.`); if (!ambushPool(doc.actor, a)) throw new Error(`"${a.attribute} + ${a.ability}" isn't a pair of ${doc.name}'s traits.`); } return tokens.length ? t("MTA20.CoGM.Title.StartCombat", { list: tokens.join(", ") }) : t("MTA20.CoGM.Title.StartCombatAll"); },
   next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.NextTurn"); },

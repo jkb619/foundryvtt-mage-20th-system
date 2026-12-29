@@ -16,6 +16,7 @@
       <label><span>{{#if isMage}}{{#if system.technocratic}}{{localize "MTA20.Sheet.Header.Convention"}}{{else}}{{localize "MTA20.Sheet.Header.Affiliation"}}{{/if}}{{else}}{{localize "MTA20.Sheet.Header.Group"}}{{/if}}</span><input type="text" name="system.identity.affiliation" value="{{system.identity.affiliation}}"/></label>
       <label><span>{{#if isMage}}{{#if system.technocratic}}{{localize "MTA20.Sheet.Header.Methodology"}}{{else}}{{localize "MTA20.Sheet.Header.Sect"}}{{/if}}{{else}}{{localize "MTA20.Sheet.Header.Role"}}{{/if}}</span><input type="text" name="system.identity.sect" value="{{system.identity.sect}}"/></label>
       {{#if isMage}}<label class="mta-check"><input type="checkbox" name="system.technocratic" {{#if system.technocratic}}checked{{/if}}/><span>{{localize "MTA20.Sheet.Header.Technocrat"}}</span></label>{{/if}}
+      {{#unless isMage}}{{#if system.wheel}}<label data-tooltip="{{localize "MTA20.Sheet.Header.DeviceParadoxTip"}}"><span>{{localize "MTA20.Sheet.Header.DeviceParadox"}}</span><input type="number" name="system.wheel.paradox" value="{{system.wheel.paradox}}" min="0" max="20"/></label>{{/if}}{{/unless}}
     </div>
     {{else}}
     <div class="mta-identity">

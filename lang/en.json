@@ -920,6 +920,10 @@
         "Name": "Syrinscape",
         "Label": "Connect Syrinscape",
         "Hint": "Your Syrinscape library's moods and sound effects in every player's browser. Not AI: available at every tier."
+      },
+      "showAdvancedSettings": {
+        "Name": "Show advanced settings",
+        "Hint": "Off: only the everyday settings show here. On: every setting, grouped by purpose. Hidden settings keep their values either way."
       }
     },
     "CoGM": {
@@ -1069,7 +1073,8 @@
         "NpcCast": "{name} casts",
         "NpcDefend": "{name}: {defence}",
         "NpcTakeDamage": "{name} soaks and takes the hit",
-        "NpcResist": "{name} resists"
+        "NpcResist": "{name} resists",
+        "ApplyHazard": "Hazard on {list}"
       },
       "Levels": {
         "1": {
@@ -1145,7 +1150,8 @@
         "NpcDefend": "{name} rolls a {defence} against what's coming",
         "NpcHold": "{name} holds a {defence} for the turn",
         "NpcTakeDamage": "{name} soaks and takes the damage aimed at them",
-        "NpcResist": "{name} resists being {status}"
+        "NpcResist": "{name} resists being {status}",
+        "Hazard": "{kind} on {list}"
       },
       "Rolls": {
         "Private": "Private: only you and the Storyteller see this roll.",
@@ -3557,7 +3563,8 @@
         "WelcomeLink": "welcome guide"
       },
       "Info": {
-        "TierSet": "Feature tier: {tier}."
+        "TierSet": "Feature tier: {tier}.",
+        "CoreRules": "Optional rules: the book's core rules only."
       },
       "Warn": {
         "GmOnly": "The setup wizard is for the Storyteller."
@@ -3565,7 +3572,9 @@
       "TierNow": "How much of the system the table sees. Now: <b>{tier}</b>.",
       "TierNowUnchosen": "How much of the system the table sees. Now: <b>{tier}</b> (this world hasn't chosen a tier).",
       "WizardButton": "Setup wizard…",
-      "UseTier": "Use this tier"
+      "UseTier": "Use this tier",
+      "CoreRules": "The book's core rules only (every optional rule off)",
+      "CoreRulesTip": "Ticked, the optional rules all start off, as M20 is written; turn any on later under Optional rules. Unticked, they stay as they are."
     },
     "SpecActor": {
       "NewSpirit": "New Spirit",
@@ -5494,7 +5503,9 @@
         "Initiative": "Initiative {n}",
         "TurnOffTip": "Turn off and clear this turn's actions",
         "TurnOnTip": "Several actions this turn: roll buttons add actions to a tray that splits the dice pool (M20 p. 388). Tip: shift-click any roll button to add it without turning this on",
-        "MultipleActions": "Multiple actions"
+        "MultipleActions": "Multiple actions",
+        "DeviceParadox": "Paradox (from Wonders)",
+        "DeviceParadoxTip": "A Device or Talisman's Paradox goes on whoever uses it (M20 pp. 651-652)."
       },
       "Turn": {
         "Title": "This turn",
@@ -5930,7 +5941,12 @@
         "GearStatus": "Causes",
         "Delivery": "Gets in by",
         "Protects": "Protects against",
-        "ProtectBy": "Resist difficulty −"
+        "ProtectBy": "Resist difficulty −",
+        "Silent": "Silent Wonder",
+        "SilentHint": "It makes no Paradox unless a Sleeper sees the impossible: only a casting marked witnessed gains any (M20 p. 652).",
+        "Primium": "Primium dice",
+        "PrimiumHint": "Innate countermagick: these dice are rolled by themselves, at difficulty 7, against any Effect on whoever carries it, with no action; each success takes one of the Effect's away (M20 pp. 545, 659). The highest Primium a character carries counts.",
+        "PrimiumNotTechnocrat": "Primium is only for a Technocrat in good standing (M20 p. 659). It still rolls; that's the Storyteller's call."
       },
       "SorcererBadge": "Sorcerer",
       "Chat": "Chat",
@@ -6694,6 +6710,14 @@
         "Hint": "{n} successes heal {amount} health levels (the Base Damage chart's Damage column).",
         "Amount": "Health levels",
         "Button": "Heal"
+      },
+      "Absorb": {
+        "Wonder": "The Wonder absorbs the Paradox ({held} held)",
+        "Self": "I take the Paradox myself",
+        "Tip": "M20 Book of Secrets p. 150: chosen before use. A Wonder holds 1 Paradox per point of its Quintessence; past that it backlashes and usually destroys itself.",
+        "Held": "<b>{name}</b> absorbs the Paradox: {gained} more, {n} of {cap} held (M20 Book of Secrets p. 150).",
+        "Backlash": "<b>{name}</b> can't hold it: {n} Paradox against its Quintessence {cap}. It backlashes and is destroyed: it explodes, melts, burns or shatters, as the Storyteller describes. It usually can't be repaired (M20 Book of Secrets p. 150).",
+        "Destroyed": "{name} was destroyed by Paradox and can't be used (M20 Book of Secrets p. 150)."
       }
     },
     "Sorcery": {
@@ -7261,7 +7285,8 @@
         "DetailSoaked": "({amount} damage, {soaked} soaked)",
         "StunnedNote": "is <b>stunned</b> by the blow ({taken} damage ≥ Stamina {stamina}): can do little but stagger until the end of next turn; attacks against them are at −2 (M20 p. 417)",
         "SoaksAll": "soaks all {amount} {type} damage",
-        "SoaksAllFrom": "soaks all {amount} {type} damage from {source}"
+        "SoaksAllFrom": "soaks all {amount} {type} damage from {source}",
+        "ArmourHalf": "{label}, half for a fall"
       },
       "Rage": {
         "Title": "Rage Damage",
@@ -7325,50 +7350,84 @@
         "Botch": "{name}'s botch spoils the joint effort unless they take the botch alone (Storyteller's call)."
       },
       "Hazard": {
-        "Fall": {
-          "Label": "Fall",
-          "Height": "Height (feet)",
-          "Sharp": "Onto something sharp (aggravated)",
-          "Note": "{n} feet; armour counts half (M20 p. 439)"
-        },
-        "Fire": {
-          "Label": "Fire",
-          "Size": "Size",
-          "Torch": "Torch, part of the body (1 level)",
-          "Bonfire": "Bonfire, half the body (2)",
-          "Inferno": "Inferno, whole body (3)",
-          "Heat": "Heat (Stamina roll difficulty)",
-          "Candle": "Candle (3)",
-          "Campfire": "Campfire (5)",
-          "Bunsen": "Bunsen burner (7)",
-          "Electrical": "Electrical fire (8)",
-          "Chemical": "Chemical fire (9)",
-          "Lava": "Molten lava (10)",
-          "Note": "Stamina roll at difficulty {n} for a minor burn this turn (M20 p. 436)"
-        },
-        "Shock": {
-          "Label": "Electricity",
-          "Source": "Source",
-          "Minor": "Minor: wall socket (2 levels)",
-          "Major": "Major: security fence (4)",
-          "Severe": "Severe: junction box (6)",
-          "Fatal": "Fatal: subway rail (8)",
-          "Battery": "Small battery (bashing)",
-          "Note": "Stunned a turn per level taken; pulling free is a Strength roll at 9 (M20 p. 438)"
-        },
-        "Ram": {
-          "Label": "Ramming or a hard landing",
-          "Speed": "Speed (feet per turn)",
-          "Note": "{n} feet per turn (M20 p. 439)"
-        },
         "GMOnly": "Hazards are the Storyteller's.",
         "Field": "Hazard",
-        "Hint": "Applied to the targeted tokens, or the selected ones. Each victim soaks as usual.",
         "Title": "Hazard",
         "RollApply": "Roll and apply",
         "NoVictims": "Target or select the victims.",
-        "LevelsOne": "<b>{title}:</b> {n} {type} level this turn. {note}.",
-        "LevelsOther": "<b>{title}:</b> {n} {type} levels this turn. {note}."
+        "LevelsOne": "<b>{title}:</b> {n} {type} level this turn. {note}",
+        "LevelsOther": "<b>{title}:</b> {n} {type} levels this turn. {note}",
+        "Kind": {
+          "fire": "Fire",
+          "shock": "Electrocution",
+          "fall": "Fall",
+          "ram": "Ramming or a hard landing",
+          "explosive": "Explosion",
+          "suffocation": "Suffocation or drowning"
+        },
+        "Fire": {
+          "Size": "Size of the fire",
+          "Heat": "Heat (Stamina roll difficulty)",
+          "torch": "Torch, part of the body (1 level a turn)",
+          "bonfire": "Bonfire, half the body (2)",
+          "inferno": "Inferno, the whole body (3)",
+          "candle": "Candle (3)",
+          "campfire": "Campfire (5)",
+          "bunsen": "Bunsen burner (7)",
+          "electrical": "Electrical fire (8)",
+          "chemical": "Chemical fire (9)",
+          "lava": "Molten lava or metal (10)",
+          "Resistant": "Flame-resistant protection (half damage)",
+          "Roll": "{name}: Stamina against the fire"
+        },
+        "Shock": {
+          "Source": "Electrical source",
+          "minor": "Minor: wall socket (2 levels a turn)",
+          "major": "Major: protective fence (4)",
+          "severe": "Severe: junction box (6)",
+          "fatal": "Fatal: subway rail (8)",
+          "Note": "Stunned a turn per level taken; pulling free is a Strength roll at difficulty 9.",
+          "Power": "Power",
+          "Mains": "Mains or unlimited: household current, third rail, lightning (lethal)",
+          "Battery": "A small battery-powered unit: Taser, car battery (bashing)"
+        },
+        "Fall": {
+          "Height": "Height (feet)",
+          "Sharp": "Onto something sharp or broken (aggravated)",
+          "Impact": "Armour made to cushion impact (full rating)"
+        },
+        "Ram": {
+          "Speed": "Speed (feet per turn)"
+        },
+        "Explosive": {
+          "Type": "Explosive",
+          "Amount": "Pounds, sticks or half gallons",
+          "AmountTip": "For an explosive whose Blast Power is per pound, stick or half gallon.",
+          "Dice": "Dice (for a range)",
+          "DiceTip": "Within the chart's range for an IED, suicide bomb, rocket or artillery shell; 0 for its lowest.",
+          "concussion": "Concussion grenade (8 dice, bashing)",
+          "fragmentation": "Fragmentation grenade (12 dice)",
+          "molotov": "Molotov cocktail (8 dice, aggravated)",
+          "ied": "IED (8-15 dice)",
+          "suicide": "Suicide bomb (10-15 dice)",
+          "gasoline": "Gasoline (2 dice per half gallon, aggravated)",
+          "gastank": "Gas tank, car (12 dice, aggravated)",
+          "carbomb": "Car bomb (20 dice)",
+          "truckbomb": "Truck bomb (30 dice)",
+          "powder": "Blasting powder (1 die per pound)",
+          "dynamite": "Dynamite (6 dice per stick)",
+          "nitro": "Nitroglycerin (3 dice per pound)",
+          "plastique": "Plastique (1 die per pound, up to 20)",
+          "rocket": "Small rocket (10-15 dice)",
+          "artillery": "Artillery shell (20-30 dice)",
+          "Note": "Blast Area {area} (in 10-foot steps): full damage inside it, one success fewer for each yard beyond. Dodging the blast is difficulty {dodge}."
+        },
+        "Suffocation": {
+          "Turns": "Turns without air",
+          "Drowning": "Drowning (lethal, the Storyteller's call)",
+          "Note": "Automatic: not rolled or soaked."
+        },
+        "Hint": "Applied to the targeted tokens, or the selected ones, the way the book says: soaked, suffered outright, or (fire) a Stamina roll each."
       },
       "GroupDamage": {
         "GMOnly": "Only the Storyteller can deal damage this way.",
@@ -8343,6 +8402,43 @@
       "SyrHintAi": "Your Syrinscape library first, since it's free: search it and pick a sound effect (double-click to choose). If nothing fits, make one with the AI instead (about a cent).",
       "SyrAi": "Make one with AI instead",
       "SyrChosen": "{name} now uses a Syrinscape sound."
+    },
+    "Primium": {
+      "Roll": "{name}: Primium countermagick",
+      "Dice": "Primium",
+      "Card": "<b>Primium on {name}</b> ({dice} dice, by itself): {n} of the Effect's successes taken away, {left} left.",
+      "CardFizzles": "<b>Primium on {name}</b> ({dice} dice, by itself): {n} taken away, {left} left, short of the {needed} needed: the Effect fizzles.",
+      "Welcome": "Primium rolls against any Effect on its bearer, even a welcome one; whether it does is the Storyteller's call (M20 p. 545)."
+    },
+    "SettingsGroups": {
+      "start": "Getting started",
+      "rules": "Rules",
+      "table": "The table",
+      "sound": "Sound and effects",
+      "ai": "AI and co-GM",
+      "other": "Other"
+    },
+    "StartHere": {
+      "Title": "Start here",
+      "Step": {
+        "install": "Install and set up:",
+        "character": "Make a character:",
+        "roll": "Roll dice:",
+        "cast": "Cast magick:",
+        "fight": "Fight:"
+      },
+      "Videos": {
+        "tour": "Feature tour",
+        "combat": "Combat 12A (no AI)"
+      },
+      "Chapter": {
+        "install": "What it is",
+        "character": "Making a mage",
+        "roll": "Rolling dice",
+        "cast": "Magick",
+        "fight": "Into combat"
+      },
+      "Video": "Video: {video}, “{chapter}” at {time}"
     }
   }
 }

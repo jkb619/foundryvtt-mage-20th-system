@@ -300,7 +300,7 @@ export function soakParts(actor, type) {
   const armour = actor.items.filter(i => i.type === "armor" && i.system.equipped && i.system.rating).map(i => {
     const rank = ARMOUR_RANK[i.system.soaks] ?? 2;
     const stops = rank >= ARMOUR_RANK[type] || (type === "aggravated" && s.soak.aggravated && rank >= 2);
-    return stops ? { label: t("MTA20.Combat.Soak.Armour", { name: i.name }), value: i.system.rating }
+    return stops ? { label: t("MTA20.Combat.Soak.Armour", { name: i.name }), value: i.system.rating, armour: true }
       : { label: t("MTA20.Combat.Soak.ArmourDoesntStop", { name: i.name, type: dmgWord(type) }), value: 0, keep: true, note: true };
   });
   const stamina = type === "bashing" || (type === "lethal" && s.soak.lethal) || s.soak.aggravated ? [{ label: t("MTA20.Combat.Soak.Stamina"), value: s.attributes.stamina.value }]
@@ -322,7 +322,7 @@ export function soakPool(actor, type) {
 }
 
 /** Roll soak for an actor and apply the remainder. */
-export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "", direct = false } = {}) {
+export async function soakAndApply(actor, amount, type, { soak = true, source = "", exchange = "", rage = false, psychic = false, onHit = "", direct = false, armorHalf = false } = {}) {
   let soaked = 0;
   const from = source ? ` ${t("MTA20.Combat.Soak.FromSource", { source })}` : "";
   const word = dmgWord(type);
@@ -330,11 +330,13 @@ export async function soakAndApply(actor, amount, type, { soak = true, source = 
     // A spirit's Rage against a mage (M20 p. 417): soak with the Spirit Sphere at 6, or with Arete/Avatar at 8.
     const spiritSoak = rage && actor.type === "mage";
     const sph = spiritSoak ? (actor.system.spheres?.spirit?.value ?? 0) : 0;
-    const partsFor = psychic ? [{ label: t("MTA20.Combat.Soak.WillpowerPsychic"), value: actor.system.willpower?.value ?? 0 }] : spiritSoak ? [sph ? { label: t("MTA20.Combat.Soak.SpiritSphere"), value: sph } : { label: t("MTA20.Combat.Soak.AreteAvatar"), value: actor.system.effectiveArete ?? actor.system.arete ?? 0 }] : soakParts(actor, type);
+    let partsFor = psychic ? [{ label: t("MTA20.Combat.Soak.WillpowerPsychic"), value: actor.system.willpower?.value ?? 0 }] : spiritSoak ? [sph ? { label: t("MTA20.Combat.Soak.SpiritSphere"), value: sph } : { label: t("MTA20.Combat.Soak.AreteAvatar"), value: actor.system.effectiveArete ?? actor.system.arete ?? 0 }] : soakParts(actor, type);
+    // A fall: armour counts half its rating, rounded down (M20 p. 440).
+    if (armorHalf) partsFor = partsFor.map(p => p.armour ? { ...p, value: Math.floor(p.value / 2), label: t("MTA20.Combat.Soak.ArmourHalf", { label: p.label }) } : p);
     // Items and Storyteller modifiers that add to soak (a shield, a hardened coat): their dice in the pool, by name.
     const ex = await extraFor(actor, { kind: "soak" });
     const partsAll = [...partsFor, ...ex.parts];
-    const base = Math.max(0, (spiritSoak || psychic ? partsFor[0].value : soakPool(actor, type)) + ex.dice);
+    const base = Math.max(0, (spiritSoak || psychic ? partsFor[0].value : partsFor.reduce((n, p) => n + (p.value ?? 0), 0)) + ex.dice);
     const soakDiff = Math.max(2, (spiritSoak ? (sph ? 6 : 8) : cinematicSoak(actor, type) ? 8 : 6) + ex.diff);
     // The adjust window opens even with no soak dice, so an ad hoc effect (a ward, Life magick) can still add some.
     // direct: no adjust window (the co-GM soaking for an NPC): the pool and difficulty as they stand.

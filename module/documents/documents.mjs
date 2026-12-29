@@ -137,7 +137,8 @@ export class MtaActor extends Actor {
 
   /** Add Paradox to the wheel; Paradox cancels Quintessence when they meet (M20 p. 331). */
   async addParadox(n) {
-    if (this.type !== "mage") return;
+    // Mages, and anyone who fires a Device or Talisman (M20 pp. 651-652: the Paradox goes on the user's wheel).
+    if (!this.system.wheel) return;
     const w = this.system.wheel;
     const paradox = Math.min(20, w.paradox + n);
     const quintessence = Math.min(w.quintessence, 20 - paradox);

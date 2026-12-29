@@ -538,7 +538,8 @@ export class WelcomeApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async _prepareContext() {
     const libraryPath = game.settings.get("mta20", "aiLibraryPath") || DEFAULT_LIBRARY;
-    return { isGM: game.user.isGM, libraryPath, libraryCode: libraryCode(libraryPath), dataPath: "Data" };
+    const { startHereHtml } = await import("../help/help.mjs");
+    return { isGM: game.user.isGM, libraryPath, libraryCode: libraryCode(libraryPath), dataPath: "Data", startHere: startHereHtml() };
   }
 
   _onClose(options) {

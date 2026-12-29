@@ -28,6 +28,10 @@
     <div class="mta-form-row checks">
       {{#each styles}}<label class="mta-check"><input type="radio" name="style" value="{{@key}}" {{#if (mtaEq @key ../style)}}checked{{/if}}/><span>{{label}} (+{{base}})</span></label>{{/each}}
     </div>
+    {{#if absorbAsk}}<div class="mta-form-row checks" data-tooltip="{{localize "MTA20.Cast.Absorb.Tip"}}">
+      <label class="mta-check"><input type="radio" name="absorb" value="absorb" {{#if absorbOn}}checked{{/if}}/><span>{{localize "MTA20.Cast.Absorb.Wonder" held=absorbHeld}}</span></label>
+      <label class="mta-check"><input type="radio" name="absorb" value="self" {{#unless absorbOn}}checked{{/unless}}/><span>{{localize "MTA20.Cast.Absorb.Self"}}</span></label>
+    </div>{{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
     <legend>{{localize "MTA20.Cast.Form.Modifiers"}} <small>{{localize "MTA20.Cast.Form.ModifiersCap"}}</small></legend>

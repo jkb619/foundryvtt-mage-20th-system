@@ -121,6 +121,8 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     if (ctx.bonusable) {
       const B = await import("../dice/bonuses.mjs");
       ctx.bonusRows = (s.bonuses ?? []).map((b, i) => ({ ...b, i, castOnly: b.applies === "cast" }));
+      // Primium is for a Technocrat in good standing (M20 p. 659): a warning on a non-Technocrat's item, nothing stopped.
+      ctx.primiumWarn = (s.primium ?? 0) > 0 && !!this.item.parent && !this.item.parent.system?.technocratic;
       ctx.bonusApplies = Object.fromEntries(B.appliesChoices().map(c => [c.value, c.label]));
       ctx.bonusKinds = { dice: t("MTA20.StMods.App.KindDice"), diff: t("MTA20.StMods.App.KindDiff") };
       ctx.bonusDiffOnly = { diff: ctx.bonusKinds.diff };

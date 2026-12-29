@@ -177,7 +177,7 @@ export class HelpWindow extends ApplicationV2 {
 
   #indexHtml() {
     const all = pagesFor();
-    return `<article class="mta20-help-page" data-help-page="index"><h2>${t("MTA20.Help.IndexTitle")}</h2>
+    return `<article class="mta20-help-page" data-help-page="index">${startHereHtml()}<h2>${t("MTA20.Help.IndexTitle")}</h2>
       <p class="mta-hint">${t("MTA20.Help.IndexHint", { tier: esc(tierLabel()) })}</p>
       ${GROUPS.map(g => { const list = all.filter(([, p]) => p.group === g); return list.length ? `<h3>${t(`MTA20.Help.Group.${g}`)}</h3><ul class="mta20-help-index">${list.map(([id, p]) => `<li><a data-action="page" data-page="${id}">${esc(p.title)}</a></li>`).join("")}</ul>` : ""; }).join("")}</article>`;
   }
@@ -356,8 +356,10 @@ function addSettingsSearch(app) {
     input.value = app._mta20Find ?? "";
     // Enter in a settings form would submit it: here it only searches.
     input.addEventListener("keydown", ev => { if (ev.key === "Enter") ev.preventDefault(); });
-    input.addEventListener("input", () => { app._mta20Find = input.value; bar.querySelector("[data-setting-none]").hidden = filterSettings(root, input.value) > 0 || !input.value.trim(); });
+    input.addEventListener("input", () => { app._mta20Find = input.value; root.classList.toggle("mta20-searching", !!input.value.trim()); bar.querySelector("[data-setting-none]").hidden = filterSettings(root, input.value) > 0 || !input.value.trim(); });
   }
+  // A search finds advanced settings too, even while "Show advanced settings" is off.
+  root.classList.toggle("mta20-searching", !!app._mta20Find?.trim());
   if (app._mta20Find) filterSettings(root, app._mta20Find);
 }
 
@@ -394,6 +396,24 @@ export function tierMarks(root) {
 
 const helpLink = (id, label, { open = true } = {}) => `<a class="mta20-help-link" data-mta-help="${id}"${open ? " data-mta-help-open" : ""}>${esc(label ?? PAGES[id]?.title ?? id)}</a>`;
 const post = content => ChatMessage.implementation.create({ content, whisper: [game.user.id], speaker: { alias: t("MTA20.Help.Speaker") }, flags: { mta20: { kind: "help" } } });
+
+/**
+ * "Start here": five steps for a new player or Storyteller (install, make a character, roll, cast, fight), each with its
+ * help page and the tutorial video chapter that shows it (named: the videos' links aren't set). One screen; shown in the
+ * welcome window and at the top of the help window's page list.
+ */
+export const START_HERE = [
+  { step: "install", page: "setup", video: "tour", time: "0:14" },
+  { step: "character", page: "builder", video: "tour", time: "0:39" },
+  { step: "roll", page: "rolling", video: "tour", time: "2:09" },
+  { step: "cast", page: "casting", video: "tour", time: "2:35" },
+  { step: "fight", page: "combat", video: "combat", time: "1:58" }
+];
+export function startHereHtml() {
+  return `<section class="mta20-start-here"><h3><i class="fa-solid fa-flag-checkered"></i> ${t("MTA20.StartHere.Title")}</h3><ol>${START_HERE.map(s =>
+    `<li data-start-step="${s.step}"><b>${t(`MTA20.StartHere.Step.${s.step}`)}</b> ${helpLink(s.page, null, { open: false })}
+      <span class="mta-hint">${t("MTA20.StartHere.Video", { video: t(`MTA20.StartHere.Videos.${s.video}`), chapter: t(`MTA20.StartHere.Chapter.${s.step}`), time: s.time })}</span></li>`).join("")}</ol></section>`;
+}
 
 /** /help alone: the commands and windows this user can use. */
 export async function postHelpIndex(o = {}) {

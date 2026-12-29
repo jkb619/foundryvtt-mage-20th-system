@@ -98,6 +98,14 @@ async function setRule(id, on) {
   if (b) return game.settings.set("mta20", b.key, b.on ? (on ? b.on : b.off) : !!on);
 }
 
+/** The book's core rules only: every optional rule off (the setup wizard's choice with a preset). Returns how many were on. */
+export async function coreRulesOnly() {
+  const on = OPTIONAL_RULES.filter(r => ruleOn(r.id)).length;
+  for (const id of Object.keys(BOUND)) if (ruleOn(id)) await setRule(id, false);
+  await game.settings.set("mta20", "optionalRules", {});
+  return on;
+}
+
 const where = id => WHERE[id] ? t(WHERE[id]) : "";
 
 const { ApplicationV2 } = foundry.applications.api;

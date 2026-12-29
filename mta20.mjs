@@ -75,6 +75,7 @@ import { registerConditionStatuses } from "./module/dice/conditions.mjs";
 import { registerCombatExtras } from "./module/dice/combat-extras.mjs";
 import { registerCombatTracker } from "./module/apps/combat-tracker.mjs";
 import { MtaCombatant, registerInitiative } from "./module/dice/initiative.mjs";
+import { registerSettingsLayout } from "./module/settings-layout.mjs";
 import { registerCameraFrames } from "./module/apps/camera-frames.mjs";
 import { registerExperience, paysXp } from "./module/rules/experience.mjs";
 import { registerLivingTokens } from "./module/apps/living-token.mjs";
@@ -157,6 +158,7 @@ Hooks.once("init", () => {
   rolls.Turn.registerTurnHooks();
   registerCombatTracker();
   registerInitiative();
+  registerSettingsLayout();
   registerCameraFrames();
   registerLivingTokens();
   registerPaintArt();

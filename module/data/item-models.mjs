@@ -119,7 +119,7 @@ export class CueData extends foundry.abstract.TypeDataModel {
 }
 
 export class ArmorData extends foundry.abstract.TypeDataModel {
-  static defineSchema() { return { ...base(),
+  static defineSchema() { return { ...base(), primium: int(0, 0, 10),
       bonuses: bonuses(), rating: int(1, 0, 10), penalty: int(0, 0, 10), equipped: bool(true),
       soaks: new F.StringField({ required: true, initial: "lethal", choices: ["bashing", "lethal", "aggravated"] }),
       // A status the armour causes, on its wearer when struck or on whoever strikes it in melee (status-resist.mjs),
@@ -146,7 +146,11 @@ export class WonderData extends foundry.abstract.TypeDataModel {
        *  this is off (a Quintessence store, a Prime battery). */
       counters: bool(true),
       /** It works only by contact (an injector, a charm pressed to the skin): an NPC moves next to its target first. */
-      touch: bool(false)
+      touch: bool(false),
+      /** A Silent Wonder makes no Paradox unless a Sleeper sees the impossible (M20 p. 652). */
+      silent: bool(false),
+      /** Primium: innate countermagick dice, rolled by themselves against any Effect on the bearer (M20 pp. 545, 659). */
+      primium: int(0, 0, 10)
     };
   }
   prepareDerivedData() {
@@ -181,7 +185,7 @@ export class GearData extends foundry.abstract.TypeDataModel {
    */
   static defineSchema() {
     return { ...base(),
-      bonuses: bonuses(), quantity: int(1, 0, 9999), touch: bool(false),
+      bonuses: bonuses(), quantity: int(1, 0, 9999), touch: bool(false), primium: int(0, 0, 10),
       status: str(), statusResist: str("attribute.stamina"), statusDiff: int(7, 2, 10), delivery: str(),
       // Protective equipment (a gas mask, a hazmat suit): a way in it guards against, and by how much.
       protects: str(), protectBy: int(2, 0, 5) };

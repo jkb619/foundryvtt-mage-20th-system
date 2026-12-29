@@ -23,6 +23,7 @@ export async function libraryBooks() {
 export const forgetBooks = () => { cache = null; };
 export const hasSorcerer = async () => (await libraryBooks()).has("M20 Sorcerer");
 export const hasVictorian = async () => (await libraryBooks()).has("M20 Victorian Age");
+export const hasBookOfSecrets = async () => (await libraryBooks()).has("Book of Secrets");
 
 /** A choice list without its sorcerer entry unless M20 Sorcerer is in the library. */
 export async function withoutSorcerer(choices, key = "sorcerer") {

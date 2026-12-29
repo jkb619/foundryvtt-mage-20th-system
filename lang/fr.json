@@ -6996,40 +6996,19 @@
       },
       "Hazard": {
         "Fall": {
-          "Label": "Chute",
           "Height": "Hauteur (pieds)",
-          "Sharp": "Sur quelque chose de pointu (aggravés)",
-          "Note": "{n} pieds ; l'armure compte pour moitié (M20 p. 439)"
+          "Sharp": "Sur quelque chose de pointu (aggravés)"
         },
         "Fire": {
-          "Label": "Feu",
           "Size": "Taille",
-          "Torch": "Torche, une partie du corps (1 niveau)",
-          "Bonfire": "Feu de joie, la moitié du corps (2)",
-          "Inferno": "Brasier, tout le corps (3)",
-          "Heat": "Chaleur (difficulté du jet de Vigueur)",
-          "Candle": "Bougie (3)",
-          "Campfire": "Feu de camp (5)",
-          "Bunsen": "Bec Bunsen (7)",
-          "Electrical": "Feu électrique (8)",
-          "Chemical": "Feu chimique (9)",
-          "Lava": "Lave en fusion (10)",
-          "Note": "Jet de Vigueur à difficulté {n} pour une brûlure légère ce tour (M20 p. 436)"
+          "Heat": "Chaleur (difficulté du jet de Vigueur)"
         },
         "Shock": {
-          "Label": "Électricité",
           "Source": "Source",
-          "Minor": "Légère : prise murale (2 niveaux)",
-          "Major": "Importante : clôture de sécurité (4)",
-          "Severe": "Grave : boîte de dérivation (6)",
-          "Fatal": "Mortelle : rail de métro (8)",
-          "Battery": "Petite pile (contondants)",
           "Note": "Étourdi un tour par niveau subi ; se dégager demande un jet de Force à 9 (M20 p. 438)"
         },
         "Ram": {
-          "Label": "Percussion ou atterrissage brutal",
-          "Speed": "Vitesse (pieds par tour)",
-          "Note": "{n} pieds par tour (M20 p. 439)"
+          "Speed": "Vitesse (pieds par tour)"
         },
         "GMOnly": "Les dangers relèvent du Conteur.",
         "Field": "Danger",
@@ -7037,8 +7016,8 @@
         "Title": "Danger",
         "RollApply": "Lancer et appliquer",
         "NoVictims": "Ciblez ou sélectionnez les victimes.",
-        "LevelsOne": "<b>{title} :</b> {n} niveau {type} ce tour. {note}.",
-        "LevelsOther": "<b>{title} :</b> {n} niveaux {type} ce tour. {note}."
+        "LevelsOne": "<b>{title} :</b> {n} niveau {type} ce tour. {note}",
+        "LevelsOther": "<b>{title} :</b> {n} niveaux {type} ce tour. {note}"
       },
       "GroupDamage": {
         "GMOnly": "Seul le Conteur peut infliger des dégâts de cette façon.",

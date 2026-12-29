@@ -74,6 +74,7 @@ const ACTIVITY = {
   npc_take_damage: a => ["fa-heart-crack", A("NpcTakeDamage", { name: a.name ?? npc() })],
   npc_resist: a => ["fa-shield-heart", A("NpcResist", { name: a.name ?? npc() })],
   set_lighting: () => ["fa-lightbulb", A("SetLighting")],
+  apply_hazard: a => ["fa-fire", A("ApplyHazard", { list: (a.targets ?? []).join(", ") })],
   set_ambience: () => ["fa-music", A("SetAmbience")],
   set_roll_modifiers: a => ["fa-scale-unbalanced", (a.modifiers ?? []).length ? A("RollModifiers", { list: (a.modifiers ?? []).map(m => m.label).join(", ") }) : A("ClearRollModifiers")],
   start_combat: () => ["fa-swords", A("StartCombat")],

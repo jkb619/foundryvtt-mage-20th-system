@@ -130,7 +130,9 @@ export class MortalData extends CharacterData {
     return {
       ...characterSchema(),
       faith: int(0, 0, 10),
-      quintessence: int(0, 0, 20)
+      quintessence: int(0, 0, 20),
+      // A Device or Talisman's Paradox lands on whoever uses it (M20 pp. 651-652): a wheel for that.
+      wheel: new F.SchemaField({ quintessence: int(0, 0, 20), paradox: int(0, 0, 20), permanent: int(0, 0, 20) })
     };
   }
 }
@@ -147,7 +149,9 @@ export class SorcererData extends CharacterData {
       casting: new F.SchemaField({ attribute: str("intelligence"), affinity: str() }),
       style: str("hedge"),
       quintessence: int(0, 0, 20),
-      hung: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), path: str(), ritual: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str() }))
+      hung: new F.ArrayField(new F.SchemaField({ id: str(), name: str(), path: str(), ritual: str(), level: int(0, 0, 10), successes: int(0, 0, 60), note: str() })),
+      // A Device or Talisman's Paradox lands on whoever uses it (M20 pp. 651-652).
+      wheel: new F.SchemaField({ quintessence: int(0, 0, 20), paradox: int(0, 0, 20), permanent: int(0, 0, 20) })
     };
   }
 }
