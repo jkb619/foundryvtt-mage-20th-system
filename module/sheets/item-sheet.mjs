@@ -25,6 +25,7 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
       use: MtaItemSheet.#onUse,
       toChat: MtaItemSheet.#onChat,
       deleteItem: MtaItemSheet.#onDelete,
+      familiarDied: MtaItemSheet.#onFamiliarDied,
       addBonus: MtaItemSheet.#onAddBonus, removeBonus: MtaItemSheet.#onRemoveBonus,
       exportPdf: MtaItemSheet.#onExportPdf,
       describe: MtaItemSheet.#onDescribe,
@@ -157,6 +158,9 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     ctx.detailHint = t(({ background: "MTA20.ItemSheet.DetailHint.background", merit: "MTA20.ItemSheet.DetailHint.merit", flaw: "MTA20.ItemSheet.DetailHint.merit" })[item.type] ?? "MTA20.ItemSheet.DetailHint.other");
     ctx.canDescribe = this.isEditable && !item.pack && aiCan("text");
     ctx.usable = ctx.owned && ["weapon", "rote", "ability", "background", "power", "vehicle"].includes(item.type);
+    // A Familiar/Companion on a character: the Paradox it holds, and what happens if it dies (M20 pp. 315-316).
+    if (item.type === "background" && item.parent && /familiar|companion/i.test(item.name) && (Number(item.system.value) || 0) > 0)
+      ctx.familiar = { held: Number(item.getFlag("mta20", "familiarParadox") ?? 0) || 0, cap: 5 * (Number(item.system.value) || 0), feed: Number(item.system.value) || 0 };
     return ctx;
   }
 
@@ -214,6 +218,14 @@ export class MtaItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     });
   }
   static #onChat() { return this.item.toChat(); }
+  /** The Familiar dies: the mage's losses (M20 p. 316), after a confirmation. */
+  static async #onFamiliarDied() {
+    const actor = this.document.parent;
+    if (!actor) return;
+    const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: t("MTA20.Familiar.DiedConfirmTitle") }, content: `<p>${t("MTA20.Familiar.DiedConfirm", { name: foundry.utils.escapeHTML(this.document.name), n: 2 * (Number(this.document.system.value) || 0) })}</p>` });
+    if (ok) await (await import("../rules/familiar.mjs")).familiarDies(actor, this.document);
+  }
+
   static async #onDelete() {
     const item = this.item;
     const ok = await foundry.applications.api.DialogV2.confirm({

@@ -229,8 +229,9 @@ export function defenceButtons(targets, allowed, data, weaponKind = "") {
     if (actor.statuses?.has?.("blind") || doc?.hasStatusEffect?.("blind")) { if (allowed.some(a => a !== "countermagick")) continue; }
     // Countering an Effect needs a Sphere it uses, unless the dice are a counter-Wonder's: its Prime counters any Sphere.
     const gadget = Turn.defencesFor(actor).countermagick?.wonder;
-    const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || !data.spheres || gadget
-      || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0));
+    // Night-Folk counter by their nature, any Sphere (M20 p. 546), but never an immediate-damage attack (a physical Effect).
+    const offered = Turn.offeredDefences(actor, allowed).filter(d => d.type !== "countermagick" || (d.nightFolk ? !data.phys : (!data.spheres || gadget
+      || data.spheres.split(",").some(k => (actor.system.spheres?.[k]?.value ?? 0) > 0))));
     // Nothing reserved in a fight: the target can still abort its declared action to dodge (M20 p. 411).
     if (!offered.length && allowed.includes("dodge") && game.combat?.started && actor.type !== "spirit" && Turn.canAbort(actor))
       out.push({ action: "defend", label: t("MTA20.Combat.Defend.AbortDodge", { name: doc.name ?? actor.name }), icon: "fa-solid fa-person-running", cls: "mta-defend",
@@ -434,7 +435,8 @@ export async function onDefend(b, attacker, { auto = false, abort = "" } = {}) {
   if (!defender.isOwner) return ui.notifications.warn(t("MTA20.Combat.Defend.OwnerOnly", { name: defender.name }));
   const done = defender.flags?.mta20?.defended ?? [];
   if (done.includes(b.attack)) return ui.notifications.warn(t("MTA20.Combat.Defend.Already", { name: defender.name }));
-  const r = await Turn.useDefence(defender, b.type, { auto, abort, against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label });
+  const r = await Turn.useDefence(defender, b.type, { auto, abort, against: attacker?.name ? t("MTA20.Combat.Damage.Source", { name: attacker.name, label: b.label }) : b.label,
+    ...(b.arete !== undefined && b.arete !== "" ? { attackerArete: Number(b.arete) } : {}) });
   if (!r) return;
   await defender.update({ "flags.mta20.defended": [...done, b.attack].slice(-30) }, { render: false });
   if (r.message?.isOwner) await r.message.update({ "flags.mta20.exchange": b.attack });

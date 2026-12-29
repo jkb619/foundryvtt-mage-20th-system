@@ -21,6 +21,10 @@
       {{#if is_background}}
         <label><span>{{localize "MTA20.ItemSheet.Field.Rating"}}</span><span>{{mtaDots system.value system.max "system.value"}}</span></label>
         <label><span>{{localize "MTA20.ItemSheet.Field.Maximum"}}</span><input type="number" name="system.max" value="{{system.max}}" min="1" max="10"/></label>
+        {{#if familiar}}
+        <p class="mta-hint mta-familiar-line" data-tooltip="{{localize "MTA20.Familiar.SheetTip"}}"><i class="fa-solid fa-paw"></i> {{localize "MTA20.Familiar.SheetLine" held=familiar.held cap=familiar.cap feed=familiar.feed}}
+          <button type="button" data-action="familiarDied"><i class="fa-solid fa-skull"></i> {{localize "MTA20.Familiar.DiedButton"}}</button></p>
+        {{/if}}
       {{/if}}
       {{#if (mtaOr is_merit is_flaw)}}
         <label><span>{{localize "MTA20.ItemSheet.Field.Points"}}</span><input type="number" name="system.value" value="{{system.value}}"/></label>

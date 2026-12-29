@@ -42,10 +42,41 @@ export const MANEUVERS = [
   { id: "bodyslam", attr: "dexterity", abil: "brawl", diff: 6, str: true, base: 2, type: "bashing", dirty: true },
   { id: "curbstomp", attr: "strength", abil: "brawl", diff: 6, str: true, base: 2, type: "lethal", dirty: true },
   { id: "pistolwhip", attr: "dexterity", abil: "melee", diff: 7, str: true, base: 2, type: "lethal", dirty: true },
-  { id: "blinding", attr: "dexterity", abil: "subterfuge", diff: 9, str: false, base: 0, type: "bashing", dirty: true, effect: "blind" }
+  { id: "blinding", attr: "dexterity", abil: "subterfuge", diff: 9, str: false, base: 0, type: "bashing", dirty: true, effect: "blind" },
+  // Martial Arts maneuvers (M20 pp. 424-426, chart p. 449): min is the Minimum Ability in Martial Arts (Do counts dot for dot,
+  // p. 426); the chart's specials ride on the card's note.
+  { id: "maCounterThrow", attr: "dexterity", abil: "martialarts", diff: 6, str: false, base: 0, type: "bashing", noDamage: true, ma: 1, style: "soft" },
+  { id: "maDeathStrike", attr: "dexterity", abil: "martialarts", diff: 5, str: true, base: 2, type: "lethal", ma: 3, style: "hard" },
+  { id: "maDeflectingBlock", attr: "dexterity", abil: "martialarts", diff: 6, str: false, base: 0, type: "bashing", noDamage: true, ma: 2, style: "soft" },
+  { id: "maDisarm", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 0, type: "bashing", ma: 3, style: "any" },
+  { id: "maDragonTail", attr: "dexterity", abil: "martialarts", diff: 8, str: false, base: 0, type: "bashing", noDamage: true, effect: "prone", ma: 1, style: "hard" },
+  { id: "maElbowKnee", attr: "dexterity", abil: "martialarts", diff: 5, str: true, base: 1, type: "bashing", ma: 1, style: "any" },
+  { id: "maFlyingKick", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 2, type: "bashing", ma: 1, style: "hard" },
+  { id: "maHardStrike", attr: "dexterity", abil: "martialarts", diff: 5, str: true, base: 1, type: "bashing", ma: 1, style: "hard" },
+  { id: "maSoftStrike", attr: "dexterity", abil: "martialarts", diff: 6, str: true, base: 1, type: "bashing", ma: 1, style: "soft" },
+  { id: "maJointLock", attr: "dexterity", abil: "martialarts", diff: 5, str: false, base: 0, type: "lethal", noDamage: true, ma: 2, style: "any" },
+  { id: "maNerveStrike", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 3, type: "bashing", effect: "stun", resist: "attribute.stamina", resistDiff: 8, ma: 3, style: "any" },
+  { id: "maSnakeStepHard", attr: "dexterity", abil: "martialarts", diff: 6, str: false, base: 0, type: "bashing", noDamage: true, ma: 1, style: "hard" },
+  { id: "maSnakeStepSoft", attr: "dexterity", abil: "martialarts", diff: 5, str: false, base: 0, type: "bashing", noDamage: true, ma: 1, style: "soft" },
+  { id: "maSnapKick", attr: "dexterity", abil: "martialarts", diff: 5, str: true, base: 1, type: "bashing", ma: 1, style: "hard" },
+  { id: "maSpinningKick", attr: "dexterity", abil: "martialarts", diff: 6, str: true, base: 3, type: "bashing", ma: 2, style: "hard" },
+  { id: "maThrowHard", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 0, type: "bashing", effect: "prone", ma: 2, style: "hard" },
+  { id: "maThrowSoft", attr: "dexterity", abil: "martialarts", diff: 6, str: true, base: 0, type: "bashing", effect: "prone", ma: 2, style: "soft" },
+  { id: "maThunderKick", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 3, type: "bashing", ma: 3, style: "hard" },
+  { id: "maVitalStrike", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 0, type: "lethal", ma: 2, style: "hard" },
+  { id: "maWitheringGrasp", attr: "dexterity", abil: "martialarts", diff: 7, str: true, base: 0, type: "bashing", ma: 3, style: "soft" },
+  // Special Do techniques (M20 pp. 428-430): one for each dot of Do past the first, so only from Do 2. Kiaijutsu, Iron Shirt,
+  // Ten Thousand Weapons and Weapon Art change other rolls rather than being an attack: the Storyteller applies them.
+  { id: "doArrowCutting", attr: "dexterity", abil: "do", diff: 7, str: false, base: 0, type: "bashing", noDamage: true, doTech: true },
+  { id: "doArrowCatch", attr: "dexterity", abil: "do", diff: 9, str: false, base: 0, type: "bashing", noDamage: true, doTech: true },
+  { id: "doHurricaneThrow", attr: "dexterity", abil: "do", diff: 8, str: true, base: 3, type: "bashing", effect: "prone", doTech: true },
+  { id: "doPlumFlower", attr: "dexterity", abil: "do", diff: 6, str: false, base: 0, type: "bashing", noDamage: true, doTech: true },
+  { id: "doSoftFist", attr: "dexterity", abil: "do", diff: 7, str: false, base: 0, type: "bashing", noDamage: true, doTech: true },
+  { id: "doTyphoonKick", attr: "dexterity", abil: "do", diff: 8, str: true, base: 5, type: "lethal", doTech: true }
 ];
 /** The maneuvers with a note under the card. */
 const NOTED = new Set(["grapple", "crush", "sweep", "tackle", "disarm", "disarmHand", "bite", "headbutt", "haymaker", "lowblow", "bodyslam", "curbstomp", "blinding"]);
+for (const m of MANEUVERS) if (m.ma || m.doTech) NOTED.add(m.id);
 for (const m of MANEUVERS) {
   const k = `MTA20.Combat.Maneuver.${m.id}`;
   Object.defineProperty(m, "label", { get: () => t(`${k}.Label`), enumerable: true });
@@ -67,6 +98,8 @@ export function maneuverWeapon(m) {
 /** Pick a maneuver and attack with it. */
 export async function openManeuver(actor) {
   const brawl = actor.system.abilities?.brawl?.value ?? 0;
+  const { doRating, martialArts } = await import("../rules/do.mjs");
+  const doDots = doRating(actor), maDots = Math.max(martialArts(actor), doDots);
   const cap = k => k[0].toUpperCase() + k.slice(1);
   const dmg = m => {
     if (m.noDamage) return t("MTA20.Combat.ManeuverText.NoDamage");
@@ -75,14 +108,18 @@ export async function openManeuver(actor) {
     return m.base > 0 ? t("MTA20.Combat.ManeuverText.StrPlus", { base: m.base, type }) : m.base < 0 ? t("MTA20.Combat.ManeuverText.StrMinusDie", { type }) : t("MTA20.Combat.WeaponDamage.Str", { type });
   };
   const opt = m => `<option value="${m.id}">${t("MTA20.Combat.ManeuverText.Option", { label: esc(m.label), attr: MTA.attributeLabels[m.attr] ?? cap(m.attr), abil: MTA.abilityLabels[m.abil] ?? cap(m.abil), diff: m.diff, damage: dmg(m) })}</option>`;
-  const content = `<form class="mta-roll-form"><label>${t("MTA20.Combat.ManeuverText.Field")} <select name="m"><optgroup label="${t("MTA20.Combat.ManeuverText.General")}">${MANEUVERS.filter(m => !m.dirty).map(opt).join("")}</optgroup>
-    <optgroup label="${t(brawl < 3 ? "MTA20.Combat.ManeuverText.DirtyNotYet" : "MTA20.Combat.ManeuverText.Dirty")}">${MANEUVERS.filter(m => m.dirty).map(opt).join("")}</optgroup></select></label>
+  const content = `<form class="mta-roll-form"><label>${t("MTA20.Combat.ManeuverText.Field")} <select name="m"><optgroup label="${t("MTA20.Combat.ManeuverText.General")}">${MANEUVERS.filter(m => !m.dirty && !m.ma && !m.doTech).map(opt).join("")}</optgroup>
+    <optgroup label="${t(brawl < 3 ? "MTA20.Combat.ManeuverText.DirtyNotYet" : "MTA20.Combat.ManeuverText.Dirty")}">${MANEUVERS.filter(m => m.dirty).map(opt).join("")}</optgroup>
+    <optgroup label="${t("MTA20.Combat.ManeuverText.MartialArts")}">${MANEUVERS.filter(m => m.ma).map(m => opt(m).replace("</option>", ` · ${t("MTA20.Combat.ManeuverText.MinMA", { n: m.ma, style: t(`MTA20.Combat.ManeuverText.Style.${m.style}`) })}</option>`)).join("")}</optgroup>
+    ${doDots >= 2 ? `<optgroup label="${t("MTA20.Combat.ManeuverText.DoTechniques")}">${MANEUVERS.filter(m => m.doTech).map(opt).join("")}</optgroup>` : ""}</select></label>
     <p class="mta-hint">${t("MTA20.Combat.ManeuverText.Hint")}</p></form>`;
   const id = await foundry.applications.api.DialogV2.prompt({ window: { title: t("MTA20.Combat.ManeuverText.Title", { name: actor.name }), icon: "fa-solid fa-hand-fist" }, classes: ["mta20", "mta-dialog"], content,
     ok: { label: "MTA20.Combat.ManeuverText.Choose", icon: "fa-solid fa-hand-fist", callback: (_e, b) => b.form.elements.m.value }, rejectClose: false });
   const m = MANEUVERS.find(x => x.id === id);
   if (!m) return;
   if (m.dirty && brawl < 3) ui.notifications.warn(t("MTA20.Combat.ManeuverText.DirtyWarn"));
+  // Do allows any martial arts maneuver with a dot of Do for each dot of Martial Arts it needs, but no dirty fighting (M20 p. 426).
+  if (m.ma && maDots < m.ma) ui.notifications.warn(t("MTA20.Combat.ManeuverText.MinWarn", { name: m.label, n: m.ma }));
   return R().rollAttack(actor, maneuverWeapon(m), { maneuver: m });
 }
 
@@ -210,6 +247,15 @@ export const SHOCK = { minor: 2, major: 4, severe: 6, fatal: 8 };
  *  - Ramming (p. 440): 1 die of bashing per 10 feet of speed; armour as usual.
  *  - An explosion (p. 455): the chart's Blast Power; lethal unless noted.
  *  - Suffocation or drowning (p. 441): 1 level a turn, automatic, not rolled or soaked; bashing (drowning may be lethal).
+ *  - Starvation and thirst (pp. 435-436): a day without food is 1 bashing level, a day without water 1 lethal, never soaked.
+ *    A Stamina roll puts off one day, at difficulty 6 on the first day and +1 for each day after; past 3 days a Stamina dot
+ *    without food (1 day a dot without water) the damage comes without a roll. A Willpower point puts off a day of hunger,
+ *    never of thirst.
+ *  - Harsh weather (p. 435): truly dangerous conditions are 1 bashing level per interval unless a Stamina roll (gear adds
+ *    1-3 dice, or takes them away) resists it, never soaked; deadly ones (vacuum, deep-sea pressure) 1 lethal level an
+ *    interval; intense radiation 1 aggravated. Only Life magick protects against the last two.
+ *  - A toxin (pp. 441-442; chart p. 442, with p. 456's extra entries): its rating in levels (bashing or lethal) unless a
+ *    Stamina roll at its difficulty resists it; a botched drug roll is an overdose. Clouds can't be dodged.
  */
 export function hazardPlan(f) {
   const n = (v, d = 0) => Math.max(0, Math.round(Number(v)) || d);
@@ -224,9 +270,40 @@ export function hazardPlan(f) {
       const pool = e.perUnit ? Math.min(e.max ?? 99, e.perUnit * Math.max(1, n(f.amount, 1))) : Math.min(e.max ?? e.dice, Math.max(e.dice, n(f.dice, e.dice)));
       return { mode: "pool", pool, difficulty: e.fire ? 4 : 6, type: e.type, soak: true, area: e.area, dodge: e.dodge, ref: "M20 pp. 438, 455" }; }
     case "suffocation": return { mode: "levels", levels: Math.max(1, n(f.turns, 1)), type: f.drowning ? "lethal" : "bashing", soak: false, ref: "M20 p. 441" };
+    case "privation": { const water = f.need === "water", day = Math.max(1, n(f.day, 1));
+      return { mode: "privation", water, day, perDot: water ? 1 : 3, difficulty: 5 + day, willpower: !water && !!f.wp, type: water ? "lethal" : "bashing", soak: false, ref: "M20 pp. 435-436" }; }
+    case "weather": { const sev = WEATHER[f.severity] ? f.severity : "harsh";
+      return { mode: "weather", severity: sev, intervals: Math.min(12, Math.max(1, n(f.intervals, 1))), gear: Math.max(-3, Math.min(3, Math.round(Number(f.gear)) || 0)),
+        difficulty: Math.max(2, Math.min(10, n(f.diff, 6) || 6)), type: WEATHER[sev], roll: sev === "harsh", soak: false, ref: "M20 p. 435" }; }
+    case "toxin": { const x = TOXINS[f.toxin] ?? TOXINS.alcohol;
+      return { mode: "toxin", toxin: f.toxin in TOXINS ? f.toxin : "alcohol", levels: x.rating, difficulty: TOXIN_DIFF[x.rating], needed: x.rating === 7 ? 4 : 1,
+        type: x.both && f.severe ? "lethal" : x.type, cloud: !!x.cloud, delivery: x.cloud ? "inhaled" : "", drug: !x.disease, soak: false, ref: x.ref ?? "M20 pp. 441-442" }; }
   }
   return null;
 }
+
+/** Harsh weather by severity (M20 p. 435): the damage type an interval. */
+export const WEATHER = { harsh: "bashing", deadly: "lethal", radiation: "aggravated" };
+/** The Toxins chart's difficulty by rating (M20 pp. 442, 456); rating 7 is difficulty 9 with a threshold of 3 (p. 388). */
+export const TOXIN_DIFF = { 1: 6, 2: 7, 3: 7, 4: 8, 5: 8, 6: 9, 7: 9 };
+/**
+ * The Toxins chart (M20 p. 442). The back-of-chapter copy (p. 456) also lists Cocaine and Chlorine Gas, kept here; where the
+ * two disagree (Tear Gas: 3 on p. 442, 1 on p. 456) p. 442 is used, the Storyteller's choice. both: (B/L), lethal when severe.
+ */
+export const TOXINS = {
+  cold: { rating: 1, type: "bashing", disease: true }, chickenPox: { rating: 2, type: "bashing", disease: true }, foodPoisoning: { rating: 2, type: "bashing", disease: true },
+  mrsa: { rating: 2, type: "lethal", disease: true }, influenza: { rating: 3, type: "bashing", disease: true }, cancerEarly: { rating: 3, type: "lethal", disease: true },
+  pneumonia: { rating: 3, type: "lethal", disease: true }, hiv: { rating: 4, type: "lethal", disease: true }, leprosy: { rating: 4, type: "lethal", disease: true },
+  cancerAdvanced: { rating: 4, type: "lethal", disease: true }, severeFlu: { rating: 5, type: "bashing", both: true, disease: true }, cholera: { rating: 5, type: "bashing", disease: true },
+  cancerExtensive: { rating: 5, type: "lethal", disease: true }, plague: { rating: 6, type: "lethal", disease: true }, anthrax: { rating: 6, type: "lethal", disease: true },
+  ebola: { rating: 7, type: "lethal", disease: true },
+  alcohol: { rating: 1, type: "bashing" }, thc: { rating: 1, type: "bashing" }, cocaine: { rating: 1, type: "bashing", ref: "M20 pp. 441-442, 456" },
+  meth: { rating: 2, type: "bashing" }, methanol: { rating: 2, type: "lethal" }, ptomaine: { rating: 3, type: "bashing" }, taintedWater: { rating: 3, type: "bashing" },
+  tearGas: { rating: 3, type: "bashing", cloud: true }, belladonna: { rating: 3, type: "lethal" }, salmonella: { rating: 4, type: "bashing" }, ammonia: { rating: 4, type: "lethal" },
+  fouledWater: { rating: 4, type: "bashing" }, bleach: { rating: 5, type: "lethal" }, industrialWaste: { rating: 5, type: "lethal" },
+  chlorineGas: { rating: 5, type: "lethal", cloud: true, ref: "M20 pp. 441-442, 456" }, strongAcids: { rating: 6, type: "lethal" }, sarin: { rating: 7, type: "lethal" },
+  cyanide: { rating: 7, type: "lethal" }, acidicSludge: { rating: 7, type: "lethal" }
+};
 
 const opt = (map, key, sel) => Object.keys(map).map(k => `<option value="${k}" ${k === sel ? "selected" : ""}>${H(`${key}.${k}`)}</option>`).join("");
 const HAZARDS = {
@@ -240,7 +317,17 @@ const HAZARDS = {
   explosive: () => `<label>${H("Explosive.Type")} <select name="explosive">${opt(EXPLOSIVES, "Explosive", "fragmentation")}</select></label>
     <label data-tooltip="${H("Explosive.AmountTip")}">${H("Explosive.Amount")} <input type="number" name="amount" value="1" min="1" max="50"></label>
     <label data-tooltip="${H("Explosive.DiceTip")}">${H("Explosive.Dice")} <input type="number" name="dice" value="0" min="0" max="30"></label>`,
-  suffocation: () => `<label>${H("Suffocation.Turns")} <input type="number" name="turns" value="1" min="1" max="20"></label><label class="mta-check"><input type="checkbox" name="drowning"><span>${H("Suffocation.Drowning")}</span></label>`
+  suffocation: () => `<label>${H("Suffocation.Turns")} <input type="number" name="turns" value="1" min="1" max="20"></label><label class="mta-check"><input type="checkbox" name="drowning"><span>${H("Suffocation.Drowning")}</span></label>`,
+  privation: () => `<label>${H("Privation.Need")} <select name="need"><option value="food">${H("Privation.Food")}</option><option value="water">${H("Privation.Water")}</option></select></label>
+    <label data-tooltip="${H("Privation.DayTip")}">${H("Privation.Day")} <input type="number" name="day" value="1" min="1" max="60"></label>
+    <label class="mta-check" data-tooltip="${H("Privation.WpTip")}"><input type="checkbox" name="wp"><span>${H("Privation.Wp")}</span></label>`,
+  weather: () => `<label>${H("Weather.Severity")} <select name="severity">${opt(WEATHER, "Weather", "harsh")}</select></label>
+    <label data-tooltip="${H("Weather.IntervalsTip")}">${H("Weather.Intervals")} <input type="number" name="intervals" value="1" min="1" max="12"></label>
+    <label data-tooltip="${H("Weather.GearTip")}">${H("Weather.Gear")} <input type="number" name="gear" value="0" min="-3" max="3"></label>
+    <label data-tooltip="${H("Weather.DiffTip")}">${H("Weather.Diff")} <input type="number" name="diff" value="6" min="2" max="10"></label>`,
+  toxin: () => `<label>${H("Toxin.Which")} <select name="toxin"><optgroup label="${H("Toxin.Drugs")}">${Object.keys(TOXINS).filter(k => !TOXINS[k].disease).map(k => `<option value="${k}">${H(`Toxin.${k}`)} (${TOXINS[k].rating})</option>`).join("")}</optgroup>
+    <optgroup label="${H("Toxin.Diseases")}">${Object.keys(TOXINS).filter(k => TOXINS[k].disease).map(k => `<option value="${k}">${H(`Toxin.${k}`)} (${TOXINS[k].rating})</option>`).join("")}</optgroup></select></label>
+    <label class="mta-check" data-tooltip="${H("Toxin.SevereTip")}"><input type="checkbox" name="severe"><span>${H("Toxin.Severe")}</span></label>`
 };
 
 /** Roll a hazard and apply it to the victims (actors), each by the book's own way for it. */
@@ -265,6 +352,48 @@ export async function applyHazard(f, victims, { direct = false } = {}) {
     }
     return { plan, out };
   }
+  if (plan.mode === "privation") {
+    for (const v of victims) {
+      const st = v.system.attributes?.stamina?.value ?? 1, auto = plan.day > plan.perDot * st;
+      let hurt = 1;
+      // A Willpower point puts off a day of hunger (never of thirst), past the Stamina limit too.
+      if (plan.willpower && (v.system.willpower?.value ?? 0) > 0) { await v.update({ "system.willpower.value": v.system.willpower.value - 1 }); hurt = 0; await card(t("MTA20.Combat.Hazard.Privation.WpSpent", { name: esc(v.name) })); }
+      else if (auto) await card(t("MTA20.Combat.Hazard.Privation.Auto", { name: esc(v.name), n: plan.perDot * st }));
+      else {
+        const r = await R().rollPool({ actor: v, title: t("MTA20.Combat.Hazard.Privation.Roll", { name: v.name }), subtitle: plan.ref, pool: st, difficulty: plan.difficulty, parts: [{ label: t("MTA20.Combat.Soak.Stamina"), value: st }], flags: { hazard: "privation" } });
+        if (r.outcome === "success") hurt = 0;
+      }
+      if (hurt) await R().soakAndApply(v, 1, plan.type, { soak: false, source: title });
+      out.push({ name: v.name, levels: hurt, auto });
+    }
+    return { plan, out };
+  }
+  if (plan.mode === "weather") {
+    for (const v of victims) {
+      let levels = 0;
+      for (let i = 0; i < plan.intervals; i++) {
+        if (!plan.roll) { levels++; continue; }
+        const st = Math.max(0, (v.system.attributes?.stamina?.value ?? 1) + plan.gear);
+        const r = await R().rollPool({ actor: v, title: t("MTA20.Combat.Hazard.Weather.Roll", { name: v.name }), subtitle: plan.ref, pool: st, difficulty: plan.difficulty,
+          parts: [{ label: t("MTA20.Combat.Soak.Stamina"), value: st - plan.gear }, ...(plan.gear ? [{ label: H("Weather.Gear"), value: plan.gear }] : [])], flags: { hazard: "weather" } });
+        if (r.outcome !== "success") levels++;
+      }
+      if (!plan.roll) await card(t(levels === 1 ? "MTA20.Combat.Hazard.LevelsOne" : "MTA20.Combat.Hazard.LevelsOther", { title: esc(title), n: levels, type: dmgWord(plan.type), note: esc(H("Weather.LifeOnly")) }));
+      if (levels) await R().soakAndApply(v, levels, plan.type, { soak: false, source: title });
+      out.push({ name: v.name, levels });
+    }
+    return { plan, out };
+  }
+  if (plan.mode === "toxin") {
+    // Each victim gets the resist card (status-resist.mjs): Stamina at the chart's difficulty, or take the levels.
+    const SR = await import("./status-resist.mjs"), name = H(`Toxin.${plan.toxin}`);
+    if (plan.cloud) await card(H("Toxin.CloudNote"));
+    for (const v of victims) {
+      await SR.offerStatus(v, "", { resist: "attribute.stamina", difficulty: plan.difficulty, needed: plan.needed, source: name, delivery: plan.delivery, harm: `${plan.levels}|${plan.type}|${plan.drug ? 1 : 0}` });
+      out.push({ name: v.name, levels: plan.levels });
+    }
+    return { plan, out };
+  }
   // Fire: each victim's Stamina roll at the heat's difficulty; a success is a minor burn and no damage this turn.
   for (const v of victims) {
     const st = v.system.attributes?.stamina?.value ?? 1;
@@ -276,7 +405,7 @@ export async function applyHazard(f, victims, { direct = false } = {}) {
   return { plan, out };
 }
 
-/** The Storyteller's hazard window (M20 pp. 437-441, charts pp. 454-455): applied to the targeted or selected tokens. */
+/** The Storyteller's hazard window (M20 pp. 435-442, charts pp. 454-456): applied to the targeted or selected tokens. */
 export async function openHazard() {
   if (!game.user.isGM) return ui.notifications.warn(H("GMOnly"));
   const content = `<form class="mta-roll-form"><label>${H("Field")} <select name="kind">${Object.keys(HAZARDS).map(k => `<option value="${k}">${H(`Kind.${k}`)}</option>`).join("")}</select></label>

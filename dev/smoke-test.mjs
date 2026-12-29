@@ -2605,7 +2605,7 @@ try {
           try {
             await v.createEmbeddedDocuments("Item", [{ name: "Smoke vest", type: "armor", system: { rating: 2, soaks: "lethal", equipped: true } }]);
             const p0 = HZ.openHazard(); let d = null; for (let i = 0; i < 40 && !d; i++) { await sleep(100); d = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.("[data-hz]")); }
-            must(d && d.element.querySelectorAll("select[name=kind] option").length === 6, "the Hazard window doesn't list the six hazards"); await d.close(); await p0;
+            must(d && d.element.querySelectorAll("select[name=kind] option").length === 9, "the Hazard window doesn't list the nine hazards"); await d.close(); await p0;
             const filled = () => v.system.health.filled;
             // Fire: Stamina 2 at the campfire's 5; 9s: a minor burn, nothing taken. 2s: the bonfire's 2 aggravated.
             dice([9, 9]); await HZ.applyHazard({ kind: "fire", size: "bonfire", heat: "campfire" }, [v], { direct: true }); await sleep(300);
@@ -2623,8 +2623,92 @@ try {
             must(v.system.health.lethal === 2 && v.statuses.has("stun"), `electrocution: ${v.system.health.lethal} lethal, stunned ${v.statuses.has("stun")}`);
             await HZ.applyHazard({ kind: "suffocation", turns: 2 }, [v], { direct: true }); await sleep(300);
             must(v.system.health.bashing === 2, `suffocation: ${v.system.health.bashing} bashing`);
-            return "six hazards; fire by Stamina; fall armour half; shock and suffocation unsoaked";
+            return "nine hazards; fire by Stamina; fall armour half; shock and suffocation unsoaked";
           } finally { await v.delete(); }
+        });
+        await check("Core rules added for the freeze: starvation and thirst, weather, toxins on the resist card, the Familiar, Night-Folk countermagick, aggravated healing's Quintessence, Martial Arts and Do maneuvers (M20 pp. 315-316, 407-409, 424-430, 435-442, 449, 456, 546)", async () => {
+          const HZ = await import("/systems/mta20/module/dice/combat-extras.mjs"), SR = await import("/systems/mta20/module/dice/status-resist.mjs");
+          const F = await import("/systems/mta20/module/rules/familiar.mjs"), CL = await import("/systems/mta20/module/apps/clock.mjs");
+          const TU = await import("/systems/mta20/module/dice/turn.mjs"), CA = await import("/systems/mta20/module/dice/cast.mjs");
+          const made = await Actor.implementation.createDocuments([
+            { name: "Smoke Test Castaway", type: "mortal", system: { attributes: { stamina: { value: 1 } }, willpower: { value: 3, max: 3 } } },
+            { name: "Smoke Test Witch", type: "mage", system: { willpower: { value: 5, max: 5 }, wheel: { quintessence: 3, paradox: 3, permanent: 0 }, attributes: { dexterity: { value: 3 } }, abilities: { martialarts: { value: 1 } } } },
+            { name: "Smoke Test Ghoul", type: "creature", system: { willpower: { value: 2, max: 2 }, attributes: { wits: { value: 4 } }, abilities: { occult: { value: 4 } } } }]);
+          // By name: createDocuments doesn't promise its order.
+          const byName = n => made.find(a => a.name === n), cast = byName("Smoke Test Castaway"), witch = byName("Smoke Test Witch"), ghoul = byName("Smoke Test Ghoul"), out = [];
+          try {
+            // Starvation: day 4 at Stamina 1 is past 3 days a dot: 1 bashing without a roll. Thirst day 1: Stamina at 6, failed: 1 lethal.
+            await HZ.applyHazard({ kind: "privation", need: "food", day: 4 }, [cast], { direct: true }); await sleep(300);
+            must(cast.system.health.bashing === 1, `starvation past the limit: ${cast.system.health.bashing} bashing`);
+            dice([2]); await HZ.applyHazard({ kind: "privation", need: "water", day: 1 }, [cast], { direct: true }); await sleep(300);
+            must(cast.system.health.lethal === 1, `thirst after a failed Stamina roll: ${cast.system.health.lethal} lethal`);
+            await cast.update({ "system.willpower.value": 3 }); const wp0 = cast.system.willpower.value, bash0 = cast.system.health.bashing;
+            await HZ.applyHazard({ kind: "privation", need: "food", day: 9, wp: true }, [cast], { direct: true }); await sleep(300);
+            must(cast.system.willpower.value === wp0 - 1 && cast.system.health.bashing === bash0, `a Willpower point should hold off hunger: WP ${wp0} → ${cast.system.willpower.value}, bashing ${bash0} → ${cast.system.health.bashing}`);
+            out.push("starvation/thirst");
+            // Deadly conditions, 2 intervals: 2 lethal, no roll.
+            await HZ.applyHazard({ kind: "weather", severity: "deadly", intervals: 2 }, [cast], { direct: true }); await sleep(300);
+            must(cast.system.health.lethal === 3, `deadly weather: ${cast.system.health.lethal} lethal`);
+            await cast.update({ "system.health.bashing": 0, "system.health.lethal": 0 });
+            out.push("weather");
+            // A toxin: the resist card, then a failed Stamina roll at 7 takes Belladonna's 3 lethal levels.
+            const n0 = game.messages.size;
+            await HZ.applyHazard({ kind: "toxin", toxin: "belladonna" }, [cast], { direct: true }); await sleep(300);
+            const tcard = game.messages.contents.slice(n0).find(m => m.flags.mta20?.kind === "statusResist");
+            must(tcard && /3 lethal levels/.test(tcard.content), `no toxin resist card: ${tcard?.content?.slice(0, 120)}`);
+            dice([2]); await SR.resistStatus({ target: cast.uuid, resist: "attribute.stamina", difficulty: 7, harm: "3|lethal|1", source: "Belladonna" }, tcard, { auto: true }); await sleep(400);
+            must(cast.system.health.lethal === 3, `toxin after a failed roll: ${cast.system.health.lethal} lethal`);
+            await cast.update({ "system.health.lethal": 0 });
+            out.push("toxin card");
+            // The Familiar: absorbs 3 off the wheel, bursts past 10, clears and eats when time passes, and its death costs.
+            await witch.createEmbeddedDocuments("Item", [{ name: "Familiar", type: "background", system: { value: 2, max: 5 } }]);
+            await F.familiarAbsorb(witch, 3, { onWheel: true }); await sleep(200);
+            let fam = F.familiarOf(witch);
+            must(witch.system.wheel.paradox === 0 && F.familiarHeld(fam) === 3, `absorb: wheel ${witch.system.wheel.paradox}, held ${F.familiarHeld(fam)}`);
+            await F.familiarAbsorb(witch, 8, { onWheel: false }); await sleep(200);
+            must(F.familiarHeld(F.familiarOf(witch)) === 0 && game.messages.contents.at(-1).content.includes("11"), "past 10 it should burst with all 11");
+            await F.familiarOf(witch).setFlag("mta20", "familiarParadox", 2);
+            const r = CL.downtimeFor(witch, 14 * CL.DAY);
+            must(r.famCleared === 2 && r.famFeed === 4, `two weeks: cleared ${r.famCleared}, feed ${r.famFeed}`);
+            await CL.applyDowntime(witch, r); await sleep(200);
+            must(F.familiarHeld(F.familiarOf(witch)) === 0, `held after the weeks: ${F.familiarHeld(F.familiarOf(witch))}`);
+            await witch.update({ "system.wheel.quintessence": 1, "system.wheel.paradox": 0 }); const wpMax0 = witch.system.willpower.max;
+            await F.familiarDies(witch); await sleep(300);
+            // Familiar 2: a permanent Willpower point and 4 Quintessence; holding 1, the 3 short become Paradox (M20 p. 316).
+            must(witch.system.willpower.max === Math.max(1, wpMax0 - 1) && witch.system.wheel.quintessence === 0 && witch.system.wheel.paradox === 3, `death: WP max ${wpMax0} → ${witch.system.willpower.max}, Q ${witch.system.wheel.quintessence}, Paradox ${witch.system.wheel.paradox}`);
+            out.push("Familiar");
+            // Night-Folk countermagick: Wits 4 + Occult 4, capped at Willpower 2.
+            const nf = TU.defencesFor(ghoul).countermagick;
+            must(nf?.nightFolk && nf.cap === 2 && nf.first === "attribute.wits", `ghoul countermagick: ${JSON.stringify(nf)}`);
+            const n1 = game.messages.size; dice([8, 8, 8, 8, 8, 8, 8, 8]);
+            await game.mta20.rolls.rollTrait(ghoul, { first: nf.first, second: nf.second, cap: nf.cap, difficulty: nf.difficulty, direct: true, auto: true, title: nf.label }); await sleep(300);
+            const nm = game.messages.contents.slice(n1).find(m => m.rolls?.length);
+            must(nm?.rolls?.[0]?.dice?.[0]?.number === 2, `the capped pool rolled ${nm?.rolls?.[0]?.dice?.[0]?.number} dice`);
+            // Offered on an Effect's card whatever its Spheres, never on a physical (immediate-damage) one; a caster's Arete 8 sets 8.
+            const CB = await import("/systems/mta20/module/dice/combat.mjs");
+            await ghoul.update({ "flags.mta20.defence": { reserved: [{ type: "countermagick", dice: 2 }], desperate: 0 } });
+            const gu = ghoul.uuid;
+            must(CB.defenceButtons([gu], ["countermagick"], { spheres: "forces", arete: 8 }).length === 1, "no Night-Folk countermagick button on the Effect's card");
+            must(CB.defenceButtons([gu], ["dodge", "countermagick"], { spheres: "forces", arete: 8, phys: 1 }).every(x => x.data.type !== "countermagick"), "Night-Folk countermagick offered against a physical attack");
+            const n2 = game.messages.size; dice([8, 8]);
+            await TU.useDefence(ghoul, "countermagick", { auto: true, attackerArete: 8 }); await sleep(300);
+            const dm = game.messages.contents.slice(n2).find(m => m.rolls?.length);
+            must(/\b8\b/.test((dm?.content ?? "").replace(/<[^>]+>/g, " ").match(/[Dd]ifficulty\D{0,3}\d+/)?.[0] ?? ""), `difficulty against Arete 8: ${(dm?.content ?? "").replace(/<[^>]+>/g, " ").match(/[Dd]ifficulty\D{0,3}\d+/)?.[0]}`);
+            out.push("Night-Folk cap, offer and difficulty");
+            // Aggravated healing: 3 levels wanted, the healer holds 2 Quintessence: 2 healed, 2 spent.
+            await witch.update({ "system.wheel.quintessence": 2, "system.wheel.paradox": 0 }); await cast.update({ "system.health.aggravated": 3 });
+            const hp = go(CA.magickHeal({ actor: witch.uuid, successes: 3, targets: cast.uuid, label: "Smoke Mending" })); const hd = await dialog(/Smoke Mending/);
+            set(hd, "amount", "3"); set(hd, "type", "aggravated"); submit(hd); await hp; await sleep(400);
+            must(cast.system.health.aggravated === 1 && witch.system.wheel.quintessence === 0, `aggravated heal: ${cast.system.health.aggravated} left, Q ${witch.system.wheel.quintessence}`);
+            out.push("aggravated heal");
+            // The maneuver list: Martial Arts always, Do techniques only from Do 2.
+            const groups = async () => { const p = go(HZ.openManeuver(witch)); const d = await dialog(/Smoke Test Witch/); const g = [...d.element.querySelectorAll("optgroup")].map(o => o.label); await d.close(); await p.catch(() => null); return g; };
+            let g = await groups(); must(g.some(x => /Martial Arts/.test(x)) && !g.some(x => /Do techniques/i.test(x)), `without Do: ${g.join(" | ")}`);
+            await witch.createEmbeddedDocuments("Item", [{ name: "Do", type: "ability", system: { value: 2 } }]);
+            g = await groups(); must(g.some(x => /Do techniques/i.test(x)), `with Do 2: ${g.join(" | ")}`);
+            out.push("maneuvers");
+            return out.join(", ");
+          } finally { await Actor.implementation.deleteDocuments(made.map(a => a.id)); }
         });
         await check("Stunned: the stunned one's turn says they only stagger, the stun lasts through the next round, and the co-GM's NPC tools refuse it", async () => {
           let toks = [], combat;

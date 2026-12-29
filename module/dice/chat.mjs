@@ -51,6 +51,13 @@ async function onChatButton(event, message) {
       return onDefend(b, actor);
     case "magickDamage": return magickDamage(b, message);
     case "magickHeal": return magickHeal(b);
+    case "familiarAbsorb": {
+      const a = await fromUuid(b.actor);
+      if (message?.getFlag?.("mta20", "familiarDone")) return ui.notifications.info(game.i18n.localize("MTA20.Familiar.AlreadyDone"));
+      const r = await import("../rules/familiar.mjs").then(F => F.familiarAbsorb(a?.actor ?? a, Number(b.n) || 0, { onWheel: b.wheel === "1" }));
+      if (r && (message?.isOwner || game.user.isGM)) await message.setFlag("mta20", "familiarDone", true).catch(() => {});
+      return r;
+    }
     case "setStatus": return setStatusOn(b);
     case "resistStatus": return import("./status-resist.mjs").then(SR => SR.resistStatus(b, message));
     case "resistRoll": return resistRoll(message, b);

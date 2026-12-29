@@ -129,7 +129,7 @@ export const recoveryOn = () => !!S("downtimeRecovery");
  */
 export function downtimeFor(actor, seconds, { care = true } = {}) {
   const sys = actor.system, h = sys.health ?? {};
-  const out = { heal: { bashing: 0, lethal: 0, aggravated: 0 }, progress: 0, blocked: null, wp: 0, paradox: 0, quint: 0, tass: 0 };
+  const out = { heal: { bashing: 0, lethal: 0, aggravated: 0 }, progress: 0, blocked: null, wp: 0, paradox: 0, quint: 0, tass: 0, famCleared: 0, famFeed: 0, famUnfed: false };
   if (!(seconds > 0)) return out;
   // Healing: the worst (lowest) level first, each taking its own time; time part-way through a level carries over.
   const keys = (h.levels ?? []).map(l => /^extra/.test(l.key) ? "bruised" : l.key);
@@ -162,6 +162,14 @@ export function downtimeFor(actor, seconds, { care = true } = {}) {
       out.quint = Math.min(quintRoom(actor, out.paradox), Math.ceil(total / 2)); out.tass = Math.floor(total / 2);
     }
   }
+  // The Familiar (M20 pp. 315-316): a point of its held Paradox clears each week; it eats a Quintessence per dot each week.
+  const fam = actor.items?.find?.(i => i.type === "background" && /familiar|companion/i.test(i.name) && (Number(i.system?.value) || 0) > 0);
+  if (fam && weeks > 0) {
+    const held = Number(fam.flags?.mta20?.familiarParadox ?? 0) || 0, dots = Number(fam.system.value) || 0;
+    out.famCleared = Math.min(held, weeks); out.famFeed = dots * weeks;
+    const have = (sys.wheel?.quintessence ?? sys.quintessence ?? 0) + out.quint;
+    out.famUnfed = have < out.famFeed;
+  }
   return out;
 }
 /** The Avatar (or Genius) Background rating: the most personal Quintessence a mage can store (M20 p. 332). */
@@ -179,9 +187,11 @@ export function quintRoom(actor, faded = 0) {
 export function downtimeText(r) {
   const heal = Object.entries(r.heal).filter(([, n]) => n).map(([k, n]) => tr("MTA20.Clock.Downtime.HealPart", { n, type: tr(`MTA20.Clock.Damage.${k}`) })).join(", ");
   return [heal ? tr("MTA20.Clock.Downtime.Heals", { list: heal }) : "", r.blocked ? `(${r.blocked})` : "", r.wp ? tr("MTA20.Clock.Downtime.Willpower", { n: r.wp }) : "", r.paradox ? tr("MTA20.Clock.Downtime.Paradox", { n: r.paradox }) : "",
-    r.quint ? tr("MTA20.Clock.Downtime.Quintessence", { n: r.quint }) : "", r.tass ? tr("MTA20.Clock.Downtime.Tass", { n: r.tass }) : ""].filter(Boolean).join("; ");
+    r.quint ? tr("MTA20.Clock.Downtime.Quintessence", { n: r.quint }) : "", r.tass ? tr("MTA20.Clock.Downtime.Tass", { n: r.tass }) : "",
+    r.famCleared ? tr("MTA20.Clock.Downtime.FamiliarClears", { n: r.famCleared }) : "",
+    r.famFeed ? tr(r.famUnfed ? "MTA20.Clock.Downtime.FamiliarUnfed" : "MTA20.Clock.Downtime.FamiliarFed", { n: r.famFeed }) : ""].filter(Boolean).join("; ");
 }
-const hasAny = r => Object.values(r.heal).some(Boolean) || r.wp || r.paradox || r.quint || r.tass || r.blocked;
+const hasAny = r => Object.values(r.heal).some(Boolean) || r.wp || r.paradox || r.quint || r.tass || r.blocked || r.famCleared || r.famFeed;
 /** Apply one character's recovery. */
 export async function applyDowntime(actor, r, { health = true, wp = true, paradox = true, quint = true } = {}) {
   const sys = actor.system, upd = {};
@@ -195,6 +205,16 @@ export async function applyDowntime(actor, r, { health = true, wp = true, parado
   if (paradox && r.paradox) upd["system.wheel.paradox"] = Math.max(sys.wheel.permanent ?? 0, sys.wheel.paradox - r.paradox);
   // Paradox fading is applied first, so its boxes are free; the Avatar rating is still the most it holds (M20 p. 332).
   if (quint && r.quint) upd["system.wheel.quintessence"] = sys.wheel.quintessence + Math.min(r.quint, quintRoom(actor, paradox ? r.paradox : 0));
+  // The Familiar's week: its held Paradox clears, and it eats (what the mage has, if not enough: it leaves, the card says so).
+  if (paradox && (r.famCleared || r.famFeed)) {
+    const fam = actor.items.find(i => i.type === "background" && /familiar|companion/i.test(i.name) && (Number(i.system?.value) || 0) > 0);
+    if (fam && r.famCleared) await fam.setFlag("mta20", "familiarParadox", Math.max(0, (Number(fam.flags?.mta20?.familiarParadox) || 0) - r.famCleared));
+    if (fam && r.famFeed) {
+      const key = sys.wheel ? "system.wheel.quintessence" : "system.quintessence";
+      const now = upd[key] ?? (sys.wheel ? sys.wheel.quintessence : sys.quintessence ?? 0);
+      upd[key] = Math.max(0, now - r.famFeed);
+    }
+  }
   if (Object.keys(upd).length) await actor.update(upd);
 }
 

@@ -37,6 +37,9 @@ export function protectionFrom(actor, delivery) {
     .map(i => ({ name: i.name, by: i.system.protectBy }));
 }
 
+/** A toxin's damage in words: "4 lethal levels". */
+function harmText(harm) { const h = unpackHarm(harm); return t(h.levels === 1 ? "MTA20.Combat.StatusResist.HarmOne" : "MTA20.Combat.StatusResist.HarmOther", { n: h.levels, type: game.mta20?.config?.damageTypes?.[h.type] ?? h.type }); }
+
 /** A status's display name (Foundry's status list, the system's own, or the id). */
 export function statusLabel(id) {
   const s = CONFIG.statusEffects?.find?.(x => x.id === id);
@@ -49,7 +52,16 @@ export function resistLabel(actor, spec) {
   return resistParts(spec).map(k => actor ? R.resolveTrait(actor, k).label : k).join(" + ");
 }
 
-async function apply(actor, status, source, exchange) {
+/** "4|lethal|1" (levels, type, drug) → { levels, type, drug }: a toxin's damage instead of a status (M20 pp. 441-442). Pure. */
+export function unpackHarm(s) { const [n = "", type = "bashing", drug = "0"] = String(s ?? "").split("|"); return { levels: Math.max(0, num(n, 0)), type: type || "bashing", drug: drug === "1" }; }
+
+async function apply(actor, status, source, exchange, harm = "") {
+  if (harm) {
+    // A toxin's levels, never soaked: the Stamina roll was the body's chance to fight it off (M20 p. 442).
+    const h = unpackHarm(harm);
+    if (h.levels) await game.mta20.rolls.soakAndApply(actor, h.levels, h.type, { soak: false, source: source || t("MTA20.Combat.Damage.DefaultLabel"), exchange });
+    return;
+  }
   const target = actor.getActiveTokens?.()[0]?.actor ?? actor;
   if (!target.statuses?.has?.(status)) await target.toggleStatusEffect?.(status, { active: true }).catch(() => {});
   await actor._postHealthNote?.(t("MTA20.Combat.OnHit.Applied", { status: statusLabel(status).toLowerCase(), source: esc(source || t("MTA20.Combat.Damage.DefaultLabel")) }), { exchange });
@@ -58,23 +70,25 @@ async function apply(actor, status, source, exchange) {
 /**
  * Give a status to an actor, or offer them a resistance roll first. resist: a spec ("" = no roll); difficulty: the roll's.
  */
-export async function offerStatus(actor, status, { resist = "", difficulty = 7, source = "", exchange = "", delivery = "" } = {}) {
-  if (!actor || !status) return null;
-  if (!resistParts(resist).length) return apply(actor, status, source, exchange);
+export async function offerStatus(actor, status, { resist = "", difficulty = 7, source = "", exchange = "", delivery = "", harm = "", needed = 1 } = {}) {
+  if (!actor || (!status && !harm)) return null;
+  if (!resistParts(resist).length) return apply(actor, status, source, exchange, harm);
   // A gas mask against something breathed in: the roll is easier by what it gives (difficulty never below 2).
   const guards = protectionFrom(actor, delivery);
   if (guards.length) difficulty = Math.max(2, difficulty - guards.reduce((n, g) => n + g.by, 0));
   const doc = actor.getActiveTokens?.()[0]?.document;
   const uuid = doc?.uuid ?? actor.uuid;
-  const label = resistLabel(actor, resist), name = statusLabel(status);
+  const label = resistLabel(actor, resist), name = harm ? harmText(harm) : statusLabel(status);
   const buttons = [
     { action: "resistStatus", label: t("MTA20.Combat.StatusResist.Button", { trait: label, difficulty }), icon: "fa-solid fa-shield-heart",
-      data: { target: uuid, status, resist, difficulty, source, exchange } },
-    { action: "setStatus", label: t("MTA20.Combat.StatusResist.NoResist"), icon: "fa-solid fa-person-falling", data: { targets: uuid, status, source } }
+      data: { target: uuid, status, resist, difficulty, source, exchange, ...(harm ? { harm, needed } : {}) } },
+    harm ? { action: "resistStatus", label: t("MTA20.Combat.StatusResist.NoResist"), icon: "fa-solid fa-person-falling", data: { target: uuid, harm, source, exchange, skip: 1 } }
+      : { action: "setStatus", label: t("MTA20.Combat.StatusResist.NoResist"), icon: "fa-solid fa-person-falling", data: { targets: uuid, status, source } }
   ];
   return ChatMessage.implementation.create({
     speaker: ChatMessage.implementation.getSpeaker({ actor }),
     content: `<div class="mta-card mta-status-resist"><p>${t("MTA20.Combat.StatusResist.Offer", { name: `<b>${esc(actor.name)}</b>`, status: `<b>${esc(name.toLowerCase())}</b>`, source: esc(source || t("MTA20.Combat.Damage.DefaultLabel")), trait: esc(label), difficulty })}</p>`
+      + (num(needed, 1) > 1 ? `<p class="mta-note">${t("MTA20.Combat.StatusResist.Threshold", { n: num(needed, 1) })}</p>` : "")
       + (guards.length ? `<p class="mta-note">${t("MTA20.Combat.StatusResist.Protected", { list: esc(guards.map(g => `${g.name} −${g.by}`).join(", ")) })}</p>` : "")
       + `<div class="mta-card-buttons">${buttonsHtml(buttons)}</div></div>`,
     flags: { mta20: { kind: "statusResist", status, ...(exchange ? { exchange } : {}) } }
@@ -87,14 +101,17 @@ export async function resistStatus(b, message, { auto = false } = {}) {
   if (!actor) return;
   if (!actor.isOwner) return ui.notifications.warn(t("MTA20.Combat.StatusResist.OwnerOnly", { name: actor.name }));
   if (message?.getFlag?.("mta20", "resolved")) return ui.notifications.info(t("MTA20.Combat.StatusResist.Done"));
+  if (b.skip) { if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {}); return apply(actor, b.status, b.source, b.exchange ?? "", b.harm ?? ""); }
   const [first, second = ""] = resistParts(b.resist);
-  const name = statusLabel(b.status);
-  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true, auto, ctx: { kind: "resistStatus" },
+  const name = b.harm ? harmText(b.harm) : statusLabel(b.status);
+  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), needed: num(b.needed, 1), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true, auto, ctx: { kind: "resistStatus" },
     hint: t("MTA20.Combat.StatusResist.Hint", { status: name.toLowerCase() }) });
   if (!r) return;
   if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {});
   if (r.outcome === "success" && !r.botch) return actor._postHealthNote?.(t("MTA20.Combat.StatusResist.ShrugsOff", { status: esc(name.toLowerCase()), source: esc(b.source || t("MTA20.Combat.Damage.DefaultLabel")) }), { exchange: b.exchange ?? "" });
-  return apply(actor, b.status, b.source, b.exchange ?? "");
+  // A botched drug roll is an overdose (M20 p. 442): the Storyteller says how bad.
+  if (r.botch && b.harm && unpackHarm(b.harm).drug) await actor._postHealthNote?.(t("MTA20.Combat.StatusResist.Overdose", { source: esc(b.source || "") }), { exchange: b.exchange ?? "" });
+  return apply(actor, b.status, b.source, b.exchange ?? "", b.harm ?? "");
 }
 
 /**

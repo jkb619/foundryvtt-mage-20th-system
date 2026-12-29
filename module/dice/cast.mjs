@@ -235,6 +235,16 @@ export async function magickDamage(b, message = null) {
 /** Health levels by the Base Damage chart's Damage column (M20 p. 504): 1 → 0, 2 → 2, 3 → 6, 4 → 8, 5 → 10, then ×2. Pure. */
 export const chartLevels = s => s <= 1 ? 0 : s === 2 ? 2 : s === 3 ? 6 : s === 4 ? 8 : s === 5 ? 10 : s * 2;
 
+/**
+ * Aggravated healing costs the healer a point of Quintessence per level (M20 pp. 407, 409): { levels, cost, short } for
+ * the levels wanted, the target's aggravated damage and the Quintessence the healer has. Pure.
+ */
+export function aggravatedHealCost(wanted, aggravated, quint) {
+  const want = Math.max(0, Math.min(wanted, aggravated));
+  const levels = Math.min(want, Math.max(0, quint));
+  return { levels, cost: levels, short: want - levels };
+}
+
 /** Healing from a Life Effect's successes (M20 p. 504): the Damage column, without Forces' extra; the type the Storyteller's call. */
 export async function magickHeal(b) {
   const types = Object.fromEntries(["lethal", "bashing", "aggravated"].map(k => [k, MTA.damageTypes[k] ?? k]));
@@ -248,8 +258,21 @@ export async function magickHeal(b) {
   let targets = b.targets ? (await Promise.all(b.targets.split(",").map(u => fromUuid(u)))).filter(Boolean).map(x => x.actor ?? x) : [];
   if (!targets.length) targets = [...game.user.targets].map(x => x.actor).filter(Boolean);
   if (!targets.length && b.actor) { const self = await fromUuid(b.actor); if (self) targets = [self]; }
+  const healerDoc = b.actor ? await fromUuid(b.actor) : null, healer = healerDoc?.actor ?? healerDoc;
   for (const target of targets) {
     if (!target.isOwner) { ui.notifications.warn(t("MTA20.Cast.Damage.NotOwner", { name: target.name })); continue; }
+    if (f.type === "aggravated" && healer) {
+      // A point of Quintessence per aggravated level healed, from the healer (M20 pp. 407, 409).
+      const quintKey = healer.system.wheel ? "system.wheel.quintessence" : "system.quintessence";
+      const have = foundry.utils.getProperty(healer, quintKey) ?? 0;
+      const c = aggravatedHealCost(num(f.amount), target.system.health?.aggravated ?? num(f.amount), have);
+      if (c.short) ui.notifications.warn(t("MTA20.Cast.Heal.QuintShort", { name: healer.name, n: c.levels, short: c.short }));
+      if (!c.levels) continue;
+      await healer.update({ [quintKey]: have - c.cost });
+      await target.healDamage(c.levels, "aggravated");
+      await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: healer }), content: `<div class="mta-card"><p>${t("MTA20.Cast.Heal.QuintPaid", { name: foundry.utils.escapeHTML(healer.name), n: c.cost, target: foundry.utils.escapeHTML(target.name) })}</p></div>` });
+      continue;
+    }
     await target.healDamage(num(f.amount), f.type);
   }
 }
@@ -714,6 +737,10 @@ export async function castMagick(actor, opts = {}) {
     lines.push(`<li class="mta-paradox">${t(why ? (auto ? "MTA20.Cast.Card.ParadoxGainedWhy" : "MTA20.Cast.Card.ParadoxGainedWhyNotApplied") : (auto ? "MTA20.Cast.Card.ParadoxGained" : "MTA20.Cast.Card.ParadoxGainedNotApplied"), { n: gained, base: basePx, why: c.back.why })}</li>`);
   }
   let buttons = [];
+  // The Feast of Nettles (M20 pp. 315-316): a Familiar can take the Paradox just gained off its mage.
+  const { familiarOf } = await import("../rules/familiar.mjs");
+  if (gained > 0 && familiarOf(actor)) buttons.push({ action: "familiarAbsorb", label: t("MTA20.Familiar.AbsorbButton", { n: gained }), icon: "fa-solid fa-paw",
+    tooltip: t("MTA20.Familiar.AbsorbTip"), data: { actor: actor.uuid, n: gained, wheel: setting("autoParadox") ? 1 : 0 } });
   if (gained >= 5) {
     lines.push(`<li class="mta-paradox">${t("MTA20.Cast.Card.FiveOrMore")}</li>`);
     buttons.push({ action: "backlash", label: t("MTA20.Cast.Card.RollBacklash"), icon: "fa-solid fa-burst", data: { actor: actor.uuid } });
@@ -797,6 +824,8 @@ export async function castMagick(actor, opts = {}) {
     || (form.style !== "coincidental" && ["entropy", "life", "prime"].some(based)) ? 1 : 0;
   if (!ext && r.outcome === "success" && rs > 0 && targets.length) buttons.push(...defenceButtons(targets, form.physical ? ["dodge", "countermagick"] : ["countermagick"],
     { attack: r.message.id, actor: actor.uuid, successes: rs, needed: neededN, label: title, kind: "magick", spheres: MTA.spheres.filter((k, i) => c.lv[i] > 0).join(","),
+      // For Night-Folk countering it (M20 p. 546): the Arete it was rolled with, and whether it's an immediate physical attack.
+      arete: wonder ? wonder.system.arete : s.effectiveArete, ...(form.physical ? { phys: 1 } : {}),
       // What the damage button needs, so the countered card can offer damage from the successes left.
       ...(!c.div ? { dmg: 1, aggr, forces: c.lv[MTA.spheres.indexOf("forces")] > 0 ? 1 : 0, mindOnly: MTA.spheres.every((k, i) => k === "mind" || !c.lv[i]) && c.lv[MTA.spheres.indexOf("mind")] > 0 ? 1 : 0 } : {}) }));
   // Resisting a Mind Effect with Willpower (M20 p. 544): mages and Night-Folk free, Sleepers pay a point.

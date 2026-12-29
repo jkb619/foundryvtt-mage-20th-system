@@ -5372,7 +5372,10 @@
         "Willpower": "+{n} Willpower",
         "Paradox": "−{n} Paradox (if no overt magick)",
         "Quintessence": "+{n} Quintessence from their Node",
-        "Tass": "{n} Tass gathered"
+        "Tass": "{n} Tass gathered",
+        "FamiliarClears": "the Familiar clears {n} Paradox",
+        "FamiliarFed": "the Familiar eats {n} Quintessence",
+        "FamiliarUnfed": "the Familiar needs {n} Quintessence and there isn't enough: unfed, it leaves (M20 p. 316)"
       },
       "Review": {
         "Title": "While time passed",
@@ -6718,7 +6721,9 @@
         "Title": "Healing: {label}",
         "Hint": "{n} successes heal {amount} health levels (the Base Damage chart's Damage column).",
         "Amount": "Health levels",
-        "Button": "Heal"
+        "Button": "Heal",
+        "QuintShort": "{name} has Quintessence for only {n} aggravated levels; {short} more stay (a point per level, M20 pp. 407, 409).",
+        "QuintPaid": "{name} spends {n} Quintessence to reweave {target}'s Pattern (M20 pp. 407, 409)."
       },
       "Absorb": {
         "Wonder": "The Wonder absorbs the Paradox ({held} held)",
@@ -7333,7 +7338,16 @@
         "ApplyStatusTooltip": "Set the condition on the targeted token(s)",
         "SetOwnerOnly": "Only {name}'s owner can set that.",
         "SetOwnerOnlyUnknown": "Only the target's owner can set that.",
-        "SelfFall": "The attacker keeps their feet?"
+        "SelfFall": "The attacker keeps their feet?",
+        "MartialArts": "Martial Arts maneuvers (M20 pp. 424-426)",
+        "DoTechniques": "Special Do techniques (Do 2+, M20 pp. 428-430)",
+        "MinMA": "Martial Arts {n}, {style}",
+        "Style": {
+          "hard": "hard style",
+          "soft": "soft style",
+          "any": "any style"
+        },
+        "MinWarn": "{name} needs Martial Arts {n} (or Do {n}) (M20 p. 424)."
       },
       "Ambush": {
         "NoTarget": "Target the person being ambushed first.",
@@ -7376,7 +7390,10 @@
           "fall": "Fall",
           "ram": "Ramming or a hard landing",
           "explosive": "Explosion",
-          "suffocation": "Suffocation or drowning"
+          "suffocation": "Suffocation or drowning",
+          "privation": "Starvation or thirst",
+          "weather": "Harsh weather or environment",
+          "toxin": "Poison, drug or disease"
         },
         "Fire": {
           "Size": "Size of the fire",
@@ -7440,7 +7457,76 @@
           "Drowning": "Drowning (lethal, the Storyteller's call)",
           "Note": "Automatic: not rolled or soaked."
         },
-        "Hint": "Applied to the targeted tokens, or the selected ones, the way the book says: soaked, suffered outright, or (fire) a Stamina roll each."
+        "Hint": "Applied to the targeted tokens, or the selected ones, the way the book says: soaked, suffered outright, or (fire) a Stamina roll each.",
+        "Privation": {
+          "Need": "Without",
+          "Food": "Food (bashing)",
+          "Water": "Water (lethal)",
+          "Day": "Day without it",
+          "DayTip": "Which day this is: the Stamina roll is difficulty 6 on the first day, +1 for each day after (M20 p. 436).",
+          "Wp": "Spend a Willpower point to put it off (hunger only)",
+          "WpTip": "A starving character can spend a point of Willpower to put off a day's damage; thirst can't be put off this way (M20 p. 436).",
+          "Roll": "{name}: Stamina against hunger or thirst",
+          "Auto": "{name} is past what their Stamina allows ({n} days): the damage comes without a roll (M20 p. 436).",
+          "WpSpent": "{name} spends a Willpower point and holds off a day of hunger (M20 p. 436)."
+        },
+        "Weather": {
+          "Severity": "Conditions",
+          "harsh": "Truly dangerous (bashing, Stamina resists)",
+          "deadly": "Deadly: vacuum, crushing depth (lethal)",
+          "radiation": "Intense radiation (aggravated)",
+          "Intervals": "Intervals",
+          "IntervalsTip": "How many intervals pass: once an hour, or up to four times an hour in the worst conditions; deadly ones every quarter hour (M20 p. 435).",
+          "Gear": "Gear",
+          "GearTip": "Protective gear adds 1-3 dice to the Stamina roll; unsuitable gear takes dice away (M20 p. 435).",
+          "Diff": "Difficulty",
+          "DiffTip": "The Stamina roll's difficulty: the Resisting feat, standard 6, harder in worse conditions (M20 pp. 405, 435).",
+          "Roll": "{name}: Stamina against the elements",
+          "LifeOnly": "Only Life magick protects against this (M20 p. 435)."
+        },
+        "Toxin": {
+          "Which": "Toxin",
+          "Drugs": "Poisons and drugs",
+          "Diseases": "Diseases",
+          "Severe": "Severe form (lethal)",
+          "SevereTip": "Severe Flu is bashing or lethal by its severity (M20 p. 442).",
+          "CloudNote": "A toxin cloud: it can't be dodged, deals its damage each turn spent in it without gas protection, and many chemicals work through the skin (M20 pp. 442, 456).",
+          "cold": "Cold",
+          "chickenPox": "Chicken Pox",
+          "foodPoisoning": "Food Poisoning",
+          "mrsa": "MRSA",
+          "influenza": "Influenza",
+          "cancerEarly": "Cancer, early",
+          "pneumonia": "Pneumonia",
+          "hiv": "HIV",
+          "leprosy": "Leprosy",
+          "cancerAdvanced": "Cancer, advanced",
+          "severeFlu": "Severe Flu",
+          "cholera": "Cholera",
+          "cancerExtensive": "Cancer, extensive",
+          "plague": "Bubonic Plague",
+          "anthrax": "Anthrax",
+          "ebola": "Ebola",
+          "alcohol": "Alcohol",
+          "thc": "THC",
+          "cocaine": "Cocaine",
+          "meth": "Methamphetamine",
+          "methanol": "Methanol",
+          "ptomaine": "Ptomaine",
+          "taintedWater": "Tainted Water",
+          "tearGas": "Tear Gas (cloud)",
+          "belladonna": "Belladonna",
+          "salmonella": "Salmonella",
+          "ammonia": "Ammonia",
+          "fouledWater": "Fouled Water",
+          "bleach": "Bleach",
+          "industrialWaste": "Industrial Waste",
+          "chlorineGas": "Chlorine Gas (cloud)",
+          "strongAcids": "Strong Acids",
+          "sarin": "Sarin",
+          "cyanide": "Cyanide",
+          "acidicSludge": "Acidic Sludge"
+        }
       },
       "GroupDamage": {
         "GMOnly": "Only the Storyteller can deal damage this way.",
@@ -7547,6 +7633,110 @@
         "blinding": {
           "Label": "Blinding (dirt, eyes)",
           "Note": "Blind for a turn per success, losing two dice meanwhile. No damage unless the Storyteller says."
+        },
+        "maCounterThrow": {
+          "Label": "Counter Throw",
+          "Note": "A resisted roll against the attacker's Dexterity + Brawl, Melee or Martial Arts: win and the blow is turned aside, and you may throw them (see Throw). M20 pp. 424, 449."
+        },
+        "maDeathStrike": {
+          "Label": "Death Strike",
+          "Note": "A rigid-handed blow at an organ or joint: Strength + 2, lethal. M20 pp. 424, 449."
+        },
+        "maDeflectingBlock": {
+          "Label": "Deflecting Block",
+          "Note": "A defence: each success takes one off the attacker's. Beat them outright and they roll Dexterity (difficulty 8) or take their own Strength in bashing. M20 pp. 425, 449."
+        },
+        "maDisarm": {
+          "Label": "Disarm (Martial Arts, bare-handed)",
+          "Note": "As the general Disarm, with an empty hand; needs Martial Arts 3. M20 p. 449."
+        },
+        "maDragonTail": {
+          "Label": "Dragon Tail Sweep",
+          "Note": "A spinning sweep: the target goes down and takes their own Strength in bashing (roll it from the damage window). M20 pp. 425, 449."
+        },
+        "maElbowKnee": {
+          "Label": "Elbow/Knee Strike",
+          "Note": "A short, brutal close-in blow: Strength + 1, bashing. M20 pp. 425, 449."
+        },
+        "maFlyingKick": {
+          "Label": "Flying Kick",
+          "Note": "A leaping kick: Strength + 2, bashing. M20 pp. 425, 449."
+        },
+        "maHardStrike": {
+          "Label": "Hard Strike",
+          "Note": "A clenched-fist or rigid-finger blow, hard style: difficulty 5, Strength + 1, bashing. M20 pp. 425, 449."
+        },
+        "maSoftStrike": {
+          "Label": "Soft Strike",
+          "Note": "An open-handed, redirecting blow, soft style: difficulty 6, Strength + 1, bashing. M20 pp. 425, 449."
+        },
+        "maJointLock": {
+          "Label": "Joint Lock",
+          "Note": "Only on a foe already grappled: each success is a lethal level (apply it from the damage window). M20 pp. 425, 449."
+        },
+        "maNerveStrike": {
+          "Label": "Nerve/Pressure Point Strike",
+          "Note": "Strength + 3, bashing. With three or more successes the target rolls Stamina (difficulty 8) or is stunned next turn. M20 pp. 425, 449."
+        },
+        "maSnakeStepHard": {
+          "Label": "Snake Step (hard)",
+          "Note": "A defence, not an attack: a dodge with three extra dice, difficulty 6 in a hard style. M20 pp. 425, 449."
+        },
+        "maSnakeStepSoft": {
+          "Label": "Snake Step (soft)",
+          "Note": "A defence, not an attack: a dodge with three extra dice, difficulty 5 in a soft style. M20 pp. 425, 449."
+        },
+        "maSnapKick": {
+          "Label": "Snap Kick",
+          "Note": "A quick, simple kick: Strength + 1, bashing. M20 pp. 426, 449."
+        },
+        "maSpinningKick": {
+          "Label": "Spinning Kick",
+          "Note": "A full-turn kick: Strength + 3, bashing. M20 pp. 426, 449."
+        },
+        "maThrowHard": {
+          "Label": "Throw (hard)",
+          "Note": "On a grappled or caught foe: Strength plus the movement, bashing; thrown a yard a success if your pool matches their Dexterity. Damage past their Stamina means a Stamina roll (difficulty 8) or a stunned turn. M20 pp. 426, 449."
+        },
+        "maThrowSoft": {
+          "Label": "Throw (soft)",
+          "Note": "As the hard Throw, at difficulty 6 in a soft style. M20 pp. 426, 449."
+        },
+        "maThunderKick": {
+          "Label": "Thunder Kick",
+          "Note": "A devastating flying kick: Strength + 3, plus the extra successes, bashing. M20 pp. 426, 449."
+        },
+        "maVitalStrike": {
+          "Label": "Vital Strike",
+          "Note": "A sharp-handed blow to an organ or joint: Strength, lethal. M20 pp. 426, 449."
+        },
+        "maWitheringGrasp": {
+          "Label": "Withering Grasp",
+          "Note": "A painful hold: Strength in bashing, and the foe may be disarmed. M20 pp. 426, 449."
+        },
+        "doArrowCutting": {
+          "Label": "Arrow Cutting (deflect)",
+          "Note": "Do technique: knock aside an arrow or slower missile (never a bullet). M20 p. 428."
+        },
+        "doArrowCatch": {
+          "Label": "Arrow Cutting (catch)",
+          "Note": "Do technique: catch the missile and throw it back with your next action. M20 p. 428."
+        },
+        "doHurricaneThrow": {
+          "Label": "Hurricane Throw",
+          "Note": "Do technique: a throw of great force, Strength + 3 plus the successes, bashing. M20 pp. 428-429."
+        },
+        "doPlumFlower": {
+          "Label": "Plum Flower Blossom",
+          "Note": "Do technique: double a jump, or bound from perch to perch for a turn, plus a turn for every two successes; a leaping attack is +1 difficulty and two more damage dice, as a split action. M20 p. 429."
+        },
+        "doSoftFist": {
+          "Label": "Soft Fist",
+          "Note": "Do technique: out-roll the attacker to catch the blow and send it into someone nearby, for the attacker's Strength + weapon plus your extra successes. M20 p. 429."
+        },
+        "doTyphoonKick": {
+          "Label": "Typhoon Kick",
+          "Note": "Do technique: Strength + 5 plus the successes, bashing or lethal as you choose; once every five turns. Against something solid, or a foe who soaks it all, soak or take half yourself. M20 p. 430."
         }
       },
       "OnHit": {
@@ -7580,7 +7770,11 @@
         "OwnerOnly": "Only {name}'s owner or the Storyteller can roll this.",
         "Done": "That's already been resolved.",
         "NeedTarget": "Target who {name} is used on first.",
-        "Protected": "Easier to resist thanks to {list}."
+        "Protected": "Easier to resist thanks to {list}.",
+        "Threshold": "Threshold: {n} successes are needed to resist it (M20 pp. 388, 442).",
+        "Overdose": "A botched roll against {source}: an overdose, harmful or fatal as the Storyteller decides (M20 p. 442).",
+        "HarmOne": "{n} {type} level",
+        "HarmOther": "{n} {type} levels"
       }
     },
     "Conditions": {
@@ -7948,7 +8142,8 @@
         "Block": "Block",
         "Parry": "Parry",
         "Countermagick": "Countermagick",
-        "CountermagickWith": "Countermagick ({name})"
+        "CountermagickWith": "Countermagick ({name})",
+        "NightFolk": "Countermagick (Night-Folk)"
       },
       "DesperateDodge": "Desperate dodge",
       "Warn": {
@@ -7981,7 +8176,8 @@
         "Reserved": "reserved {n} dice",
         "Extra": "Multiple actions: {k} of {n} · extra action (Time), full {dice} dice",
         "Shared": "Multiple actions: {k} of {n} · {dice} of {pool} shared dice",
-        "SharedAdjusted": "Multiple actions: {k} of {n} · {dice} of {pool} shared dice (lowest pool {lowest} {mod} adjusted)"
+        "SharedAdjusted": "Multiple actions: {k} of {n} · {dice} of {pool} shared dice (lowest pool {lowest} {mod} adjusted)",
+        "SpiritRuling": "a spirit has no Wits + Occult: rolling Willpower is the Storyteller's ruling (M20 p. 546)"
       },
       "DefenceHint": "Each success removes one of the attacker's successes (M20 p. 411).",
       "Added": "Added to this turn: {label}.",
@@ -7997,7 +8193,8 @@
         "EarlierDodges": "earlier dodges",
         "NoteLess": "desperate defence: −{n} for earlier dodges this turn",
         "NoteFull": "desperate defence: full pool"
-      }
+      },
+      "NightFolkHint": "Wits + Occult, at most {cap} dice (Gnosis or Rage, Glamour, True Faith or Willpower). Difficulty 7, or the caster's Arete if that's higher (set from the Effect's card). Not against immediate-damage attacks or indirect harm (M20 p. 546)."
     },
     "Vehicle": {
       "Skill": {
@@ -8457,6 +8654,22 @@
     "Books": {
       "HiddenOne": "1 entry from a book that isn't in your PDF library is hidden.",
       "HiddenOther": "{n} entries from books that aren't in your PDF library are hidden."
+    },
+    "Familiar": {
+      "Title": "Familiar",
+      "AbsorbButton": "Familiar absorbs {n} Paradox",
+      "AbsorbTip": "The Feast of Nettles: the Familiar takes the Paradox instead, up to five points per dot; past that it all bursts out on you both (M20 pp. 315-316).",
+      "AlreadyDone": "The Familiar has already taken this Paradox.",
+      "NotOwner": "Only {name}'s owner can do that.",
+      "Absorbed": "{name} swallows {n} Paradox: it holds {held} of {cap}, and clears one a week.",
+      "Burst": "{name} can't hold it: all {n} points burst out as a backlash on mage and Familiar alike (its limit is {cap}). Roll the Burn (M20 p. 551).",
+      "SheetLine": "Holds {held}/{cap} Paradox · eats {feed} Quintessence a week",
+      "SheetTip": "Five Paradox per dot, one cleared a week; a Quintessence per dot each week or it leaves. Both happen when time passes (M20 pp. 315-316).",
+      "DiedButton": "The Familiar died",
+      "DiedConfirmTitle": "The Familiar dies",
+      "DiedConfirm": "{name} is dead: the mage loses its benefits, a point of permanent Willpower and {n} Quintessence (any shortfall becomes Paradox). Apply it?",
+      "Died": "{fam} is dead. {name} loses its benefits, a point of permanent Willpower and {q} Quintessence.",
+      "DiedParadox": "{fam} is dead. {name} loses its benefits, a point of permanent Willpower and {q} Quintessence, and the {px} more owed becomes Paradox."
     }
   }
 }

@@ -870,12 +870,12 @@ test("desperate defence: full dodge pool, then one die fewer per dodge (p. 445)"
   assert.equal(Turn.desperatePool(a), 3);
   assert.equal(Turn.desperatePool(actorOf(sheet({ dex: 3, athletics: 2, lethal: 4 }))), 3, "wounds count on a dodge");
 });
-test("defences: dodge Dexterity + Athletics, block Brawl, parry Melee, at 6; a spirit dodges with Willpower (p. 445)", () => {
+test("defences: dodge Dexterity + Athletics, block Brawl, parry Melee, at 6; a spirit dodges with Willpower (pp. 445, 546)", () => {
   const d = Turn.defencesFor(actorOf(sheet(), { type: "mortal" }));
   assert.deepEqual([d.dodge.second, d.block.second, d.parry.second], ["ability.athletics", "ability.brawl", "ability.melee"]);
   assert.ok([d.dodge, d.block, d.parry].every(x => x.first === "attribute.dexterity" && x.difficulty === 6));
   const s = Turn.defencesFor({ type: "spirit" });
-  assert.deepEqual(Object.keys(s), ["dodge"]); assert.equal(s.dodge.first, "willpower");
+  assert.deepEqual(Object.keys(s), ["dodge", "countermagick"], "a spirit dodges, and counters magick by its nature (p. 546)"); assert.equal(s.dodge.first, "willpower");
 });
 
 /* ---------------- time travel (M20 pp. 509, 522) ---------------- */
@@ -2058,4 +2058,86 @@ test("every supplement has a has<Book>() helper and, where its PDF has page head
 
 test("core rules only keeps the six rules on by default (the user's choice): Technocratic names, Merits & Flaws, the Sorcerer complications", () => {
   assert.deepEqual([...Opt.KEPT_BY_CORE].sort(), ["hedge-fast-casting", "hedge-hanging-spells", "hedge-quintessence", "hedge-witness-penalty", "merits-and-flaws", "technocratic-spheres"]);
+});
+
+/* ---------------- audit C: the core book's remaining rules (each cites its page) ---------------- */
+const Fam = await import("../module/rules/familiar.mjs");
+const SRx = await import("../module/dice/status-resist.mjs");
+
+test("starvation and thirst (M20 pp. 435-436): bashing a day without food, lethal without water; difficulty 6 then +1 a day", () => {
+  const food = HZ.hazardPlan({ kind: "privation", need: "food", day: 1 }), water = HZ.hazardPlan({ kind: "privation", need: "water", day: 3, wp: true });
+  assert.equal(food.type, "bashing"); assert.equal(food.difficulty, 6); assert.equal(food.perDot, 3); assert.equal(food.soak, false);
+  assert.equal(water.type, "lethal"); assert.equal(water.difficulty, 8); assert.equal(water.perDot, 1);
+  assert.equal(water.willpower, false, "Willpower never puts off thirst");
+  assert.equal(HZ.hazardPlan({ kind: "privation", need: "food", day: 2, wp: true }).willpower, true);
+});
+
+test("harsh weather (M20 p. 435): bashing resisted by Stamina (gear ±3); deadly lethal and radiation aggravated, unrolled", () => {
+  const h = HZ.hazardPlan({ kind: "weather", severity: "harsh", intervals: 2, gear: 5, diff: 6 });
+  assert.equal(h.type, "bashing"); assert.equal(h.roll, true); assert.equal(h.gear, 3, "gear adds 1-3 dice at most"); assert.equal(h.intervals, 2); assert.equal(h.soak, false);
+  assert.equal(HZ.hazardPlan({ kind: "weather", severity: "deadly" }).type, "lethal");
+  assert.equal(HZ.hazardPlan({ kind: "weather", severity: "deadly" }).roll, false);
+  assert.equal(HZ.hazardPlan({ kind: "weather", severity: "radiation" }).type, "aggravated");
+});
+
+test("toxins (M20 pp. 441-442, chart p. 442 with p. 456's extras): rating levels, chart difficulty, threshold 3 at rating 7", () => {
+  assert.deepEqual(HZ.TOXIN_DIFF, { 1: 6, 2: 7, 3: 7, 4: 8, 5: 8, 6: 9, 7: 9 });
+  const c = HZ.hazardPlan({ kind: "toxin", toxin: "cyanide" });
+  assert.equal(c.levels, 7); assert.equal(c.difficulty, 9); assert.equal(c.needed, 4, "a threshold of 3 removes three successes (p. 388)"); assert.equal(c.type, "lethal"); assert.equal(c.drug, true);
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "tearGas" }).levels, 3, "p. 442 wins where the two charts differ (the user's choice)");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "tearGas" }).delivery, "inhaled", "a cloud: a gas mask helps");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "cocaine" }).levels, 1, "p. 456's Cocaine is kept");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "chlorineGas" }).levels, 5, "p. 456's Chlorine Gas is kept");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "thc" }).levels, 1, "p. 442's THC is kept");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "severeFlu", severe: true }).type, "lethal");
+  assert.equal(HZ.hazardPlan({ kind: "toxin", toxin: "influenza" }).drug, false, "a disease, not a drug (no overdose)");
+  assert.deepEqual(SRx.unpackHarm("7|lethal|1"), { levels: 7, type: "lethal", drug: true });
+});
+
+test("Familiar (M20 pp. 315-316): five Paradox a dot, one cleared a week, bursting past capacity; death costs 2 Quintessence a dot", () => {
+  assert.deepEqual(Fam.absorbPlan(3, 15, 4), { held: 7, burst: 0 });
+  assert.deepEqual(Fam.absorbPlan(12, 15, 4), { held: 0, burst: 16 }, "past capacity, the whole amount explodes");
+  assert.equal(Fam.familiarCap({ system: { value: 3 } }), 15);
+  assert.deepEqual(Fam.weeklyPlan(2, 3, 5), { cleared: 2, feed: 15 });
+  assert.deepEqual(Fam.deathPlan(3, 2), { willpower: 1, quintessence: 2, paradox: 4 }, "the book's own example: 6 owed, 2 held, 4 Paradox");
+});
+
+test("Night-Folk countermagick (M20 p. 546): Wits + Occult capped by Willpower or True Faith, difficulty 7; spirits roll Willpower", () => {
+  const vamp = Turn.nightFolkCounter({ type: "creature", system: { willpower: { max: 6 } } });
+  assert.equal(vamp.first, "attribute.wits"); assert.equal(vamp.second, "ability.occult"); assert.equal(vamp.cap, 6); assert.equal(vamp.difficulty, 7);
+  assert.equal(Turn.nightFolkCounter({ type: "mortal", system: { faith: 3, willpower: { max: 7 } } }).cap, 3, "the faithful: True Faith");
+  assert.equal(Turn.nightFolkCounter({ type: "mortal", system: { faith: 0 } }), null, "a mortal without True Faith can't");
+  assert.equal(Turn.nightFolkCounter({ type: "spirit", system: { willpower: { max: 5 } } }).first, "willpower");
+  assert.equal(Turn.nightFolkCounter({ type: "sorcerer", system: { willpower: { max: 4 } } }).cap, 4, "hedge wizards: Willpower");
+});
+
+test("healing aggravated damage costs a Quintessence a level (M20 pp. 407, 409), capped by what the healer has", () => {
+  assert.deepEqual(Cast.aggravatedHealCost(4, 3, 10), { levels: 3, cost: 3, short: 0 });
+  assert.deepEqual(Cast.aggravatedHealCost(4, 4, 2), { levels: 2, cost: 2, short: 2 });
+});
+
+test("Martial Arts maneuvers follow the p. 449 chart; Do techniques (pp. 428-430) roll Do", () => {
+  const m = id => HZ.MANEUVERS.find(x => x.id === id);
+  const chart = { maDeathStrike: [5, 2, "lethal"], maElbowKnee: [5, 1, "bashing"], maFlyingKick: [7, 2, "bashing"], maHardStrike: [5, 1, "bashing"], maSoftStrike: [6, 1, "bashing"],
+    maNerveStrike: [7, 3, "bashing"], maSnapKick: [5, 1, "bashing"], maSpinningKick: [6, 3, "bashing"], maThunderKick: [7, 3, "bashing"], maVitalStrike: [7, 0, "lethal"],
+    maWitheringGrasp: [7, 0, "bashing"], maThrowHard: [7, 0, "bashing"], maThrowSoft: [6, 0, "bashing"], maDisarm: [7, 0, "bashing"], maDragonTail: [8, 0, "bashing"] };
+  for (const [id, [diff, base, type]] of Object.entries(chart)) {
+    assert.equal(m(id).diff, diff, `${id} difficulty`); assert.equal(m(id).base, base, `${id} damage`); assert.equal(m(id).type, type, `${id} type`); assert.equal(m(id).abil, "martialarts");
+  }
+  assert.equal(m("maDeathStrike").ma, 3); assert.equal(m("maNerveStrike").resistDiff, 8);
+  assert.equal(m("maSnakeStepSoft").diff, 5); assert.equal(m("maSnakeStepHard").diff, 6);
+  assert.equal(m("doHurricaneThrow").diff, 8); assert.equal(m("doHurricaneThrow").base, 3); assert.equal(m("doTyphoonKick").base, 5); assert.equal(m("doArrowCatch").diff, 9);
+  assert.ok(HZ.MANEUVERS.filter(x => x.doTech).every(x => x.abil === "do"));
+});
+
+test("Night-Folk countermagick (M20 p. 546): difficulty 7 or the caster's Arete, the higher; the cap by Gnosis/Rage, Glamour, True Faith or Willpower", () => {
+  assert.equal(Turn.nightFolkDifficulty(3), 7, "an amateur's Arete: 7");
+  assert.equal(Turn.nightFolkDifficulty(8), 8, "a powerful caster's Arete counts");
+  assert.equal(Turn.nightFolkDifficulty(0), 7);
+  assert.equal(Turn.nightFolkCap({ type: "creature", system: { gnosis: { value: 4, max: 4 }, rage: { value: 3, max: 3 }, willpower: { max: 6 } } }), 4, "the book's werewolf: Gnosis 4, Rage 3 → 4");
+  assert.equal(Turn.nightFolkCap({ type: "creature", system: { glamour: 5, willpower: { max: 3 } } }), 5, "fae: Glamour");
+  assert.equal(Turn.nightFolkCap({ type: "creature", system: { willpower: { max: 6 } } }), 6, "vampires and the rest: Willpower");
+  assert.equal(Turn.nightFolkCap({ type: "mortal", system: { faith: 2, willpower: { max: 7 } } }), 2, "the faithful: True Faith");
+  assert.equal(Turn.nightFolkCap({ type: "spirit", system: { gnosis: { max: 9 }, rage: { max: 9 }, willpower: { max: 5 } } }), 5, "spirits: Willpower, not Gnosis or Rage");
+  assert.equal(Turn.nightFolkCounter({ type: "spirit", system: { willpower: { max: 5 } } }).spiritRuling, true, "a spirit's Willpower roll is marked as a ruling");
 });

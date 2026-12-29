@@ -39,10 +39,46 @@ export function counterWonder(actor) {
   return ws.sort((a, b) => (b.system.arete ?? 0) - (a.system.arete ?? 0))[0] ?? null;
 }
 
+/** A trait's rating from a number or a { value, max } track (the higher), or 0. */
+const rating = v => typeof v === "number" ? v : Math.max(Number(v?.max) || 0, Number(v?.value) || 0);
+/**
+ * The most dice a Night-Folk character may counter with (M20 p. 546 sidebar): the higher of Gnosis and Rage for
+ * werecreatures, Glamour for the fae, True Faith for the faithful, Willpower for everyone else (vampires, spirits,
+ * wraiths, demons, hunters, hedge wizards). A creature actor with Gnosis or Rage (or Glamour) fields uses them. Pure.
+ */
+export function nightFolkCap(actor) {
+  const s = actor?.system ?? {};
+  if (actor?.type === "mortal" && (s.faith ?? 0) > 0) return s.faith;
+  if (actor?.type === "creature") {
+    const gr = Math.max(rating(s.gnosis), rating(s.rage));
+    if (gr > 0) return gr;
+    if (rating(s.glamour) > 0) return rating(s.glamour);
+  }
+  return rating(s.willpower);
+}
+/** The difficulty to counter a caster: 7 or the Arete the Effect was rolled with (a Wonder's for a Wonder), the higher (p. 546). Pure. */
+export const nightFolkDifficulty = arete => Math.max(7, Math.min(10, Number(arete) || 0));
+/**
+ * Night-Folk counterspelling (M20 p. 546 sidebar): Wits + Occult instead of Arete, capped by nightFolkCap, at difficulty
+ * 7 or the caster's Arete, whichever is higher (set when the attack is known: useDefence's attackerArete). A spirit has
+ * no Wits + Occult pool: rolling its Willpower is the Storyteller's ruling in its place (the sidebar lets them rule it
+ * can't resist at all). Not against immediate-damage attacks (a physical Effect's card doesn't offer it) or indirect harm.
+ * Null for anyone else.
+ */
+export function nightFolkCounter(actor) {
+  const faith = actor.type === "mortal" ? (actor.system?.faith ?? 0) : 0;
+  if (!["spirit", "creature", "sorcerer"].includes(actor.type) && !(faith > 0)) return null;
+  const label = t("MTA20.Turn.Defence.NightFolk");
+  if (actor.type === "spirit") return { label, first: "willpower", second: "", difficulty: 7, icon: "fa-solid fa-shield-halved", cap: nightFolkCap(actor), nightFolk: true, spiritRuling: true };
+  return { label, first: "attribute.wits", second: "ability.occult", difficulty: 7, icon: "fa-solid fa-shield-halved", cap: nightFolkCap(actor), nightFolk: true };
+}
+
 export function defencesFor(actor) {
-  if (actor.type === "spirit") return { dodge: SPIRIT_DODGE };
+  if (actor.type === "spirit") { const nf = nightFolkCounter(actor); return nf ? { dodge: SPIRIT_DODGE, countermagick: nf } : { dodge: SPIRIT_DODGE }; }
   const gadget = counterWonder(actor);
   const out = Object.fromEntries(Object.entries(DEFENCES).filter(([, d]) => !d.mageOnly || actor.type === "mage" || gadget));
+  // No counter-Wonder: Night-Folk and the faithful counter by their own nature (M20 p. 546).
+  if (!out.countermagick && actor.type !== "mage") { const nf = nightFolkCounter(actor); if (nf) return { ...out, countermagick: nf }; }
   // Countermagick is difficulty 7 in M20 (p. 545); 8 under the Revised rules. The p. 445 summary chart prints 8; p. 545
   // explains the two editions and suggests 7, which this follows.
   if (out.countermagick) out.countermagick = { ...out.countermagick, difficulty: game.settings.get("mta20", "paradoxRule") === "revised" ? 8 : 7 };
@@ -105,7 +141,7 @@ export function offeredDefences(actor, allowed) {
     const d = all[type];
     if (!d) continue;
     const r = (f.reserved ?? []).find(x => x.type === type);
-    if (r) out.push({ type, label: d.label, icon: d.icon, dice: r.dice });
+    if (r) out.push({ type, label: d.label, icon: d.icon, dice: r.dice, ...(d.nightFolk ? { nightFolk: true } : {}) });
     else if (type === "dodge" && f.desperate > 0) out.push({ type, label: t("MTA20.Turn.DesperateDodge"), icon: d.icon, dice: f.desperate });
   }
   return out;
@@ -135,9 +171,11 @@ export function canAbort(actor, combat = game.combat) {
   return true;
 }
 
-export async function useDefence(actor, type, { against = "", auto = false, abort = "" } = {}) {
+export async function useDefence(actor, type, { against = "", auto = false, abort = "", attackerArete = null } = {}) {
   const p = plans.get(key(actor));
-  const d = defencesFor(actor)[type];
+  let d = defencesFor(actor)[type];
+  // Night-Folk countering a known caster: 7, or that caster's Arete if higher (M20 p. 546).
+  if (d?.nightFolk && attackerArete != null) d = { ...d, difficulty: nightFolkDifficulty(attackerArete) };
   if (!d) { ui.notifications.warn(t("MTA20.Turn.Warn.Cant", { name: actor.name, action: DEFENCES[type]?.label.toLowerCase() ?? type })); return null; }
   if (p?.desperate && type === "dodge") return desperateDodge(actor, { against });
   const a = p?.actions.find(x => x.defence === type && !x.rolled);
@@ -166,11 +204,11 @@ export async function useDefence(actor, type, { against = "", auto = false, abor
     // The declared action is gone for this round: its turn will say so, and the co-GM's NPC tools refuse to act on it.
     if (game.combat?.started) await actor.setFlag("mta20", "aborted", { combat: game.combat.id, round: game.combat.round });
     return game.mta20.rolls.rollTrait(actor, { first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, direct: true, auto, ctx: { kind: "defence", defence: type },
-      note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}`, hint: t("MTA20.Turn.DefenceHint") });
+      ...(d.cap ? { cap: d.cap } : {}), note: `${againstNote(against)}${t("MTA20.Turn.Note.Aborted")}${d.spiritRuling ? ` · ${t("MTA20.Turn.Note.SpiritRuling")}` : ""}`, hint: t(d.nightFolk ? "MTA20.Turn.NightFolkHint" : "MTA20.Turn.DefenceHint", { cap: d.cap ?? 0 }) });
   }
   const r = await game.mta20.rolls.rollTrait(actor, {
-    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: dice, direct: true, auto, ctx: { kind: "defence", defence: type },
-    note: `${againstNote(against)}${t("MTA20.Turn.Note.Reserved", { n: dice })}`, hint: t("MTA20.Turn.DefenceHint")
+    first: d.first, second: d.second, difficulty: d.difficulty, title: d.label, cap: d.cap ? Math.min(dice, d.cap) : dice, direct: true, auto, ctx: { kind: "defence", defence: type },
+    note: `${againstNote(against)}${t("MTA20.Turn.Note.Reserved", { n: dice })}${d.spiritRuling ? ` · ${t("MTA20.Turn.Note.SpiritRuling")}` : ""}`, hint: t(d.nightFolk ? "MTA20.Turn.NightFolkHint" : "MTA20.Turn.DefenceHint", { cap: d.cap ?? 0 })
   });
   if (!r) return null;
   if (i >= 0) f.reserved.splice(i, 1); else f.desperate = Math.max(0, f.desperate - 1);
