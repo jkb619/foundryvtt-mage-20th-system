@@ -61,17 +61,21 @@ function options(a) {
 
 const DECIDE = `You choose one non-player character's action in a Mage: The Ascension 20th fight. The system does all the rules: you only decide.
 Choose at most one held defence (dodge, or countermagick if it can) and one action: attack (a weapon), use_item (a Wonder or gear),
-cast (a mage only), flee (leave the fight), or wait. Pick a target by its exact name: a player character still in the fight and in sight
+cast (a mage only), hazard (hurt the target with the surroundings), flee (leave the fight), or wait. Pick a target by its exact name: a player character still in the fight and in sight
 for an attack; an ally for a healing item. Play the character true to its agenda in the story notes; fleeing is right when the agenda says so.
 With no weapon (or when it suits the moment), it can grab something from this scene and swing it: name the object in
 "improvised" (a mop handle, a fire extinguisher); with no weapon and nothing named, it fights bare-handed.
 Hand to hand (a melee weapon, bare hands, a grabbed object) and items used by touch need the target next to it: it steps
 there first when it's close enough (positions are in the fight list); a target farther off means a turn spent closing in, so prefer
 a ranged weapon or a nearer target when it has one.
+Hurting someone with the surroundings is the hazard action: hazard_kind fall (a shove off a ledge: hazard_amount the drop in feet),
+fire (setting them alight), shock (live wires), suffocation (holding them under: hazard_amount the turns) or explosive (a gas
+bottle); the system rolls it by the rules, and a player soaks or resists it themselves. Only when the scene offers it.
 "say" is one short line the character speaks, or empty.`;
-const DECIDE_SCHEMA = { type: "object", additionalProperties: false, required: ["hold", "action", "target", "weapon", "improvised", "mode", "called_shot", "shooter_cover", "item", "heal", "spheres", "effect", "style", "say", "intent"],
+const DECIDE_SCHEMA = { type: "object", additionalProperties: false, required: ["hold", "action", "target", "weapon", "improvised", "mode", "called_shot", "shooter_cover", "item", "heal", "spheres", "effect", "style", "say", "intent", "hazard_kind", "hazard_amount"],
   properties: {
-    hold: { type: "string", enum: ["none", "dodge", "countermagick"] }, action: { type: "string", enum: ["attack", "use_item", "cast", "flee", "wait"] },
+    hold: { type: "string", enum: ["none", "dodge", "countermagick"] }, action: { type: "string", enum: ["attack", "use_item", "cast", "hazard", "flee", "wait"] },
+    hazard_kind: { type: "string", enum: ["none", "fall", "fire", "shock", "suffocation", "explosive"] }, hazard_amount: { type: "integer", minimum: 0, maximum: 200, description: "fall: feet; suffocation: turns; else 0." },
     target: { type: "string" }, weapon: { type: "string" }, improvised: { type: "string", description: "An object from the scene to swing, or empty." }, mode: { type: "string", enum: ["single", "burst", "auto", "spray"] },
     called_shot: { type: "integer", minimum: 0, maximum: 3 }, shooter_cover: { type: "string", enum: ["none", "flat", "moving", "wall", "head"] },
     item: { type: "string" }, heal: { type: "boolean" }, spheres: { type: "string", description: "For cast: e.g. forces:2,prime:1" },
@@ -97,6 +101,12 @@ function validate(d, combat, cb) {
   const weapons = a.items.filter(i => i.type === "weapon");
   const usable = a.items.filter(i => i.type === "wonder" || (i.type === "gear" && i.system.status));
   if (d?.action === "flee") return { ...out, hold: "none", action: "flee" };
+  // Harm from the surroundings (M20 pp. 437-441): applied by the system's hazard rules, never as made-up damage.
+  const HZ_KINDS = ["fall", "fire", "shock", "suffocation", "explosive"];
+  if (d?.action === "hazard" && HZ_KINDS.includes(d.hazard_kind)) {
+    const tg = byName(d.target) ?? foes[0];
+    if (tg) return { ...out, action: "hazard", hazard: d.hazard_kind, amount: Math.max(0, Math.min(200, Number(d.hazard_amount) || 0)), target: tg.name };
+  }
   if (d?.action === "use_item") {
     const it = usable.find(i => i.name.toLowerCase() === String(d.item ?? "").toLowerCase()) ?? usable.find(i => i.name.toLowerCase().includes(String(d.item ?? "").toLowerCase()));
     const tg = byName(d.target) ?? (d.heal ? cb : foes[0]);
@@ -153,12 +163,30 @@ async function npcTurn(combat, cb) {
   if (a.statuses?.has("stun") || Turn.abortedThisRound(a)) return;
   let d = null;
   try { d = await decide(combat, cb); } catch (err) { console.warn("mta20 | director: decision", err); }
+  return actOn(combat, cb, d);
+}
+
+/** Carry out an NPC's decision (the AI's, or one given by a test): checked first, then played through the co-GM's tools. */
+export async function actOn(combat, cb, d) {
+  const Bb = await B(), T = Bb.TOOLS, a = cb.actor, tok = cb.token;
+  const name = tok?.name ?? cb.name;
   const c = validate(d, combat, cb);
   if (c.say) await T.npc_say({ name, text: c.say, voice: false }).catch(() => {});
   if (c.hold !== "none") await T.npc_defend({ name, defence: c.hold, when: "hold" }).catch(err => console.warn("mta20 | director: hold", err.message));
   if (c.action === "flee") {
     await tok?.update({ hidden: true });
     await cb.update({ defeated: true });
+    return;
+  }
+  if (c.action === "hazard") {
+    const n0 = game.messages.size;
+    const opts = c.hazard === "fall" ? { feet: Math.max(10, c.amount || 10) } : c.hazard === "suffocation" ? { turns: Math.max(1, c.amount || 1) }
+      : c.hazard === "fire" ? { size: "torch", heat: "campfire" } : c.hazard === "shock" ? { source: "minor", power: "mains" } : { explosive: "concussion" };
+    await T.apply_hazard({ kind: c.hazard, targets: [c.target], ...opts }).catch(err => console.warn("mta20 | director: hazard", err.message));
+    // A player's character soaks or resists it from its card: give them the time, as after a hit.
+    const victim = game.combat?.combatants.find(x => x.name === c.target)?.actor;
+    if (isPC(victim) && msgsSince(n0).some(m => ["hazardSoak", "statusResist"].includes(m.getFlag("mta20", "kind"))))
+      await waitFor(() => msgsSince(n0).some(m => m.getFlag("mta20", "kind") === "health" && (m.speaker?.actor === victim.id || m.speaker?.token === game.combat?.combatants.find(x => x.name === c.target)?.tokenId)), DIRECTOR.waitSoak);
     return;
   }
   if (c.action === "use_item" || c.action === "cast") {

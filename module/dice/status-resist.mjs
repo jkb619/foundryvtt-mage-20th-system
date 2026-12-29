@@ -70,7 +70,7 @@ async function apply(actor, status, source, exchange, harm = "") {
 /**
  * Give a status to an actor, or offer them a resistance roll first. resist: a spec ("" = no roll); difficulty: the roll's.
  */
-export async function offerStatus(actor, status, { resist = "", difficulty = 7, source = "", exchange = "", delivery = "", harm = "", needed = 1 } = {}) {
+export async function offerStatus(actor, status, { resist = "", difficulty = 7, source = "", exchange = "", delivery = "", harm = "", needed = 1, dice = 0 } = {}) {
   if (!actor || (!status && !harm)) return null;
   if (!resistParts(resist).length) return apply(actor, status, source, exchange, harm);
   // A gas mask against something breathed in: the roll is easier by what it gives (difficulty never below 2).
@@ -81,7 +81,7 @@ export async function offerStatus(actor, status, { resist = "", difficulty = 7, 
   const label = resistLabel(actor, resist), name = harm ? harmText(harm) : statusLabel(status);
   const buttons = [
     { action: "resistStatus", label: t("MTA20.Combat.StatusResist.Button", { trait: label, difficulty }), icon: "fa-solid fa-shield-heart",
-      data: { target: uuid, status, resist, difficulty, source, exchange, ...(harm ? { harm, needed } : {}) } },
+      data: { target: uuid, status, resist, difficulty, source, exchange, ...(harm ? { harm, needed } : {}), ...(dice ? { dice } : {}) } },
     harm ? { action: "resistStatus", label: t("MTA20.Combat.StatusResist.NoResist"), icon: "fa-solid fa-person-falling", data: { target: uuid, harm, source, exchange, skip: 1 } }
       : { action: "setStatus", label: t("MTA20.Combat.StatusResist.NoResist"), icon: "fa-solid fa-person-falling", data: { targets: uuid, status, source } }
   ];
@@ -104,7 +104,7 @@ export async function resistStatus(b, message, { auto = false } = {}) {
   if (b.skip) { if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {}); return apply(actor, b.status, b.source, b.exchange ?? "", b.harm ?? ""); }
   const [first, second = ""] = resistParts(b.resist);
   const name = b.harm ? harmText(b.harm) : statusLabel(b.status);
-  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), needed: num(b.needed, 1), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true, auto, ctx: { kind: "resistStatus" },
+  const r = await game.mta20.rolls.rollTrait(actor, { first, second, difficulty: num(b.difficulty, 7), needed: num(b.needed, 1), dice: num(b.dice), title: t("MTA20.Combat.StatusResist.Title", { status: name }), direct: true, noFollowUp: true, auto, ctx: { kind: "resistStatus" },
     hint: t("MTA20.Combat.StatusResist.Hint", { status: name.toLowerCase() }) });
   if (!r) return;
   if (message?.isOwner || game.user.isGM) await message?.setFlag?.("mta20", "resolved", true).catch(() => {});

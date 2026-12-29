@@ -78,8 +78,8 @@ export const tools = {
     if (!toks.length) throw new Error("Name the tokens the hazard hits.");
     const { applyHazard } = await import("../../dice/combat-extras.mjs");
     const r = await applyHazard({ kind, ...opts }, toks.map(t => t.actor), { direct: true });
-    if (!r) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive or suffocation.`);
-    return { hazard: kind, ref: r.plan.ref, result: r.out.map(o => `${o.name}: ${o.levels} ${r.plan.type} level(s) before soak${o.botch ? " (botched the Stamina roll: a major burn)" : ""}`) };
+    if (!r) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive, suffocation, privation, weather or toxin.`);
+    return { hazard: kind, ref: r.plan.ref, result: r.out.map(o => `${o.name}: ${o.playerSoaks ? `${o.levels} ${r.plan.type} level(s); the player soaks from the card` : o.playerRolls ? `rolls Stamina from the card (fail: ${o.levels} ${r.plan.type} level(s))` : `${o.levels} ${r.plan.type} level(s) before soak`}${o.botch ? " (botched the Stamina roll: a major burn)" : ""}`) };
   },
 
   /** Reveal a hidden token to the players, or hide one. */
@@ -200,7 +200,7 @@ export const checks = {
   apply_hazard: ({ kind, targets = [], ...opts }) => {
     for (const n of Array.isArray(targets) ? targets : []) findToken(n);
     if (!(Array.isArray(targets) && targets.length)) throw new Error("Name the tokens the hazard hits.");
-    if (!["fire", "shock", "fall", "ram", "explosive", "suffocation"].includes(kind)) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive or suffocation.`);
+    if (!["fire", "shock", "fall", "ram", "explosive", "suffocation", "privation", "weather", "toxin"].includes(kind)) throw new Error(`"${kind}" isn't a hazard: fire, shock, fall, ram, explosive, suffocation, privation, weather or toxin.`);
     return t("MTA20.CoGM.Title.Hazard", { kind: t(`MTA20.Combat.Hazard.Kind.${kind}`), list: targets.join(", ") });
   },
   start_combat: ({ tokens = [], ambush = [] } = {}) => { if (tokens.length) tokens.forEach(findToken);

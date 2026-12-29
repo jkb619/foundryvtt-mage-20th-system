@@ -7526,7 +7526,8 @@
           "sarin": "Sarin",
           "cyanide": "Cyanide",
           "acidicSludge": "Acidic Sludge"
-        }
+        },
+        "PlayerSoak": "{title}: {name} takes {n} {type} levels before soak. Their player soaks with the button."
       },
       "GroupDamage": {
         "GMOnly": "Only the Storyteller can deal damage this way.",

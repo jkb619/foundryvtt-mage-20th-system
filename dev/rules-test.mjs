@@ -2141,3 +2141,16 @@ test("Night-Folk countermagick (M20 p. 546): difficulty 7 or the caster's Arete,
   assert.equal(Turn.nightFolkCap({ type: "spirit", system: { gnosis: { max: 9 }, rage: { max: 9 }, willpower: { max: 5 } } }), 5, "spirits: Willpower, not Gnosis or Rage");
   assert.equal(Turn.nightFolkCounter({ type: "spirit", system: { willpower: { max: 5 } } }).spiritRuling, true, "a spirit's Willpower roll is marked as a ruling");
 });
+
+test("the rulings sheet: every ruling cites its page; it rides with the AI's shared rules and the co-GM's prompt", async () => {
+  const { RULINGS } = await import("../module/ai/rulings.mjs");
+  const { SHARED_RULES } = await import("../module/ai/knowledge.mjs");
+  const lines = RULINGS.split("\n").filter(l => l.startsWith("- "));
+  assert.ok(lines.length >= 15 && lines.length <= 32, `${lines.length} rulings`);
+  for (const l of lines) assert.ok(/\bpp?\. \d/.test(l) || /PDF is in the Storyteller's library/.test(l), `no page: ${l.slice(0, 60)}`);
+  assert.ok(SHARED_RULES.includes(RULINGS), "the shared rules carry the rulings");
+  const cogm = readI18n(new URL("../module/apps/cogm.mjs", import.meta.url), "utf8");
+  assert.match(cogm, /\[SYSTEM, RULINGS, sceneLine\(\)\]/, "the co-GM's prompt carries the rulings");
+  assert.match(RULINGS, /difficulty 7 \(M20 p\. 545\)/);
+  assert.match(RULINGS, /p\. 442 over p\. 456/);
+});

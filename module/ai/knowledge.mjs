@@ -1,6 +1,7 @@
 /** Prompts and JSON schemas for the AI features. Static text is kept byte-stable so prompt caching works. */
 import { MTA } from "../config.mjs";
 import { SPHERE_LADDER } from "./knowledge-data.mjs";
+import { RULINGS } from "./rulings.mjs";
 import { TEMPLATES, AFFINITY, COSTS } from "../rules/creation.mjs";
 
 const ABILS = Object.values(MTA.abilities).flat();
@@ -26,6 +27,8 @@ export const SHARED_RULES = `You are a rules assistant for Mage: The Ascension 2
 - Combining Spheres: an Effect uses every Sphere needed for each part. Affecting something distant needs Correspondence; affecting the past or future needs Time; creating something from nothing needs Prime (Quintessence) at rank 2 alongside the creating Sphere (M20 p. 520), and turning one simple substance into another is Matter 2 (p. 518); affecting spirits needs Spirit; affecting minds needs Mind; living Patterns need Life; dead matter needs Matter; energy needs Forces; probability and decay need Entropy.
 - Rank 1 is perception; rank 2 is minor manipulation of the self or small things; rank 3 is real control and transformation of the subject; rank 4 affects others and bigger targets; rank 5 is mastery and creation on a large scale. Living targets other than the caster usually need one rank more than the caster alone.
 - Arete 1-2 mages need a paradigm, practice and instruments for every Effect; Technocrats always use their tools.
+
+${RULINGS}
 
 # Sphere ladders (compact reference)
 ${ladderText()}`;

@@ -330,17 +330,33 @@ const HAZARDS = {
     <label class="mta-check" data-tooltip="${H("Toxin.SevereTip")}"><input type="checkbox" name="severe"><span>${H("Toxin.Severe")}</span></label>`
 };
 
-/** Roll a hazard and apply it to the victims (actors), each by the book's own way for it. */
+/**
+ * Roll a hazard and apply it to the victims (actors), each by the book's own way for it. direct (the co-GM): an NPC's
+ * rolls are made for it; a player's character still gets its own soak button or resist card, for its player to roll.
+ */
 export async function applyHazard(f, victims, { direct = false } = {}) {
   const plan = hazardPlan(f);
   if (!plan || !victims.length) return null;
+  const pcRolls = v => direct && !!v.hasPlayerOwner;
+  const uuidOf = v => v.getActiveTokens?.()[0]?.document?.uuid ?? v.uuid;
+  const SRm = await import("./status-resist.mjs");
+  /** A player's own Stamina roll on the resist card: fail it and take the levels (M20 pp. 435-442). */
+  const staminaCard = (v, difficulty, levels, type, extra = {}) => SRm.offerStatus(v, "", { resist: "attribute.stamina", difficulty, source: H(`Kind.${f.kind}`), harm: `${levels}|${type}|0`, ...extra });
   const title = H(`Kind.${f.kind}`);
   const card = text => ChatMessage.implementation.create({ content: `<div class="mta-card mta-hazard"><h3><i class="fa-solid fa-fire"></i> ${esc(title)}</h3><p>${text}</p><p class="mta-ref"><em>${esc(plan.ref)}</em></p></div>`, flags: { mta20: { kind: "hazard", hazard: f.kind, plan } } });
   const out = [];
   if (plan.mode === "pool") {
     const r = plan.pool > 0 ? await R().rollPool({ title, subtitle: plan.ref, kind: "damage", pool: plan.pool, difficulty: plan.difficulty ?? 6, ignoreOnes: true, parts: [{ label: title, value: plan.pool }], flags: { hazard: f.kind } }) : { successes: 0 };
     if (plan.dodge) await card(t("MTA20.Combat.Hazard.Explosive.Note", { area: plan.area, dodge: plan.dodge }));
-    for (const v of victims) { if (r.successes > 0) await R().soakAndApply(v, r.successes, plan.type, { soak: plan.soak, source: title, armorHalf: !!plan.armorHalf, direct }); out.push({ name: v.name, levels: r.successes }); }
+    for (const v of victims) {
+      if (r.successes > 0 && pcRolls(v) && plan.soak) {
+        // A player soaks with their own roll: the usual Soak button, for that character only.
+        await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ actor: v }), flags: { mta20: { kind: "hazardSoak", hazard: f.kind } },
+          content: `<div class="mta-card mta-hazard"><p>${t("MTA20.Combat.Hazard.PlayerSoak", { name: esc(v.name), n: r.successes, type: dmgWord(plan.type), title: esc(title) })}</p><div class="mta-card-buttons">${(await import("./helpers.mjs")).buttonsHtml([
+            { action: "apply", label: t("MTA20.Combat.Apply.SoakTo", { who: v.name }), icon: "fa-solid fa-shield-halved", data: { amount: r.successes, type: plan.type, targets: uuidOf(v), soak: 1, source: title, ...(plan.armorHalf ? { armorhalf: 1 } : {}) } }])}</div></div>` });
+      } else if (r.successes > 0) await R().soakAndApply(v, r.successes, plan.type, { soak: plan.soak, source: title, armorHalf: !!plan.armorHalf, direct });
+      out.push({ name: v.name, levels: r.successes, ...(pcRolls(v) && plan.soak ? { playerSoaks: true } : {}) });
+    }
     return { plan, out, successes: r.successes };
   }
   if (plan.mode === "levels") {
@@ -359,6 +375,7 @@ export async function applyHazard(f, victims, { direct = false } = {}) {
       // A Willpower point puts off a day of hunger (never of thirst), past the Stamina limit too.
       if (plan.willpower && (v.system.willpower?.value ?? 0) > 0) { await v.update({ "system.willpower.value": v.system.willpower.value - 1 }); hurt = 0; await card(t("MTA20.Combat.Hazard.Privation.WpSpent", { name: esc(v.name) })); }
       else if (auto) await card(t("MTA20.Combat.Hazard.Privation.Auto", { name: esc(v.name), n: plan.perDot * st }));
+      else if (pcRolls(v)) { await staminaCard(v, plan.difficulty, 1, plan.type); out.push({ name: v.name, levels: 1, playerRolls: true }); continue; }
       else {
         const r = await R().rollPool({ actor: v, title: t("MTA20.Combat.Hazard.Privation.Roll", { name: v.name }), subtitle: plan.ref, pool: st, difficulty: plan.difficulty, parts: [{ label: t("MTA20.Combat.Soak.Stamina"), value: st }], flags: { hazard: "privation" } });
         if (r.outcome === "success") hurt = 0;
@@ -371,6 +388,10 @@ export async function applyHazard(f, victims, { direct = false } = {}) {
   if (plan.mode === "weather") {
     for (const v of victims) {
       let levels = 0;
+      if (plan.roll && pcRolls(v)) {
+        for (let i = 0; i < plan.intervals; i++) await staminaCard(v, plan.difficulty, 1, plan.type, { dice: plan.gear });
+        out.push({ name: v.name, levels: plan.intervals, playerRolls: true }); continue;
+      }
       for (let i = 0; i < plan.intervals; i++) {
         if (!plan.roll) { levels++; continue; }
         const st = Math.max(0, (v.system.attributes?.stamina?.value ?? 1) + plan.gear);
@@ -389,13 +410,21 @@ export async function applyHazard(f, victims, { direct = false } = {}) {
     const SR = await import("./status-resist.mjs"), name = H(`Toxin.${plan.toxin}`);
     if (plan.cloud) await card(H("Toxin.CloudNote"));
     for (const v of victims) {
-      await SR.offerStatus(v, "", { resist: "attribute.stamina", difficulty: plan.difficulty, needed: plan.needed, source: name, delivery: plan.delivery, harm: `${plan.levels}|${plan.type}|${plan.drug ? 1 : 0}` });
-      out.push({ name: v.name, levels: plan.levels });
+      const msg = await SR.offerStatus(v, "", { resist: "attribute.stamina", difficulty: plan.difficulty, needed: plan.needed, source: name, delivery: plan.delivery, harm: `${plan.levels}|${plan.type}|${plan.drug ? 1 : 0}` });
+      // The co-GM rolls an NPC's resistance at once; a player rolls from the card.
+      if (direct && !v.hasPlayerOwner && msg) {
+        // The card's own numbers: protection against the way in (a gas mask) lowers the difficulty, never below 2.
+        const guard = SR.protectionFrom(v, plan.delivery).reduce((n, g) => n + g.by, 0);
+        await SR.resistStatus({ target: uuidOf(v), resist: "attribute.stamina", difficulty: Math.max(2, plan.difficulty - guard), needed: plan.needed, source: name,
+          harm: `${plan.levels}|${plan.type}|${plan.drug ? 1 : 0}` }, msg, { auto: true });
+      }
+      out.push({ name: v.name, levels: plan.levels, ...(v.hasPlayerOwner && direct ? { playerRolls: true } : {}) });
     }
     return { plan, out };
   }
   // Fire: each victim's Stamina roll at the heat's difficulty; a success is a minor burn and no damage this turn.
   for (const v of victims) {
+    if (pcRolls(v)) { await staminaCard(v, plan.stamina, plan.levels, "aggravated"); out.push({ name: v.name, levels: plan.levels, playerRolls: true }); continue; }
     const st = v.system.attributes?.stamina?.value ?? 1;
     const r = await R().rollPool({ actor: v, title: t("MTA20.Combat.Hazard.Fire.Roll", { name: v.name }), subtitle: plan.ref, pool: st, difficulty: plan.stamina, parts: [{ label: t("MTA20.Combat.Soak.Stamina"), value: st }], flags: { hazard: "fire" } });
     const burnt = r.outcome === "success" ? 0 : plan.levels;

@@ -149,7 +149,7 @@ export async function rollTrait(actor, preset = {}) {
   // Without the window (preset.auto: the co-GM rolling an NPC's defence): what the window would send, with the
   // conditions it ticks by itself (armour only on a Dexterity roll).
   const autoForm = () => {
-    const f = { first: preset.first ?? "", second: preset.second ?? "", difficulty: data.difficulty, needed: data.needed, dice: 0, specialty: !!hasSpec, willpower: false };
+    const f = { first: preset.first ?? "", second: preset.second ?? "", difficulty: data.difficulty, needed: data.needed, dice: num(preset.dice), specialty: !!hasSpec, willpower: false };
     const dex = preset.first === "attribute.dexterity" || preset.second === "attribute.dexterity";
     noWounds(preset.noConditions ? [...alwaysConditions(actor), ...(preset.ctx ? itemBonuses(actor, rollCtx) : [])] : [...autoConditions(actor, { dex, ctx: rollCtx }), ...(preset.extraConds ?? [])]).filter(c => c.auto && !c.off && c.value).forEach((c, i) => {
       Object.assign(f, { [`cond.${i}.on`]: true, [`cond.${i}.value`]: c.value, [`cond.${i}.kind`]: c.kind, [`cond.${i}.label`]: c.label, ...(c.wounds ? { [`cond.${i}.wounds`]: true } : {}), ...(c.stId ? { [`cond.${i}.st`]: c.stId } : {}) });

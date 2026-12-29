@@ -2626,7 +2626,58 @@ try {
             return "nine hazards; fire by Stamina; fall armour half; shock and suffocation unsoaked";
           } finally { await v.delete(); }
         });
-        await check("Core rules added for the freeze: starvation and thirst, weather, toxins on the resist card, the Familiar, Night-Folk countermagick, aggravated healing's Quintessence, Martial Arts and Do maneuvers (M20 pp. 315-316, 407-409, 424-430, 435-442, 449, 456, 546)", async () => {
+        await check("Co-GM hazards: apply_hazard knows starvation, weather and toxins; a player's character gets its own soak button and Stamina cards, an NPC's rolls are made; the prompts tell the AI to use it (M20 pp. 435-442)", async () => {
+          const MP = await import("/systems/mta20/module/apps/cogm-tools/map.mjs"), SC = await import("/systems/mta20/module/apps/cogm-tools/schemas.mjs");
+          const spec = SC.TOOL_DEFS?.find?.(x => x.name === "apply_hazard") ?? Object.values(SC).flat().find?.(x => x?.name === "apply_hazard");
+          must(spec && ["privation", "weather", "toxin"].every(k => spec.parameters.properties.kind.enum.includes(k)) && spec.parameters.properties.power && spec.parameters.properties.toxin, "apply_hazard's schema lacks the new kinds or fields");
+          const cg = await (await fetch("/systems/mta20/module/apps/cogm.mjs")).text(), cd = await (await fetch("/systems/mta20/module/apps/combat-director.mjs")).text();
+          must((cg.match(/use apply_hazard with the right kind and size instead of inventing damage/g) ?? []).length >= 2 && /Hurting someone with the surroundings is the hazard action/.test(cd), "the hazard line isn't in the level 2 and 3 prompts and the director's");
+          let player = null, made = [], toks = [], fight = null;
+          try {
+            player = await User.implementation.create({ name: "Smoke Test Hazard Player", role: CONST.USER_ROLES.PLAYER });
+            made = await Actor.implementation.createDocuments([{ name: "Smoke Test Hazard PC", type: "mortal", ownership: { [player.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER }, system: { attributes: { stamina: { value: 2 } } } },
+              { name: "Smoke Test Hazard NPC", type: "mortal", system: { attributes: { stamina: { value: 1 } } } }]);
+            const pc = made.find(a => a.name === "Smoke Test Hazard PC"), npc2 = made.find(a => a.name === "Smoke Test Hazard NPC");
+            toks = await place([pc, 300, 900], [npc2, 400, 900]);
+            must(pc.hasPlayerOwner && !npc2.hasPlayerOwner, "the test PC isn't a player's character");
+            // Damage lands on the token's actor (an unlinked token has its own).
+            const pcA = () => toks.find(t => t.actorId === pc.id).actor, npcA = () => toks.find(t => t.actorId === npc2.id).actor;
+            // A fall of 30 feet: 3 dice; the PC gets the Soak button (armour half), nothing applied for them.
+            let n = game.messages.size; dice([9, 9, 9]);
+            const fr = await MP.tools.apply_hazard({ kind: "fall", targets: ["Smoke Test Hazard PC"], feet: 30 }); await sleep(400);
+            const soakCard = game.messages.contents.slice(n).find(m => m.flags.mta20?.kind === "hazardSoak");
+            must(soakCard && /data-mta-action="apply"/.test(soakCard.content) && soakCard.content.includes(toks.find(t => t.actorId === pc.id).uuid) && /data-armorhalf="1"/.test(soakCard.content), "no Soak button for the PC after a fall");
+            must(pcA().system.health.bashing === 0 && /the player soaks from the card/.test(fr.result.join(" ")), `the PC's soak was rolled for them: ${pcA().system.health.bashing} bashing, ${fr.result}`);
+            // Thirst: the PC rolls Stamina from a card; the NPC's roll is made (a 2 fails: 1 lethal).
+            n = game.messages.size; dice([2]);
+            await MP.tools.apply_hazard({ kind: "privation", need: "water", day: 1, targets: ["Smoke Test Hazard PC", "Smoke Test Hazard NPC"] }); await sleep(500);
+            must(game.messages.contents.slice(n).some(m => m.flags.mta20?.kind === "statusResist" && m.content.includes("Smoke Test Hazard PC")), "no Stamina card for the PC's thirst");
+            must(pcA().system.health.lethal === 0 && npcA().system.health.lethal === 1, `thirst: PC ${pcA().system.health.lethal}, NPC ${npcA().system.health.lethal} lethal`);
+            // A toxin: the same for Belladonna (3 lethal), the NPC's roll at 7 made at once.
+            n = game.messages.size; dice([2]);
+            await MP.tools.apply_hazard({ kind: "toxin", toxin: "belladonna", targets: ["Smoke Test Hazard PC", "Smoke Test Hazard NPC"] }); await sleep(600);
+            must(game.messages.contents.slice(n).filter(m => m.flags.mta20?.kind === "statusResist").length === 2, "the toxin's resist cards");
+            must(pcA().system.health.lethal === 0 && npcA().system.health.lethal === 4, `toxin: PC ${pcA().system.health.lethal}, NPC ${npcA().system.health.lethal} lethal`);
+            // Mid-fight, the combat director plays an NPC's hazard decision itself: a shove off a 20-foot drop gives the PC a Soak card.
+            const CD = await import("/systems/mta20/module/apps/combat-director.mjs");
+            const wait0 = CD.DIRECTOR.waitSoak; CD.DIRECTOR.waitSoak = 500;
+            fight = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
+            await fight.createEmbeddedDocuments("Combatant", toks.map(t => ({ tokenId: t.id, sceneId: canvas.scene.id, actorId: t.actorId })));
+            await fight.startCombat(); await sleep(300);
+            const nc = fight.combatants.find(x => x.actorId === npc2.id);
+            n = game.messages.size; dice([9, 9]);
+            await CD.actOn(fight, nc, { hold: "none", action: "hazard", hazard_kind: "fall", hazard_amount: 20, target: "Smoke Test Hazard PC", intent: "shove them off the ledge", say: "" });
+            CD.DIRECTOR.waitSoak = wait0; await sleep(400);
+            must(game.messages.contents.slice(n).some(m => m.flags.mta20?.kind === "hazardSoak" && m.content.includes("Smoke Test Hazard PC")), "the director's hazard gave the PC no Soak card mid-fight");
+            return "schema and prompts; fall: the PC's Soak button; thirst and toxin: PC cards, NPC rolled; the director's shove mid-fight: the PC's Soak card";
+          } finally {
+            await fight?.delete();
+            if (toks.length) await canvas.scene.deleteEmbeddedDocuments("Token", toks.map(t => t.id));
+            if (made.length) await Actor.implementation.deleteDocuments(made.map(a => a.id));
+            await player?.delete();
+          }
+        });
+        await check("Core rules added for the 2026-12-29 baseline: starvation and thirst, weather, toxins on the resist card, the Familiar, Night-Folk countermagick, aggravated healing's Quintessence, Martial Arts and Do maneuvers (M20 pp. 315-316, 407-409, 424-430, 435-442, 449, 456, 546)", async () => {
           const HZ = await import("/systems/mta20/module/dice/combat-extras.mjs"), SR = await import("/systems/mta20/module/dice/status-resist.mjs");
           const F = await import("/systems/mta20/module/rules/familiar.mjs"), CL = await import("/systems/mta20/module/apps/clock.mjs");
           const TU = await import("/systems/mta20/module/dice/turn.mjs"), CA = await import("/systems/mta20/module/dice/cast.mjs");
@@ -2653,7 +2704,7 @@ try {
             out.push("weather");
             // A toxin: the resist card, then a failed Stamina roll at 7 takes Belladonna's 3 lethal levels.
             const n0 = game.messages.size;
-            await HZ.applyHazard({ kind: "toxin", toxin: "belladonna" }, [cast], { direct: true }); await sleep(300);
+            await HZ.applyHazard({ kind: "toxin", toxin: "belladonna" }, [cast]); await sleep(300);
             const tcard = game.messages.contents.slice(n0).find(m => m.flags.mta20?.kind === "statusResist");
             must(tcard && /3 lethal levels/.test(tcard.content), `no toxin resist card: ${tcard?.content?.slice(0, 120)}`);
             dice([2]); await SR.resistStatus({ target: cast.uuid, resist: "attribute.stamina", difficulty: 7, harm: "3|lethal|1", source: "Belladonna" }, tcard, { auto: true }); await sleep(400);
