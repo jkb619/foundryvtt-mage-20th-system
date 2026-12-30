@@ -3,6 +3,7 @@ import { isVictorian } from "../era.mjs";
 import { blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic, affinityTable, AFFINITY, VICTORIAN_AFFINITY } from "../rules/creation.mjs";
 import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
+import { voiceOffer } from "../ai/voice-choice.mjs";
 import { AiProgress } from "./progress.mjs";
 import { SHARED_RULES, GENERATE_INSTRUCTIONS, generateSchema, CREATURE_INSTRUCTIONS, creatureSchema } from "../ai/knowledge.mjs";
 import { roteIndex, libraryPassages, formatPassages } from "../ai/retrieval.mjs";
@@ -28,7 +29,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/generator.hbs", scrollable: [".mta-gen-body"] } };
 
-  inputs = { type: "mage", affiliation: "", description: "", portrait: true };
+  inputs = { type: "mage", affiliation: "", description: "", portrait: false, voice: false };   // paid pictures and voices only when ticked
   result = null; busy = false; painting = false; error = "";
   progress = new AiProgress(this);
 
@@ -60,7 +61,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     }
     return {
       form: this.inputs, types: await withoutSorcerer(typeLabels()), isCreatureType: this.inputs.type === "creature", affiliations: Object.fromEntries([["", t("MTA20.Generator.LetItChoose")], ...affs.map(a => [a, a]), ...(this.inputs.affiliation && !affs.includes(this.inputs.affiliation) ? [[this.inputs.affiliation, this.inputs.affiliation]] : [])]), showAff: affs.length > 0,
-      aiReady: aiReady(), canPaint: portraitsReady(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
+      aiReady: aiReady(), canPaint: portraitsReady(), voiceOffer: voiceOffer(), painting: this.painting, portrait: r?.portrait ?? null, portraitError: r?.portraitError ?? "",
       busy: this.busy, error: this.error, result: r, view, analysis: r?.analysis, fixes: r?.fixes ?? [], usage: r?.usage ?? null,
       step: this.progress.step
     };
@@ -96,6 +97,12 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
     spec.name ||= t("MTA20.Generator.Unnamed");
     this.error = "";
     this.result = { spec, analysis: analyze(spec), fixes: [], usage: null };
+    // A portrait needs only the picture AI: painted for a rolled character too when ticked (paid only when asked).
+    if (this.inputs.portrait && portraitsReady()) {
+      this.painting = true; await this.render();
+      await this.#paint().catch(() => {});
+      this.painting = false;
+    }
     this.render();
   }
 
@@ -148,7 +155,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
 
   static async #onCreate() {
     if (!this.result) return;
-    const actor = await createActorFromSpec(this.result.spec);
+    const actor = await createActorFromSpec(this.result.spec, { voice: !!this.inputs.voice && !!voiceOffer() });
     if (!actor) return;
     ui.notifications.info(t("MTA20.Generator.Info.Created", { name: actor.name }));
     if (this.result.portrait) {

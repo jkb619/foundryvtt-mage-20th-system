@@ -385,6 +385,8 @@ export function registerCogm() {
     if (!game.user.isGM) { ui.notifications.warn(t("MTA20.CoGM.Notify.OnlyStorytellerAsk")); return false; }
     if (!tierAllows("cogm")) { ui.notifications.warn(TIER_OFF()); return false; }
     const q = m[1].trim();
+    // No text AI yet: say how to set it up (the window shows the link) instead of an error after the question.
+    if (!aiReady()) { ui.notifications.info(t("MTA20.CoGM.Notify.SetUpFirst")); openCogm(); return false; }
     if (!q) { openCogm(); return false; }
     askFromChat(q);
     return false;
@@ -503,8 +505,8 @@ export class CogmWindow extends ApplicationV2 {
         ${cogmLevel() >= 3 ? `<button type="button" data-q="Prepare the story bible: read the journals (the story entries, recaps, NPC notes) and look at the current scene, then fill every section with update_story_notes (replace): premise, current situation, threads and clues, NPCs and agendas, secrets. Then tell me briefly what you wrote and what's missing.">${t("MTA20.CoGM.Quick.PrepareBible")}</button>
         <button type="button" data-q="${esc(PROMPTS.startSession)}">${t("MTA20.CoGM.Quick.StartSession")}</button>` : ""}
       </div>
-      <form class="cg-input"><textarea name="q" rows="2" placeholder="${esc(t("MTA20.CoGM.Window.Placeholder"))}" ${ready ? "" : "disabled"}>${esc(this.#draftText)}</textarea>
-        <button type="submit" ${ready && !busy ? "" : "disabled"} data-tooltip="${esc(t("MTA20.CoGM.Window.SendTip"))}"><i class="fa-solid fa-paper-plane"></i></button></form>`;
+      ${ready ? `<form class="cg-input"><textarea name="q" rows="2" placeholder="${esc(t("MTA20.CoGM.Window.Placeholder"))}">${esc(this.#draftText)}</textarea>
+        <button type="submit" ${!busy ? "" : "disabled"} data-tooltip="${esc(t("MTA20.CoGM.Window.SendTip"))}"><i class="fa-solid fa-paper-plane"></i></button></form>` : ""}`;
     return el;
   }
 
@@ -535,7 +537,7 @@ export class CogmWindow extends ApplicationV2 {
     else body = "";
     const buttons = d.status !== "pending" ? "" : `<div class="cg-draft-btns">
         <button type="button" data-post="${d.id}"><i class="fa-solid fa-check"></i> ${t(d.tool === "request_roll" ? "MTA20.CoGM.Draft.SendToChat" : ["narrate", "npc_say", "whisper_player"].includes(d.tool) ? "MTA20.CoGM.Draft.Post" : "MTA20.CoGM.Draft.DoIt")}</button>
-        ${d.tool === "narrate" && voiceReady() ? `<button type="button" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> ${t("MTA20.CoGM.Draft.PostAloud")}</button>` : ""}
+        ${d.tool === "narrate" && voiceReady() ? `<button type="button" class="mta-ai" data-post="${d.id}" data-aloud="1"><i class="fa-solid fa-volume-high"></i> ${t("MTA20.CoGM.Draft.PostAloud")}</button>` : ""}
         ${["narrate", "npc_say", "request_roll", "roll_for_npc", "whisper_player"].includes(d.tool) ? `<button type="button" data-edit-toggle="${d.id}">${t(editing ? "MTA20.Common.Done" : "MTA20.Common.Edit")}</button>` : ""}
         <button type="button" data-discard="${d.id}">${t("MTA20.CoGM.Draft.Discard")}</button></div>`;
     return `<div class="cg-draft ${d.status}" data-draft="${d.id}"><div class="cg-draft-head"><i class="fa-solid fa-pen-nib"></i> ${t("MTA20.CoGM.Draft.Head", { title: esc(d.title ?? d.tool) })}${from} ${status}</div>${body}${buttons}</div>`;
@@ -548,7 +550,7 @@ export class CogmWindow extends ApplicationV2 {
     const ta = result.querySelector("textarea[name=q]");
     ta?.addEventListener("input", () => { this.#draftText = ta.value; });
     ta?.addEventListener("keydown", ev => { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); result.querySelector(".cg-input").requestSubmit(); } });
-    result.querySelector(".cg-input").addEventListener("submit", ev => { ev.preventDefault(); this.#send(ta.value); });
+    result.querySelector(".cg-input")?.addEventListener("submit", ev => { ev.preventDefault(); this.#send(ta.value); });
     result.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => this.#send(b.dataset.q)));
     result.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", async () => {
       const n = Number(b.dataset.level);

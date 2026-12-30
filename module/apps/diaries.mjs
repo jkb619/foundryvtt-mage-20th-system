@@ -73,7 +73,7 @@ async function choose() {
       <hr/>
       <label class="mta-check"><input type="radio" name="range" value="recap" ${r ? "checked" : "disabled"}/><span>${r ? t("MTA20.Diaries.RangeRecap", { from: fmt(r.from || r.to - 6 * 3600000), to: fmt(r.to) }) : t("MTA20.Diaries.RangeRecapNone")}</span></label>
       <label class="mta-check"><input type="radio" name="range" value="hours" ${r ? "" : "checked"}/><span>${t("MTA20.Diaries.RangeHours", { input: `<input type="number" name="hours" value="6" min="1" max="72" style="width:56px"/>` })}</span></label>
-      ${anyVoiceReady() && canUpload() ? `<hr/><label class="mta-check"><input type="checkbox" name="voice" checked/><span>${t("MTA20.Diaries.ReadAloud")}</span></label>` : ""}`,
+      ${anyVoiceReady() && canUpload() ? `<hr/><label class="mta-check mta-ai" data-tooltip="${foundry.utils.escapeHTML(await (await import("../ai/voice-choice.mjs")).passageCostText())}"><input type="checkbox" name="voice" ${game.settings.get("mta20", "aiVoiceAuto") ? "checked" : ""}/><span>${t("MTA20.Diaries.ReadAloud")}</span></label>` : ""}`,
     buttons: [{ action: "go", label: "MTA20.Diaries.Write", icon: "fa-solid fa-feather", default: true, callback: (ev, btn) => {
       const f = btn.form.elements, now = Date.now();
       const range = f.range.value === "recap" && r ? { from: r.from || 0, to: r.to } : { from: now - Math.max(1, Number(f.hours.value) || 6) * 3600000, to: now };

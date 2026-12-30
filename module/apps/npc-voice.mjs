@@ -177,7 +177,7 @@ export function mountVoiceEditor(actor, container, { compact = false, onChange =
       <div class="mta-voice-row">
         <select data-v="voice" data-tooltip="${t("MTA20.NpcVoice.Editor.Voice")}">${p.voice ? "" : `<option value="">${t("MTA20.NpcVoice.Editor.NoVoiceOption")}</option>`}${opts}</select>
         <input data-v="speed" type="number" min="0.5" max="2" step="0.05" value="${p.speed ?? 1}" data-tooltip="${t("MTA20.NpcVoice.Editor.Speed")}"/>
-        <a class="mta-voice-act" data-v="preview" data-tooltip="${t("MTA20.NpcVoice.Editor.Preview")}"><i class="fa-solid fa-volume-high"></i></a>
+        <a class="mta-voice-act mta-ai mta-ai-icon" data-v="preview" data-tooltip="${t("MTA20.NpcVoice.Editor.Preview")}"><i class="fa-solid fa-volume-high"></i></a>
         ${aiReady() ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="pick" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.PickAvatar" : "MTA20.NpcVoice.Editor.Pick")}"><i class="fa-solid fa-wand-magic-sparkles"></i></a>` : ""}
         ${designProviders().length ? `<a class="mta-voice-act mta-ai mta-ai-icon" data-v="design" data-tooltip="${t(slot === "avatar" ? "MTA20.NpcVoice.Editor.DesignAvatar" : "MTA20.NpcVoice.Editor.Design")}"><i class="fa-solid fa-user-pen"></i></a>` : ""}
       </div>
@@ -269,6 +269,9 @@ export class VoiceCastApp extends ApplicationV2 {
   }
   async #pickAll() {
     const todo = this.#actors().filter(a => !voiceProfile(a)?.voice);
+    // One text request per character: said before it runs (paid AI only when asked).
+    if (todo.length > 1 && !(await foundry.applications.api.DialogV2.confirm({ window: { title: t("MTA20.NpcVoice.Cast.PickAllTitle") }, rejectClose: false,
+      content: `<p>${t("MTA20.NpcVoice.Cast.PickAllConfirm", { n: todo.length })}</p>` }))) return;
     for (const [i, a] of todo.entries()) {
       this.working = t("MTA20.NpcVoice.Cast.Working", { i: i + 1, n: todo.length, name: a.name }); await this.render();
       try { await pickProfile(a); } catch (err) { ui.notifications.error(`${a.name}: ${err.message}`); break; }
@@ -465,7 +468,7 @@ export function registerNpcVoice() {
     const col = root.querySelector(".col.right") ?? root.querySelector(".right");
     if (!col || col.querySelector(".mta-talk-btn")) return;
     const b = document.createElement("button");
-    b.type = "button"; b.className = "control-icon mta-talk-btn"; b.dataset.tooltip = t("MTA20.NpcVoice.Talk.HudTooltip");
+    b.type = "button"; b.className = "control-icon mta-talk-btn mta-ai mta-ai-icon"; b.dataset.tooltip = t("MTA20.NpcVoice.Talk.HudTooltip");
     b.innerHTML = `<i class="fa-solid fa-comment-dots"></i>`;
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); npcTalk(doc); });
     col.append(b);
@@ -527,8 +530,8 @@ export class VoiceDesignApp extends ApplicationV2 {
       <label>${t("MTA20.NpcVoice.Design.SampleLabel")} <span class="mta-hint">${t("MTA20.NpcVoice.Design.SampleHint")}</span>
         <textarea data-d="sample" rows="3">${esc(this.sample)}</textarea></label>
       <div class="mta-voice-design-btns">
-        ${aiReady() ? `<button type="button" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${t(this.slot === "avatar" ? "MTA20.NpcVoice.Design.WriteAvatar" : "MTA20.NpcVoice.Design.Write")}</button>` : ""}
-        <button type="button" class="mta-btn active" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${t(this.previews.length ? "MTA20.NpcVoice.Design.MakeNew" : "MTA20.NpcVoice.Design.Make")}</button>
+        ${aiReady() ? `<button type="button" class="mta-ai" data-a="write" ${this.working ? "disabled" : ""}><i class="fa-solid fa-wand-magic-sparkles"></i> ${t(this.slot === "avatar" ? "MTA20.NpcVoice.Design.WriteAvatar" : "MTA20.NpcVoice.Design.Write")}</button>` : ""}
+        <button type="button" class="mta-btn active mta-ai" data-a="design" ${this.working ? "disabled" : ""}><i class="fa-solid fa-microphone-lines"></i> ${t(this.previews.length ? "MTA20.NpcVoice.Design.MakeNew" : "MTA20.NpcVoice.Design.Make")}</button>
       </div>
       ${busy}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
       ${this.previews.length ? `<ol class="mta-voice-previews">${this.previews.map((p, i) => `

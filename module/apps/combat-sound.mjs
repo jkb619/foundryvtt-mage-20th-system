@@ -449,7 +449,7 @@ function registerItemDirectorySounds() {
       if (!state) continue;
       const has = state.has;
       const b = document.createElement("a");
-      b.className = `mta-item-sound-btn${has ? " has" : ""}${ai || state.syr ? "" : " disabled"}`;
+      b.className = `mta-item-sound-btn${has ? " has" : ""}${ai || state.syr ? "" : " disabled"}${ai ? " mta-ai mta-ai-icon" : ""}`;
       b.setAttribute("role", "button"); b.tabIndex = 0;
       const tip = ai ? (has ? t("MTA20.ItemSound.SidebarHas") : t("MTA20.ItemSound.SidebarMake"))
         : state.syr ? (has ? t("MTA20.ItemSound.SidebarHasSyr") : t("MTA20.ItemSound.SidebarSyr")) : t("MTA20.ItemSound.SidebarHasNoAi");

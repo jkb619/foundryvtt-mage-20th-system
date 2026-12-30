@@ -207,7 +207,7 @@ function decorate(message, html) {
   const hits = message.getFlag("mta20", "hits") ?? [];
   if (!card || !hits.length || !aiReady() || card.querySelector(".mta-rule-ask") || message.getFlag("mta20", "answered")) return;
   const row = document.createElement("div"); row.className = "mta-card-buttons";
-  row.innerHTML = `<button type="button" class="mta-chat-btn mta-rule-ask"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.RuleLookup.AskAi")}</button>`;
+  row.innerHTML = `<button type="button" class="mta-chat-btn mta-rule-ask mta-ai"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.RuleLookup.AskAi")}</button>`;
   row.querySelector("button").addEventListener("click", async ev => {
     ev.preventDefault(); ev.stopPropagation();
     const btn = ev.currentTarget; btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.RuleLookup.Reading")}`;

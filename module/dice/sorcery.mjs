@@ -197,8 +197,8 @@ async function castDialog(actor, path, { ritual = null, preset = null, store = n
     ${ritual ? `<p class="mta-hint">${esc(ritual.system.effect || "")}${ritual.system.time ? ` · ${esc(ritual.system.time)}` : ""} · ${esc(S().ritualBoosts[boost] ?? "")}</p>` : ""}
     ${aspects.length ? `<fieldset class="mta-fieldset mta-sorc-describe"><legend>${t("MTA20.Sorcery.Cast.Describe")}</legend>
       <textarea name="intent" rows="2" placeholder="${esc(t("MTA20.Sorcery.Cast.DescribePlaceholder"))}">${esc(preset?.intent ?? "")}</textarea>
-      ${aiReady() ? `<button type="button" data-suggest><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Sorcery.Cast.SuggestButton")}</button>`
-        : `<p class="mta-hint">${t("MTA20.Sorcery.Cast.NoAi")}</p>`}
+      ${aiReady() ? `<button type="button" class="mta-ai" data-suggest><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Sorcery.Cast.SuggestButton")}</button>`
+        : (await import("../tiers.mjs")).tierAllows("ai") ? `<p class="mta-hint">${t("MTA20.Sorcery.Cast.NoAi")}</p>` : ""}
       ${ritual ? "" : `<button type="button" data-save-spell data-tooltip="${esc(t("MTA20.Sorcery.Cast.SaveSpellTip"))}"><i class="fa-solid fa-bookmark"></i> ${t(preset ? "MTA20.Sorcery.Cast.UpdateSpell" : "MTA20.Sorcery.Cast.SaveSpell")}</button>`}
       <div data-suggestion></div></fieldset>` : ""}
     ${aspects.length ? `<fieldset class="mta-fieldset"><legend>${t(simple ? "MTA20.Sorcery.Cast.AspectsSimple" : "MTA20.Sorcery.Cast.AspectsDots")}</legend><div class="mta-aspect-grid">${aspectRows(aspects, cap, simple)}</div></fieldset>` : ""}

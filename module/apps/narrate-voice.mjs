@@ -44,7 +44,7 @@ function decorate(message, html) {
   const working = busy.has(message.id);
   const button = (icon, label, tip, onClick) => {
     const b = document.createElement("button");
-    b.type = "button"; b.className = "mta-narrate mta-voice-btn"; b.disabled = working; b.dataset.tooltip = tip;
+    b.type = "button"; b.className = "mta-narrate mta-voice-btn mta-ai"; b.disabled = working; b.dataset.tooltip = tip;
     b.innerHTML = working ? `<i class="fa-solid fa-spinner fa-spin"></i> ${t("MTA20.NarrateVoice.Reading")}` : `<i class="fa-solid ${icon}"></i> ${label}`;
     b.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); onClick(); });
     return b;

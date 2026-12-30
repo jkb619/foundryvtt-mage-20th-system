@@ -13,6 +13,7 @@
  * Storyteller only.
  */
 import { aiReady, AiError, generateStructured, aiConfig } from "../ai/providers.mjs";
+import { voiceOffer } from "../ai/voice-choice.mjs";
 import { aiCharacter } from "./generator.mjs";
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { portraitsReady, paintPortrait, applyPortrait } from "../ai/portrait.mjs";
@@ -236,7 +237,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     this.rows = (flag.npcs ?? []).map(n => ({ place: "", ...n, pick: !n.uuid }));
     this.places = placesOf(flag).map(p => ({ ...p }));
     this.items = (flag.items ?? []).map(i => ({ type: "auto", ...i, pick: !i.uuid }));
-    this.portrait = true; this.tokens = true; this.itemPictures = true; this.soundscapes = false;
+    this.portrait = true; this.tokens = true; this.itemPictures = true; this.soundscapes = false; this.voices = false;
   }
 
   get title() { return t("MTA20.JournalBuild.TitleFrom", { name: this.journal.name }); }
@@ -261,7 +262,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     return {
       rows: this.rows.map((r, i) => ({ ...r, i, done: !!r.uuid, at: [r.place, r.where].filter(Boolean).join(", ") })), types: NPC_TYPES,
-      places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), aiReady: aiReady(), canMap: aiReady() && imagesReady(),
+      places, portrait: this.portrait, tokens: this.tokens, canPaint: portraitsReady(), voices: this.voices, voiceOffer: voiceOffer(), aiReady: aiReady(), canMap: aiReady() && imagesReady(),
       items: this.items.map((r, i) => ({ ...r, i, done: !!r.uuid })), itemKinds: ITEM_KINDS, itemPictures: this.itemPictures, canPaintItems: imagesReady() && canUpload(), itemsLeft: this.items.some(r => !r.uuid),
       busy: this.busy, step: this.progress.step, error: this.error, note: this.note, soundscapes: this.soundscapes, canScape: (musicReady() || sfxReady()) && canUpload(),
       anyMade: this.rows.some(r => r.uuid) || this.places.some(p => p.sceneUuid) || this.items.some(i => i.uuid), anyLeft: this.rows.some(r => !r.uuid)
@@ -292,6 +293,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     el.querySelector("[data-field=itemPictures]")?.addEventListener("change", ev => { this.itemPictures = ev.target.checked; });
     el.querySelector("[data-field=portrait]")?.addEventListener("change", ev => { this.portrait = ev.target.checked; });
+    el.querySelector("[data-field=voices]")?.addEventListener("change", ev => { this.voices = ev.target.checked; });
     el.querySelector("[data-field=tokens]")?.addEventListener("change", ev => { this.tokens = ev.target.checked; });
     el.querySelector("[data-field=soundscapes]")?.addEventListener("change", ev => { this.soundscapes = ev.target.checked; });
   }
@@ -406,7 +408,7 @@ export class JournalBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
           const type = r.type === "sorcerer" && !(await (await import("../rules/books.mjs")).hasSorcerer()) ? "sleeper" : r.type;
           const { spec } = await aiCharacter({ type, description, signal: P.signal, onStep: step => P.set(t("MTA20.JournalBuild.Progress.TagStep", { tag, step })) });
           spec.name = r.name;
-          const actor = await createActorFromSpec(spec, { render: false });
+          const actor = await createActorFromSpec(spec, { render: false, voice: !!this.voices && !!voiceOffer() });
           if (!actor) throw new Error(t("MTA20.JournalBuild.Error.ActorNotCreated"));
           await actor.update({ folder: folder.id });
           if (this.portrait && portraitsReady()) {

@@ -1270,6 +1270,116 @@ try {
           return `core only: none listed, no gore or sorcerer kinds${note}; with the books: offered`;
         } finally { B.BOOKS.override = null; }
       });
+      await check("Create Actor asks how: Builder, Generator, Tarot (AI and the deck) or a blank sheet, each with the type preset; the portrait box is marked AI and hidden without a picture AI", async () => {
+        const keys = ["aiApiKey", "aiImageProvider", "aiImageKey"];
+        const was = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
+        const comp = !!game.modules.get("mta-compendium")?.active;
+        const chooser = async () => { const p = Actor.implementation.createDialog(); let d = null;
+          for (let i = 0; i < 60 && !d; i++) { d = [...foundry.applications.instances.values()].find(a => a.element?.classList?.contains("mta-create-chooser-dialog")); if (!d) await sleep(100); }
+          must(d, "Create Actor didn't ask how"); return { d, p }; };
+        const shown = d => [...d.element.querySelectorAll("footer button[data-action]")].filter(b => !b.hidden).map(b => b.dataset.action).sort().join(",");
+        const closeAll = async cls => { for (const a of [...foundry.applications.instances.values()]) if (a instanceof cls) await a.close(); };
+        const out = [];
+        try {
+          // AI off: Builder, Generator and a blank sheet.
+          await game.settings.set("mta20", "aiApiKey", "");
+          let { d, p } = await chooser();
+          must(shown(d) === "blank,builder,generator", `AI off: ${shown(d)}`); await d.close(); await p;
+          await game.settings.set("mta20", "aiApiKey", was.aiApiKey);
+          ({ d, p } = await chooser());
+          if (window.MOCK) must(shown(d) === (comp ? "blank,builder,generator,tarot" : "blank,builder,generator"), `AI on, compendium ${comp}: ${shown(d)}`);
+          if (comp && window.MOCK) must(d.element.querySelector('button[data-action="tarot"]').classList.contains("mta-ai"), "the Tarot button isn't marked AI");
+          const sel = d.element.querySelector("select[name=type]"); sel.value = "creature"; sel.dispatchEvent(new Event("change"));
+          must(!shown(d).includes("builder"), `creature: ${shown(d)}`);
+          // Each choice opens its window with the type preset (a mortal is a "sleeper" there).
+          sel.value = "mortal"; sel.dispatchEvent(new Event("change"));
+          d.element.querySelector('button[data-action="generator"]').click(); await p; await sleep(800);
+          const GEN = (await import("/systems/mta20/module/apps/generator.mjs")).CharacterGenerator;
+          const g = [...foundry.applications.instances.values()].find(a => a instanceof GEN);
+          must(g?.inputs?.type === "sleeper", `the Generator's type: ${g?.inputs?.type}`); out.push("Generator");
+          // The portrait box: marked AI with a picture AI, gone without one.
+          await game.settings.set("mta20", "aiImageProvider", "grok"); await game.settings.set("mta20", "aiImageKey", "mock-key"); await g.render(); await sleep(400);
+          must(g.element.querySelector('input[data-field="portrait"]')?.closest("label")?.classList.contains("mta-ai"), "the portrait box isn't marked AI");
+          await game.settings.set("mta20", "aiImageProvider", ""); await game.settings.set("mta20", "aiImageKey", ""); await g.render(); await sleep(400);
+          const keyLeft = (await import("/systems/mta20/module/ai/images.mjs")).imagesReady();
+          must(keyLeft || !g.element.querySelector('input[data-field="portrait"]'), "the portrait box shows without a picture AI");
+          await g.close(); out.push("portrait AI-marked, hidden without one");
+          ({ d, p } = await chooser()); d.element.querySelector("select[name=type]").value = "mortal";
+          d.element.querySelector('button[data-action="builder"]').click(); await p; await sleep(800);
+          const BLD = (await import("/systems/mta20/module/apps/builder.mjs")).CharacterBuilder;
+          const bld = [...foundry.applications.instances.values()].find(a => a instanceof BLD);
+          must(bld?.spec?.kind === "sleeper", `the Builder's kind: ${bld?.spec?.kind}`); await bld.close(); out.push("Builder");
+          if (comp && window.MOCK) {
+            ({ d, p } = await chooser()); d.element.querySelector("select[name=type]").value = "mortal"; d.element.querySelector("select[name=type]").dispatchEvent(new Event("change"));
+            d.element.querySelector('button[data-action="tarot"]').click(); await p; await sleep(1200);
+            const TR = (await import("/systems/mta20/module/apps/tarot.mjs")).TarotReader;
+            const tr = [...foundry.applications.instances.values()].find(a => a instanceof TR);
+            must(tr?.opts?.create === "actor" && tr?.opts?.actorType === "sleeper", `the Tarot's preset: ${JSON.stringify(tr?.opts)}`); await closeAll(TR); out.push("Tarot");
+          }
+          // A blank sheet: Foundry's own dialog, the type preset.
+          ({ d, p } = await chooser()); d.element.querySelector("select[name=type]").value = "mortal";
+          d.element.querySelector('button[data-action="blank"]').click(); let fd = null;
+          for (let i = 0; i < 60 && !fd; i++) { await sleep(100); fd = [...foundry.applications.instances.values()].find(a => !a.element?.classList?.contains("mta-create-chooser-dialog") && a.element?.querySelector?.('select[name="type"]')); }
+          must(fd && fd.element.querySelector('select[name="type"]').value === "mortal", `the blank dialog's type: ${fd?.element?.querySelector('select[name="type"]')?.value}`);
+          await fd.close(); await p.catch(() => null); out.push("blank");
+          return out.join(", ");
+        } finally { for (const k of keys) await game.settings.set("mta20", k, was[k]); }
+      });
+      await check("AI controls: hidden at the Basic tier and with no AI service set up, marked AI when they show; creating an actor never picks a voice unasked", async () => {
+        const KEYS = ["featureTier", "aiProvider", "aiApiKey", "aiImageProvider", "aiImageKey", "aiVoiceProvider", "aiVoiceKey", "aiVoiceKey_grok", "aiVoiceKey_openai", "aiVoiceKey_gemini", "aiVoiceKey_elevenlabs",
+          "aiMusicProvider", "aiSfxProvider", "aiVideoProvider", "aiVideoKey", "aiSttProvider"];
+        const was = Object.fromEntries(KEYS.map(k => [k, game.settings.get("mta20", k)]));
+        const vis = el => !!el && el.offsetParent !== null && !el.hidden && getComputedStyle(el).display !== "none";
+        const aiIn = el => [...(el?.querySelectorAll?.(".mta-ai") ?? [])].filter(vis).map(x => x.dataset.action ?? x.dataset.tool ?? x.className).slice(0, 6);
+        const win = async (open, cls) => { await open(); await sleep(1200); const a = [...foundry.applications.instances.values()].filter(x => x.element?.classList?.contains(cls)).pop(); return a; };
+        const [cue] = await Item.implementation.createDocuments([{ name: "Smoke Test AI Cue", type: "cue", system: { kind: "voice", origin: "ai", text: "Hello there." } }]);
+        const pass = async label => {
+          const bad = [];
+          const look = async (name, open, cls) => { const a = await win(open, cls); if (!a) return; const hits = aiIn(a.element); if (hits.length) bad.push(`${name}: ${hits.join(", ")}`); await a.close(); };
+          await look("hub", () => game.mta20.hub(), "mta-st-hub");
+          await look("chronicle", () => game.mta20.chronicle(), "mta-chronicle");
+          await look("cues", () => game.mta20.cues.open(), "mta-cues");
+          await look("generator", () => game.mta20.generator(), "mta-generator");
+          await look("tarot", () => game.mta20.tarot(), "mta-tarot");
+          await look("scene builder", () => game.mta20.sceneBuilder(), "mta-maptest");
+          await look("AI settings", () => game.mta20.aiSettings(), "mta-ai-settings");
+          // The chooser: no Tarot button showing.
+          const p = Actor.implementation.createDialog(); let d = null;
+          for (let i = 0; i < 60 && !d; i++) { d = [...foundry.applications.instances.values()].find(a => a.element?.classList?.contains("mta-create-chooser-dialog")); if (!d) await sleep(100); }
+          if (d && vis(d.element.querySelector('button[data-action="tarot"]'))) bad.push("chooser: Tarot");
+          await d?.close(); await p;
+          return bad.length ? `${label}: ${bad.join("; ")}` : "";
+        };
+        try {
+          await game.settings.set("mta20", "featureTier", "basic"); await sleep(300);
+          const basic = await pass("Basic");
+          await game.settings.set("mta20", "featureTier", was.featureTier);
+          for (const k of KEYS.filter(k => k !== "featureTier")) await game.settings.set("mta20", k, "");
+          await sleep(300);
+          const caps = (await import("/systems/mta20/module/ai/caps.mjs")).aiCaps();
+          const none = await pass("no AI");
+          // The Co-GM window without a text AI: no question box.
+          const CG = await import("/systems/mta20/module/apps/cogm.mjs");
+          CG.openCogm(); await sleep(1200);
+          const cw = [...foundry.applications.instances.values()].find(a => a.element?.querySelector?.(".cg-msgs, .cg-input, .cg-empty"));
+          const cgBox = !!cw?.element?.querySelector(".cg-input"); await cw?.close();
+          must(!basic && !none && !cgBox, [basic, none, cgBox ? "Co-GM: the question box shows without a text AI" : ""].filter(Boolean).join(" | ") + ` (caps ${JSON.stringify(caps)})`);
+          for (const k of KEYS) await game.settings.set("mta20", k, was[k]);
+          // With the (mock) AI: the controls show, marked.
+          let marked = "";
+          if (window.MOCK) {
+            const g = await win(() => game.mta20.generator(), "mta-generator");
+            must(g?.element?.querySelector('[data-action="ai"]')?.classList.contains("mta-ai"), "Generate with AI isn't marked"); await g?.close();
+            const c = await win(() => game.mta20.chronicle(), "mta-chronicle");
+            must(!c?.element?.querySelector('[data-action="rumours"]') || c.element.querySelector('[data-action="rumours"]').classList.contains("mta-ai"), "the Chronicle's rumours aren't marked"); await c?.close();
+            marked = "; with the AI: marked";
+          }
+          // Creating an actor from a spec: no voice unless asked.
+          const src = await (await fetch("/systems/mta20/module/rules/spec-actor.mjs")).text();
+          must(/voice = false/.test(src) && /if \(actor && voice && game\.user\.isGM\)/.test(src), "createActorFromSpec gives a voice unasked");
+          return `Basic and no-AI: no AI controls (hub, Chronicle, cues, Generator, Tarot, Scene Builder, AI settings, chooser, Co-GM)${marked}; no voice unasked`;
+        } finally { for (const k of KEYS) await game.settings.set("mta20", k, was[k]); await cue.delete(); }
+      });
       await check("Tarot: the deck loads and the reader opens", async () => {
         const T = await import("/systems/mta20/module/apps/tarot.mjs");
         if (!game.modules.get("mta-compendium")?.active) {
@@ -3497,7 +3607,9 @@ try {
           must(refused, "the co-GM answered in Basic");
           let h = await hubTools();
           must(h.has("Chase") && h.has("Chronicle") && h.has("Player handout") && h.has("Tarot") && h.has("Setup…"), "a Basic tool is missing from the hub");
-          must(!h.has("Co-GM") && !h.has("AI Assistant") && !h.has("Item creator") && !h.has("Scene builder") && !h.has("Effect translator"), "an AI tool shows in the hub in Basic");
+          must(!h.has("Co-GM") && !h.has("AI Assistant") && !h.has("Item creator") && !h.has("Effect translator"), "an AI tool shows in the hub in Basic");
+          // The Scene Builder stays: its own image, rescale, rewall and grid work without the AI.
+          must(h.has("Scene builder"), "the Scene Builder (its non-AI tools) is missing at Basic");
           await h.hub.close();
           // AI-assisted: the Storyteller's AI tools, not the co-GM or speech to chat.
           await T.applyTier("assisted"); await sleep(300);
@@ -3979,7 +4091,7 @@ try {
           await H.helpCommand(""); await sleep(400);
           let { html } = lastText();
           must(/data-help-index/.test(html) && html.includes("<code>/chase</code>") && !html.includes("<code>/cogm</code>") && !html.includes("<code>/cost</code>"), "Basic's /help lists an AI command, or misses /chase");
-          must(!/data-mta-help="(cogm|generator|scene-builder|ai-settings)"/.test(html), "Basic's /help lists an AI window");
+          must(!/data-mta-help="(cogm|generator|ai-settings)"/.test(html), "Basic's /help lists an AI window");
           await H.postHelpIndex({ isGM: false }); await sleep(400); html = lastText().html;
           must(!html.includes("<code>/chase</code>") && !html.includes("<code>/st</code>") && html.includes("<code>/rule</code>") && html.includes('data-mta-help="player-guide"'), "a player's /help is wrong");
           await T.applyTier("full"); await sleep(300);

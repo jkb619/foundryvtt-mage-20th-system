@@ -473,7 +473,9 @@ try {
           PT.must(["Chase", "Chronicle", "Player handout", "Roll modifiers", "Cues"].every(has), `a hand-made tool is missing: ${["Chase", "Chronicle", "Player handout", "Roll modifiers", "Cues"].filter(l => !has(l)).join(", ")}`);
           const bits = PT.aiBits(hub.element, false);
           PT.must(!bits.length, `AI in the hub: ${bits.slice(0, 4).join("; ")}`);
-          PT.must(!["Co-GM", "AI Assistant", "Item creator", "Scene builder", "Effect translator"].some(has), "an AI tool shows in the hub");
+          PT.must(!["Co-GM", "AI Assistant", "Item creator", "Effect translator"].some(has), "an AI tool shows in the hub");
+          // The Scene Builder stays at Basic: its own image, rescale, rewall and grid need no AI.
+          PT.must(has("Scene builder"), "the Scene Builder (its non-AI tools) is missing at Basic");
           return `${hub.element.querySelectorAll("[data-tool]").length} tools`;
         } finally { await hub.close(); }
       });

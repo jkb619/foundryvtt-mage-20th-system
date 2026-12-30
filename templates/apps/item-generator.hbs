@@ -6,9 +6,9 @@
     <textarea data-field="description" rows="4" placeholder="{{localize 'MTA20.ItemGenerator.F.Placeholder'}}">{{form.description}}</textarea>
   </label>
   <div class="mta-form-row">
-    {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.ItemGenerator.Making"}}{{else}}{{localize "MTA20.ItemGenerator.GenerateWithAi"}}{{/if}}</button>{{/if}}
-    {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.ItemGenerator.Tip.Picture'}}"><input type="checkbox" data-field="picture" {{checked form.picture}}/> {{localize "MTA20.ItemGenerator.PaintAPicture"}}</label>{{/if}}
-    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.ItemGenerator.SetUpAi"}}</a>{{/unless}}
+    {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="generate" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.AiCost.Text'}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.ItemGenerator.Making"}}{{else}}{{localize "MTA20.ItemGenerator.GenerateWithAi"}}{{/if}}</button>{{/if}}
+    {{#if canPaint}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.ItemGenerator.Tip.Picture'}}"><input type="checkbox" data-field="picture" {{checked form.picture}}/> {{localize "MTA20.ItemGenerator.PaintAPicture"}}</label>{{/if}}
+    {{#unless aiReady}}{{#if (mtaAiTier)}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.ItemGenerator.SetUpAi"}}</a>{{/if}}{{/unless}}
   </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}

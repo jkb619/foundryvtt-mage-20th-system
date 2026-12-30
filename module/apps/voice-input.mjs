@@ -14,7 +14,7 @@
  *    chat as their character (selected token, else assigned character), marked as spoken.
  *  - Nothing is kept: the clip is only in memory while it's transcribed.
  */
-import { transcribe, sttReady, startRecording, micProblem } from "../ai/stt.mjs";
+import { transcribe, sttReady, startRecording, micProblem, sttConfig, sttPerHour } from "../ai/stt.mjs";
 import { voiceprint, recognise, learn, learning, linePrints } from "./voice-learn.mjs";
 import { adv } from "../advanced.mjs";
 import { tierAllows } from "../tiers.mjs";
@@ -287,8 +287,12 @@ export async function handleClip(blob, seconds) {
 
 /* ---------------- the chat box button ---------------- */
 
-/** Speech to chat is on: the setting, and a feature tier that shows it. */
-const sttOn = () => !!S("sttEnabled") && tierAllows("stt");
+/**
+ * Speech to chat is on: the setting, a feature tier that shows it, and (in the Storyteller's browser, where every clip is
+ * turned into text) a speech-to-text service that's ready. A player's clip goes to the Storyteller's browser, so theirs
+ * can't check that here.
+ */
+const sttOn = () => !!S("sttEnabled") && tierAllows("stt") && (!game.user.isGM || sttReady());
 
 function addButton(root = document) {
   // Turned off (the setting, or the tier): a button added earlier goes, since the chat box isn't always drawn again.
@@ -296,9 +300,12 @@ function addButton(root = document) {
   const controls = root?.querySelector?.("#chat-controls") ?? document.querySelector("#chat-controls");
   if (!controls || controls.querySelector(".mta-ptt-btn")) return;
   const b = document.createElement("button");
-  b.type = "button"; b.className = "ui-control icon fa-solid fa-microphone mta-ptt-btn";
+  b.type = "button"; b.className = "ui-control icon fa-solid fa-microphone mta-ptt-btn mta-ai mta-ai-icon";
   const key = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key ?? "";
-  b.dataset.tooltip = key ? t("MTA20.VoiceInput.Button.TooltipKey", { key: key.replace(/^Key/, "").replace("Backquote", "`").replace("Backslash", "\\") }) : t("MTA20.VoiceInput.Button.Tooltip");
+  // What it costs (in the Storyteller's browser, where the speech is turned into text with their service).
+  const perHour = game.user.isGM ? sttPerHour(sttConfig()) : null;
+  b.dataset.tooltip = (key ? t("MTA20.VoiceInput.Button.TooltipKey", { key: key.replace(/^Key/, "").replace("Backquote", "`").replace("Backslash", "\\") }) : t("MTA20.VoiceInput.Button.Tooltip"))
+    + (perHour != null ? ` ${t("MTA20.VoiceInput.Button.Cost", { cost: `$${perHour.toFixed(2)}` })}` : "");
   b.setAttribute("aria-label", t("MTA20.VoiceInput.Button.Label"));
   b.addEventListener("pointerdown", ev => { ev.preventDefault(); b.setPointerCapture?.(ev.pointerId); pttStart(); });
   const up = () => { if (rec || starting) pttStop(); };

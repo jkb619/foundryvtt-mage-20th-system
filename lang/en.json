@@ -291,7 +291,7 @@
         "DescribeOptional": "(optional when following: it grows from the open threads)",
         "Writing": "Writing…",
         "GenerateAi": "Generate with AI",
-        "PictureTooltip": "The picture model paints a picture for the entry's first page.",
+        "PictureTooltip": "The picture model paints a picture for the entry's first page. One picture, usually a few cents.",
         "AddPicture": "Add a picture",
         "BuildAllTooltip": "When the entry is written, open the builder and make every NPC and item in it and a map for every place, staged and linked. You see the cost and confirm first.",
         "BuildAll": "Then build everything (NPCs, items, maps)",
@@ -961,7 +961,8 @@
         "Connected": "Co-GM connected: the AI assistant can now see the table.",
         "Disconnected": "Co-GM disconnected. It reconnects when the MCP server starts again.",
         "Copied": "Copied.",
-        "WritingAdventure": "Co-GM: writing a new adventure. Building its NPCs, items and maps follows; it takes a while."
+        "WritingAdventure": "Co-GM: writing a new adventure. Building its NPCs, items and maps follows; it takes a while.",
+        "SetUpFirst": "The co-GM needs a text AI first: the window shows how to set one up."
       },
       "Speaker": {
         "CoGM": "Co-GM",
@@ -1457,7 +1458,9 @@
         "PickAll": "Pick for everyone without a voice ({n})",
         "Hint": "Choose voices while you prepare, so they're ready at the table. Preview plays only for you.",
         "Empty": "No characters here.",
-        "Working": "Choosing voices… {i} of {n} ({name})"
+        "Working": "Choosing voices… {i} of {n} ({name})",
+        "PickAllTitle": "Pick voices for everyone",
+        "PickAllConfirm": "This asks the text AI {n} times, once per character (roughly a few cents each). Go ahead?"
       },
       "Warn": {
         "GmCast": "Only the Storyteller can cast voices.",
@@ -1544,7 +1547,8 @@
       "Button": {
         "TooltipKey": "Hold to speak into chat (or hold {key}): what you say goes into chat as your character (voice chat isn't affected)",
         "Tooltip": "Hold to speak into chat: what you say goes into chat as your character (voice chat isn't affected)",
-        "Label": "Hold to speak into chat"
+        "Label": "Hold to speak into chat",
+        "Cost": "Turning speech into text costs about {cost} an hour of talking."
       },
       "PushToTalk": {
         "Name": "Speech to chat (hold)",
@@ -3426,7 +3430,7 @@
       "GenerateWithAi": "Generate with AI",
       "RollRandomly": "Roll Randomly (no AI)",
       "Tip": {
-        "Portrait": "After the AI writes the character, the picture model paints a portrait for the sheet and token."
+        "Portrait": "The picture model paints a portrait for the sheet and token: one picture, usually a few cents."
       },
       "PaintAPortrait": "Paint a portrait",
       "SetUpAi": "Set up the AI",
@@ -3509,7 +3513,7 @@
       },
       "Making": "Making…",
       "Tip": {
-        "Picture": "The picture model paints a picture of the item for its icon."
+        "Picture": "The picture model paints a picture of the item for its icon. One picture, usually a few cents."
       },
       "PaintAPicture": "Paint a picture",
       "SetUpAi": "Set up the AI",
@@ -3799,17 +3803,21 @@
         "Button": "Make a film of this fight"
       },
       "Context": {
-        "StoryKit": "Make a film kit (trailer or episode)…",
-        "RefKit": "Make a film reference kit"
+        "StoryKit": "Make a film kit (trailer or episode) (AI)…",
+        "RefKit": "Make a film reference kit (AI)"
       },
       "RefKit": {
         "Title": "A film reference kit: {name}",
-        "ConfirmActor": "Four photoreal views of {name}, a description and six voice samples, made once and kept for every film.",
-        "Confirm": "Four photoreal views of {name} and a description, made once and kept for every film.",
+        "ConfirmActor": "Four photoreal views of {name}, a description and six voice samples, made once and kept for every film. The pictures and voice samples use paid AI, usually a few cents each.",
+        "Confirm": "Four photoreal views of {name} and a description, made once and kept for every film. It uses paid AI for pictures, usually a few cents.",
         "BrowseWhat": "Reference kits",
         "Making": "Making {name}'s reference kit…",
         "Done": "{name}'s kit: {n} views, in Data/{dir}",
         "DoneVoices": "{name}'s kit: {n} views, {v} voice samples, in Data/{dir}"
+      },
+      "Cost": {
+        "WithKits": "Uses paid AI: text for the script, plus pictures (and voice samples, if ticked) for the {n} reference kits still missing, usually a few cents each.",
+        "Script": "Uses paid AI: text for the script, roughly a few cents; every reference kit is already made."
       }
     },
     "Chantry": {
@@ -3948,7 +3956,7 @@
       },
       "Ai": {
         "Button": "Create / describe / draw",
-        "Tip": "The AI writes what the place is like from its size, Backgrounds and members, and paints it",
+        "Tip": "The AI writes what the place is like from its size, Backgrounds and members, and paints it. Roughly a few cents a request.",
         "Title": "The AI and {name}",
         "Intro": "The AI keeps what's already written (name, form, location, description) and fills in the rest.",
         "Write": "Write the place: form, location and description (text AI)",
@@ -4472,7 +4480,7 @@
       "RevealHint": "Show the spread to everyone: the cards turn one by one with a sound, then the interpretation appears and is read aloud (with Voice set up)",
       "SetUpAi": "Set up the AI",
       "Portrait": "Portrait",
-      "PortraitHint": "The picture model paints a portrait for the sheet and token.",
+      "PortraitHint": "The picture model paints a portrait for the sheet and token. One picture, usually a few cents.",
       "CreateAi": "Create with AI",
       "Step": {
         "Preparing": "Preparing…",
@@ -4957,7 +4965,7 @@
       "ChapterName": "Chapter {n}: {title}",
       "ChapterNameSoFar": "Chapter {n}: {title} (so far)",
       "SoFarNote": "(So far: {name} is still being played.)",
-      "ContextMenu": "Write it as a book…",
+      "ContextMenu": "Write it as a book (AI)…",
       "Step": {
         "Chapter": "Chapter {n} of {total}: {name}…",
         "Picture": "Chapter {n}: painting a picture…"
@@ -6345,7 +6353,8 @@
         "Set": "Soundscape set for {scene}.",
         "NoScape": "This scene has no soundscape yet: make one first.",
         "NoEffects": "This soundscape has no effects."
-      }
+      },
+      "PlanCost": "Planning it already cost: {usage}."
     },
     "Cast": {
       "Zone": {
@@ -8592,7 +8601,7 @@
       "SidebarHasNoAi": "Has its own sound. Click to hear it.",
       "MenuMake": "Make sound with AI",
       "MenuPlay": "Play its sound",
-      "MenuFolder": "Make missing sounds",
+      "MenuFolder": "Make missing sounds (AI)",
       "FolderNone": "Every item in {name} that can have a sound already has one.",
       "FolderTitle": "Sounds for {name}",
       "FolderText": "{n} items here have no sound. Items that share a name with one that has a sound reuse it for free; up to {make} new ones are made now with the AI, about ${cost} at most. The rest are made next time.",
@@ -8671,6 +8680,44 @@
       "DiedConfirm": "{name} is dead: the mage loses its benefits, a point of permanent Willpower and {n} Quintessence (any shortfall becomes Paradox). Apply it?",
       "Died": "{fam} is dead. {name} loses its benefits, a point of permanent Willpower and {q} Quintessence.",
       "DiedParadox": "{fam} is dead. {name} loses its benefits, a point of permanent Willpower and {q} Quintessence, and the {px} more owed becomes Paradox."
+    },
+    "CreateChooser": {
+      "Title": "Create an actor",
+      "Type": "Type",
+      "How": "How do you want to make it? The Builder goes step by step; the Generator rolls one at random; a blank sheet you fill in yourself.",
+      "Builder": "Character Builder",
+      "Generator": "Character Generator",
+      "Tarot": "Tarot reading",
+      "Blank": "Blank sheet",
+      "HowAi": "With the AI ready, the Generator can also write one, and a Tarot reading draws one from the cards.",
+      "HowAiNoDeck": "With the AI ready, the Generator can also write one."
+    },
+    "VoiceChoice": {
+      "Label": "Give them a voice",
+      "TipPick": "The AI picks a voice from your voice service and writes how they speak: one short text request, roughly a few cents. Configure AI Assistant → Voice → \"Characters the AI creates\" chooses pick or design.",
+      "TipDesign": "A new voice is designed for them with ElevenLabs from an AI-written description: a paid voice design plus a short text request. Configure AI Assistant → Voice → \"Characters the AI creates\" chooses pick or design."
+    },
+    "AiNotice": {
+      "Basic": "{what}: the AI is off at the Basic feature tier.",
+      "Name": {
+        "Generator": "The Character Generator",
+        "Translator": "The Effect Translator",
+        "Tarot": "The Tarot",
+        "TarotDraw": "The Tarot draw",
+        "Cogm": "The co-GM"
+      },
+      "Generator": "{what} has no text AI set up: it rolls characters at random. Configure AI Assistant adds AI writing.",
+      "Translator": "{what} has no text AI set up: pick the Spheres yourself, or set one up in Configure AI Assistant.",
+      "Tarot": "{what} has no text AI set up: readings still post to chat; interpreting and creating need one (Configure AI Assistant).",
+      "TarotDraw": "{what} has no text AI set up: the cards are drawn without an AI reading.",
+      "Cogm": "{what} needs a text AI: the window shows how to set one up."
+    },
+    "AiCost": {
+      "Text": "One request to your text AI, roughly a few cents."
+    },
+    "VoiceCost": {
+      "Passage": "Read aloud by your voice service: about {cost} a passage of some 600 characters. Off unless you tick it.",
+      "Unknown": "Read aloud by your voice service: a cent or so a passage. Off unless you tick it."
     }
   }
 }

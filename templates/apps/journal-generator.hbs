@@ -22,10 +22,10 @@
     <textarea data-field="description" rows="5" placeholder="{{example}}">{{form.description}}</textarea>
   </label>
   <div class="mta-form-row">
-    {{#if aiReady}}<button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.JournalGen.Sheet.Writing"}}{{else}}{{localize "MTA20.JournalGen.Sheet.GenerateAi"}}{{/if}}</button>{{/if}}
-    {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.PictureTooltip'}}"><input type="checkbox" data-field="picture" {{checked form.picture}}/> {{localize "MTA20.JournalGen.Sheet.AddPicture"}}</label>{{/if}}
-    {{#if isGM}}{{#if aiReady}}<label class="mta-check" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.BuildAllTooltip'}}"><input type="checkbox" data-field="buildAll" {{checked form.buildAll}}/> {{localize "MTA20.JournalGen.Sheet.BuildAll"}}</label>{{/if}}{{/if}}
-    {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.JournalGen.Sheet.SetupAi"}}</a>{{/unless}}
+    {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="generate" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.AiCost.Text'}}"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.JournalGen.Sheet.Writing"}}{{else}}{{localize "MTA20.JournalGen.Sheet.GenerateAi"}}{{/if}}</button>{{/if}}
+    {{#if canPaint}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.PictureTooltip'}}"><input type="checkbox" data-field="picture" {{checked form.picture}}/> {{localize "MTA20.JournalGen.Sheet.AddPicture"}}</label>{{/if}}
+    {{#if isGM}}{{#if aiReady}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.JournalGen.Sheet.BuildAllTooltip'}}"><input type="checkbox" data-field="buildAll" {{checked form.buildAll}}/> {{localize "MTA20.JournalGen.Sheet.BuildAll"}}</label>{{/if}}{{/if}}
+    {{#unless aiReady}}{{#if (mtaAiTier)}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.JournalGen.Sheet.SetupAi"}}</a>{{/if}}{{/unless}}
   </div>
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
   {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}

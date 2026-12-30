@@ -171,6 +171,7 @@
         <p><b>{{localize "MTA20.Builder.P.Willpower"}}</b> {{spec.spirit.willpower}} · <b>{{localize "MTA20.Builder.P.Rage"}}</b> {{spec.spirit.rage}} · <b>{{localize "MTA20.Builder.P.Gnosis"}}</b> {{spec.spirit.gnosis}} · <b>{{localize "MTA20.Builder.P.Essence"}}</b> {{spec.spirit.essence}}</p>
         {{/unless}}
       </div>
+      {{#if voiceOffer}}<label class="mta-check mta-ai" data-tooltip="{{voiceOffer.tip}}"><input type="checkbox" data-voice/> <span>{{localize "MTA20.VoiceChoice.Label"}}</span></label>{{/if}}
       <button type="button" class="mta-big-btn" data-action="finish"><i class="fa-solid fa-user-plus"></i> {{localize "MTA20.Builder.CreateCharacter"}}</button>
       {{/if}}
 

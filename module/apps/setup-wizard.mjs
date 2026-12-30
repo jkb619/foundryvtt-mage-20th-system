@@ -35,7 +35,7 @@ function tierCards(selected) {
 const TRY = [
   ["MTA20.Setup.Try.Build", "fa-user-pen", () => game.mta20.builder()],
   ["MTA20.Setup.Try.Roll", "fa-dice-d10", () => game.mta20.quickRoll()],
-  ["MTA20.Setup.Try.Generate", "fa-user-astronaut", () => game.mta20.generator(), () => aiCaps().text],
+  ["MTA20.Setup.Try.Generate", "fa-user-astronaut", () => game.mta20.generator()],   // Roll randomly works without AI
   ["MTA20.Setup.Try.Chronicle", "fa-timeline", () => game.mta20.chronicle(), () => !aiCaps().text],
   ["MTA20.Setup.Try.Hub", "fa-chess-king", () => game.mta20.hub()]
 ];

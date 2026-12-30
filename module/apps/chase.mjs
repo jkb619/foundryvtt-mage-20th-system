@@ -339,7 +339,7 @@ export class ChaseApp extends ApplicationV2 {
         <label>${t("MTA20.Chase.Setup.BriefLabel")}<textarea name="brief" rows="2" placeholder="${esc(t("MTA20.Chase.Setup.BriefPlaceholder"))}"></textarea></label>
         <div class="mta-form-row"><label>${t("MTA20.Chase.Legs")} <input type="number" name="legs" value="${legDefault()}" min="2" max="8"/></label></div>
         <div class="mta-form-row">
-          <button type="button" class="mta-btn" data-action="plan" ${c.length ? "" : "disabled"}><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "flag-checkered"}"></i> ${t(aiReady() ? "MTA20.Chase.Setup.PlanAI" : "MTA20.Chase.Setup.StartButton")}</button>
+          <button type="button" class="mta-btn${aiReady() ? " mta-ai" : ""}" data-action="plan" ${c.length ? "" : "disabled"}><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "flag-checkered"}"></i> ${t(aiReady() ? "MTA20.Chase.Setup.PlanAI" : "MTA20.Chase.Setup.StartButton")}</button>
           ${prep ? `<button type="button" class="mta-btn active" data-action="prepRun" ${c.length ? "" : "disabled"} data-tooltip="${esc(t("MTA20.Chase.Tip.RunPrepared"))}"><i class="fa-solid fa-flag-checkered"></i> ${t("MTA20.Chase.RunPrepared")}</button>` : ""}
           <a data-action="refresh" class="mta-btn"><i class="fa-solid fa-rotate"></i> ${t("MTA20.Chase.Setup.UseSelection")}</a>
         </div>
@@ -388,7 +388,7 @@ export class ChaseApp extends ApplicationV2 {
       <label>${t("MTA20.Chase.Prep.BriefLabel")}<textarea name="brief" rows="2">${esc(prep.brief)}</textarea></label>
       <label>${t("MTA20.Chase.Prep.SettingLabel")}<textarea name="setting" rows="2">${esc(prep.setting)}</textarea></label>
       <div class="mta-form-row">
-        <button type="button" class="mta-btn" data-action="prepPlan"><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "dice"}"></i> ${t(aiReady() ? "MTA20.Chase.Prep.PlanAI" : "MTA20.Chase.Prep.FillStock")}</button>
+        <button type="button" class="mta-btn${aiReady() ? " mta-ai" : ""}" data-action="prepPlan"><i class="fa-solid fa-${aiReady() ? "wand-magic-sparkles" : "dice"}"></i> ${t(aiReady() ? "MTA20.Chase.Prep.PlanAI" : "MTA20.Chase.Prep.FillStock")}</button>
         <label>${t("MTA20.Chase.Legs")} <input type="number" name="legCount" value="${prep.legCount ?? legDefault()}" min="2" max="8"></label>
         <button type="button" class="mta-btn" data-action="prepAddLeg"><i class="fa-solid fa-plus"></i> ${t("MTA20.Chase.Prep.AddLeg")}</button>
       </div>

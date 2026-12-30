@@ -262,12 +262,13 @@ export async function fillSorcerer(spec) {
   return spec;
 }
 
-export async function createActorFromSpec(spec, { render = true } = {}) {
+export async function createActorFromSpec(spec, { render = true, voice = false } = {}) {
   const data = await specToActorData(spec);
   const actor = await Actor.implementation.create(data);
   if (render) actor?.sheet.render(true);
-  // A voice to go with them (Configure AI Assistant → Voice → "Characters the AI creates"), in the background.
-  if (actor && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.autoVoice(actor))
+  // A voice to go with them, only when the creating window's "Give them a voice" was ticked (paid AI only when asked;
+  // Configure AI Assistant → Voice → "Characters the AI creates" says pick or design), in the background.
+  if (actor && voice && game.user.isGM) import("../apps/npc-voice.mjs").then(m => m.autoVoice(actor))
     .catch(err => console.warn(`mta20 | voice for ${actor.name}`, err));
   return actor;
 }

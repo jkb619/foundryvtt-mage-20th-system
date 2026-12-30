@@ -181,7 +181,7 @@ export async function closeAdventure(folder) {
     window: { title: t("MTA20.Adventures.Close.Title", { name: folder.name }), icon: "fa-solid fa-flag-checkered" }, classes: ["mta20", "mta-dialog"], position: { width: 520 },
     content: `<p>${t(ai ? "MTA20.Adventures.Close.Intro" : "MTA20.Adventures.Close.IntroNoAi")}</p>
       <label class="mta-stack"><span>${t("MTA20.Adventures.Close.WhatHappened")} <small>${t("MTA20.Adventures.Close.WhatHappenedHint")}</small></span><textarea name="notes" rows="5"></textarea></label>`,
-    ok: { label: ai ? "MTA20.Adventures.Close.Draft" : "MTA20.Adventures.Close.Write", icon: ai ? "fa-solid fa-wand-magic-sparkles" : "fa-solid fa-pen", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
+    ok: { label: ai ? "MTA20.Adventures.Close.Draft" : "MTA20.Adventures.Close.Write", icon: ai ? "fa-solid fa-wand-magic-sparkles" : "fa-solid fa-pen", class: ai ? "mta-ai" : "", callback: (ev, btn) => btn.form.elements.notes.value }, rejectClose: false
   });
   if (notes === null || notes === undefined) return;
   let draft;

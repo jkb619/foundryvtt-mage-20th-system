@@ -45,15 +45,16 @@
       {{#if dealtAny}}
       <div class="mta-form-row">
         <button type="button" class="mta-btn" data-action="chat"><i class="fa-solid fa-comment"></i> {{localize "MTA20.Tarot.PostToChat"}}</button>
-        {{#if aiReady}}<button type="button" class="mta-btn" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Tarot.ReadingBusy"}}{{else}}{{localize "MTA20.Tarot.InterpretAi"}}{{/if}}</button>{{/if}}
-        <button type="button" class="mta-btn" data-action="table" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.Tarot.RevealHint'}}"><i class="fa-solid fa-users"></i> {{localize "MTA20.Tarot.Reveal"}}</button>
-        {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Tarot.SetUpAi"}}</a>{{/unless}}
+        {{#if aiReady}}<button type="button" class="mta-btn mta-ai" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Tarot.ReadingBusy"}}{{else}}{{localize "MTA20.Tarot.InterpretAi"}}{{/if}}</button>{{/if}}
+        <button type="button" class="mta-btn{{#if revealAi}} mta-ai{{/if}}" data-action="table" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.Tarot.RevealHint'}}"><i class="fa-solid fa-users"></i> {{localize "MTA20.Tarot.Reveal"}}</button>
+        {{#unless aiReady}}{{#if (mtaAiTier)}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Tarot.SetUpAi"}}</a>{{/if}}{{/unless}}
       </div>
       {{#if aiReady}}<div class="mta-tarot-create">
         <label>{{localize "MTA20.Tarot.Label.Create"}} <select data-opt="create">{{selectOptions createKinds selected=opts.create}}</select></label>
         {{#if isActor}}<label>{{localize "MTA20.Tarot.Label.As"}} <select data-opt="actorType">{{selectOptions actorTypes selected=opts.actorType}}</select></label>
-        {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.Tarot.PortraitHint'}}"><input type="checkbox" data-opt="portrait" {{checked opts.portrait}}/><span>{{localize "MTA20.Tarot.Portrait"}}</span></label>{{/if}}{{/if}}
-        <button type="button" class="mta-btn active" data-action="create" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-hat-wizard"></i> {{localize "MTA20.Tarot.CreateAi"}}</button>
+        {{#if canPaint}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.Tarot.PortraitHint'}}"><input type="checkbox" data-opt="portrait" {{checked opts.portrait}}/><span>{{localize "MTA20.Tarot.Portrait"}}</span></label>{{/if}}
+        {{#if voiceOffer}}<label class="mta-check mta-ai" data-tooltip="{{voiceOffer.tip}}"><input type="checkbox" data-opt="voice" {{checked opts.voice}}/><span>{{localize "MTA20.VoiceChoice.Label"}}</span></label>{{/if}}{{/if}}
+        <button type="button" class="mta-btn active mta-ai" data-action="create" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.AiCost.Text'}}"><i class="fa-solid fa-hat-wizard"></i> {{localize "MTA20.Tarot.CreateAi"}}</button>
       </div>{{/if}}
       {{#if created}}<p class="mta-tarot-created"><i class="fa-solid fa-circle-check"></i> {{{createdHtml}}}{{#if created.usage}} <span class="mta-hint">({{created.usage}})</span>{{/if}}</p>{{/if}}
       {{/if}}

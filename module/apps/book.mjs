@@ -165,7 +165,7 @@ export async function bookDialog(folder) {
       ${imagesReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="picture"> ${t("MTA20.Book.Dialog.Picture")}</label>` : ""}
       <label class="mta-check"><input type="checkbox" name="players" ${book && book.ownership.default >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER ? "checked" : ""}> ${t("MTA20.Book.Dialog.Players")}</label>
       <p class="mta-hint">${t("MTA20.Book.Dialog.PlayersHint")}</p>`,
-    ok: { label: todo ? "MTA20.Book.Dialog.WriteIt" : "MTA20.Book.Dialog.OpenBook", icon: "fa-solid fa-feather-pointed", callback: (ev, btn) => ({ length: btn.form.elements.length.value, picture: !!btn.form.elements.picture?.checked, players: !!btn.form.elements.players.checked }) },
+    ok: { label: todo ? "MTA20.Book.Dialog.WriteIt" : "MTA20.Book.Dialog.OpenBook", icon: "fa-solid fa-feather-pointed", class: todo ? "mta-ai" : "", callback: (ev, btn) => ({ length: btn.form.elements.length.value, picture: !!btn.form.elements.picture?.checked, players: !!btn.form.elements.players.checked }) },
     rejectClose: false
   });
   if (!opts) return;
@@ -182,7 +182,7 @@ export async function bookDialog(folder) {
 export function registerBook() {
   Hooks.on("getFolderContextOptions", (app, options) => {
     const folderOf = h => fromUuidSync(h.closest(".directory-item")?.dataset.uuid);
-    options.push({ label: "MTA20.Book.ContextMenu", icon: "fa-solid fa-book", visible: h => { const f = folderOf(h); return game.user.isGM && tierAllows("ai") && f?.type === "JournalEntry" && !!advFlag(f); },
+    options.push({ label: "MTA20.Book.ContextMenu", icon: "fa-solid fa-book", visible: h => { const f = folderOf(h); return game.user.isGM && aiReady() && f?.type === "JournalEntry" && !!advFlag(f); },
       onClick: (ev, h) => bookDialog(folderOf(h)) });
   });
 }

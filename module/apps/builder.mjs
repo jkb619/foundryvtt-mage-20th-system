@@ -3,6 +3,7 @@ import { TEMPLATES, BACKGROUND_NAMES, blankSpec, analyze, affinityOptions, avata
 import { createActorFromSpec } from "../rules/spec-actor.mjs";
 import { withoutSorcerer } from "../rules/books.mjs";
 import { t } from "../i18n.mjs";
+import { voiceOffer } from "../ai/voice-choice.mjs";
 import { techSphereName, ruleOn } from "../rules/optional-rules.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
@@ -50,7 +51,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       steps: this.steps.map(([id, label], i) => ({ id, label: t(`MTA20.Builder.Step.${label}`), n: i + 1, active: id === this.step })),
       isFirst: this.steps[0][0] === this.step, isLast: this.steps.at(-1)[0] === this.step,
       kinds: await withoutSorcerer({ mage: t("MTA20.Builder.Kind.mage"), sleeper: t("MTA20.Builder.Kind.sleeper"), sorcerer: t("MTA20.Builder.Kind.sorcerer"), spirit: t("MTA20.Builder.Kind.spirit") }),
-      template: T, analysis: a,
+      template: T, analysis: a, voiceOffer: voiceOffer(),
       templateLine: T?.ref ? t("MTA20.Builder.TemplateRef", { label: foundry.utils.escapeHTML(T.label), ref: foundry.utils.escapeHTML(T.ref) })
         : t("MTA20.Builder.Template", { label: foundry.utils.escapeHTML(T?.label ?? "") }),
       // The era's affiliations (the Victorian Age's Traditions, Order of Reason Conventions and Crafts in a Victorian world).
@@ -235,7 +236,7 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       });
       if (!ok) return;
     }
-    const actor = await createActorFromSpec(this.spec);
+    const actor = await createActorFromSpec(this.spec, { voice: !!this.element?.querySelector("[data-voice]")?.checked && !!voiceOffer() });
     if (actor) { ui.notifications.info(t("MTA20.Builder.Info.Created", { name: actor.name })); this.close(); }
   }
 }

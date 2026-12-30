@@ -5,7 +5,7 @@
     {{> "systems/mta20/templates/apps/welcome-content.hbs"}}
   </div>
   <footer class="mta-welcome-footer">
-    <button type="button" class="mta-btn" data-action="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.Welcome.SetUpAi"}}</button>
+    {{#if (mtaAiTier)}}<button type="button" class="mta-btn" data-action="ai"><i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.Welcome.SetUpAi"}}</button>{{/if}}
     {{#if isGM}}<button type="button" class="mta-btn" data-action="journal"><i class="fa-solid fa-book"></i> {{localize "MTA20.Welcome.SaveJournal"}}</button>{{/if}}
     <button type="button" class="mta-btn active" data-action="close"><i class="fa-solid fa-check"></i> {{localize "MTA20.Welcome.GotIt"}}</button>
   </footer>

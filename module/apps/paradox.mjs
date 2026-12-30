@@ -123,7 +123,7 @@ function decorateBacklash(message, html) {
     row.append(b);
   };
   if (aiReady()) add("fa-wand-magic-sparkles", t("MTA20.Paradox.Describe"), t("MTA20.Paradox.DescribeTip"), () => describeBacklash(message, res), true);
-  if (res >= 11) add("fa-ghost", t("MTA20.Paradox.Spirit"), t("MTA20.Paradox.SpiritTip"), () => summonSpirit(message));
+  if (res >= 11) add("fa-ghost", t("MTA20.Paradox.Spirit"), t("MTA20.Paradox.SpiritTip"), () => summonSpirit(message), aiReady());
   card.append(row);
 }
 

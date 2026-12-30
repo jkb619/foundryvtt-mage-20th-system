@@ -112,8 +112,8 @@ export class AiSessionApp extends ApplicationV2 {
     const advLine = adv.making ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(t("MTA20.AiSession.Adventure.Making"))}</p>`
       : adv.current ? `<p>${t("MTA20.AiSession.Adventure.Continue", { name: `<b>${esc(adv.current.name)}</b>` })}</p>`
       : `<p>${esc(t(adv.last ? "MTA20.AiSession.Adventure.NoneOpen" : "MTA20.AiSession.Adventure.None"))}</p>
-        <p class="mta-ai-session-advbtns">${adv.last ? `<button type="button" class="mta-btn" data-action="followUp" ${ready && !this.busy ? "" : "disabled"}><i class="fa-solid fa-forward"></i> ${esc(t("MTA20.AiSession.Adventure.FollowUp", { name: adv.last.name }))}</button>` : ""}
-        <button type="button" class="mta-btn" data-action="makeAdventure" ${ready && !this.busy ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(t("MTA20.AiSession.Adventure.Make"))}</button></p>`;
+        <p class="mta-ai-session-advbtns">${adv.last && ready ? `<button type="button" class="mta-btn mta-ai" data-action="followUp" ${!this.busy ? "" : "disabled"}><i class="fa-solid fa-forward"></i> ${esc(t("MTA20.AiSession.Adventure.FollowUp", { name: adv.last.name }))}</button>` : ""}
+        ${ready ? `<button type="button" class="mta-btn mta-ai" data-action="makeAdventure" ${!this.busy ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(t("MTA20.AiSession.Adventure.Make"))}</button>` : ""}</p>`;
     const everyone = game.users.filter(u => !u.isGM);
     const who = `<ul class="mta-ai-session-who" data-who>${everyone.length ? everyone.map(u => `<li class="${u.active ? "here" : "away"}"><i class="fa-solid ${u.active ? "fa-circle" : "fa-circle-dot"}" aria-hidden="true"></i>
         <b>${esc(u.name)}</b> ${u.character ? `— ${esc(u.character.name)}` : `<em>${esc(t("MTA20.AiSession.NoCharacter"))}</em>`} <small>${esc(t(u.active ? "MTA20.AiSession.Joined" : "MTA20.AiSession.NotYet"))}</small></li>`).join("")
@@ -130,8 +130,8 @@ export class AiSessionApp extends ApplicationV2 {
       <h3>${esc(t("MTA20.AiSession.Who"))}</h3>${who}${soloBlock}
       ${phaseNote}${this.busy ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.busy)}</p>` : ""}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
       <footer class="mta-ai-session-footer">
-        <button type="button" class="mta-btn" data-action="startGame" ${ready && this.phase === "setup" && !this.busy ? "" : "disabled"}><i class="fa-solid fa-door-open"></i> ${esc(t("MTA20.AiSession.StartGame"))}</button>
-        <button type="button" class="mta-btn active" data-action="startPlaying" ${ready && this.phase === "waiting" && !this.busy && !adv.making ? "" : "disabled"}><i class="fa-solid fa-play"></i> ${esc(t("MTA20.AiSession.StartPlaying"))}</button>
+        ${ready ? `<button type="button" class="mta-btn mta-ai" data-action="startGame" ${this.phase === "setup" && !this.busy ? "" : "disabled"}><i class="fa-solid fa-door-open"></i> ${esc(t("MTA20.AiSession.StartGame"))}</button>
+        <button type="button" class="mta-btn active mta-ai" data-action="startPlaying" ${this.phase === "waiting" && !this.busy && !adv.making ? "" : "disabled"}><i class="fa-solid fa-play"></i> ${esc(t("MTA20.AiSession.StartPlaying"))}</button>` : ""}
         <button type="button" class="mta-btn" data-action="openCogm"><i class="fa-solid fa-comments"></i> ${esc(t("MTA20.AiSession.OpenCogm"))}</button>
       </footer></div>`;
   }

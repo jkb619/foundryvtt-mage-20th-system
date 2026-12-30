@@ -34,7 +34,7 @@
         {{mtaDots item.system.value 5 (concat "items." item.id ".system.value")}}
         <span class="mta-item-ctls">
           {{#if item.system.spells}}<a data-action="sorcCast" data-tooltip="{{localize 'MTA20.Sheet.Numina.CastSpell'}}" aria-label="{{localize 'MTA20.Sheet.Numina.CastSpell'}}"><i class="fa-solid fa-wand-sparkles"></i></a>{{/if}}
-          {{#if @root.aiText}}<a data-action="sorcNewRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}" aria-label="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}"><i class="fa-solid fa-scroll"></i></a>{{/if}}
+          {{#if @root.aiText}}<a class="mta-ai mta-ai-icon" data-action="sorcNewRitual" data-tooltip="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}" aria-label="{{localize 'MTA20.Sheet.Numina.NewRitualAi'}}"><i class="fa-solid fa-scroll"></i></a>{{/if}}
           <a data-action="itemChat" data-tooltip="{{localize 'MTA20.Sheet.List.ShowInChat'}}" aria-label="{{localize 'MTA20.Sheet.List.ShowInChat'}}"><i class="fa-solid fa-comment"></i></a>
           <a data-action="itemEdit" data-tooltip="{{localize 'MTA20.Common.Edit'}}" aria-label="{{localize 'MTA20.Common.Edit'}}"><i class="fa-solid fa-pen"></i></a>
           <a data-action="itemDelete" data-tooltip="{{localize 'MTA20.Common.Remove'}}" aria-label="{{localize 'MTA20.Common.Remove'}}"><i class="fa-solid fa-trash"></i></a>

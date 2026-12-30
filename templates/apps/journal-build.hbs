@@ -5,7 +5,7 @@
       <button type="button" class="mta-btn active mta-ai" data-action="buildAll" {{#if busy}}disabled{{/if}}>{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.JournalBuild.Sheet.Building"}}{{else}}<i class="fa-solid fa-wand-magic-sparkles"></i> {{localize "MTA20.JournalBuild.Confirm.Title"}}{{/if}}</button>
       <span class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.BuildAllHint"}}</span>
     </div>
-    {{#if canScape}}<label class="mta-check"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> {{localize "MTA20.JournalBuild.Sheet.Soundscapes"}}</label>{{/if}}
+    {{#if canScape}}<label class="mta-check mta-ai"><input type="checkbox" data-field="soundscapes" {{checked soundscapes}}/> {{localize "MTA20.JournalBuild.Sheet.Soundscapes"}}</label>{{/if}}
   </section>
   {{/if}}
   {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
@@ -25,7 +25,8 @@
     </table>
     <div class="mta-form-row">
       {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="npcs" {{#if busy}}disabled{{/if}} {{#unless anyLeft}}disabled{{/unless}}><i class="fa-solid fa-users"></i> {{localize "MTA20.JournalBuild.Sheet.MakeNpcs"}}</button>{{/if}}
-      {{#if canPaint}}<label class="mta-check"><input type="checkbox" data-field="portrait" {{checked portrait}}/> {{localize "MTA20.JournalBuild.Sheet.WithPortraits"}}</label>{{/if}}
+      {{#if canPaint}}<label class="mta-check mta-ai"><input type="checkbox" data-field="portrait" {{checked portrait}}/> {{localize "MTA20.JournalBuild.Sheet.WithPortraits"}}</label>{{/if}}
+      {{#if voiceOffer}}<label class="mta-check mta-ai" data-tooltip="{{voiceOffer.tip}}"><input type="checkbox" data-field="voices" {{checked voices}}/> {{localize "MTA20.VoiceChoice.Label"}}</label>{{/if}}
     </div>
     <p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NpcsHint"}}</p>
     {{else}}<p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NoNpcs"}}</p>{{/if}}
@@ -44,7 +45,7 @@
     </table>
     <div class="mta-form-row">
       {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="makeItems" {{#if busy}}disabled{{/if}} {{#unless itemsLeft}}disabled{{/unless}}><i class="fa-solid fa-gem"></i> {{localize "MTA20.JournalBuild.Sheet.MakeItems"}}</button>{{/if}}
-      {{#if canPaintItems}}<label class="mta-check"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> {{localize "MTA20.JournalBuild.Sheet.WithPictures"}}</label>{{/if}}
+      {{#if canPaintItems}}<label class="mta-check mta-ai"><input type="checkbox" data-field="itemPictures" {{checked itemPictures}}/> {{localize "MTA20.JournalBuild.Sheet.WithPictures"}}</label>{{/if}}
     </div>
     <p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.ItemsHint"}}</p>
     {{else}}<p class="mta-hint">{{#if aiReady}}{{{localize "MTA20.JournalBuild.Sheet.NoItemsAi"}}}{{else}}{{localize "MTA20.JournalBuild.Sheet.NoItems"}}{{/if}}</p>{{/if}}
@@ -66,7 +67,7 @@
     {{else}}<p class="mta-hint">{{localize "MTA20.JournalBuild.Sheet.NoPlaces"}}</p>{{/each}}
     <div class="mta-form-row">
       <button type="button" class="mta-btn small" data-action="addPlace" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-plus"></i> {{localize "MTA20.JournalBuild.Sheet.AddPlace"}}</button>
-      {{#if aiReady}}<button type="button" class="mta-btn small" data-action="findPlaces" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.FindPlacesTooltip'}}"><i class="fa-solid fa-magnifying-glass-location"></i> {{localize "MTA20.JournalBuild.Sheet.FindPlaces"}}</button>{{/if}}
+      {{#if aiReady}}<button type="button" class="mta-btn small mta-ai" data-action="findPlaces" {{#if busy}}disabled{{/if}} data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.FindPlacesTooltip'}}"><i class="fa-solid fa-magnifying-glass-location"></i> {{localize "MTA20.JournalBuild.Sheet.FindPlaces"}}</button>{{/if}}
       <label class="mta-check" data-tooltip="{{localize 'MTA20.JournalBuild.Sheet.TokensTooltip'}}"><input type="checkbox" data-field="tokens" {{checked tokens}}/> {{localize "MTA20.JournalBuild.Sheet.Tokens"}}</label>
     </div>
   </section>

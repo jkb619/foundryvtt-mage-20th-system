@@ -1,5 +1,6 @@
 import { MTA } from "./config.mjs";
 import { t } from "./i18n.mjs";
+import { tierAllows } from "./tiers.mjs";
 
 const SafeString = (s) => new Handlebars.SafeString(s);
 
@@ -42,6 +43,8 @@ export function registerHelpers() {
   });
   Handlebars.registerHelper("mtaSphereGlyph", (key) => SafeString(`<img class="mta-glyph" src="systems/mta20/assets/glyphs/${key}.svg" alt=""/>`));
   Handlebars.registerHelper("mtaEq", (a, b) => a === b);
+  // The tier lets the AI show at all (Basic hides it): for "set up the AI" hints, which mean nothing at Basic.
+  Handlebars.registerHelper("mtaAiTier", () => tierAllows("ai"));
   Handlebars.registerHelper("mtaBaseName", p => decodeURIComponent(String(p ?? "").split("/").pop()));
   Handlebars.registerHelper("mtaOr", (...args) => args.slice(0, -1).some(Boolean));
   Handlebars.registerHelper("mtaGt", (a, b) => a > b);

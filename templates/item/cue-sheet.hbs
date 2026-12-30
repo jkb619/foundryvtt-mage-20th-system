@@ -17,7 +17,7 @@
     <p class="mta-cue-status mta-cue-{{status}}"><i class="fa-solid {{#if (eq status 'ready')}}fa-circle-check{{else if (eq status 'stale')}}fa-triangle-exclamation{{else}}fa-circle-minus{{/if}}"></i> {{statusLabel}}</p>
     <div class="mta-fields">
       <label><span>{{localize "MTA20.Cue.Sheet.Kind"}}</span><select name="system.kind" {{#unless editable}}disabled{{/unless}}>{{selectOptions kinds selected=system.kind}}</select></label>
-      <label><span>{{localize "MTA20.Cue.Sheet.From"}}</span><select name="system.origin" {{#unless editable}}disabled{{/unless}}>{{selectOptions (object file="MTA20.Cue.Sheet.FromFile" ai="MTA20.Cue.Sheet.FromAi") selected=system.origin localize=true}}</select></label>
+      <label><span>{{localize "MTA20.Cue.Sheet.From"}}</span><select name="system.origin" {{#unless editable}}disabled{{/unless}}>{{#if offerAi}}{{selectOptions (object file="MTA20.Cue.Sheet.FromFile" ai="MTA20.Cue.Sheet.FromAi") selected=system.origin localize=true}}{{else}}{{selectOptions (object file="MTA20.Cue.Sheet.FromFile") selected=system.origin localize=true}}{{/if}}</select></label>
       <label><span>{{localize "MTA20.Cue.Sheet.Audience"}}</span><select name="system.audience">{{selectOptions audiences selected=system.audience}}</select></label>
       {{#if isAudio}}
       <label><span>{{localize "MTA20.Cue.Sheet.Volume"}}</span><input type="range" name="system.volume" min="0" max="1" step="0.05" value="{{system.volume}}"/></label>
@@ -47,8 +47,8 @@
       {{/if}}
       {{#if hasLength}}<label><span>{{localize "MTA20.Cue.Sheet.Length"}}</span><input type="number" name="system.seconds" min="1" max="300" value="{{system.seconds}}"/></label>{{/if}}
       {{#if isGM}}<div class="mta-cue-make">
-        {{#if isVoice}}{{#if aiText}}<button type="button" class="mta-btn" data-action="words"><i class="fa-solid fa-feather"></i> {{localize "MTA20.Cue.Sheet.WriteWords"}}</button>{{/if}}{{/if}}
-        {{#if canAi}}<button type="button" class="mta-btn" data-action="make"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if system.src}}{{localize "MTA20.Cue.Sheet.MakeAgain"}}{{else}}{{localize "MTA20.Cue.Sheet.MakeIt"}}{{/if}}</button>{{/if}}
+        {{#if isVoice}}{{#if aiText}}<button type="button" class="mta-btn mta-ai" data-action="words"><i class="fa-solid fa-feather"></i> {{localize "MTA20.Cue.Sheet.WriteWords"}}</button>{{/if}}{{/if}}
+        {{#if canAi}}<button type="button" class="mta-btn mta-ai" data-action="make"><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if system.src}}{{localize "MTA20.Cue.Sheet.MakeAgain"}}{{else}}{{localize "MTA20.Cue.Sheet.MakeIt"}}{{/if}}</button>{{/if}}
       </div>{{/if}}
     </div>
     {{/if}}
@@ -64,7 +64,7 @@
     {{/if}}
 
     <div class="mta-panel mta-prose">
-      <h3 class="mta-panel-title">{{localize "MTA20.Common.Notes"}} {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini" data-action="describe" data-tooltip="{{localize "MTA20.Cue.Sheet.DescribeTip"}}" aria-label="{{localize "MTA20.Cue.Sheet.DescribeTip"}}"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
+      <h3 class="mta-panel-title">{{localize "MTA20.Common.Notes"}} {{#if editable}}{{#if aiText}}<button type="button" class="mta-mini mta-ai mta-ai-icon" data-action="describe" data-tooltip="{{localize "MTA20.Cue.Sheet.DescribeTip"}}" aria-label="{{localize "MTA20.Cue.Sheet.DescribeTip"}}"><i class="fa-solid fa-feather"></i></button>{{/if}}{{/if}}</h3>
       <prose-mirror name="system.description" value="{{system.description}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched}}}</prose-mirror>
     </div>
   </div>

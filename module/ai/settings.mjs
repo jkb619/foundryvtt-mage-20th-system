@@ -8,6 +8,7 @@ import { STT_PROVIDERS, sttConfig, sttKeyNote, sttPerHour, registerSttSettings, 
 import { registerDefaultSettings, applyDefaultProviders, markChosen, gapHints, picksText, keyedCompanies, SUPPORT } from "./defaults.mjs";
 import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, minLines } from "../apps/voice-learn.mjs";
 import { advancedFold, groupKeys, saveAdvanced, resetField, bindAdvanced } from "../advanced.mjs";
+import { tierAllows } from "../tiers.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 import { t } from "../i18n.mjs";
 
@@ -176,6 +177,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     bindAdvanced(this.element);
     // First time the settings open with a key and no model list yet: fetch the list (with prices) automatically.
     const g = k => game.settings.get("mta20", k);
+    // At the Basic tier the AI is off: no network calls from this window.
+    if (!tierAllows("ai")) return;
     if (!this._autoLoaded && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
       this._autoLoaded = true;
       const out = this.element.querySelector("[data-models-result]");

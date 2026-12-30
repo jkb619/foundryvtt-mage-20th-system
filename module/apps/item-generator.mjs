@@ -221,7 +221,7 @@ export function registerItemGenerator() {
     if (root.querySelector(".mta-itemgen-btn")) return;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "mta-itemgen-btn";
+    btn.className = "mta-itemgen-btn mta-ai";
     btn.innerHTML = `<i class="fa-solid fa-gem"></i> ${t("MTA20.ItemGenerator.GenerateWithAi")}`;
     btn.addEventListener("click", () => new ItemGenerator().render(true));
     (root.querySelector(".header-actions") ?? root.querySelector(".directory-header"))?.after(btn);

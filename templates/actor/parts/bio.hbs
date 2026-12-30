@@ -26,7 +26,7 @@
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Biography"}}</h3>
     <prose-mirror name="system.biography" value="{{system.biography}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.biography}}}</prose-mirror>
   </div>
-  {{#if isGM}}
+  {{#if isGM}}{{#if (mtaAiTier)}}
   <div class="mta-panel mta-voice-panel">
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.Voice"}} <small>{{localize "MTA20.Sheet.Bio.VoiceNote"}}</small></h3>
     <div data-voice-panel></div>
@@ -38,7 +38,7 @@
     <div data-avatar-voice-panel></div>
   </div>
   {{/if}}
-  {{/if}}
+  {{/if}}{{/if}}
   <div class="mta-panel mta-prose">
     <h3 class="mta-panel-title">{{localize "MTA20.Sheet.Bio.StorytellerNotes"}}</h3>
     <prose-mirror name="system.notes" value="{{system.notes}}" toggled="true" {{#unless editable}}disabled{{/unless}}>{{{enriched.notes}}}</prose-mirror>

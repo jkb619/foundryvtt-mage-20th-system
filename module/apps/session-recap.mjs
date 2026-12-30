@@ -247,7 +247,8 @@ export async function previouslyOn() {
     content: `<div class="mta-card mta-prose mta-previously"><p><em>${esc(text)}</em></p></div>`,
     flags: { mta20: { kind: "prose", proseFor: null, previously: j.uuid } }
   });
-  if (voiceReady()) {
+  // Read aloud only when the Storyteller has the AI read narration aloud by itself (Configure AI Assistant → Voice).
+  if (voiceReady() && game.settings.get("mta20", "aiVoiceAuto")) {
     const { readAloud } = await import("./narrate-voice.mjs");
     await readAloud(msg).catch(err => ui.notifications.error(t("MTA20.Recap.Error.ReadAloud", { error: err.message })));
   }

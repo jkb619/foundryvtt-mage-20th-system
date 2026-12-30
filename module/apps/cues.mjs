@@ -206,14 +206,15 @@ export class CueSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
     const kind = CUE_KINDS[s.kind] ?? CUE_KINDS.voice;
     const TE = foundry.applications.ux.TextEditor.implementation;
     const status = cueStatus(s);
-    const canAi = makers.can(cueNeeds(s).filter(n => n !== "text")) && game.user.isGM;
+    // Every service the cue needs, the words' text AI included (a voice with no words yet).
+    const canAi = makers.can(cueNeeds(s)) && game.user.isGM;
     const speakers = game.actors.filter(a => a.isOwner).map(a => ({ id: a.uuid, label: a.name })).sort((a, b) => a.label.localeCompare(b.label));
     Object.assign(ctx, {
       item, system: s, editable: this.isEditable, isGM: game.user.isGM, kind, kinds: Object.fromEntries(Object.entries(CUE_KINDS).map(([k, v]) => [k, v.label])),
       isVoice: s.kind === "voice", isAudio: isAudioKind(s.kind), isVideo: s.kind === "video", isImage: s.kind === "image", hasLength: ["sound", "music", "video"].includes(s.kind),
       fromFile: s.origin === "file", fromAi: s.origin === "ai", picker: kind.picker,
       status, statusLabel: { ready: t("MTA20.Cue.Status.Ready"), stale: t("MTA20.Cue.Status.Stale"), missing: s.origin === "ai" ? t("MTA20.Cue.Status.NotMade") : t("MTA20.Cue.Status.NoFile") }[status],
-      canAi, aiText: makers.can("text"), aiMissing: !canAi && s.origin === "ai" ? t("MTA20.Cue.Sheet.AiMissing", { kind: t(`MTA20.Cue.Kind.${CUE_KINDS[s.kind] ? s.kind : "voice"}.Noun`) }) : "",
+      canAi, aiText: makers.can("text"), offerAi: s.origin === "ai" || makers.can(cueNeeds({ ...s, origin: "ai" })), aiMissing: !canAi && s.origin === "ai" ? t("MTA20.Cue.Sheet.AiMissing", { kind: t(`MTA20.Cue.Kind.${CUE_KINDS[s.kind] ? s.kind : "voice"}.Noun`) }) : "",
       speakers, playingNow: PLAYING.has(item.id),
       audiences: { all: t("MTA20.Cue.Audience.all"), gm: t("MTA20.Cue.Audience.gm") },
       enriched: await TE.enrichHTML(s.description ?? "", { relativeTo: item, secrets: item.isOwner })
@@ -265,7 +266,8 @@ export class CueBoard extends ApplicationV2 {
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(c);
     }
-    const left = cues.filter(c => c.system.origin === "ai" && cueStatus(c.system) !== "ready").length;
+    // Only cues an AI service that's ready can make (none at the Basic tier): the others wait without a button.
+    const left = cues.filter(c => c.system.origin === "ai" && cueStatus(c.system) !== "ready" && makers.can(cueNeeds(c.system))).length;
     const row = c => {
       const k = CUE_KINDS[c.system.kind] ?? CUE_KINDS.voice, st = cueStatus(c.system);
       return `<li class="mta-cue-row mta-cue-${st}" data-id="${c.id}">
@@ -274,7 +276,7 @@ export class CueBoard extends ApplicationV2 {
         ${st === "stale" ? `<span class="mta-warn-chip" data-tooltip="${t("MTA20.Cue.Board.StaleTip")}">${t("MTA20.Cue.Board.Stale")}</span>` : st === "missing" ? `<span class="mta-off-chip">${c.system.origin === "ai" ? t("MTA20.Cue.Board.NotMade") : t("MTA20.Cue.Board.NoFile")}</span>` : ""}
         ${c.system.audience === "gm" ? `<i class="fa-solid fa-user-secret" data-tooltip="${t("MTA20.Cue.Audience.gm")}"></i>` : ""}
         <span class="mta-cue-btns">
-          ${c.system.origin === "ai" && st !== "ready" ? `<button type="button" data-action="make" data-tooltip="${t("MTA20.Cue.Board.MakeTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ""}
+          ${c.system.origin === "ai" && st !== "ready" && makers.can(cueNeeds(c.system)) ? `<button type="button" class="mta-ai mta-ai-icon" data-action="make" data-tooltip="${t("MTA20.Cue.Board.MakeTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>` : ""}
           <button type="button" data-action="preview" data-tooltip="${t("MTA20.Cue.Board.PreviewTip")}" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-headphones"></i></button>
           <button type="button" data-action="play" data-tooltip="${c.system.audience === "all" ? t("MTA20.Cue.Board.PlayAllTip") : t("MTA20.Cue.Board.PlayGMTip")}" ${st === "missing" ? "disabled" : ""}><i class="fa-solid fa-play"></i></button>
           <button type="button" data-action="stop" data-tooltip="${t("MTA20.Common.Stop")}"><i class="fa-solid fa-stop"></i></button>
@@ -283,7 +285,7 @@ export class CueBoard extends ApplicationV2 {
     const div = document.createElement("div");
     div.innerHTML = `<div class="mta-cue-bar">
         <button type="button" data-action="newCue"><i class="fa-solid fa-plus"></i> ${t("MTA20.Cue.NewCue")}</button>
-        ${left ? `<button type="button" data-action="makeAll" data-tooltip="${t("MTA20.Cue.Board.MakeAllTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Cue.Board.MakeAll", { n: left })}</button>` : ""}
+        ${left ? `<button type="button" class="mta-ai" data-action="makeAll" data-tooltip="${t("MTA20.Cue.Board.MakeAllTip")}"><i class="fa-solid fa-wand-magic-sparkles"></i> ${t("MTA20.Cue.Board.MakeAll", { n: left })}</button>` : ""}
         <button type="button" data-action="stopAll"><i class="fa-solid fa-stop"></i> ${t("MTA20.Cue.Board.StopAll")}</button>
         <label class="mta-check"><input type="checkbox" data-action="scope" ${this.#sceneOnly ? "checked" : ""}/> <span>${t("MTA20.Cue.Board.SceneOnly")}</span></label>
       </div>
@@ -367,8 +369,8 @@ function narrationBox(app, root) {
     <p class="hint">${t("MTA20.Cue.Narration.Hint")}</p>
     <textarea data-narr rows="5" placeholder="${t("MTA20.Cue.Narration.Placeholder")}">${esc(text)}</textarea>
     <div class="form-fields mta-narr-btns">
-      ${aiCan("text") ? `<input type="text" data-guide placeholder="${t("MTA20.Cue.Narration.GuidePlaceholder")}"><button type="button" data-write><i class="fa-solid fa-feather"></i> ${t("MTA20.Cue.Narration.Write")}</button>` : ""}
-      <button type="button" data-cue><i class="fa-solid fa-microphone-lines"></i> ${cue ? t("MTA20.Cue.Narration.UpdateCue") : t("MTA20.Cue.Narration.MakeCue")}</button>
+      ${aiCan("text") ? `<input type="text" data-guide placeholder="${t("MTA20.Cue.Narration.GuidePlaceholder")}"><button type="button" class="mta-ai" data-write><i class="fa-solid fa-feather"></i> ${t("MTA20.Cue.Narration.Write")}</button>` : ""}
+      ${cue || makers.can(["voice"]) ? `<button type="button" class="mta-ai" data-cue><i class="fa-solid fa-microphone-lines"></i> ${cue ? t("MTA20.Cue.Narration.UpdateCue") : t("MTA20.Cue.Narration.MakeCue")}</button>` : ""}
       ${cue ? `<button type="button" data-play ${cue.system.src ? "" : "disabled"}><i class="fa-solid fa-play"></i> ${t("MTA20.Common.Play")}</button>` : ""}
     </div>
     ${cue ? `<p class="hint">${t("MTA20.Cue.Narration.VoiceCue", { link: `<a data-open>${esc(cue.name)}</a>`, status: esc({ ready: t("MTA20.Cue.Narration.Status.ready"), stale: t("MTA20.Cue.Narration.Status.stale"), missing: t("MTA20.Cue.Narration.Status.missing") }[cueStatus(cue.system)]) })}</p>` : ""}`;

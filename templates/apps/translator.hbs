@@ -6,7 +6,7 @@
     </label>
     <div class="mta-form-row">
       {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="translate" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-language"></i> {{#if busy}}{{localize "MTA20.Translator.Translating"}}{{else}}{{localize "MTA20.Translator.Translate"}}{{/if}}</button>{{/if}}
-      {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Translator.SetUpAi"}}</a>{{/unless}}
+      {{#unless aiReady}}{{#if (mtaAiTier)}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Translator.SetUpAi"}}</a>{{/if}}{{/unless}}
     </div>
     {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
     {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}

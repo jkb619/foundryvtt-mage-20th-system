@@ -7,10 +7,17 @@ import { storytellerConditions } from "../dice/st-mods.mjs";
 import { initiativeRating } from "../dice/initiative.mjs";
 
 export class MtaActor extends Actor {
-  /** The Create Actor dialog: Sorcerers only with M20 Sorcerer in the PDF library. */
+  /**
+   * Create Actor: first how to make it (the Builder, the Generator, a Tarot reading or a blank sheet: create-chooser.mjs),
+   * then Foundry's own dialog for a blank one. Sorcerers only with M20 Sorcerer in the PDF library.
+   */
   static async createDialog(data = {}, createOptions = {}, options = {}) {
     const { creatableActorTypes } = await import("../rules/books.mjs");
-    return super.createDialog(data, createOptions, { ...options, types: await creatableActorTypes(options.types ?? this.TYPES) });
+    const types = await creatableActorTypes(options.types ?? this.TYPES);
+    const blank = type => super.createDialog({ ...data, type }, createOptions, { ...options, types });
+    if (options.blank) return super.createDialog(data, createOptions, { ...options, types });
+    const { chooseCreation } = await import("../apps/create-chooser.mjs");
+    return chooseCreation({ types, preset: data.type ?? "", blank });
   }
 
   /** Label a Sphere using Technocratic names when the actor is a Technocrat. */

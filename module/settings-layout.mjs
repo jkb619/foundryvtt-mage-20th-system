@@ -5,6 +5,7 @@
  * hides (a feature tier, say) stays hidden.
  */
 import { t } from "./i18n.mjs";
+import { tierAllows } from "./tiers.mjs";
 
 /** The groups, in order, each with its settings and menus (keys). Anything not listed goes under "Other". */
 export const GROUPS = {
@@ -19,6 +20,8 @@ export const GROUPS = {
 export const EVERYDAY = new Set(["setupWizardMenu", "welcomeMenu", "featureTierMenu", "aiMenu", "pdfLibraryMenu", "era", "autoParadox", "optionalRulesMenu", "whisperHealth",
   "trackerDetails", "helpTips", "uiTheme", "touchMode", "sphereEffects", "sphereSounds", "combatSounds"]);
 const SWITCH = "showAdvancedSettings";
+/** Settings that only mean something with the AI: hidden at the Basic tier, advanced switch or not. */
+export const AI_ONLY = new Set(["cogmLevel", "cogmBridge", "cogmPort", "cogmSetup", "sttEnabled", "sttSendNow", "filmMaker", "filmStyle", "filmCustomMenu"]);
 
 const keyOf = row => {
   const el = row.querySelector('[name^="mta20."], button[data-key^="mta20."]');
@@ -45,8 +48,11 @@ export function layoutSettings(root, advanced) {
     let shown = 0;
     for (const [k, r] of mine) {
       placed.add(k); container.append(r);
-      const hide = !advanced && !EVERYDAY.has(k);
-      r.classList.toggle("mta-adv-hidden", hide);
+      const tierOff = AI_ONLY.has(k) && !tierAllows("ai");
+      const hide = (!advanced && !EVERYDAY.has(k)) || tierOff;
+      r.classList.toggle("mta-adv-hidden", !advanced && !EVERYDAY.has(k));
+      // Off at this tier: not shown even by the settings search.
+      r.classList.toggle("mta-tier-hidden", tierOff);
       if (!hide && r.style.display !== "none" && !r.hidden) shown++;
     }
     head.hidden = !shown;

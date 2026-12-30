@@ -2154,3 +2154,12 @@ test("the rulings sheet: every ruling cites its page; it rides with the AI's sha
   assert.match(RULINGS, /difficulty 7 \(M20 p\. 545\)/);
   assert.match(RULINGS, /p\. 442 over p\. 456/);
 });
+
+test("Create Actor's chooser: the Builder for characters and spirits, the Generator always, the Tarot only with the AI and the deck", async () => {
+  const CC = await import("../module/apps/create-chooser.mjs");
+  assert.deepEqual(CC.methodsFor("mage", { ai: false, deck: true }), { builder: true, generator: true, tarot: false, blank: true }, "no AI: no Tarot");
+  assert.deepEqual(CC.methodsFor("mage", { ai: true, deck: false }), { builder: true, generator: true, tarot: false, blank: true }, "no deck: no Tarot");
+  assert.equal(CC.methodsFor("mortal", { ai: true, deck: true }).tarot, true);
+  assert.equal(CC.methodsFor("creature", { ai: true, deck: true }).builder, false, "the Builder makes no creatures");
+  assert.equal(CC.KIND.mortal, "sleeper");
+});

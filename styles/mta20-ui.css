@@ -421,6 +421,7 @@ body.mta20-ui .camera-view .player-name strong { font-family: var(--mta-font-hea
 .mta-adv-hidden { display: none !important; }
 /* A search finds advanced settings too (the rows it doesn't match it hides itself). */
 .mta20-searching .mta-adv-hidden:not(.mta20-find-hidden) { display: revert !important; }
+.mta-tier-hidden, .mta20-searching .mta-tier-hidden.mta-adv-hidden, .mta20-searching .mta-tier-hidden { display: none !important; }
 h3.mta-settings-group { margin: 0.9em 0 0.2em; padding-bottom: 2px; border-bottom: 1px solid var(--color-border-light-primary, #8884); font-size: 1.05em; }
 
 /* "Start here": five steps, one screen. */

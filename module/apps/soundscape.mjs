@@ -16,7 +16,7 @@
  * A scene with a soundscape turns the synthesized ambience off. Scene controls → Ambient Sound tools, and the mood
  * panel bar: Soundscape and Soundboard.
  */
-import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
+import { generateStructured, aiReady, AiError, usageText } from "../ai/providers.mjs";
 import { musicReady, sfxReady, musicConfig, generateMusic, generateSfx, musicCost, sfxCost } from "../ai/audio-gen.mjs";
 import { storeImage, canUpload } from "../ai/images.mjs";
 import * as Syr from "./syrinscape.mjs";
@@ -139,7 +139,7 @@ export async function buildSoundscape(scene = canvas?.scene, { confirm = true, s
   for (const it of items) it.cost = it.kind === "music" ? musicCost(it.seconds) : sfxCost(it.seconds);
   let chosen = items;
   if (confirm) {
-    chosen = await confirmPlan(scene, items);
+    chosen = await confirmPlan(scene, items, res);
     if (!Array.isArray(chosen) || !chosen.length) return null;   // Cancel returns the button's name, not a list
   }
   const made = [];
@@ -157,7 +157,7 @@ export async function buildSoundscape(scene = canvas?.scene, { confirm = true, s
   return assemble(scene, made);
 }
 
-async function confirmPlan(scene, items) {
+async function confirmPlan(scene, items, planRes = null) {
   const { DialogV2 } = foundry.applications.api;
   const row = (it, i) => `<label class="mta-check mta-scape-row"><input type="checkbox" name="i${i}" checked/><span><b>${esc(it.label)}</b> <small>${it.kind === "music" ? t("MTA20.Soundscape.Seconds", { n: Math.round(it.seconds) }) : it.loop ? t("MTA20.Soundscape.Loop") : t("MTA20.Soundscape.Seconds", { n: it.seconds })} · ~$${it.cost.toFixed(2)}</small><br><i>${esc(it.prompt)}</i></span></label>`;
   const total = items.reduce((t, it) => t + it.cost, 0);
@@ -166,7 +166,8 @@ async function confirmPlan(scene, items) {
     content: `<p class="mta-hint">${t("MTA20.Soundscape.ConfirmHint")}</p>${items.map(row).join("")}
       <p>${musicConfig().def && items.some(i => i.kind === "sfx")
         ? t("MTA20.Soundscape.PriceWithSfx", { cost: total.toFixed(2), provider: esc(musicConfig().def?.label ?? "") })
-        : t("MTA20.Soundscape.Price", { cost: total.toFixed(2), provider: esc(musicConfig().def?.label ?? "") })}</p>`,
+        : t("MTA20.Soundscape.Price", { cost: total.toFixed(2), provider: esc(musicConfig().def?.label ?? "") })}</p>
+      ${planRes ? `<p class="mta-hint">${t("MTA20.Soundscape.PlanCost", { usage: esc(usageText(planRes)) })}</p>` : ""}`,
     buttons: [{ action: "make", label: "MTA20.Soundscape.Make", icon: "fa-solid fa-music", default: true, callback: (ev, btn) => items.filter((it, i) => btn.form.elements[`i${i}`]?.checked) },
       { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark", callback: () => false }]
   });
@@ -290,8 +291,8 @@ export async function soundscapeDialog(scene = canvas?.scene) {
     content: `${s ? `<p>${describeScape(s)}</p>` : `<p>${t("MTA20.Soundscape.None")}</p>`}
       ${!gen && !sy && !aiReady() ? `<p class="mta-hint">${t("MTA20.Soundscape.AiHint")}</p>` : ""}`,
     buttons: [
-      ...(gen ? [{ action: "gen", label: s ? "MTA20.Soundscape.NewAi" : "MTA20.Soundscape.MakeAi", icon: "fa-solid fa-wand-magic-sparkles", default: true }] : []),
-      ...(sy ? [{ action: "syr", label: "MTA20.Soundscape.SyrAi", icon: "fa-solid fa-headphones" }] : []),
+      ...(gen ? [{ action: "gen", label: s ? "MTA20.Soundscape.NewAi" : "MTA20.Soundscape.MakeAi", icon: "fa-solid fa-wand-magic-sparkles", class: "mta-ai", default: true }] : []),
+      ...(sy ? [{ action: "syr", label: "MTA20.Soundscape.SyrAi", icon: "fa-solid fa-headphones", class: "mta-ai" }] : []),
       { action: "manual", label: s ? "MTA20.Soundscape.ChangeManual" : "MTA20.Soundscape.ChooseManual", icon: "fa-solid fa-list-check", default: !gen },
       ...(s ? [{ action: "board", label: "MTA20.Soundscape.Board", icon: "fa-solid fa-table-cells" }, { action: "remove", label: "MTA20.Common.Remove", icon: "fa-solid fa-trash" }] : []),
       { action: "cancel", label: "MTA20.Common.Close", icon: "fa-solid fa-xmark" }]

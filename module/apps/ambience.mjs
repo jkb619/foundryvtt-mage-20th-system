@@ -301,7 +301,7 @@ export async function editAmbience(scene = canvas?.scene) {
       dialog.element.querySelector("form")?.addEventListener("input", save);
     },
     buttons: [
-      ...(aiReady() ? [{ action: "ai", label: "MTA20.Ambience.PickAi", icon: "fa-solid fa-wand-magic-sparkles" }] : []),
+      ...(aiReady() ? [{ action: "ai", label: "MTA20.Ambience.PickAi", icon: "fa-solid fa-wand-magic-sparkles", class: "mta-ai" }] : []),
       { action: "save", label: "MTA20.Common.Done", icon: "fa-solid fa-check", default: true, callback: (ev, btn) => read(btn.form) },
       { action: "cancel", label: "MTA20.Common.Cancel", icon: "fa-solid fa-xmark" }]
   });

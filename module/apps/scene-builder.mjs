@@ -9,7 +9,7 @@
  *     darkness, and optionally a painted mood picture (flags.mta20.mood) shown by the mood panel above the canvas.
  * Pictures use the Pictures provider in the AI Assistant settings; zone reading uses the text provider set there.
  */
-import { aiConfig, generateStructured, AiError, usageText } from "../ai/providers.mjs";
+import { aiConfig, aiReady, generateStructured, AiError, usageText } from "../ai/providers.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { detectWalls, roomsFromWalls } from "./walls.mjs";
@@ -356,7 +356,7 @@ export async function zonesFromWalls(scene = canvas?.scene, { signal = null } = 
   if (rooms.rooms.length < 2) throw new Error(t("MTA20.SceneBuilder.Error.NoRooms"));
   let answer = null;
   const cfg = aiConfig();
-  if (src && cfg.def && cfg.apiKey) {
+  if (src && aiReady()) {
     const g = await gridOverlay(src, GRID_COLS, { marks: rooms.rooms.map(r => r.center) });
     const res = await generateStructured({ system: [ROOM_RULES], images: [g.url], prompt: `Areas: 1–${rooms.rooms.length}. The place: ${scene.name}.`,
       schema: ROOM_SCHEMA, name: "scene_rooms", maxTokens: 3000, signal });
@@ -442,7 +442,7 @@ export async function rescaleScene(scene = canvas?.scene, { signal = null, ask =
   const src = level?.background?.src || scene.background?.src;
   const d = scene.getDimensions();
   let feet = Number(scene.getFlag("mta20", "builder")?.widthFeet) || null;
-  if (!feet && src && aiConfig().def && aiConfig().apiKey) {
+  if (!feet && src && aiReady()) {
     const g = await gridOverlay(src, GRID_COLS);
     const res = await generateStructured({ light: true, system: [`You look at a top-down tabletop RPG map. ${"Estimate width_feet: the real-world width of the whole picture, from its left edge to its right edge, in feet. Judge it by things of known size: doors are about 3 feet wide, a person about 2 feet across from above, a car about 15 feet long, a pool table 9 feet."} In reason, name the things you judged by.`],
       images: [g.url], prompt: `The map of "${scene.name}".`, schema: SCALE_SCHEMA, name: "map_scale", maxTokens: 600, signal });
@@ -578,7 +578,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     } : null;
     return {
       aiNotReady: t("MTA20.SceneBuilder.Form.AiNotReady", { link: `<a data-action="settings">${t("MTA20.SceneBuilder.Form.AiSettingsLink")}</a>` }),
-      isGrok: imagesReady(), canPaint: imagesReady(), pictureProvider: imageConfig().def?.label ?? "", aiReady: !!(cfg.def && cfg.apiKey), isGM: game.user.isGM,
+      isGrok: imagesReady(), canPaint: imagesReady(), pictureProvider: imageConfig().def?.label ?? "", aiReady: aiReady(), isGM: game.user.isGM,
       description: this.description, style: this.style, styles: Object.fromEntries(Object.entries(MAP_STYLES).map(([k, v]) => [k, v.label])),
       count: this.count, counts: { 1: "1", 2: "2", 3: "3", 4: "4" }, useAi: this.useAi, mood: this.mood, grid: this.grid, zones: this.zones, walls: this.walls, wallKey: this.wallKey, wallColor: this.wallColor, wallColorName: colourWords(this.wallColor),
       model: this.model, models: this.models, prompt: this.prompt, results: this.results, built,
@@ -711,7 +711,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Read lights, darkness and scale (and zones, walls when on), then create the scene from one result. */
   async #buildFrom(r) {
     const cfg = aiConfig();
-    if (!(cfg.def && cfg.apiKey)) { this.error = t("MTA20.SceneBuilder.Error.NeedsAi"); return this.render(); }
+    if (!aiReady()) { this.error = t("MTA20.SceneBuilder.Error.NeedsAi"); return this.render(); }
     this.busy = true; this.error = ""; this.built = null;
     const P = this.progress;
     P.start(t("MTA20.SceneBuilder.Step.SavingMap"));

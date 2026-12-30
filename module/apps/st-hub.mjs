@@ -36,7 +36,7 @@ const SECTIONS = [
     tool("CombatSounds", { icon: "fa-gun", run: menu("combatSoundMenu") }),
     tool("Syrinscape", { icon: "fa-music", run: menu("syrinscapeMenu") }),
     tool("SystemSettings", { icon: "fa-sliders", run: () => game.settings.sheet.render(true) }),
-    tool("AiCosts", { icon: "fa-coins", run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
+    tool("AiCosts", { icon: "fa-coins", noMark: true, run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),
   section("MTA20.StHub.Section.RunScene", { icon: "fa-masks-theater", tools: [
     tool("AiStoryteller", { icon: "fa-dice-d20", run: () => M().aiStoryteller(), needs: "text", tier: "cogm" }),
@@ -59,7 +59,7 @@ const SECTIONS = [
     tool("Journal", { icon: "fa-book-open", run: () => M().journal(), needs: "text" }),
     tool("Chronicle", { icon: "fa-timeline", run: () => import("./chronicle.mjs").then(m => m.openChronicle()) }),
     tool("Handout", { icon: "fa-envelope-open-text", run: () => M().handout() }),
-    tool("SceneBuilder", { icon: "fa-map", run: () => M().sceneBuilder(), needs: "text|images" }),
+    tool("SceneBuilder", { icon: "fa-map", run: () => M().sceneBuilder() }),   // its own image, rescale, rewall and grid work without AI
     tool("Translator", { icon: "fa-language", run: () => M().translator(), needs: "text" }),
     tool("Tarot", { icon: "fa-star", run: () => M().tarot() })
   ] })
@@ -139,7 +139,7 @@ export class StorytellerHub extends ApplicationV2 {
     const tier = featureTier();
     const div = document.createElement("div");
     div.innerHTML = `${this.#findHtml()}${await this.#stepsHtml()}${SECTIONS.map((s, si) => `<section class="mta-hub-sec"><h3><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</h3><div class="mta-hub-grid">
-      ${s.tools.map((x, ti) => shown(x) && can(x) ? `<button type="button" class="mta-hub-tool" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(x.hint)}"><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span></button>` : "").join("")}
+      ${s.tools.map((x, ti) => shown(x) && can(x) ? `<button type="button" class="mta-hub-tool${x.needs && !x.noMark ? " mta-ai" : ""}" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(x.hint)}"><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span></button>` : "").join("")}
       </div></section>`).join("")}
       <p class="mta-hint" data-tier="${tier}">${t(`MTA20.StHub.Tier.${TIERS[tier] ? "Line" : "LineCustom"}${byTier.length ? (byTier.length > 1 ? "HidesOther" : "HidesOne") : ""}`, {
         tier: esc(tierLabel(tier)), link: `<a data-action="tool" data-s="0" data-t="0">${esc(SECTIONS[0].tools[0].label)}</a>`, n: byTier.length, list: esc(byTier.map(x => x.label).join(", ")) })}</p>

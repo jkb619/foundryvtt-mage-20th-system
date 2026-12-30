@@ -473,7 +473,7 @@ export const PAGES = {
     title: "Character Builder", group: "create", keys: "builder character creation new character freebie points",
     open: () => M().builder(),
     purpose: "A step-by-step window that makes a character by the M20 creation rules, with drag-and-drop from compendia.",
-    steps: ["Pick the kind of character.", "Work through each step; the window counts the dots and freebie points.", "Finish to create the actor."],
+    steps: ["Pick the kind of character (Create Actor in the Actors sidebar asks how you want to make it: this Builder, the Character Generator, a Tarot reading when the AI and the compendium are ready, or a blank sheet).", "Work through each step; the window counts the dots and freebie points.", "Finish to create the actor."],
     links: ["generator", "character-sheet"]
   },
   generator: {
@@ -505,7 +505,7 @@ export const PAGES = {
     links: ["journal-generator", "scene-builder"]
   },
   "scene-builder": {
-    title: "Scene Builder", group: "create", gm: true, tier: "ai", needs: "text|images", keys: "scene map builder battle map walls doors lights",
+    title: "Scene Builder", group: "create", gm: true, keys: "scene map builder battle map walls doors lights",
     open: () => M().sceneBuilder(),
     purpose: "From a description (or an image you have) to a ready scene: the map, its lights and darkness, walls and doors, and optionally zones and a mood picture.",
     steps: ["Describe the place and pick a style, or pick an image.", "Choose a map from the candidates.", "Build scene."],
@@ -753,7 +753,7 @@ export const CLASS_PAGES = {
  */
 export const FILE_PAGES = {
   "ai/describe.mjs": "descriptions", "ai/providers.mjs": "ai-settings", "ai/settings.mjs": "ai-settings", "ai/video.mjs": "ai-settings",
-  "apps/adventures.mjs": "adventures", "apps/ambience.mjs": "ambience", "apps/book.mjs": "book", "apps/builder.mjs": "builder",
+  "apps/adventures.mjs": "adventures", "apps/ambience.mjs": "ambience", "apps/book.mjs": "book", "apps/builder.mjs": "builder", "apps/create-chooser.mjs": "builder", "apps/npc-voice.mjs": "npc-voices",
   "apps/chantry.mjs": "chantry", "apps/chase.mjs": "chase", "apps/combat-sound.mjs": "combat-sounds", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
   "apps/cues.mjs": "cues", "apps/diaries.mjs": "diaries", "apps/film.mjs": "films", "apps/journal-build.mjs": "journal-build",
   "apps/ledger.mjs": "ledger", "apps/living-portrait.mjs": "living-portraits", "apps/narrate-video.mjs": "narration",

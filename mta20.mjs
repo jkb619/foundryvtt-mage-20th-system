@@ -17,6 +17,9 @@ import { registerFilm } from "./module/apps/film.mjs";
 import { registerChantry, ChantrySheet, createChantry } from "./module/apps/chantry.mjs";
 import { registerCues, CueSheet, openCues, playCue, stopCue, makeCue, makeAll, createCue, playNarration, narrationCue } from "./module/apps/cues.mjs";
 import { aiReady } from "./module/ai/providers.mjs";
+import { tierAllows } from "./module/tiers.mjs";
+/** Without the AI: what a window opened from a macro can still do (MTA20.AiNotice.<what>), or that the Basic tier turns it off. */
+const aiNotice = what => { if (aiReady()) return; ui.notifications.info(game.i18n.format(tierAllows("ai") ? `MTA20.AiNotice.${what}` : "MTA20.AiNotice.Basic", { what: game.i18n.localize(`MTA20.AiNotice.Name.${what}`) })); };
 import { registerEra } from "./module/era.mjs";
 import { imagesReady } from "./module/ai/images.mjs";
 import { MTA, localizeConfig } from "./module/config.mjs";
@@ -215,13 +218,14 @@ Hooks.once("init", () => {
     config: MTA, rolls, evaluatePool, RealityLedger, creation,
     quickRoll: (opts = {}) => quickRoll(opts),
     builder: (spec = null) => new CharacterBuilder({ spec }).render(true),
-    generator: () => new CharacterGenerator().render(true),
-    translator: () => new EffectTranslator().render(true),
-    tarot: () => new TarotReader().render(true),
-    tarotDraw: (opts = {}) => tarotDraw(opts),
+    // Opened from a macro or the API: each says what's missing without the AI (and what still works), then opens.
+    generator: () => { aiNotice("Generator"); return new CharacterGenerator().render(true); },
+    translator: () => { aiNotice("Translator"); return new EffectTranslator().render(true); },
+    tarot: () => { aiNotice("Tarot"); return new TarotReader().render(true); },
+    tarotDraw: (opts = {}) => { aiNotice("TarotDraw"); return tarotDraw(opts); },
     reference: (page = "spheres") => rolls.openReference(page),
     improvised: () => openImprovLog(),
-    cogm: () => openCogm(),
+    cogm: () => { aiNotice("Cogm"); return openCogm(); },
     /** The AI Storyteller: Start game, then Start playing (the co-GM as Game master, for a group or solo). */
     aiStoryteller: () => openAiSession(),
     askCogm: (q) => askCogm(q),

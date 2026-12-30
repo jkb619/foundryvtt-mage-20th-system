@@ -1,7 +1,7 @@
 <div class="mta-mt-wrap">
-  {{#unless aiReady}}
+  {{#unless aiReady}}{{#if (mtaAiTier)}}
   <p class="mta-warn">{{{aiNotReady}}}</p>
-  {{/unless}}
+  {{/if}}{{/unless}}
   <div class="mta-mt-form">
     <label class="mta-mt-desc">{{localize "MTA20.SceneBuilder.Form.Place"}}
       <textarea data-field="description" rows="3" placeholder="{{localize 'MTA20.SceneBuilder.Form.PlacePlaceholder'}}">{{description}}</textarea>

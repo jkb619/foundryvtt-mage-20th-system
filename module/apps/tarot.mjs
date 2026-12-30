@@ -5,6 +5,7 @@
  * Mage compendium module; this file holds only the table logic and original reading text.
  */
 import { generateStructured, aiReady, usageText, aiConfig, AiError } from "../ai/providers.mjs";
+import { voiceOffer } from "../ai/voice-choice.mjs";
 import { AiProgress } from "./progress.mjs";
 import { AiSettingsApp } from "../ai/settings.mjs";
 import { SHARED_RULES } from "../ai/knowledge.mjs";
@@ -327,7 +328,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
   static PARTS = { body: { template: "systems/mta20/templates/apps/tarot.hbs" } };
 
   deck = null; order = []; dealt = []; querent = null;
-  opts = { reading: "character", lay: "linear3", querent: "random", subset: "full", reversals: true, create: "actor", actorType: "mage", portrait: true };
+  opts = { reading: "character", lay: "linear3", querent: "random", subset: "full", reversals: true, create: "actor", actorType: "mage", portrait: true, voice: false };
   created = null;
   selected = null; ai = null; busy = false; error = ""; shuffles = 0;
   progress = new AiProgress(this);
@@ -356,7 +357,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
       aiReady: aiReady(), busy: this.busy, step: this.progress.step, error: this.error, shuffles: this.shuffles,
       createKinds: { actor: t("MTA20.Tarot.CreateKind.Actor"), journal: t("MTA20.Tarot.CreateKind.Journal"), rote: t("MTA20.Tarot.CreateKind.Rote"), wonder: t("MTA20.Tarot.CreateKind.Wonder") },
       actorTypes: await withoutSorcerer({ auto: t("MTA20.Tarot.ActorType.Auto"), mage: t("MTA20.Tarot.ActorType.Mage"), technocrat: t("MTA20.Tarot.ActorType.Technocrat"), sleeper: t("MTA20.Tarot.ActorType.Sleeper"), sorcerer: t("MTA20.Tarot.ActorType.Sorcerer"), spirit: t("MTA20.Tarot.ActorType.Spirit"), creature: t("MTA20.Tarot.ActorType.Creature") }),
-      isActor: this.opts.create === "actor", canPaint: portraitsReady(), created: this.created,
+      isActor: this.opts.create === "actor", canPaint: portraitsReady(), voiceOffer: voiceOffer(), revealAi: aiReady() || voiceReady(), created: this.created,
       createdHtml: this.created ? t("MTA20.Tarot.Created", { kind: esc(t(this.created.kind)), link: `<a data-action="openCreated">${esc(this.created.name)}</a>` }) : ""
     };
   }
@@ -528,7 +529,7 @@ export class TarotReader extends HandlebarsApplicationMixin(ApplicationV2) {
         const { spec, fixes, res } = await aiCharacter({ type, description, signal: P.signal, onStep: t => P.set(t) });
         const cards = this.dealt.map((d, i) => t("MTA20.Tarot.PosCard", { label: t(LAYS[this.opts.lay].positions[i].label), card: cardName(d.card.name, d.reversed) }));
         spec.notes = `${spec.notes ?? ""}<p>${t("MTA20.Tarot.NotesLine", { reading: esc(t(r.label)), cards: esc(cards.join("; ")) })}</p>${fixes.length ? `<p class="mta-hint">${esc(fixes.join(" "))}</p>` : ""}`;
-        const actor = await createActorFromSpec(spec, { render: false });
+        const actor = await createActorFromSpec(spec, { render: false, voice: !!this.opts.voice && !!voiceOffer() });
         if (actor) await actor.update({ folder: (await tarotFolder("Actor")).id });
         doc = actor; usage = usageText(res);
         if (actor && this.opts.portrait && portraitsReady()) {

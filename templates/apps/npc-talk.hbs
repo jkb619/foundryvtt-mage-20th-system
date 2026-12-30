@@ -10,9 +10,9 @@
     {{#unless hasProfile}}<p class="mta-hint">{{localize "MTA20.NpcVoice.Talk.NoVoiceYet" name=actor.name}}</p>{{/unless}}
     <div data-voice-editor></div>
   </details>
-  {{else}}
+  {{else}}{{#if (mtaAiTier)}}
   <p class="mta-hint">{{localize "MTA20.NpcVoice.Talk.NoProvider"}}</p>
-  {{/if}}
+  {{/if}}{{/if}}
 
   <fieldset class="mta-fieldset">
     <legend>{{localize "MTA20.NpcVoice.Talk.Legend"}}</legend>
@@ -20,18 +20,18 @@
     <label>{{localize "MTA20.NpcVoice.Talk.Heard"}}<textarea name="heard" rows="2" placeholder="{{localize 'MTA20.NpcVoice.Talk.HeardPlaceholder'}}">{{heard}}</textarea></label>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.NpcVoice.Talk.Aim"}} <input type="text" name="aim" value="{{aim}}" placeholder="{{localize 'MTA20.NpcVoice.Talk.AimPlaceholder'}}"/></label>
-      <button type="button" class="mta-btn" data-action="suggest" {{#if busy}}disabled{{/if}}>{{#if suggesting}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.NpcVoice.Talk.ThinkingButton"}}{{else}}<i class="fa-solid fa-comments"></i> {{#if lines.length}}{{localize "MTA20.NpcVoice.Talk.SuggestOthers"}}{{else}}{{localize "MTA20.NpcVoice.Talk.Suggest"}}{{/if}}{{/if}}</button>
+      <button type="button" class="mta-btn mta-ai" data-action="suggest" {{#if busy}}disabled{{/if}}>{{#if suggesting}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.NpcVoice.Talk.ThinkingButton"}}{{else}}<i class="fa-solid fa-comments"></i> {{#if lines.length}}{{localize "MTA20.NpcVoice.Talk.SuggestOthers"}}{{else}}{{localize "MTA20.NpcVoice.Talk.Suggest"}}{{/if}}{{/if}}</button>
     </div>
     {{#if suggesting}}<p class="mta-npc-working"><i class="fa-solid fa-spinner fa-spin"></i> {{status}}</p>{{/if}}
     {{#if lines.length}}
     <ol class="mta-npc-lines">
-      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn" data-action="say" data-index="{{@index}}" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button></li>{{/each}}
+      {{#each lines}}<li><span>{{this}}</span><button type="button" class="mta-btn{{#if @root.voiceReady}} mta-ai{{/if}}" data-action="say" data-index="{{@index}}" {{#if @root.busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button></li>{{/each}}
     </ol>
     {{/if}}
     {{/if}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.NpcVoice.Talk.Typed"}} <input type="text" name="typed" value="{{typed}}" placeholder="{{localize 'MTA20.NpcVoice.Talk.TypedPlaceholder' name=actor.name}}"/></label>
-      <button type="button" class="mta-btn" data-action="sayTyped" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button>
+      <button type="button" class="mta-btn{{#if voiceReady}} mta-ai{{/if}}" data-action="sayTyped" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-bullhorn"></i> {{localize "MTA20.NpcVoice.Talk.Speak"}}</button>
     </div>
     <label class="mta-check"><input type="checkbox" name="table" {{#if table}}checked{{/if}}/><span>{{localize "MTA20.NpcVoice.Talk.ForTable"}}</span></label>
   </fieldset>

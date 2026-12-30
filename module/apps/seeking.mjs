@@ -72,7 +72,7 @@ export async function startSeeking(actor) {
         : t("MTA20.Seeking.Start.IntroYou", { name: esc(actor.name), essence: esc(essenceLabel(avatarOf(actor).essence)) })}</p>
       <label>${t("MTA20.Seeking.Start.Theme")} <input type="text" name="theme" placeholder="${t("MTA20.Seeking.Start.ThemePlaceholder")}"/></label>
       <label>${t("MTA20.Seeking.Start.Exchanges")} <select name="turns"><option value="4">${t("MTA20.Seeking.Start.Short")}</option><option value="6" selected>6</option><option value="9">${t("MTA20.Seeking.Start.Long")}</option></select></label>
-      ${anyVoiceReady() && canUpload() ? `<label class="mta-check"><input type="checkbox" name="voice" checked/><span>${voiceProfile(actor, "avatar")?.voice ? t("MTA20.Seeking.Start.VoiceOwn", { voice: esc(profileLabel(actor, "avatar")) }) : t("MTA20.Seeking.Start.VoiceNarrator")}</span></label>
+      ${anyVoiceReady() && canUpload() ? `<label class="mta-check mta-ai" data-tooltip="${esc(await (await import("../ai/voice-choice.mjs")).passageCostText())}"><input type="checkbox" name="voice" ${game.settings.get("mta20", "aiVoiceAuto") ? "checked" : ""}/><span>${voiceProfile(actor, "avatar")?.voice ? t("MTA20.Seeking.Start.VoiceOwn", { voice: esc(profileLabel(actor, "avatar")) }) : t("MTA20.Seeking.Start.VoiceNarrator")}</span></label>
         ${voiceProfile(actor, "avatar")?.voice ? "" : `<p class="mta-hint">${t("MTA20.Seeking.Start.VoiceHint")}</p>`}` : ""}
       ${player ? "" : `<p class="mta-warn">${t("MTA20.Seeking.Start.NoPlayer", { name: esc(actor.name) })}</p>`}`,
     buttons: [{ action: "go", label: "MTA20.Seeking.Start.Begin", icon: "fa-solid fa-eye", default: true, callback: (ev, btn) => {

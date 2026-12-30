@@ -7,8 +7,8 @@
     </label>
     <div class="mta-form-row">
       <label>{{localize "MTA20.Handouts.Sheet.Frame"}} <select data-field="aspect">{{selectOptions aspects selected=inputs.aspect}}</select></label>
-      {{#if canVideo}}<label class="mta-check" data-tooltip="{{localize 'MTA20.Handouts.Sheet.ClipTooltip'}}"><input type="checkbox" data-field="video" {{checked inputs.video}}/> {{localize "MTA20.Handouts.Sheet.AlsoClip"}}</label>{{/if}}
-      <button type="button" class="mta-btn active" data-action="paint" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Handouts.Sheet.Working"}}{{else}}{{localize "MTA20.Handouts.Sheet.MakeIt"}}{{/if}}</button>
+      {{#if canVideo}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.Handouts.Sheet.ClipTooltip'}}"><input type="checkbox" data-field="video" {{checked inputs.video}}/> {{localize "MTA20.Handouts.Sheet.AlsoClip"}}</label>{{/if}}
+      <button type="button" class="mta-btn active mta-ai" data-action="paint" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Handouts.Sheet.Working"}}{{else}}{{localize "MTA20.Handouts.Sheet.MakeIt"}}{{/if}}</button>
     </div>
     <p class="mta-hint">{{#if canWrite}}{{localize "MTA20.Handouts.Sheet.HintWrite"}}{{else}}{{localize "MTA20.Handouts.Sheet.HintPaintOnly"}}{{/if}} {{localize "MTA20.Handouts.Sheet.HintFiles"}}</p>
   </fieldset>

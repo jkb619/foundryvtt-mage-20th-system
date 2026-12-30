@@ -666,6 +666,7 @@ export async function storyFilmDialog(folder) {
   const r = await DialogV2.prompt({
     window: { title: t("MTA20.Film.Story.Title", { name: folder.name }), icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
     content: `<p>${t("MTA20.Film.Story.Intro", { path: `<code>Data/${esc(filmRoot())}/${esc(slug(folder.name))}/</code>` })}</p>
+      <p class="mta-hint"><i class="fa-solid fa-coins"></i> ${t(missing.length ? "MTA20.Film.Cost.WithKits" : "MTA20.Film.Cost.Script", { n: missing.length })}</p>
       <label class="mta-check"><input type="radio" name="form" value="trailer" checked> ${t("MTA20.Film.Story.Trailer", { seconds: span(adv("advFilmTrailerSeconds")), arc: span(adv("advFilmArcTrailerSeconds")) })}</label>
       <label class="mta-check"><input type="radio" name="form" value="episode"> ${t("MTA20.Film.Story.Episode")}</label>
       ${backRows}
@@ -673,7 +674,7 @@ export async function storyFilmDialog(folder) {
       ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> ${chain.length > 1 ? t("MTA20.Film.Story.KitsArc", { n: missing.length }) : t("MTA20.Film.Story.Kits", { n: missing.length })}</label><p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}
       ${browseWarning(t("MTA20.Film.BrowseWhat"))}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> ${t("MTA20.Film.Story.Voices")}</label>`,
-    ok: { label: "MTA20.Film.MakeKitButton", icon: "fa-solid fa-film", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", back: Number(btn.form.querySelector("input[name=back]:checked")?.value ?? 0), kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
+    ok: { label: "MTA20.Film.MakeKitButton", icon: "fa-solid fa-film", class: "mta-ai", callback: (ev, btn) => ({ form: btn.form.querySelector("input[name=form]:checked")?.value ?? "trailer", back: Number(btn.form.querySelector("input[name=back]:checked")?.value ?? 0), kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked }) },
     rejectClose: false
   });
   if (!r) return;
@@ -889,13 +890,14 @@ export async function filmDialog(fight) {
   const r = await DialogV2.prompt({
     window: { title: t("MTA20.Film.Fight.Title", { name: fight.name }), icon: "fa-solid fa-film" }, classes: ["mta20", "mta-dialog"], position: { width: 620 },
     content: `<p>${t("MTA20.Film.Fight.Intro", { maker: esc(filmProfile().label) })}</p>
+      <p class="mta-hint"><i class="fa-solid fa-coins"></i> ${t(missing.length ? "MTA20.Film.Cost.WithKits" : "MTA20.Film.Cost.Script", { n: missing.length })}</p>
       <p>${t("MTA20.Film.CastLabel")} ${actors.map(a => `${esc(a.name)}${kitOf(a) ? ` <i class="fa-solid fa-check" data-tooltip="${t("MTA20.Film.HasKit")}"></i>` : ""}`).join(", ")}</p>
       ${missing.length ? `<label class="mta-check"><input type="checkbox" name="kits" checked> ${t("MTA20.Film.Fight.Kits", { n: missing.length })}</label><p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}
       ${browseWarning(t("MTA20.Film.BrowseWhat"))}
       <label class="mta-check"><input type="checkbox" name="voices" ${anyVoiceReady() ? "checked" : "disabled"}> ${t("MTA20.Film.Fight.Voices")}</label>
       <label>${t("MTA20.Film.Fight.Story")} <select name="story"><option value="">${t("MTA20.Film.Fight.Other")}</option>${A.adventures().map(f => `<option value="${f.id}" ${f.id === guess?.id ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select></label>
       <p class="mta-hint">${t("MTA20.Film.Fight.Folder", { root: esc(filmRoot()) })}</p>`,
-    ok: { label: "MTA20.Film.MakeKitButton", icon: "fa-solid fa-film", callback: (ev, btn) => ({ kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked, story: btn.form.elements.story.value }) },
+    ok: { label: "MTA20.Film.MakeKitButton", icon: "fa-solid fa-film", class: "mta-ai", callback: (ev, btn) => ({ kits: !!btn.form.elements.kits?.checked, voices: !!btn.form.elements.voices?.checked, story: btn.form.elements.story.value }) },
     rejectClose: false
   });
   if (!r) return;
@@ -933,13 +935,13 @@ export function registerFilm() {
   });
   // When a fight ends: a card for the Storyteller to make its film (the fight's cast, scene and time span kept on it).
   Hooks.on("deleteCombat", combat => {
-    if (!game.user.isGM || game.users.activeGM?.id !== game.user.id || !combat.started || !tierAllows("ai")) return;
+    if (!game.user.isGM || game.users.activeGM?.id !== game.user.id || !combat.started || !aiReady()) return;
     // The world's actors (an unlinked token's copy goes when the token does; the kit belongs to the actor anyway).
     const actors = [...new Set(combat.combatants.map(c => (c.actor?.isToken ? game.actors.get(c.actorId ?? c.actor.id) : c.actor)?.uuid).filter(Boolean))];
     if (!actors.length) return;
     const fight = { name: combat.scene?.name != null ? t("MTA20.Film.Fight.DefaultName", { scene: combat.scene.name }) : t("MTA20.Film.Fight.DefaultNameNoScene"), scene: combat.scene?.id ?? null, actors, from: combat._stats?.createdTime ?? Date.now() - 3600000, to: Date.now(), rounds: combat.round };
     ChatMessage.implementation.create({ speaker: { alias: t("MTA20.Film.Card.Alias") }, whisper: ChatMessage.implementation.getWhisperRecipients("GM").map(u => u.id), flags: { mta20: { filmFight: fight } },
-      content: `<div class="mta-card"><p><i class="fa-solid fa-film"></i> ${t(combat.round === 1 ? "MTA20.Film.Card.OverOne" : "MTA20.Film.Card.OverOther", { name: esc(fight.name), n: combat.round })}</p><button type="button" class="mta-chat-btn" data-mta-film><i class="fa-solid fa-film"></i> ${t("MTA20.Film.Card.Button")}</button></div>` });
+      content: `<div class="mta-card"><p><i class="fa-solid fa-film"></i> ${t(combat.round === 1 ? "MTA20.Film.Card.OverOne" : "MTA20.Film.Card.OverOther", { name: esc(fight.name), n: combat.round })}</p><button type="button" class="mta-chat-btn mta-ai" data-mta-film><i class="fa-solid fa-film"></i> ${t("MTA20.Film.Card.Button")}</button></div>` });
   });
   Hooks.on("renderChatMessageHTML", (m, html) => {
     const fight = m.getFlag("mta20", "filmFight"); if (!fight || !game.user.isGM) return;
@@ -947,10 +949,10 @@ export function registerFilm() {
   });
   // An adventure's film kit (trailer or episode), from its folder's right-click menu.
   Hooks.on("getFolderContextOptions", (app, options) => options.push({ label: "MTA20.Film.Context.StoryKit", icon: "fa-solid fa-film",
-    visible: h => { const f = fromUuidSync(h.closest(".directory-item")?.dataset.uuid); return game.user.isGM && tierAllows("ai") && f?.type === "JournalEntry" && !!f.getFlag("mta20", "adventure"); },
+    visible: h => { const f = fromUuidSync(h.closest(".directory-item")?.dataset.uuid); return game.user.isGM && aiReady() && f?.type === "JournalEntry" && !!f.getFlag("mta20", "adventure"); },
     onClick: (ev, h) => storyFilmDialog(fromUuidSync(h.closest(".directory-item")?.dataset.uuid)) }));
   // An actor's (or item's, or scene's) reference kit from its right-click menu.
-  const kitOption = getDoc => ({ label: "MTA20.Film.Context.RefKit", icon: "fa-solid fa-film", visible: li => game.user.isGM && tierAllows("ai") && !!getDoc(li),
+  const kitOption = getDoc => ({ label: "MTA20.Film.Context.RefKit", icon: "fa-solid fa-film", visible: li => game.user.isGM && aiReady() && !!getDoc(li),
     onClick: async (ev, li) => { const d = getDoc(li); if (!await DialogV2.confirm({ window: { title: t("MTA20.Film.RefKit.Title", { name: d.name }) }, content: `<p>${t(d.documentName === "Actor" ? "MTA20.Film.RefKit.ConfirmActor" : "MTA20.Film.RefKit.Confirm", { name: esc(d.name) })}</p>${d.documentName === "Actor" ? `<p class="mta-hint">${esc(REAL_PHOTO_NOTE)}</p>` : ""}${browseWarning(t("MTA20.Film.RefKit.BrowseWhat"))}` })) return; try { ui.notifications.info(t("MTA20.Film.RefKit.Making", { name: d.name })); const k = await makeKit(d); ui.notifications.info(t(k.voices.length ? "MTA20.Film.RefKit.DoneVoices" : "MTA20.Film.RefKit.Done", { name: d.name, n: k.images.length, v: k.voices.length, dir: k.dir })); } catch (err) { ui.notifications.error(err.message); } } });
   Hooks.on("getActorContextOptions", (app, options) => options.push(kitOption(li => game.actors.get(li.dataset.entryId ?? li.dataset.documentId))));
   Hooks.on("getSceneContextOptions", (app, options) => options.push(kitOption(li => game.scenes.get(li.dataset.entryId ?? li.dataset.documentId))));

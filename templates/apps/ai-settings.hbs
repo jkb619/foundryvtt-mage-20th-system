@@ -46,7 +46,7 @@
       {{else}}{{localize "MTA20.AI.Settings.NoRequests"}}{{/if}}
       <a data-action="costWindow" data-tooltip="{{localize "MTA20.AI.Settings.CostWindowTip"}}"><i class="fa-solid fa-coins"></i> {{localize "MTA20.AI.Settings.CostWindow"}}</a>
     </div>
-    <div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestConnection"}}</button><span data-test-result class="mta-test-result"></span></div>
+    {{#if (mtaAiTier)}}<div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestConnection"}}</button><span data-test-result class="mta-test-result"></span></div>{{/if}}
     {{/if}}
   </fieldset>
   <fieldset class="mta-fieldset">
@@ -107,7 +107,7 @@
       <label class="grow">{{localize "MTA20.AI.Settings.NarratorVoice"}}
         <select name="aiVoiceNarrator">{{#each voiceList}}<option value="{{id}}" {{#if (mtaEq id ../voiceNarrator)}}selected{{/if}}>{{label}}</option>{{/each}}</select>
       </label>
-      <button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="{{localize "MTA20.AI.Settings.PreviewTip"}}"><i class="fa-solid fa-volume-high"></i> {{localize "MTA20.AI.Settings.Preview"}}</button>
+      {{#if (mtaAiTier)}}<button type="button" class="mta-btn" data-action="voicePreview" data-tooltip="{{localize "MTA20.AI.Settings.PreviewTip"}}"><i class="fa-solid fa-volume-high"></i> {{localize "MTA20.AI.Settings.Preview"}}</button>{{/if}}
     </div>
     <div class="mta-form-row">
       <label>{{localize "MTA20.AI.Settings.Speed"}} <input type="number" name="aiVoiceSpeed" value="{{voiceSpeed}}" min="0.5" max="2" step="0.05"/></label>

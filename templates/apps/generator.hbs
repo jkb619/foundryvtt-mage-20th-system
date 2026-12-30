@@ -8,10 +8,11 @@
       <textarea data-field="description" rows="4" placeholder="{{#if isCreatureType}}{{localize 'MTA20.Generator.F.CreaturePlaceholder'}}{{else}}{{localize 'MTA20.Generator.F.CharacterPlaceholder'}}{{/if}}">{{form.description}}</textarea>
     </label>
     <div class="mta-form-row">
-      {{#if aiReady}}<button type="button" class="mta-btn active" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Generator.Generating"}}{{else}}{{localize "MTA20.Generator.GenerateWithAi"}}{{/if}}</button>{{/if}}
+      {{#if aiReady}}<button type="button" class="mta-btn active mta-ai" data-action="ai" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-wand-magic-sparkles"></i> {{#if busy}}{{localize "MTA20.Generator.Generating"}}{{else}}{{localize "MTA20.Generator.GenerateWithAi"}}{{/if}}</button>{{/if}}
       <button type="button" class="mta-btn" data-action="random" {{#if busy}}disabled{{/if}}><i class="fa-solid fa-dice"></i> {{localize "MTA20.Generator.RollRandomly"}}</button>
-      {{#if canPaint}}<label class="mta-check" data-tooltip="{{localize 'MTA20.Generator.Tip.Portrait'}}"><input type="checkbox" data-field="portrait" {{checked form.portrait}}/> {{localize "MTA20.Generator.PaintAPortrait"}}</label>{{/if}}
-      {{#unless aiReady}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Generator.SetUpAi"}}</a>{{/unless}}
+      {{#if canPaint}}<label class="mta-check mta-ai" data-tooltip="{{localize 'MTA20.Generator.Tip.Portrait'}}"><input type="checkbox" data-field="portrait" {{checked form.portrait}}/> {{localize "MTA20.Generator.PaintAPortrait"}}</label>{{/if}}
+      {{#if voiceOffer}}<label class="mta-check mta-ai" data-tooltip="{{voiceOffer.tip}}"><input type="checkbox" data-field="voice" {{checked form.voice}}/> {{localize "MTA20.VoiceChoice.Label"}}</label>{{/if}}
+      {{#unless aiReady}}{{#if (mtaAiTier)}}<a class="mta-hint" data-action="settings"><i class="fa-solid fa-gear"></i> {{localize "MTA20.Generator.SetUpAi"}}</a>{{/if}}{{/unless}}
     </div>
     {{#if busy}}<div class="mta-ai-progress"><i class="fa-solid fa-spinner fa-spin"></i> <span data-ai-step>{{step}}</span> <b data-ai-elapsed>0s</b> <button type="button" class="mta-btn small mta-danger" data-action="cancel"><i class="fa-solid fa-xmark"></i> {{localize "MTA20.Common.Cancel"}}</button></div>{{/if}}
     {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
@@ -20,7 +21,7 @@
     <div class="mta-panel mta-gen-result">
       {{#if canPaint}}<figure class="mta-gen-portrait">
         {{#if portrait}}<img src="{{portrait}}" alt="{{localize 'MTA20.Generator.Portrait'}}"/>{{else}}<div class="mta-gen-noportrait"><i class="fa-solid fa-user"></i></div>{{/if}}
-        <button type="button" class="mta-btn small" data-action="portrait" {{#if painting}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{#if painting}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.Generator.Painting"}}{{else}}<i class="fa-solid fa-palette"></i> {{#if portrait}}{{localize "MTA20.Generator.Repaint"}}{{else}}{{localize "MTA20.Generator.PaintPortrait"}}{{/if}}{{/if}}</button>
+        <button type="button" class="mta-btn small mta-ai" data-action="portrait" data-tooltip="{{localize 'MTA20.Generator.Tip.Portrait'}}" {{#if painting}}disabled{{/if}} {{#if busy}}disabled{{/if}}>{{#if painting}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.Generator.Painting"}}{{else}}<i class="fa-solid fa-palette"></i> {{#if portrait}}{{localize "MTA20.Generator.Repaint"}}{{else}}{{localize "MTA20.Generator.PaintPortrait"}}{{/if}}{{/if}}</button>
         {{#if portraitError}}<figcaption class="mta-warn">{{portraitError}}</figcaption>{{/if}}
       </figure>{{/if}}
       <h3 class="mta-panel-title">{{view.name}}{{#if view.concept}} — {{view.concept}}{{/if}}</h3>
