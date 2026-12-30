@@ -4525,7 +4525,8 @@
           "NoDeck": "The Mage Tarot deck comes with the Mage compendium module (mta-compendium). Install and enable it to draw cards.",
           "AiFailed": "The AI reading failed, so the card meanings are used: {error}"
         }
-      }
+      },
+      "RevealGmOnly": "Only the Storyteller can turn cards over for the table."
     },
     "AI": {
       "Settings": {

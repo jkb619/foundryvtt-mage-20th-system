@@ -1380,6 +1380,16 @@ try {
           return `Basic and no-AI: no AI controls (hub, Chronicle, cues, Generator, Tarot, Scene Builder, AI settings, chooser, Co-GM)${marked}; no voice unasked`;
         } finally { for (const k of KEYS) await game.settings.set("mta20", k, was[k]); await cue.delete(); }
       });
+      await check("Tarot reveal API: game.mta20.tarot.reveal turns a module's own card over on screen, no compendium needed; game.mta20.tarot still opens the reader", async () => {
+        must(typeof game.mta20.tarot === "function" && typeof game.mta20.tarot.reveal === "function", "no game.mta20.tarot.reveal");
+        document.getElementById("mta-tarot-reveal")?.remove();
+        await game.mta20.tarot.reveal({ title: "Smoke Test Reveal", back: "systems/mta20/assets/icons/wonder.svg", cards: [{ src: "systems/mta20/assets/icons/wonder.svg", name: "Smoke Card", label: "One", reversed: false, x: 0.07, y: 0.1 }], size: [1.2, 1.2], interval: 200 });
+        await sleep(1500);
+        const el = document.getElementById("mta-tarot-reveal");
+        must(el && /Smoke Test Reveal/.test(el.textContent) && el.querySelector("img"), "the reveal didn't show");
+        el.remove();
+        return "shown";
+      });
       await check("Tarot: the deck loads and the reader opens", async () => {
         const T = await import("/systems/mta20/module/apps/tarot.mjs");
         if (!game.modules.get("mta-compendium")?.active) {

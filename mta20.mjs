@@ -221,7 +221,10 @@ Hooks.once("init", () => {
     // Opened from a macro or the API: each says what's missing without the AI (and what still works), then opens.
     generator: () => { aiNotice("Generator"); return new CharacterGenerator().render(true); },
     translator: () => { aiNotice("Translator"); return new EffectTranslator().render(true); },
-    tarot: () => { aiNotice("Tarot"); return new TarotReader().render(true); },
+    // game.mta20.tarot() opens the reader; game.mta20.tarot.reveal({ title, back, cards, size, reading, interval }) turns cards
+    // over on every connected screen (a module's own art works; no compendium needed). The Storyteller only.
+    tarot: Object.assign(() => { aiNotice("Tarot"); return new TarotReader().render(true); },
+      { reveal: async data => { if (!game.user.isGM) return ui.notifications.warn(game.i18n.localize("MTA20.Tarot.RevealGmOnly")); return (await import("./module/apps/tarot-reveal.mjs")).revealToTable(data); } }),
     tarotDraw: (opts = {}) => { aiNotice("TarotDraw"); return tarotDraw(opts); },
     reference: (page = "spheres") => rolls.openReference(page),
     improvised: () => openImprovLog(),
