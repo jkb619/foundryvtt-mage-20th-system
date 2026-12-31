@@ -63,10 +63,8 @@ export function readiness({ solo = false } = {}) {
 async function adventureState() {
   const A = await import("./adventures.mjs");
   const St = await import("./cogm-tools/story.mjs");
-  const all = A.adventures();
-  const open = all.filter(f => A.advFlag(f)?.status !== "played");
   const played = A.playedAdventures();
-  return { current: open.at(-1) ?? null, last: played.at(-1) ?? null, empty: St.worldIsEmpty(), making: St.adventureRunning() };
+  return { current: St.currentAdventure(), last: played.at(-1) ?? null, empty: St.worldIsEmpty(), making: St.adventureRunning() };
 }
 
 export class AiSessionApp extends ApplicationV2 {

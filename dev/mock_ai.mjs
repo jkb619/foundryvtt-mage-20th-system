@@ -90,6 +90,12 @@ function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
   // /help with AI: answers from the first help page it was given (a test can see which).
   if ("help_answer" in p) { const id = String(hint).match(/PAGE id=([\w-]+)/)?.[1] ?? "help"; return { help_answer: `Mock help answer from the ${id} page: open the window and follow its steps.`, page: id }; }
+  // Run with the AI Game Master: a story bible drafted from an adventure's journals.
+  if ("premise" in p && "starting_situation" in p && "scenes" in p && "secrets" in p) return { premise: "A missing lighthouse keeper and a light that still turns.",
+    starting_situation: "The cabal arrives at the harbour at dusk.", scenes: [{ title: "The harbour", summary: "Asking around the docks.", clues: ["The keeper bought lamp oil last week."] },
+      { title: "The lighthouse", summary: "Climbing the tower.", clues: ["Wet footprints on the stairs."] }],
+    npcs: [{ name: "Smoke Run Keeper", role: "the missing keeper", agenda: "Keep the light burning at any cost." }, { name: "Harbour Master Vell", role: "harbour master", agenda: "Hush it up." }],
+    secrets: ["The keeper never left the tower."] };
   // The chantry generator: names and words for a cabal (the dots come from the rules); one affiliation not on the list, to be replaced.
   if ("members" in p && "enemies" in p && "hooks" in p) return { name: "The Copper Lantern", form: "a closed tram depot", location: "at the end of the old line",
     paragraphs: ["Rails still run into the dark under the roof.", "A tram that never leaves holds the library."], hooks: ["The last tram rings its bell at midnight.", "A Sleeper buys the depot.", "The wards fail on the solstice."],

@@ -3558,6 +3558,74 @@ try {
         } finally { await CGx.remove(b); }
         return out.join("; ");
       });
+      // Run with the AI Game Master (apps/run-adventure.mjs): any Journal folder becomes the adventure in progress, with its own story bible.
+      const RAx = {
+        folderWith: async (name, journals, opts = {}) => {
+          const f = await Folder.implementation.create({ name, type: "JournalEntry" });
+          for (const [jn, text, flags] of journals) await JournalEntry.implementation.create({ name: jn, folder: f.id, flags: flags ?? {}, pages: [{ name: jn, type: "text", text: { content: `<p>${text}</p>` } }] });
+          return f;
+        },
+        menuEntry: () => { const opts = []; Hooks.callAll("getFolderContextOptions", ui.journal, opts); return opts.find(o => o.label === game.i18n.localize("MTA20.RunAdventure.Menu")); },
+        header: f => { const li = document.createElement("li"); li.className = "directory-item"; li.dataset.uuid = f.uuid; const h = document.createElement("header"); li.append(h); return h; },
+        remove: async folders => { for (const f of folders.filter(Boolean)) { const ids = game.journal.filter(j => j.folder?.id === f.id).map(j => j.id); if (ids.length) await JournalEntry.implementation.deleteDocuments(ids); if (game.folders.get(f.id)) await f.delete(); } }
+      };
+      await check("Run with the AI Game Master: its Journal folder menu entry is absent at the Basic tier", async () => {
+        const tier0 = game.settings.get("mta20", "featureTier"); let f = null;
+        try {
+          f = await RAx.folderWith("Smoke Test Run Basic", [["Smoke Run Notes", "Some notes."]]);
+          await game.settings.set("mta20", "featureTier", "basic"); await sleep(300);
+          const e = RAx.menuEntry();
+          must(e && !e.visible(RAx.header(f)), "the entry shows at the Basic tier");
+          return "absent at Basic";
+        } finally { await game.settings.set("mta20", "featureTier", tier0); await RAx.remove([f]); }
+      });
+      if (window.MOCK) await check("AI (mock): Run with the AI Game Master: a folder of two journals gets the adventure flag and a drafted story bible (six pages, NPCs linked to actors, the Storyteller's only), the AI Storyteller window continues it; an existing bible costs no AI call; two adventures keep their own bibles; the import offer", async () => {
+        const R = await import("/systems/mta20/module/apps/run-adventure.mjs");
+        const St = await import("/systems/mta20/module/apps/cogm-tools/story.mjs");
+        const made = []; let actor = null, msgs = [], calls = 0;
+        const hook = Hooks.on("mta20AiUsage", () => calls++);
+        const restore = game.folders.filter(f => f.type === "JournalEntry" && f.getFlag("mta20", "adventure")).map(f => [f, foundry.utils.deepClone(f.getFlag("mta20", "adventure"))]);
+        try {
+          actor = await Actor.implementation.create({ name: "Harbour Master Vell", type: "mortal" });
+          const a = await RAx.folderWith("Smoke Test Run Lighthouse", [["Smoke Run Chapter One", "The keeper is missing."], ["Smoke Run Chapter Two", "The light still turns."]]); made.push(a);
+          must(RAx.menuEntry()?.visible(RAx.header(a)), "the menu entry doesn't show with the AI ready");
+          const r = await R.runWithAiGm(a, { confirm: false });
+          must(r?.drafted && calls >= 1, `drafted ${r?.drafted}, AI calls ${calls}`);
+          must(a.getFlag("mta20", "adventure")?.status === "running" && St.currentAdventure()?.id === a.id, "the folder isn't the adventure in progress");
+          const b1 = r.bible;
+          must(b1.getFlag("mta20", "bibleFor") === a.id && b1.folder?.id === a.id, "the bible doesn't name its adventure");
+          must(St.BIBLE.every(n => b1.pages.find(p => p.name === n)), `pages: ${b1.pages.map(p => p.name)}`);
+          must(/never left the tower/.test(b1.pages.find(p => p.name === "Secrets").text.content), "the drafted secrets");
+          must(b1.pages.find(p => p.name === "NPCs and agendas").text.content.includes(`@UUID[Actor.${actor.id}]`), "the NPC isn't linked to its actor");
+          must((b1.ownership.default ?? 0) === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the bible isn't the Storyteller's only");
+          await b1.sheet.render(true); await sleep(500); must(b1.sheet.rendered, "the Storyteller can't open the bible"); await b1.sheet.close();
+          must(St.bibleJournal()?.id === b1.id, "the Game master doesn't use this adventure's bible");
+          const S = await game.mta20.aiStoryteller(); await sleep(800);
+          const txt = (S?.element ?? document.getElementById("mta20-ai-session"))?.textContent ?? "";
+          must(txt.includes("Smoke Test Run Lighthouse"), "the AI Storyteller window doesn't continue the adventure");
+          await (S ?? foundry.applications.instances.get("mta20-ai-session"))?.close();
+          // A second adventure that ships its own bible: kept, no AI call, and it becomes the current one.
+          const bf = await RAx.folderWith("Smoke Test Run Shipped", [["Smoke Run Shipped Notes", "Notes."], ["Smoke Run Shipped Bible", "Premise.", { mta20: { storyBible: true } }]]); made.push(bf);
+          const before = calls;
+          const r2 = await R.runWithAiGm(bf, { confirm: false });
+          must(r2 && !r2.drafted && calls === before, `an existing bible made ${calls - before} AI calls`);
+          must(r2.bible.getFlag("mta20", "bibleFor") === bf.id && St.currentAdventure()?.id === bf.id && St.bibleJournal()?.id === r2.bible.id, "the shipped bible isn't the current one");
+          // Switching back: each keeps its own.
+          await sleep(5); await R.runWithAiGm(a, { confirm: false });
+          must(calls === before && St.bibleJournal()?.id === b1.id && St.bibleFor(bf)?.id === r2.bible.id, "the two adventures' bibles got mixed");
+          // The offer after a module's Adventure import.
+          const m0 = game.messages.size;
+          Hooks.callAll("importAdventure", { name: "Smoke Test Module Adventure" }, {}, { Folder: [bf] }); await sleep(800);
+          msgs = game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "runAdventure"));
+          must(msgs.length === 1 && msgs[0].content.includes(`data-run-adventure="${bf.id}"`) && msgs[0].whisper.length, "no offer in chat to the Storyteller");
+          return `drafted ${b1.name}; shipped bible kept with no AI call; switching keeps each bible`;
+        } finally {
+          Hooks.off("mta20AiUsage", hook);
+          if (msgs.length) await ChatMessage.implementation.deleteDocuments(msgs.map(m => m.id)).catch(() => {});
+          await RAx.remove(made); if (actor) await actor.delete().catch(() => {});
+          for (const [f, flag] of restore) if (game.folders.get(f.id)) await f.setFlag("mta20", "adventure", flag);
+        }
+      });
       if (window.MOCK) await check("AI (mock): the chantry generator's concept path: the AI's names and words, an affiliation not on the list replaced, the dots by the rules; the concept box marked AI", async () => {
         const R = await import("/systems/mta20/module/rules/chantry.mjs");
         const CGM = await import("/systems/mta20/module/apps/chantry-generator.mjs");

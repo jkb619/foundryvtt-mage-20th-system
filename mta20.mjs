@@ -9,6 +9,7 @@ import { registerChase, openChase } from "./module/apps/chase.mjs";
 import { registerVoiceInput } from "./module/apps/voice-input.mjs";
 import { registerVoiceLearn } from "./module/apps/voice-learn.mjs";
 import { registerAdventures } from "./module/apps/adventures.mjs";
+import { registerRunAdventure } from "./module/apps/run-adventure.mjs";
 import { registerChronicle, openChronicle } from "./module/apps/chronicle.mjs";
 import { registerBook } from "./module/apps/book.mjs";
 import { registerClock } from "./module/apps/clock.mjs";
@@ -200,6 +201,7 @@ Hooks.once("init", () => {
   registerVoiceInput();
   registerVoiceLearn();
   registerAdventures();
+  registerRunAdventure();
   registerChronicle();
   registerBook();
   registerClock();
@@ -263,6 +265,11 @@ Hooks.once("init", () => {
     chantry: (nameOrId = "") => {
       const c = game.items.find(i => i.type === "chantry" && (!nameOrId || i.id === nameOrId || i.name === nameOrId));
       return c ? c.sheet.render(true) : game.user.isGM ? createChantry() : ui.notifications.info(t("MTA20.Chantry.NoneYet"));
+    },
+    /** Run a Journal folder (by name or id) with the AI Game Master: it becomes the adventure in progress, with a story bible. */
+    runAdventure: async (nameOrId = "") => {
+      const f = game.folders.find(x => x.type === "JournalEntry" && (x.id === nameOrId || x.name === nameOrId));
+      return f ? (await import("./module/apps/run-adventure.mjs")).runWithAiGm(f) : ui.notifications.warn(t("MTA20.RunAdventure.Error.NoFolder", { name: nameOrId }));
     },
     /** The chantry generator: a whole cabal, its base and its opponents at once (Storyteller). */
     chantryGenerator: async () => (await import("./module/apps/chantry-generator.mjs")).openChantryGenerator(),

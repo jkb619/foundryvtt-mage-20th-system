@@ -9012,6 +9012,32 @@
         "Cost": "One request to your text AI, roughly a few cents.",
         "Step": "The AI is writing the cabal…"
       }
+    },
+    "RunAdventure": {
+      "Menu": "Run with the AI Game Master",
+      "BibleName": "Co-GM Story Bible: {name}",
+      "Speaker": "AI Game Master",
+      "Offer": "{name} is imported. Run it with the AI Game Master?",
+      "OfferButton": "Run {name} with the AI Game Master",
+      "Ready": "{name} is the adventure in progress; the AI Game Master will use its story bible.",
+      "Drafting": "The AI is reading {name} and drafting its story bible…",
+      "Drafted": "The story bible for {name} is drafted. Read it and change anything before play: the AI Game Master follows it.",
+      "Switch": {
+        "Title": "Switch adventures?",
+        "Body": "{now} is the adventure in progress. Run {next} with the AI Game Master instead? {now} stays unfinished; run it again later to switch back."
+      },
+      "Draft": {
+        "Title": "Draft a story bible for {name}",
+        "Body": "The AI reads this folder's journals and drafts the story bible the AI Game Master runs from: the premise, the starting situation, the scenes in order with their clues, the NPCs and their agendas, the secrets, and an empty session log. You can edit it afterwards.",
+        "Cost": "Uses paid AI: {n} request(s) to your text AI, about {cost}.",
+        "CostUnknown": "Uses paid AI: {n} request(s) to your text AI (the price for this model isn't known)."
+      },
+      "Error": {
+        "NoAi": "Set up a text AI first (Configure AI Assistant): the AI Game Master needs it.",
+        "NoText": "{name} has no journal text to read.",
+        "Failed": "The story bible couldn't be drafted: {message}",
+        "NoFolder": "No Journal folder called {name}."
+      }
     }
   }
 }

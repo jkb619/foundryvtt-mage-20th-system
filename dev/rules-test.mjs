@@ -2220,3 +2220,16 @@ test("A random mage always has at least one Avatar dot (M20 p. 304: without it, 
     assert.ok(C.analyze(s).ok, "still within the creation rules");
   }
 });
+
+test("Run with the AI Game Master: a long adventure is read in parts that fit the model, split at journal breaks, nothing lost", async () => {
+  const R = await import("../module/apps/run-adventure.mjs");
+  const journal = i => `## Journal ${i}\n${"Words in a paragraph. ".repeat(400)}\n\n${"More words. ".repeat(300)}`;
+  const text = Array.from({ length: 12 }, (_, i) => journal(i)).join("\n\n");
+  const parts = R.chunks(text, 20000);
+  assert.ok(parts.length > 1 && parts.every(p => p.length <= 20000), "each part fits");
+  assert.ok(parts.slice(1).every(p => p.startsWith("## Journal") || p.length < 20000), "parts start at a journal where they can");
+  assert.equal(parts.join("").replace(/\s+/g, ""), text.replace(/\s+/g, ""), "nothing is lost");
+  assert.deepEqual(R.chunks("short", 100), ["short"]);
+  assert.deepEqual(R.chunks("", 100), []);
+  for (const k of ["Menu", "BibleName", "Offer", "OfferButton", "Ready", "Drafted"]) assert.ok(EN.MTA20.RunAdventure[k], k);
+});

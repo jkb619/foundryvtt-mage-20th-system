@@ -288,7 +288,7 @@ export async function storyOf(scene) {
   const names = new Set([scene?.folder?.name, scene?.folder?.folder?.name].filter(Boolean));
   const own = A.adventures().find(f => names.has(f.name));
   if (own) return own;
-  return A.adventures().filter(f => A.advFlag(f).status === "running").sort((a, b) => (A.advFlag(b).startedAt ?? 0) - (A.advFlag(a).startedAt ?? 0))[0] ?? null;
+  return (await import("./cogm-tools/story.mjs")).currentAdventure();
 }
 
 const FILM_TASK = `# Task: a film of a fight from a Mage: The Ascension game, as shots for an AI video maker

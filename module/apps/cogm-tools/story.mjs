@@ -22,13 +22,44 @@ const BIBLE_HINT = {
   "Secrets": "MTA20.CoGM.Bible.Hint.Secrets",
   "Session log": "MTA20.CoGM.Bible.Hint.SessionLog"
 };
-export const bibleJournal = () => game.journal.find(j => j.getFlag("mta20", "storyBible"));
+/** Each page's opening hint, localized (a drafted bible keeps it at the top of each page). */
+export const bibleHint = name => t(BIBLE_HINT[name]);
+
+/**
+ * The adventures in progress (Journal folders flagged as adventures and not played), and the current one: the one
+ * the Storyteller last ran (flags.mta20.adventure.activeAt, else when it started); with no times, the last one, as before.
+ */
+export const openAdventures = () => game.folders.filter(f => f.type === "JournalEntry" && !f.pack && f.getFlag("mta20", "adventure") && f.getFlag("mta20", "adventure").status !== "played");
+export function currentAdventure() {
+  const when = f => { const a = f.getFlag("mta20", "adventure") ?? {}; return Number(a.activeAt ?? a.startedAt ?? 0) || 0; };
+  return [...openAdventures()].reverse().sort((a, b) => when(b) - when(a))[0] ?? null;
+}
+const inFolder = (j, folder) => { for (let f = j.folder; f; f = f.folder) if (f.id === folder.id) return true; return false; };
+const bibles = () => game.journal.filter(j => j.getFlag("mta20", "storyBible"));
+/** The bible of an adventure: the one flagged for its folder, else one kept inside the folder (as a module's own). */
+export function bibleFor(folder) {
+  if (!folder) return null;
+  const all = bibles();
+  return all.find(j => j.getFlag("mta20", "bibleFor") === folder.id) ?? all.find(j => !j.getFlag("mta20", "bibleFor") && inFolder(j, folder)) ?? null;
+}
+/** A bible that belongs to no adventure (one made before bibles had their own, or with no adventure running). */
+const looseBible = () => {
+  const advs = game.folders.filter(f => f.type === "JournalEntry" && f.getFlag("mta20", "adventure"));
+  return bibles().find(j => !j.getFlag("mta20", "bibleFor") && !advs.some(f => inFolder(j, f))) ?? null;
+};
+/** The story bible the Game master uses now: the current adventure's, else a loose one; with no adventure, any. */
+export function bibleJournal() {
+  const cur = currentAdventure();
+  return (cur && bibleFor(cur)) ?? looseBible() ?? (cur ? null : bibles()[0] ?? null);
+}
 
 async function ensureBible() {
   let j = bibleJournal();
   if (j) return j;
+  const cur = currentAdventure();
   j = await JournalEntry.create({
-    name: t("MTA20.CoGM.Bible.JournalName"), ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { storyBible: true } },
+    name: cur ? t("MTA20.RunAdventure.BibleName", { name: cur.name }) : t("MTA20.CoGM.Bible.JournalName"), folder: cur?.id ?? null,
+    ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { storyBible: true, bibleFor: cur?.id ?? null } },
     pages: BIBLE.map((name, i) => ({ name, type: "text", sort: (i + 1) * 100000, text: { content: `<p><em>${t(BIBLE_HINT[name])}</em></p>` } }))
   });
   return j;

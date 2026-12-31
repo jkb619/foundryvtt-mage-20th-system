@@ -576,13 +576,25 @@ export const PAGES = {
   },
 
   /* ---------------- AI ---------------- */
+  "run-adventure": {
+    title: "Run any adventure with the AI Game Master", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "run adventure ai game master module import journal folder story bible draft solo existing published",
+    purpose: "The AI Game Master can run an adventure it didn't write: one from a module, or journals you wrote yourself. It works from a story bible, drafted from the adventure's journals for you to check.",
+    steps: [
+      "Right-click the adventure's folder in the Journal sidebar: Run with the AI Game Master. After you import a module's Adventure, the same offer appears in chat (only you see it). It needs a text AI, so it's hidden at the Basic tier.",
+      "If another adventure is in progress, you're asked first. That one stays unfinished: run it again later to switch back. Each adventure keeps its own story bible.",
+      "If the adventure already has a story bible (a module that ships one, or one from before), it's kept and nothing is asked of the AI.",
+      "Otherwise the AI reads the folder's journals (a long adventure in parts that fit the model) and drafts the bible: the premise, the starting situation, the scenes in order with their clues, the NPCs and their agendas (linked to your actors where the names match), the secrets, and an empty session log. You see the estimated cost and decide first.",
+      "The draft opens. Read it and change anything: the AI Game Master follows it. Only you can see it. Then open the AI Storyteller window: it says Continue with the adventure, for a group or one player alone."
+    ],
+    links: ["ai-storyteller", "cogm", "ai-settings"]
+  },
   "ai-storyteller": {
     title: "AI Storyteller", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "ai storyteller game master gm start game playing solo alone players join",
     open: () => M().aiStoryteller(),
     purpose: "Run a game with the AI as Game master, for a group or for one player alone. Start game gets everything ready and lets the players join; Start playing opens the scene.",
     steps: [
       "Open it from the Storyteller tools (AI Storyteller). It lists what's missing, each with a button to fix it: the Full tier, an AI text key, a player with an assigned character.",
-      "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played).",
+      "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played). To run an adventure it didn't write (a module's, or your own journals), right-click its Journal folder: Run with the AI Game Master.",
       "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
       "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
       "Item sounds: with a Sound effects key, the AI Game Master gives sounds to the items in the adventures it builds (reusing any that already exist for the same item, then a matching Syrinscape sound effect if your table uses Syrinscape, at most 25 new a time) and catches up its own NPCs' items when a fight starts. It tells you how many and the cost. Your items and the players' are never touched.",

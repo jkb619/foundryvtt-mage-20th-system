@@ -19,6 +19,7 @@
 import { generateStructured, aiReady, AiError } from "../ai/providers.mjs";
 import { chronicleAfterClose, chronicleText, chronicle, chronicleEmpty } from "./chronicle.mjs";
 import { t, tEn, hasT } from "../i18n.mjs";
+import { bibleFor, bibleJournal, currentAdventure } from "./cogm-tools/story.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const strip = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -119,7 +120,8 @@ export function outcomeSources(folder, notes = "") {
   }
   const recaps = recapsFor(folder);
   if (recaps.length) parts.push(`<session_recaps>\n${recaps.map(j => `## ${j.name}\n${cut(strip(j.pages.contents.map(p => p.text?.content ?? "").join(" ")), 4000)}`).join("\n\n")}\n</session_recaps>`);
-  const bible = game.journal.find(j => j.getFlag("mta20", "storyBible"));
+  // This adventure's own story bible (or, for the one in progress, the bible the Game master is using).
+  const bible = bibleFor(folder) ?? (currentAdventure()?.id === folder.id ? bibleJournal() : null);
   if (bible) {
     const pages = bible.pages.filter(p => ["Session log", "NPCs and agendas", "Threads and clues"].includes(p.name));
     const t = pages.map(p => `## ${p.name}\n${cut(strip(p.text?.content), 3000)}`).join("\n\n");
