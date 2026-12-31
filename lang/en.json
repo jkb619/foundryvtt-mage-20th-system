@@ -9038,6 +9038,35 @@
         "Failed": "The story bible couldn't be drafted: {message}",
         "NoFolder": "No Journal folder called {name}."
       }
+    },
+    "FloorPlan": {
+      "Fixed": "Plan repaired:",
+      "WallMode": "from the floor plan",
+      "Step": {
+        "Planning": "The AI is planning the floor plan…",
+        "Drift": "Checking the painted walls against the plan…",
+        "Overlay": "Drawing the planned walls, doors and windows over the painting…"
+      },
+      "Error": {
+        "NoRooms": "The plan had no rooms to build.",
+        "Failed": "The map couldn't be built from a floor plan: {error}"
+      },
+      "Fix": {
+        "Overlap": "{name} overlapped another room ({n} squares trimmed)",
+        "Stray": "{name} had a stray piece ({n} squares dropped)",
+        "Dropped": "{name} had no room left and was dropped",
+        "DoorMoved": "a door of {name} wasn't on a shared wall and was moved",
+        "WindowDropped": "a window of {name} wasn't on an outside wall and was left out",
+        "WayIn": "{name} got a door to the outside",
+        "Unreachable": "{name} couldn't be reached and got a door",
+        "Filled": "{n} squares no zone covered joined the nearest zone",
+        "Opening": "{name} was walled off, so a gap was opened into it"
+      },
+      "CostPlan": "plan: {cost}",
+      "NoMoreCost": "no more AI cost to build",
+      "Drifted": "The painting of {name} kept only {pct}% of the planned walls: the walls, doors and zones follow the plan, so check the picture still matches them (or paint again).",
+      "DriftWarn": "The painting kept only {pct}% of the planned walls. The walls, doors and zones follow the plan; check the picture matches, or paint again.",
+      "DriftOk": "The painting kept {pct}% of the planned walls."
     }
   }
 }

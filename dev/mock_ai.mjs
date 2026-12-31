@@ -90,6 +90,18 @@ function answerFor(schema, hint = "") {
   const p = schema?.properties ?? {};
   // /help with AI: answers from the first help page it was given (a test can see which).
   if ("help_answer" in p) { const id = String(hint).match(/PAGE id=([\w-]+)/)?.[1] ?? "help"; return { help_answer: `Mock help answer from the ${id} page: open the window and follow its steps.`, page: id }; }
+  // A floor plan with mistakes to repair: Study overlaps Hall, the Study-Vault door isn't on a shared wall, the Vault can't be reached, no way in.
+  // Outdoors: a park with a gap no zone covers and a fence that walls the shed yard off (to be filled and opened).
+  if ("width_cells" in p && "rooms" in p && "doors" in p && /park/i.test(hint)) return { name: "Smoke Plan Park", width_cells: 10, height_cells: 6, kind: "exterior", time_of_day: "night",
+    rooms: [{ name: "Lawn", type: "lawn", notes: "open grass, no cover", rects: [{ x: 0, y: 0, w: 5, h: 6 }] }, { name: "Pond", type: "pond", notes: "deep water", rects: [{ x: 5, y: 0, w: 3, h: 3 }] },
+      { name: "Shed yard", type: "yard", notes: "crates give cover", rects: [{ x: 8, y: 0, w: 2, h: 6 }] }],
+    doors: [], windows: [], walls: [{ x1: 8, y1: 0, x2: 8, y2: 6 }], lights: [{ room: "Lawn", type: "lamp", x: 2, y: 2 }] };
+  if ("width_cells" in p && "rooms" in p && "doors" in p) return { name: "Smoke Plan House", width_cells: 12, height_cells: 8, kind: "interior", time_of_day: "dusk",
+    rooms: [{ name: "Hall", type: "hall", rects: [{ x: 0, y: 0, w: 6, h: 8 }] }, { name: "Study", type: "study", rects: [{ x: 4, y: 0, w: 4, h: 4 }] },
+      { name: "Vault", type: "vault", rects: [{ x: 8, y: 4, w: 4, h: 4 }] }, { name: "Kitchen", type: "kitchen", rects: [{ x: 6, y: 4, w: 2, h: 4 }] }],
+    doors: [{ a: "Hall", b: "Study", x: 5, y: 1, kind: "normal" }, { a: "Study", b: "Vault", x: 7, y: 3, kind: "secret" }, { a: "Hall", b: "Kitchen", x: 5, y: 6, kind: "locked" }],
+    windows: [{ room: "Hall", x: 0, y: 4 }, { room: "Study", x: 6, y: 0 }],
+    lights: [{ room: "Hall", type: "fireplace", x: 1, y: 1 }, { room: "Vault", type: "candle", x: 9, y: 5 }, { room: "Kitchen", type: "fluorescent", x: 6, y: 5 }] };
   // Run with the AI Game Master: a story bible drafted from an adventure's journals.
   if ("premise" in p && "starting_situation" in p && "scenes" in p && "secrets" in p) return { premise: "A missing lighthouse keeper and a light that still turns.",
     starting_situation: "The cabal arrives at the harbour at dusk.", scenes: [{ title: "The harbour", summary: "Asking around the docks.", clues: ["The keeper bought lamp oil last week."] },
@@ -261,6 +273,9 @@ const server = http.createServer((req, res) => {
         if (!["model", "prompt", "image[]"].every(f => fields.includes(f))) { res.writeHead(400); return res.end(JSON.stringify({ error: { message: `mock: fields ${fields.join(",")}` } })); }
         return res.end(JSON.stringify({ data: [{ b64_json: PNG }], usage: { input_tokens: 400, input_tokens_details: { text_tokens: 60, image_tokens: 340 }, output_tokens: 1056, total_tokens: 1456 } }));
       }
+      // A picture painted over a reference comes back as that reference (a perfect painting), unless the prompt asks for drift.
+      const ref = String(body.image?.url ?? "").match(/^data:([^;]+);base64,(.*)$/);
+      if (ref && !/drift/i.test(body.prompt ?? "")) return res.end(JSON.stringify({ data: [{ b64_json: ref[2], mime_type: ref[1] }], usage: { cost_in_usd_ticks: 700000000 } }));
       return res.end(JSON.stringify({ data: [{ b64_json: PNG, mime_type: "image/png" }], usage: { cost_in_usd_ticks: 700000000 } }));
     }
     if (req.url.endsWith("/images/generations")) {

@@ -145,7 +145,7 @@ try {
     await startServer();
     say(`running the smoke test${comp === null ? "" : ` with the compendium ${comp ? "on" : "off"}`}…`);
     const c = await new Promise(ok => {
-      const t = spawn(process.execPath, [join(REPO, "dev", "smoke-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: process.env });
+      const t = spawn(process.execPath, [join(REPO, "dev", "smoke-test.mjs"), `http://localhost:${PORT}`], { stdio: "inherit", env: { ...process.env, AI_ENV_KEYS: "" } });
       t.on("exit", x => ok(x ?? 1));
     });
     await stopServer();
@@ -163,7 +163,7 @@ try {
       say(`running the play test at ${what} (a Storyteller and two players)…`);
       let out = "";
       const c = await new Promise(ok => {
-        const t = spawn(process.execPath, [join(REPO, "dev", "play-test.mjs"), "--tier", tier, `http://localhost:${PORT}`], { stdio: ["ignore", "pipe", "pipe"], env: process.env });
+        const t = spawn(process.execPath, [join(REPO, "dev", "play-test.mjs"), "--tier", tier, `http://localhost:${PORT}`], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, AI_ENV_KEYS: "" } });
         t.stdout.on("data", d => { out += d; process.stdout.write(d); }); t.stderr.on("data", d => { out += d; process.stderr.write(d); });
         t.on("exit", x => ok(x ?? 1));
       });

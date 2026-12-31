@@ -20,7 +20,9 @@ const pw = (() => {
 })();
 
 const URL = process.argv[2] || "http://localhost:30000";
-// The AI features run against dev/mock_ai.mjs (fixed answers, no cost); SMOKE_MOCK=0 skips them.
+// The AI features run against dev/mock_ai.mjs (fixed answers, no cost); SMOKE_MOCK=0 skips them. With SMOKE_MOCK=0 and
+// AI_ENV_KEYS=1, the test browser's AI settings are filled from the key environment variables (dev/env-keys.mjs; never
+// printed). A mock run never uses them.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -65,6 +67,14 @@ try {
   await page.waitForTimeout(3000);
   // dev/release-check.mjs runs this once with the compendium module on and once with it off.
   console.log(`Compendium (mta-compendium): ${await page.evaluate(() => game.modules.get("mta-compendium")?.active ? "on" : "off")} for this run`);
+  // Real keys from the environment, only when asked for and never with the mock (names only are printed).
+  if (!MOCK && process.env.AI_ENV_KEYS === "1") {
+    const EK = await import("./env-keys.mjs");
+    const keys = EK.envKeys();
+    if (!Object.keys(keys).length) { console.error(`AI_ENV_KEYS=1 but no key is set: set one of ${Object.values(EK.KEY_VARS).join(", ")}.`); process.exit(2); }
+    const got = await EK.applyKeys(page, keys);
+    console.log(`AI keys from the environment: ${got.companies.join(", ")} (text: ${got.text || "none"}, pictures: ${got.images || "none"})`);
+  }
   // A key press counts as the user's first gesture: Foundry holds sound until there is one.
   await page.keyboard.press("Shift"); await page.waitForTimeout(300);
 
@@ -3557,6 +3567,114 @@ try {
           out.push("Technocrats: a Construct, no Chantry");
         } finally { await CGx.remove(b); }
         return out.join("; ");
+      });
+      // Painting over a floor plan (Scene Builder with Walls or Zones ticked): plan, layout, image to image, drift check.
+      const PLx = {
+        keys: ["aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel"],
+        withPictures: async fn => {
+          const was = Object.fromEntries(PLx.keys.map(k => [k, game.settings.get("mta20", k)]));
+          for (const [k, v] of Object.entries({ aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image" })) await game.settings.set("mta20", k, v);
+          try { return await fn(); } finally { for (const k of PLx.keys) await game.settings.set("mta20", k, was[k]); }
+        },
+        build: async ({ name, description, walls = true, zones = true }) => {
+          const SB = await import("/systems/mta20/module/apps/scene-builder.mjs");
+          const sb = new SB.SceneBuilder({ sceneName: name }); Object.assign(sb, { walls, zones, mood: false, count: 1 }); await sb.render(true); await sleep(600);
+          sb.element.querySelector("[data-field=description]").value = description;
+          sb.element.querySelector('button[data-action="generate"]').click();
+          for (let i = 0; i < 200 && !sb.results.length && !sb.error; i++) await sleep(150);
+          if (sb.error || !sb.results.length) { await sb.close(); throw new Error(sb.error || "nothing painted"); }
+          const painted = sb.results.at(-1);
+          if (!walls && !zones) return { sb, painted, scene: null };
+          await sleep(300); sb.element.querySelector(`[data-result="${painted.index}"] button[data-action="build"]`).click();
+          for (let i = 0; i < 200 && !sb.built && !sb.error; i++) await sleep(150);
+          if (sb.error || !sb.built) { await sb.close(); throw new Error(sb.error || "nothing built"); }
+          return { sb, painted, scene: game.scenes.get(sb.built.sceneId) };
+        }
+      };
+      if (window.MOCK) await check("AI (mock): Scene Builder with Walls and Zones ticked paints over a floor plan: the plan repaired, the layout sent image to image, the drift check passes for a faithful painting; no wall gaps, door, lock, secret-door and window types, lights and zones from the plan, each zone inside its room's walls; Rezone and Redo walls rebuild from the plan", async () => {
+        const SB = await import("/systems/mta20/module/apps/scene-builder.mjs");
+        const FPL = await import("/systems/mta20/module/apps/floor-plan.mjs");
+        const F = await import("/systems/mta20/module/rules/floorplan.mjs");
+        let run = null;
+        return PLx.withPictures(async () => {
+          try {
+            run = await PLx.build({ name: "Smoke Test Plan House", description: "a small house with a hidden vault" });
+            const { sb, painted, scene } = run;
+            must(painted.plan && /^data:image\/webp/.test(painted.src), "the layout wasn't painted over (no plan, or the reference didn't go to the picture model)");
+            const plan = FPL.storedPlan(scene); must(plan && scene.getFlag("mta20", "builder")?.fromPlan, "the scene wasn't built from the plan");
+            const fixes = plan.fixes.map(f => f.key);
+            must(fixes.includes("Overlap") && fixes.includes("Unreachable") && fixes.includes("DoorMoved"), `repairs: ${fixes}`);
+            const drift = scene.getFlag("mta20", "builder").drift;
+            must(drift != null && drift >= F.DRIFT_WARN && !sb.built.drifted, `the drift check on a faithful painting: ${drift}`);
+            const { sceneX, sceneY } = scene.getDimensions(), g = scene.grid.size;
+            const edges = w => F.edgesOfSegment((w.c[0] - sceneX) / g - FPL.PAD, (w.c[1] - sceneY) / g - FPL.PAD, (w.c[2] - sceneX) / g - FPL.PAD, (w.c[3] - sceneY) / g - FPL.PAD);
+            const blocked = new Set(scene.walls.contents.flatMap(edges));
+            must(F.leaks(plan, blocked).length === 0, `rooms leak: ${F.leaks(plan, blocked)}`);
+            must(scene.walls.contents.every(w => w.getFlag("mta20", "generated")), "walls not marked generated");
+            const doors = scene.walls.filter(w => w.door), windows = scene.walls.filter(w => w.getFlag("mta20", "window"));
+            must(doors.length === plan.doors.length && windows.length === plan.windows.length && doors.every(d => d.doorSound), "doors or windows don't match the plan");
+            if (plan.doors.some(d => d.kind === "locked")) must(doors.some(d => d.ds === CONST.WALL_DOOR_STATES.LOCKED), "no locked door");
+            if (plan.doors.some(d => d.kind === "secret")) must(doors.some(d => d.door === CONST.WALL_DOOR_TYPES.SECRET), "no secret door");
+            must(windows.every(w => w.move === CONST.WALL_MOVEMENT_TYPES.NORMAL && w.sight === CONST.EDGE_SENSE_TYPES.NONE && w.light === CONST.EDGE_SENSE_TYPES.NONE), "a window blocks sight or light, or lets people through");
+            const kinds = scene.lights.map(l => l.getFlag("mta20", "kind"));
+            must(kinds.filter(k => k !== "daylight").length === plan.lights.length && kinds.filter(k => k === "daylight").length === plan.windows.length, `lights: ${kinds}`);
+            must(Math.abs(scene.environment.darknessLevel - F.DAYLIGHT[plan.time].darkness) < 0.01, "darkness doesn't follow the time of day");
+            const adj = F.adjacency(plan), zones = scene.regions.filter(r => r.getFlag("mta20", "zone"));
+            must(zones.length === plan.rooms.length && plan.rooms.every((r, i) => { const z = zones.find(x => x.name === r.name); return z && [...z.getFlag("mta20", "zone").adjacent].sort().join() === [...adj[i]].sort().join(); }), "zones don't match the rooms");
+            const zoneCells = z => new Set(z.shapes.flatMap(sh => { const out = []; for (let y = 0; y < sh.height / g; y++) for (let x = 0; x < sh.width / g; x++) out.push(`${(sh.x - sceneX) / g - FPL.PAD + x},${(sh.y - sceneY) / g - FPL.PAD + y}`); return out; }));
+            for (const z of zones) { const cells = zoneCells(z), got = F.floodFrom([...cells][0].split(",").map(Number), blocked, plan.cols, plan.rows); must(got.size === cells.size && [...got].every(c => cells.has(c)), `zone ${z.name} doesn't match its walls`); }
+            const rz = await SB.zonesFromWalls(scene); must(rz.mode === "plan", `rezone: ${rz.mode}`);
+            const n = scene.walls.size, rw = await SB.redoWalls(scene); must(rw.mode === "plan" && scene.walls.size === n, `redo walls: ${rw.mode}`);
+            return `${plan.rooms.length} rooms, ${doors.length} doors, ${windows.length} windows; walls kept ${Math.round(drift * 100)}%; repaired: ${fixes.join(", ")}`;
+          } finally { await run?.sb?.close().catch(() => {}); await run?.scene?.delete().catch(() => {}); }
+        });
+      });
+      if (window.MOCK) await check("AI (mock): painting over a floor plan: a painting that drifts from the plan warns the Storyteller (the walls still follow the plan); outdoors the zones cover the map with only the listed fence; with neither Walls nor Zones ticked, the map is painted as before (no plan)", async () => {
+        const FPL = await import("/systems/mta20/module/apps/floor-plan.mjs");
+        const F = await import("/systems/mta20/module/rules/floorplan.mjs");
+        const runs = [], out = [];
+        return PLx.withPictures(async () => {
+          try {
+            const warned = [], orig = ui.notifications.warn.bind(ui.notifications);
+            ui.notifications.warn = (m, o) => { warned.push(String(m)); return orig(m, o); };
+            let d; try { d = await PLx.build({ name: "Smoke Test Plan Drift", description: "a small house, drift test" }); } finally { ui.notifications.warn = orig; }
+            runs.push(d);
+            must(d.sb.built.drifted && warned.some(m => /planned walls/.test(m)), `no drift warning (kept ${d.sb.built.drift}%)`);
+            must(d.scene.walls.size > 0 && F.leaks(FPL.storedPlan(d.scene), new Set(d.scene.walls.contents.flatMap(w => { const { sceneX, sceneY } = d.scene.getDimensions(), g = d.scene.grid.size; return F.edgesOfSegment((w.c[0] - sceneX) / g - FPL.PAD, (w.c[1] - sceneY) / g - FPL.PAD, (w.c[2] - sceneX) / g - FPL.PAD, (w.c[3] - sceneY) / g - FPL.PAD); }))).length === 0, "a drifted painting's walls don't follow the plan");
+            out.push(`drift warned at ${d.sb.built.drift}%`);
+            // The overlay: on a painting with no walls at all, every planned wall line still shows wall pixels; the map is
+            // cropped to the plan's area plus the pad; a light picture gets near-black walls.
+            const dp = FPL.storedPlan(d.scene);
+            const img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.src = d.painted.src; });
+            const cv = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight }), cg = cv.getContext("2d"); cg.drawImage(img, 0, 0);
+            const cell = img.naturalWidth / (dp.cols + 2 * FPL.PAD);
+            must(Math.abs(img.naturalHeight - cell * (dp.rows + 2 * FPL.PAD)) <= 2, `the map isn't cropped to the plan: ${img.naturalWidth}×${img.naturalHeight} for ${dp.cols}×${dp.rows}`);
+            const xy = dp.rooms.flatMap(r => [...r.cells].map(c => c.split(",").map(Number)));
+            must(Math.min(...xy.map(q => q[0])) === 0 && Math.min(...xy.map(q => q[1])) === 0 && Math.max(...xy.map(q => q[0])) === dp.cols - 1, "the plan wasn't trimmed to its rooms");
+            let off = 0, n = 0;
+            for (const sg of F.planSegments(dp).filter(x => x.kind === "wall")) for (const f of [0.2, 0.5, 0.8]) {
+              const x = Math.round((sg.c[0] + (sg.c[2] - sg.c[0]) * f + FPL.PAD) * cell), y = Math.round((sg.c[1] + (sg.c[3] - sg.c[1]) * f + FPL.PAD) * cell);
+              const px = cg.getImageData(Math.min(x, cv.width - 1), Math.min(y, cv.height - 1), 1, 1).data; n++; if ((px[0] * 299 + px[1] * 587 + px[2] * 114) / 1000 > 70) off++;
+            }
+            must(n > 10 && off === 0, `${off} of ${n} wall points have no wall drawn`);
+            const light = Object.assign(document.createElement("canvas"), { width: 400, height: 300 }); const lg = light.getContext("2d"); lg.fillStyle = "#e8e2d4"; lg.fillRect(0, 0, 400, 300);
+            const lo = await FPL.overlayPlan(dp, light.toDataURL("image/png"));
+            must(lo.tone.join() === F.WALL_FALLBACK.join(), `a light picture's wall tone: ${lo.tone}`);
+            out.push(`overlay: ${n} wall points drawn, cropped to ${dp.cols}×${dp.rows}+pad, light picture → near-black`);
+            const p = await PLx.build({ name: "Smoke Test Plan Park", description: "a small city park at night", walls: true, zones: true }); runs.push(p);
+            const plan = FPL.storedPlan(p.scene);
+            must(plan.kind === "exterior" && F.covers(plan) && plan.fixes.some(f => f.key === "Filled") && plan.fixes.some(f => f.key === "Opening"), "the park's zones don't cover it, or weren't repaired");
+            must(p.scene.walls.size > 0 && p.scene.walls.every(w => !w.door && !w.getFlag("mta20", "window")), "outdoors: only the fence");
+            const zones = p.scene.regions.filter(r => r.getFlag("mta20", "zone")), adj = F.adjacency(plan);
+            must(zones.length === 3 && plan.rooms.every((r, i) => { const z = zones.find(x => x.name === r.name); return z && [...z.getFlag("mta20", "zone").adjacent].sort().join() === [...adj[i]].sort().join(); }), "park zone adjacency doesn't match the plan");
+            must(zones.find(z => z.name === "Pond")?.getFlag("mta20", "zone").notes === "deep water", "cover and terrain notes missing");
+            out.push(`park: ${zones.length} zones, ${p.scene.walls.size} fence wall(s)`);
+            const plain = await PLx.build({ name: "Smoke Test Plan None", description: "a quiet library", walls: false, zones: false }); runs.push(plain);
+            must(!plain.painted.plan, "a plan was made with neither box ticked");
+            out.push("no boxes: painted as before");
+            return out.join("; ");
+          } finally { for (const r of runs) { await r?.sb?.close().catch(() => {}); await r?.scene?.delete().catch(() => {}); } }
+        });
       });
       // Run with the AI Game Master (apps/run-adventure.mjs): any Journal folder becomes the adventure in progress, with its own story bible.
       const RAx = {

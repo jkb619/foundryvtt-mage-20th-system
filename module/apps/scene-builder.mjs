@@ -342,6 +342,15 @@ export function roomPlan(answer, found, g) {
  */
 export async function zonesFromWalls(scene = canvas?.scene, { signal = null } = {}) {
   if (!scene) throw new Error(t("MTA20.SceneBuilder.Error.NoScene"));
+  // Built from a floor plan: its zones come from the plan again (no reading of the picture).
+  const FPL = await import("./floor-plan.mjs"), kept = FPL.storedPlan(scene);
+  if (kept) {
+    const old = scene.regions.filter(r => r.getFlag("mta20", "zone")).map(r => r.id);
+    if (old.length) await scene.deleteEmbeddedDocuments("Region", old);
+    const { sceneX, sceneY } = scene.getDimensions(), regions = FPL.planRegions(kept, sceneX, sceneY);
+    await scene.createEmbeddedDocuments("Region", regions);
+    return { zones: regions.map(r => ({ name: r.name, notes: r.flags.mta20.zone.notes, adjacent: r.flags.mta20.zone.adjacent })), named: true, mode: "plan" };
+  }
   const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
   const src = level?.background?.src ?? scene.background?.src;
   const { sceneX, sceneY, sceneWidth, sceneHeight } = scene.getDimensions();
@@ -489,6 +498,14 @@ function wallDocs(found, scene) {
  */
 export async function redoWalls(scene = canvas?.scene) {
   if (!scene) throw new Error(t("MTA20.SceneBuilder.Error.NoScene"));
+  // Built from a floor plan: the walls come from the plan again, exactly, not from the picture.
+  const FPL = await import("./floor-plan.mjs"), kept = FPL.storedPlan(scene);
+  if (kept) {
+    await removeGeneratedWalls(scene);
+    const { sceneX, sceneY } = scene.getDimensions(), docs = FPL.planWalls(kept, sceneX, sceneY);
+    await scene.createEmbeddedDocuments("Wall", docs);
+    return { walls: docs.filter(d => !d.door).length, doors: docs.filter(d => d.door).length, mode: "plan" };
+  }
   const level = scene.levels?.get?.(scene.initialLevel) ?? scene.levels?.contents?.[0];
   const src = level?.background?.src ?? scene.background?.src;
   if (!src) throw new Error(t("MTA20.SceneBuilder.Error.NoMapPicture", { name: scene.name }));
@@ -635,7 +652,32 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
     P.start(t("MTA20.SceneBuilder.Step.WritingPrompt"));
     await this.render();
     let promptCost = null, promptUsage = "";
+    // Walls or zones wanted (and the text AI to plan with): plan first, then paint over the plan's layout (image to image).
+    const planned = this.useAi && (this.walls || this.zones) && aiReady();
     try {
+      if (planned) {
+        const FPL = await import("./floor-plan.mjs");
+        P.set(t("MTA20.FloorPlan.Step.Planning"));
+        const { plan, cost: planCost, res } = await FPL.askPlan(this.description, { signal: P.signal });
+        if (!plan.rooms.length) throw new AiError(t("MTA20.FloorPlan.Error.NoRooms"));
+        this.prompt = FPL.paintPrompt(plan, this.description, MAP_STYLES[this.style].text);
+        this.planned = null;
+        const reference = await FPL.layoutDataUrl(plan);
+        P.set(t(this.count > 1 ? "MTA20.SceneBuilder.Step.PaintingOther" : "MTA20.SceneBuilder.Step.PaintingOne", { n: this.count, model: this.model }));
+        const { images, cost } = await generateImages({ model: this.model, prompt: this.prompt, n: this.count, aspect: FPL.aspectFor(plan), reference, signal: P.signal });
+        if (!images.length) throw new AiError(t("MTA20.SceneBuilder.Error.NoPictures"));
+        // Each painting: the drift check on the art itself, then the plan's walls, doors and windows drawn over it (no AI).
+        P.set(t("MTA20.FloorPlan.Step.Overlay"));
+        const start = this.results.length;
+        for (const [i, im] of images.entries()) {
+          const drift = await FPL.driftOf(plan, im.src).catch(err => { console.warn("mta20 | drift check", err); return null; });
+          const over = await FPL.overlayPlan(plan, im.src).catch(err => { console.warn("mta20 | wall overlay", err); return null; });
+          this.results.push({ ...im, src: over?.src ?? im.src, painted: im.src, drift, index: start + i, label: this.description, plan });
+        }
+        const total = cost != null && planCost != null ? cost + planCost : null;
+        this.costLine = [t("MTA20.SceneBuilder.Cost.Images", { cost: money(cost) }), t("MTA20.FloorPlan.CostPlan", { cost: usageText(res) || money(planCost) }),
+          ...(total != null ? [t("MTA20.SceneBuilder.Cost.Total", { cost: money(total) })] : []), t("MTA20.SceneBuilder.Cost.Seconds", { n: P.elapsed })].join(" · ");
+      } else {
       if (this.useAi) {
         const key = this.walls && this.wallKey ? this.wallColor : null;
         const sizeRule = minMapRule();
@@ -658,6 +700,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
         ...(this.useAi ? [t("MTA20.SceneBuilder.Cost.Prompt", { cost: promptUsage || money(promptCost) })] : []),
         ...(total != null ? [t("MTA20.SceneBuilder.Cost.Total", { cost: money(total) })] : []),
         t("MTA20.SceneBuilder.Cost.Seconds", { n: P.elapsed })].join(" · ");
+      }
     } catch (err) {
       console.error("mta20 | scene builder", err);
       this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.GenerationFailed", { error: err.message });
@@ -712,6 +755,7 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
   async #buildFrom(r) {
     const cfg = aiConfig();
     if (!aiReady()) { this.error = t("MTA20.SceneBuilder.Error.NeedsAi"); return this.render(); }
+    if (r.plan) return this.#buildFromPlan(r);
     this.busy = true; this.error = ""; this.built = null;
     const P = this.progress;
     P.start(t("MTA20.SceneBuilder.Step.SavingMap"));
@@ -802,6 +846,49 @@ export class SceneBuilder extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     } catch (err) {
       console.error("mta20 | scene builder", err);
+      this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.BuildFailed", { error: err.message });
+    }
+    P.stop();
+    this.busy = false;
+    this.render();
+  }
+
+  /**
+   * A map painted over a floor plan: the walls, doors, windows, lights and zones come from the plan (no reading of the
+   * picture); the drift check measures how many of the plan's walls the painting kept and warns when it strayed.
+   */
+  async #buildFromPlan(r) {
+    this.busy = true; this.error = ""; this.built = null;
+    const P = this.progress;
+    P.start(t("MTA20.SceneBuilder.Step.SavingMap"));
+    await this.render();
+    try {
+      const FPL = await import("./floor-plan.mjs"), FP = await import("../rules/floorplan.mjs");
+      const path = await this.#store(r);
+      const label = r.label || this.description || t("MTA20.SceneBuilder.DefaultSceneName");
+      P.set(t("MTA20.FloorPlan.Step.Drift"));
+      // The drift check ran on the painting before the walls were drawn over it (so a warning means the art strayed).
+      const drift = r.drift ?? await FPL.driftOf(r.plan, r.painted ?? path).catch(err => { console.warn("mta20 | drift check", err); return null; });
+      P.set(t("MTA20.SceneBuilder.Step.Creating"));
+      const scene = await FPL.buildPlanScene(r.plan, { name: String(this.options.sceneName || label).slice(0, 60), description: this.description, background: path,
+        walls: this.walls, zones: this.zones, mood: this.mood && imagesReady(), signal: P.signal, builder: { prompt: this.prompt, model: this.model, drift: drift?.ratio ?? null } });
+      try { const { pickAmbience } = await import("./ambience.mjs"); P.set(t("MTA20.SceneBuilder.Step.Ambience")); await pickAmbience(scene, { on: true }); }
+      catch (err) { console.warn("mta20 | ambience", err); }
+      try { const H = await import("./handouts.mjs"); if (H.autoHandouts()) { P.set(t("MTA20.SceneBuilder.Step.Handout")); await H.handoutForScene(scene, { signal: P.signal }); } }
+      catch (err) { if (err?.kind === "cancelled") throw err; console.warn("mta20 | scene handout", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.NoHandout", { error: err.message })); }
+      const pct = drift?.ratio != null ? Math.round(drift.ratio * 100) : null;
+      if (drift?.drifted) ui.notifications.warn(t("MTA20.FloorPlan.Drifted", { name: scene.name, pct }));
+      const adj = FP.adjacency(r.plan), segs = this.walls ? FP.planSegments(r.plan) : [];
+      this.built = { sceneId: scene.id, name: scene.name, zones: this.zones ? r.plan.rooms.map((x, i) => ({ name: x.name, notes: x.notes || x.type, adjacent: adj[i] })) : [],
+        lights: scene.lights.size, darkness: scene.environment?.darknessLevel ?? 0, mood: scene.getFlag("mta20", "mood")?.src ?? null,
+        walls: segs.filter(x => x.kind !== "door").length || null, doors: segs.filter(x => x.kind === "door").length, wallMode: t("MTA20.FloorPlan.WallMode"),
+        fixes: r.plan.fixes.map(f => t(`MTA20.FloorPlan.Fix.${f.key}`, f.data ?? {})), drift: pct != null ? String(pct) : null, drifted: !!drift?.drifted, cost: t("MTA20.FloorPlan.NoMoreCost") };
+      if (typeof this.options.onBuilt === "function") {
+        P.set(t("MTA20.SceneBuilder.Step.Linking"));
+        try { await this.options.onBuilt(scene); } catch (err) { console.error("mta20 | onBuilt", err); ui.notifications.warn(t("MTA20.SceneBuilder.Notify.LinkFailed", { error: err.message })); }
+      }
+    } catch (err) {
+      console.error("mta20 | scene builder (plan)", err);
       this.error = err instanceof AiError ? err.message : t("MTA20.SceneBuilder.Error.BuildFailed", { error: err.message });
     }
     P.stop();

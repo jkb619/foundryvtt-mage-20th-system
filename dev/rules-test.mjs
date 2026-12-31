@@ -2233,3 +2233,88 @@ test("Run with the AI Game Master: a long adventure is read in parts that fit th
   assert.deepEqual(R.chunks("", 100), []);
   for (const k of ["Menu", "BibleName", "Offer", "OfferButton", "Ready", "Drafted"]) assert.ok(EN.MTA20.RunAdventure[k], k);
 });
+
+test("Floor plans: overlaps trimmed, a misplaced door moved, every room reachable, a way in; walls meet exactly (no leaks)", async () => {
+  const F = await import("../module/rules/floorplan.mjs");
+  const raw = { width_cells: 12, height_cells: 8, kind: "interior", time_of_day: "dusk",
+    rooms: [{ name: "Hall", rects: [{ x: 0, y: 0, w: 6, h: 8 }] }, { name: "Study", rects: [{ x: 4, y: 0, w: 4, h: 4 }] }, { name: "Vault", rects: [{ x: 8, y: 4, w: 4, h: 4 }] }, { name: "Kitchen", rects: [{ x: 6, y: 4, w: 2, h: 4 }] }],
+    doors: [{ a: "Hall", b: "Study", x: 5, y: 1 }, { a: "Study", b: "Vault", x: 7, y: 3, kind: "secret" }], windows: [{ room: "Hall", x: 0, y: 4 }, { room: "Vault", x: 99, y: 99 }],
+    lights: [{ room: "Hall", type: "fireplace", x: 40, y: 40 }] };
+  const p = F.normalizePlan(raw);
+  const keys = p.fixes.map(f => f.key);
+  assert.ok(keys.includes("Overlap") && keys.includes("DoorMoved") && keys.includes("WayIn") && keys.includes("Unreachable"), keys.join(","));
+  // No two rooms share a cell; every room is reachable from outside through doors.
+  const all = p.rooms.flatMap(r => [...r.cells]); assert.equal(new Set(all).size, all.length);
+  const reached = new Set([-1]); let grew = true;
+  while (grew) { grew = false; for (const d of p.doors) for (const [x, y] of [[d.a, d.b], [d.b, d.a]]) if (reached.has(x) && !reached.has(y)) { reached.add(y); grew = true; } }
+  assert.equal(reached.size, p.rooms.length + 1, "every room reachable");
+  // Doors sit between the rooms they join; windows on outside walls; lights inside their rooms.
+  for (const d of p.doors) { const [a, b] = F.edgeCells(d.edge).map(c => p.rooms.findIndex(r => r.cells.has(c.join(",")))); assert.deepEqual([a, b].sort(), [d.a, d.b].sort()); }
+  for (const w of p.windows) assert.ok(F.edgeCells(w.edge).some(c => p.rooms.findIndex(r => r.cells.has(c.join(","))) === -1));
+  for (const l of p.lights) assert.ok(p.rooms[l.room].cells.has(`${l.x},${l.y}`));
+  // The walls: every room sealed (flood fill stays inside); take one wall edge away and it leaks.
+  const segs = F.planSegments(p), blocked = new Set(segs.flatMap(s => F.edgesOfSegment(...s.c)));
+  assert.deepEqual(F.leaks(p, blocked), []);
+  const ends = new Map(); for (const s of segs) for (const k of [`${s.c[0]},${s.c[1]}`, `${s.c[2]},${s.c[3]}`]) ends.set(k, (ends.get(k) ?? 0) + 1);
+  assert.ok([...ends.values()].every(n => n >= 2), "every wall end meets another");
+  const one = [...blocked][0]; blocked.delete(one); assert.ok(F.leaks(p, blocked).length > 0);
+  assert.equal(segs.filter(s => s.kind === "window").length, p.windows.length);
+  assert.equal(segs.filter(s => s.kind === "door").length, p.doors.length);
+  // Outdoors and the Umbra: zones, no walls.
+  assert.deepEqual(F.planSegments(F.normalizePlan({ ...raw, kind: "umbra" })), []);
+  // Rooms as rectangles cover their cells exactly.
+  for (const r of p.rooms) assert.equal(F.roomRects(r.cells).reduce((a, q) => a + q.w * q.h, 0), r.cells.size);
+});
+
+test("Floor plans outdoors and in the Umbra: zones cover the map, a listed fence stands, a walled-off zone gets an opening; openings indoors", async () => {
+  const F = await import("../module/rules/floorplan.mjs");
+  const p = F.normalizePlan({ width_cells: 10, height_cells: 6, kind: "exterior", rooms: [{ name: "Lawn", rects: [{ x: 0, y: 0, w: 5, h: 6 }] }, { name: "Pond", rects: [{ x: 5, y: 0, w: 3, h: 3 }] }, { name: "Shed yard", rects: [{ x: 8, y: 0, w: 2, h: 6 }] }],
+    walls: [{ x1: 8, y1: 0, x2: 8, y2: 6 }] });
+  assert.ok(F.covers(p), "every square in exactly one zone");
+  assert.ok(p.fixes.some(f => f.key === "Filled") && p.fixes.some(f => f.key === "Opening"), p.fixes.map(f => f.key).join());
+  assert.equal(p.rooms.find(r => r.name === "Shed yard").cells.size, 12, "the fill doesn't cross the fence");
+  assert.equal(p.walls.length, 5, "the fence stands, with one gap");
+  const adj = F.adjacency(p), reached = new Set([0]); let grew = true;
+  while (grew) { grew = false; adj.forEach((list, i) => { if (reached.has(i)) for (const n of list) { const j = p.rooms.findIndex(r => r.name === n); if (!reached.has(j)) { reached.add(j); grew = true; } } }); }
+  assert.equal(reached.size, p.rooms.length, "every zone reachable");
+  assert.ok(F.planSegments(p).every(s => s.kind === "wall"), "outdoors: only the listed walls");
+  // Indoors: an opening joins two rooms with no wall at all, and each still seals against everything else.
+  const ip = F.normalizePlan({ width_cells: 8, height_cells: 6, rooms: [{ name: "A", rects: [{ x: 1, y: 1, w: 3, h: 4 }] }, { name: "B", rects: [{ x: 4, y: 1, w: 3, h: 4 }] }],
+    doors: [{ a: "A", b: "outside", x: 1, y: 2 }, { a: "A", b: "B", x: 3, y: 2, kind: "opening" }] });
+  const segs = F.planSegments(ip);
+  assert.equal(segs.filter(s => s.kind === "door").length, 1, "the opening is no door");
+  assert.deepEqual(F.leaks(ip, new Set(segs.flatMap(s => F.edgesOfSegment(...s.c)))), []);
+  assert.deepEqual(F.adjacency(ip), [["B"], ["A"]]);
+});
+
+test("Floor plans: the drift check finds the walls a painting kept, and none in a blank one", async () => {
+  const F = await import("../module/rules/floorplan.mjs");
+  const p = F.normalizePlan({ width_cells: 10, height_cells: 8, rooms: [{ name: "A", rects: [{ x: 1, y: 1, w: 4, h: 6 }] }, { name: "B", rects: [{ x: 5, y: 1, w: 4, h: 6 }] }], doors: [{ a: "A", b: "outside", x: 1, y: 3 }, { a: "A", b: "B", x: 4, y: 3 }] });
+  const cell = 24, W = (p.cols + 2) * cell, H = (p.rows + 2) * cell, gray = new Uint8Array(W * H).fill(130);
+  // Draw the plan's walls dark, 4 pixels thick, as a painting that kept them would.
+  for (const s of F.planSegments(p)) { if (s.kind !== "wall") continue; const [x1, y1, x2, y2] = s.c.map(v => (v + 1) * cell);
+    for (let y = Math.min(y1, y2) - 2; y <= Math.max(y1, y2) + 2; y++) for (let x = Math.min(x1, x2) - 2; x <= Math.max(x1, x2) + 2; x++) if (x >= 0 && y >= 0 && x < W && y < H) gray[y * W + x] = 25; }
+  const good = F.wallAgreement(p, gray, W, H);
+  assert.ok(good.checked > 10 && good.ratio > 0.9, JSON.stringify(good));
+  const blank = F.wallAgreement(p, new Uint8Array(W * H).fill(130), W, H);
+  assert.equal(blank.ratio, 0);
+  assert.ok(blank.ratio < F.DRIFT_WARN && good.ratio >= F.DRIFT_WARN);
+  assert.equal(F.wallAgreement(F.normalizePlan({ ...p, kind: "umbra", rooms: [{ name: "A", rects: [{ x: 0, y: 0, w: 10, h: 8 }] }] }), gray, W, H).ratio, null, "nothing to check without walls");
+});
+
+test("Floor plans: a building's plan is trimmed to its rooms (no wide border), still sealed; the overlay's wall tone falls back to near-black", async () => {
+  const F = await import("../module/rules/floorplan.mjs");
+  const p = F.normalizePlan({ width_cells: 16, height_cells: 16, rooms: [{ name: "A", rects: [{ x: 3, y: 2, w: 4, h: 4 }] }, { name: "B", rects: [{ x: 7, y: 2, w: 3, h: 4 }] }],
+    doors: [{ a: "A", b: "outside", x: 3, y: 3 }, { a: "A", b: "B", x: 6, y: 3 }], windows: [{ room: "B", x: 9, y: 3 }], lights: [{ room: "A", type: "lamp", x: 4, y: 4 }] });
+  const { plan: t, dx, dy } = F.trimPlan(p);
+  assert.deepEqual([dx, dy, t.cols, t.rows], [3, 2, 7, 4]);
+  const xy = t.rooms.flatMap(r => [...r.cells].map(c => c.split(",").map(Number)));
+  assert.equal(Math.min(...xy.map(q => q[0])), 0); assert.equal(Math.max(...xy.map(q => q[0])), t.cols - 1);
+  assert.equal(t.doors.length, p.doors.length); assert.equal(t.windows.length, 1); assert.ok(t.rooms[t.lights[0].room].cells.has(`${t.lights[0].x},${t.lights[0].y}`));
+  assert.deepEqual(F.leaks(t, new Set(F.planSegments(t).flatMap(s => F.edgesOfSegment(...s.c)))), []);
+  const outdoor = F.normalizePlan({ width_cells: 10, height_cells: 6, kind: "exterior", rooms: [{ name: "A", rects: [{ x: 2, y: 2, w: 2, h: 2 }] }] });
+  assert.equal(F.trimPlan(outdoor).plan, outdoor, "outdoors the zones cover the map: nothing is cut");
+  assert.deepEqual(F.wallTone([[220, 215, 200], [240, 240, 240]]), F.WALL_FALLBACK, "a light painting: near-black walls");
+  assert.deepEqual(F.wallTone([[30, 25, 20], [200, 200, 200], [36, 31, 26], [180, 170, 160]]), [30, 25, 20], "the darkest tenth of the painting's wall tones");
+  assert.deepEqual(F.wallTone([]), F.WALL_FALLBACK);
+});

@@ -39,6 +39,8 @@
     {{#if built.closeUp}}<p class="mta-warn"><i class="fa-solid fa-magnifying-glass-minus"></i> {{#if built.closeUp.small}}{{localize "MTA20.SceneBuilder.Built.CloseUpSmall" est=built.closeUp.est across=built.closeUp.across squares=built.closeUp.squares planned=built.closeUp.planned}}{{else}}{{localize "MTA20.SceneBuilder.Built.CloseUp" est=built.closeUp.est planned=built.closeUp.planned}}{{/if}}
       {{{built.closeUpAction}}}</p>{{/if}}
       {{#if built.walls}}<button type="button" class="mta-btn small" data-action="unwall" data-tooltip="{{localize 'MTA20.SceneBuilder.Built.RemoveWallsTip'}}"><i class="fa-solid fa-trash"></i> {{localize "MTA20.SceneBuilder.Built.RemoveWalls"}}</button>{{/if}}</p>
+    {{#if built.drift}}<p class="{{#if built.drifted}}mta-warn{{else}}mta-hint{{/if}}"><i class="fa-solid fa-ruler-combined"></i> {{#if built.drifted}}{{localize "MTA20.FloorPlan.DriftWarn" pct=built.drift}}{{else}}{{localize "MTA20.FloorPlan.DriftOk" pct=built.drift}}{{/if}}</p>{{/if}}
+    {{#if built.fixes.length}}<p class="mta-hint">{{localize "MTA20.FloorPlan.Fixed"}} {{#each built.fixes}}{{this}}{{#unless @last}} · {{/unless}}{{/each}}</p>{{/if}}
     <ul>{{#each built.zones}}<li><b>{{name}}</b>{{#if notes}}: {{notes}}{{/if}}{{#if adjacent.length}} <span class="mta-hint">{{localize "MTA20.SceneBuilder.Built.Touches" list=touches}}</span>{{/if}}</li>{{/each}}</ul>
     <p class="mta-hint">{{localize "MTA20.SceneBuilder.Built.RegionsHint"}}</p>
   </div>

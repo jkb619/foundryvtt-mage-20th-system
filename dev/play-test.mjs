@@ -35,6 +35,7 @@
  *   SMOKE_HEADLESS=1  hide the browser windows;  SMOKE_CHANNEL (default msedge)
  *   FOUNDRY_MAIN, FOUNDRY_DATA, SMOKE_WORLD, SMOKE_PORT   as for dev/release-check.mjs (only when it starts its own server)
  *   PLAYTEST_MOCK_PORT  the mock AI's port (default 30112)
+ * Key environment variables (dev/env-keys.mjs) are never used here: Full runs on the mock, Basic has no AI at all.
  */
 import { createRequire } from "node:module";
 import { spawn, execSync } from "node:child_process";
