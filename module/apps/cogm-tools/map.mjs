@@ -166,6 +166,21 @@ export const tools = {
   },
 
   /** Move the game to another existing scene (everyone's view follows). */
+  /** The story's date and time: a new chronicle (or one whose start is later than that date) starts on it, the clock counting
+   *  from there; a running one moves forward to it. */
+  async set_story_time({ date, time = "12:00" }) {
+    const C = await import("../clock.mjs");
+    const d = String(date ?? "").trim(), tm = /^\d{1,2}:\d{2}$/.test(String(time).trim()) ? String(time).trim().padStart(5, "0") : "12:00";
+    if (!/^\d{3,4}-\d{2}-\d{2}$/.test(d)) throw new Error("The date is YYYY-MM-DD.");
+    const [h, m] = tm.split(":").map(Number);
+    // A new clock, or a date before the chronicle's start (the opening scene): the chronicle starts on that date.
+    if ((game.time?.worldTime ?? 0) <= 0 || C.timeOf(`${d.padStart(10, "0")}T${tm}`) < 0) {
+      await game.settings.set("mta20", "chronicleStart", `${d.padStart(10, "0")}T00:00`);
+      await game.time.set(Math.max(60, h * 3600 + m * 60));
+    } else await C.setDate(`${d.padStart(10, "0")}T${tm}`);
+    return { date: d, time: tm, now: C.isoAt() };
+  },
+
   async change_scene({ name }) {
     const q = String(name ?? "").toLowerCase();
     const sc = game.scenes.find(x => x.name.toLowerCase() === q) ?? game.scenes.find(x => x.name.toLowerCase().includes(q));
@@ -207,6 +222,7 @@ export const checks = {
     for (const a of Array.isArray(ambush) ? ambush : []) { const doc = findToken(a.token); if (doc.actor?.hasPlayerOwner) throw new Error(`${doc.name} is a player's character: players pick their own initiative.`); if (!ambushPool(doc.actor, a)) throw new Error(`"${a.attribute} + ${a.ability}" isn't a pair of ${doc.name}'s traits.`); } return tokens.length ? t("MTA20.CoGM.Title.StartCombat", { list: tokens.join(", ") }) : t("MTA20.CoGM.Title.StartCombatAll"); },
   next_turn: () => { if (!game.combat?.started && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.NextTurn"); },
   end_combat: () => { if (!game.combat && !fightDrafted()) throw new Error("No fight is running."); return t("MTA20.CoGM.Title.EndFight"); },
+  set_story_time: ({ date, time }) => { if (!/^\d{3,4}-\d{2}-\d{2}$/.test(String(date ?? "").trim())) throw new Error("The date is YYYY-MM-DD."); return t("MTA20.CoGM.Title.SetStoryTime", { date, time: time ?? "" }); },
   change_scene: ({ name }) => { const q = String(name ?? "").toLowerCase(); const sc = game.scenes.find(x => x.name.toLowerCase().includes(q)); if (!sc) throw new Error(`No scene called "${name}".`); return t("MTA20.CoGM.Title.ChangeScene", { name: sc.name }); },
 };
 /** A fight that is itself still a waiting draft counts as running, for the steps drafted after it. */

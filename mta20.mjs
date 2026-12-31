@@ -266,6 +266,8 @@ Hooks.once("init", () => {
       const c = game.items.find(i => i.type === "chantry" && (!nameOrId || i.id === nameOrId || i.name === nameOrId));
       return c ? c.sheet.render(true) : game.user.isGM ? createChantry() : ui.notifications.info(t("MTA20.Chantry.NoneYet"));
     },
+    /** Remove imported: take out of the world what came from a module's (or system's) compendiums (Storyteller). */
+    removeImported: async (sourceId = "") => (await import("./module/apps/remove-imported.mjs")).openRemoveImported(sourceId),
     /** Run a Journal folder (by name or id) with the AI Game Master: it becomes the adventure in progress, with a story bible. */
     runAdventure: async (nameOrId = "") => {
       const f = game.folders.find(x => x.type === "JournalEntry" && (x.id === nameOrId || x.name === nameOrId));

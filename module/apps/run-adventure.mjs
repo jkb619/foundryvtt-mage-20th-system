@@ -130,7 +130,7 @@ export async function runWithAiGm(folder, { confirm = true, signal = null } = {}
   if (bible) {
     await markRunning(folder);
     if (bible.getFlag("mta20", "bibleFor") !== folder.id) await bible.setFlag("mta20", "bibleFor", folder.id);
-    ui.notifications.info(t("MTA20.RunAdventure.Ready", { name: folder.name }));
+    if (confirm) await afterRun(folder, bible, false);
     return { folder, bible, drafted: false };
   }
   if (!adventureText(folder)) { ui.notifications.warn(t("MTA20.RunAdventure.Error.NoText", { name: folder.name })); return null; }
@@ -148,9 +148,20 @@ export async function runWithAiGm(folder, { confirm = true, signal = null } = {}
   bible = await JournalEntry.implementation.create({ name: t("MTA20.RunAdventure.BibleName", { name: folder.name }), folder: folder.id,
     ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: { mta20: { storyBible: true, bibleFor: folder.id } }, pages: biblePages(folder, data) });
   await markRunning(folder);
-  ui.notifications.info(t("MTA20.RunAdventure.Drafted", { name: folder.name }));
-  if (confirm) bible.sheet.render(true);
+  if (confirm) { bible.sheet.render(true); await afterRun(folder, bible, true); }
   return { folder, bible, drafted: true };
+}
+
+/**
+ * Show that it worked: a notification, a line in chat for the Storyteller naming the adventure with a link to its story
+ * bible, and the AI Storyteller window (which says Continue with it).
+ */
+export async function afterRun(folder, bible, drafted) {
+  ui.notifications.info(t(drafted ? "MTA20.RunAdventure.Drafted" : "MTA20.RunAdventure.Ready", { name: folder.name }));
+  await ChatMessage.implementation.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: t("MTA20.RunAdventure.Speaker") },
+    flags: { mta20: { runConfirm: folder.id } },
+    content: `<div class="mta20 mta-run-offer"><p><i class="fa-solid fa-circle-check"></i> ${t("MTA20.RunAdventure.Confirm", { name: `<b>${esc(folder.name)}</b>`, bible: `@UUID[JournalEntry.${bible.id}]{${esc(bible.name)}}` })}</p></div>` });
+  try { await game.mta20?.aiStoryteller?.(); } catch (err) { console.warn("mta20 | AI Storyteller window", err); }
 }
 
 /* ---------------- the menu and the offer ---------------- */
@@ -161,9 +172,10 @@ export function registerRunAdventure() {
     const folderOf = header => fromUuidSync(header.closest(".directory-item")?.dataset.uuid);
     options.push({ label: t("MTA20.RunAdventure.Menu"), icon: "fa-solid fa-hat-wizard", classes: "mta-ai",
       visible: h => { const f = folderOf(h); return game.user.isGM && f?.type === "JournalEntry" && !f.pack && aiOk() && advFlag(f)?.status !== "played" && currentAdventure()?.id !== f.id; },
-      onClick: (ev, h) => runWithAiGm(folderOf(h)) });
+      onClick: (ev, h) => runWithAiGm(folderOf(h)).catch(err => { console.error("mta20 | run with the AI Game Master", err); ui.notifications.error(t("MTA20.RunAdventure.Error.Failed", { message: err.message })); }) });
   });
-  // After a module's Adventure is imported: offer it in chat (to the Storyteller only).
+  // After a module's Adventure is imported: offer it in chat (to the Storyteller only). One folder: the message names the
+  // adventure, so the button just says Run with the AI Game Master; several: each button names its folder.
   Hooks.on("importAdventure", async (adventure, formData, created) => {
     if (!game.user.isGM || !aiOk()) return;
     const made = (created?.Folder ?? []).filter(f => f.type === "JournalEntry");
@@ -173,13 +185,34 @@ export function registerRunAdventure() {
     if (!pick.length) return;
     await ChatMessage.implementation.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: t("MTA20.RunAdventure.Speaker") },
       flags: { mta20: { runAdventure: pick.map(f => f.id) } },
-      content: `<div class="mta20 mta-run-offer"><p>${esc(t("MTA20.RunAdventure.Offer", { name: adventure.name }))}</p>${pick.map(f => `<button type="button" class="mta-btn mta-ai" data-run-adventure="${f.id}"><i class="fa-solid fa-hat-wizard"></i> ${esc(t("MTA20.RunAdventure.OfferButton", { name: f.name }))}</button>`).join("")}</div>` });
+      content: `<div class="mta20 mta-run-offer"><p>${esc(t("MTA20.RunAdventure.Offer", { name: adventure.name }))}</p>${pick.map(f => `<button type="button" class="mta-btn mta-ai" data-run-adventure="${f.id}"><i class="fa-solid fa-hat-wizard"></i> <span>${esc(pick.length > 1 ? t("MTA20.RunAdventure.OfferButton", { name: f.name }) : t("MTA20.RunAdventure.Menu"))}</span></button>`).join("")}</div>` });
   });
+  // The offer's buttons: busy while it runs, done afterwards (kept on the message, so a reload shows it), errors shown.
   Hooks.on("renderChatMessageHTML", (message, html) => {
     if (!message.getFlag("mta20", "runAdventure")) return;
+    const done = message.getFlag("mta20", "runAdventureDone") ?? [];
     html.querySelectorAll("[data-run-adventure]").forEach(b => {
       if (!game.user.isGM || !aiOk()) { b.hidden = true; return; }
-      b.addEventListener("click", ev => { ev.preventDefault(); const f = game.folders.get(b.dataset.runAdventure); if (f) runWithAiGm(f); });
+      const id = b.dataset.runAdventure, label = b.innerHTML;
+      const show = (icon, text, disabled) => { b.disabled = disabled; b.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${esc(text)}</span>`; };
+      if (done.includes(id) && advFlag(game.folders.get(id))?.status === "running") show("fa-circle-check", t("MTA20.RunAdventure.Running"), true);
+      b.addEventListener("click", async ev => {
+        ev.preventDefault();
+        if (b.disabled) return;
+        const f = game.folders.get(id);
+        if (!f) return ui.notifications.warn(t("MTA20.RunAdventure.Error.FolderGone"));
+        show("fa-spinner fa-spin", t("MTA20.RunAdventure.Working"), true);
+        try {
+          const r = await runWithAiGm(f);
+          if (!r) { b.disabled = false; b.innerHTML = label; return; }
+          show("fa-circle-check", t("MTA20.RunAdventure.Running"), true);
+          await message.setFlag("mta20", "runAdventureDone", [...new Set([...(message.getFlag("mta20", "runAdventureDone") ?? []), id])]);
+        } catch (err) {
+          console.error("mta20 | run with the AI Game Master", err);
+          ui.notifications.error(t("MTA20.RunAdventure.Error.Failed", { message: err.message }));
+          b.disabled = false; b.innerHTML = label;
+        }
+      });
     });
   });
 }

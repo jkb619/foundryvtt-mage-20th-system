@@ -74,7 +74,8 @@ export class AiSessionApp extends ApplicationV2 {
     position: { width: 620, height: "auto" },
     actions: {
       fix: AiSessionApp.#onFix, startGame: AiSessionApp.#onStartGame, startPlaying: AiSessionApp.#onStartPlaying,
-      makeAdventure: AiSessionApp.#onMakeAdventure, followUp: AiSessionApp.#onFollowUp, openCogm: () => game.mta20.cogm()
+      makeAdventure: AiSessionApp.#onMakeAdventure, followUp: AiSessionApp.#onFollowUp, openCogm: () => game.mta20.cogm(),
+      playPregens: AiSessionApp.#onPlayPregens, makeOwn: AiSessionApp.#onMakeOwn
     }
   };
   /** "setup" → "waiting" (Start game pressed) → "playing" (Start playing pressed). Kept while the window is open. */
@@ -112,6 +113,16 @@ export class AiSessionApp extends ApplicationV2 {
       : `<p>${esc(t(adv.last ? "MTA20.AiSession.Adventure.NoneOpen" : "MTA20.AiSession.Adventure.None"))}</p>
         <p class="mta-ai-session-advbtns">${adv.last && ready ? `<button type="button" class="mta-btn mta-ai" data-action="followUp" ${!this.busy ? "" : "disabled"}><i class="fa-solid fa-forward"></i> ${esc(t("MTA20.AiSession.Adventure.FollowUp", { name: adv.last.name }))}</button>` : ""}
         ${ready ? `<button type="button" class="mta-btn mta-ai" data-action="makeAdventure" ${!this.busy ? "" : "disabled"}><i class="fa-solid fa-wand-magic-sparkles"></i> ${esc(t("MTA20.AiSession.Adventure.Make"))}</button>` : ""}</p>`;
+    // Characters: when someone still needs one, the AI Game Master asks: the adventure's pregens, or make your own.
+    const needChars = this.phase === "setup" && adv.current && (this.solo ? !game.actors.get(S("cogmSolo", "")) : game.users.some(u => !u.isGM && !u.character));
+    let charsBlock = "";
+    if (needChars) {
+      if (!this._pregens || Date.now() - this._pregensAt > 30000) { this._pregens = await (await import("./pregens.mjs")).adventurePregens().catch(() => []); this._pregensAt = Date.now(); }
+      const list = this._pregens;
+      charsBlock = `<h3>${esc(t("MTA20.AiSession.Chars.Title"))}</h3><p>${esc(list.length ? t("MTA20.AiSession.Chars.Ask", { list: list.map(p => p.name).join(", ") }) : t("MTA20.AiSession.Chars.None"))}</p>
+        <p class="mta-ai-session-advbtns" data-chars>${list.length ? `<button type="button" class="mta-btn" data-action="playPregens"><i class="fa-solid fa-users"></i> ${esc(t("MTA20.AiSession.Chars.Pregens"))}</button>` : ""}
+        <button type="button" class="mta-btn" data-action="makeOwn"><i class="fa-solid fa-user-pen"></i> ${esc(t("MTA20.AiSession.Chars.Own"))}</button></p>`;
+    }
     const everyone = game.users.filter(u => !u.isGM);
     const who = `<ul class="mta-ai-session-who" data-who>${everyone.length ? everyone.map(u => `<li class="${u.active ? "here" : "away"}"><i class="fa-solid ${u.active ? "fa-circle" : "fa-circle-dot"}" aria-hidden="true"></i>
         <b>${esc(u.name)}</b> ${u.character ? `— ${esc(u.character.name)}` : `<em>${esc(t("MTA20.AiSession.NoCharacter"))}</em>`} <small>${esc(t(u.active ? "MTA20.AiSession.Joined" : "MTA20.AiSession.NotYet"))}</small></li>`).join("")
@@ -124,7 +135,7 @@ export class AiSessionApp extends ApplicationV2 {
       <p class="mta-hint">${esc(t(drafts ? "MTA20.AiSession.DraftsOn" : "MTA20.AiSession.DraftsOff"))}</p>
       ${voiceOk ? `<label class="mta-check" data-tooltip="${esc(t("MTA20.AiSession.ReadAloudHint"))}"><input type="checkbox" data-read-aloud ${S("aiVoiceAuto", false) ? "checked" : ""}/> <span>${esc(t("MTA20.AiSession.ReadAloud"))}</span></label>
         ${S("aiVoiceAuto", false) ? `<p class="mta-warn"><i class="fa-solid fa-coins"></i> ${esc(t("MTA20.AiSession.ReadAloudOn"))}</p>` : ""}` : ""}
-      <h3>${esc(t("MTA20.AiSession.Adventure.Title"))}</h3>${advLine}
+      <h3>${esc(t("MTA20.AiSession.Adventure.Title"))}</h3>${advLine}${charsBlock}
       <h3>${esc(t("MTA20.AiSession.Who"))}</h3>${who}${soloBlock}
       ${phaseNote}${this.busy ? `<p class="mta-hint"><i class="fa-solid fa-spinner fa-spin"></i> ${esc(this.busy)}</p>` : ""}${this.error ? `<p class="mta-warn">${esc(this.error)}</p>` : ""}
       <footer class="mta-ai-session-footer">
@@ -189,6 +200,50 @@ export class AiSessionApp extends ApplicationV2 {
       this.phase = "playing";
     } catch (err) { this.error = err.message ?? String(err); }
     finally { this.busy = ""; this.render(); }
+  }
+
+  /** Play the pregens: the Storyteller confirms the list, then each player without a character gets one (or the solo game). */
+  static async #onPlayPregens() {
+    const P = await import("./pregens.mjs");
+    const chosen = await P.confirmPregens({ found: this._pregens ?? undefined });
+    if (!chosen?.length) return;
+    const D = foundry.applications.api.DialogV2;
+    try {
+      if (this.solo) {
+        const pick = chosen.length > 1 ? await D.prompt({ window: { title: t("MTA20.AiSession.Chars.PickTitle") }, rejectClose: false,
+          content: `<label>${esc(t("MTA20.AiSession.SoloCharacter"))} <select name="pick">${chosen.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("")}</select></label>`,
+          ok: { callback: (ev, btn) => chosen[Number(btn.form.elements.pick.value)] } }) : chosen[0];
+        if (!pick) return;
+        const [actor] = await P.importPregens([pick]);
+        if (actor) await game.settings.set("mta20", "cogmSolo", actor.id);
+      } else {
+        const players = game.users.filter(u => !u.isGM && !u.character).sort((a, b) => Number(b.active) - Number(a.active));
+        const rows = players.map((u, i) => `<label class="mta-form-row">${esc(u.name)}${u.active ? "" : ` <em class="mta-hint">(${esc(t("MTA20.AiSession.NotYet"))})</em>`}
+          <select name="u-${u.id}"><option value="">—</option>${chosen.map((c, j) => `<option value="${j}" ${j === i ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`).join("");
+        const picks = await D.prompt({ window: { title: t("MTA20.AiSession.Chars.AssignTitle") }, rejectClose: false, content: `<p>${esc(t("MTA20.AiSession.Chars.AssignIntro"))}</p>${rows}`,
+          ok: { callback: (ev, btn) => players.map(u => [u, btn.form.elements[`u-${u.id}`].value]).filter(([, v]) => v !== "") } });
+        if (!picks?.length) return;
+        for (const [u, v] of picks) {
+          const [actor] = await P.importPregens([chosen[Number(v)]]);
+          if (!actor) continue;
+          await P.assignPregen(actor, u);
+          await ChatMessage.implementation.create({ speaker: { alias: t("MTA20.AiSession.Speaker") }, whisper: [u.id, ...game.users.filter(x => x.isGM).map(x => x.id)],
+            content: `<div class="mta-card mta-ai-session-card"><p>${esc(t("MTA20.AiSession.Chars.YouPlay", { name: actor.name }))}</p></div>`, flags: { mta20: { kind: "aiSessionCharacter" } } });
+        }
+      }
+    } catch (err) { console.error("mta20 | pregens", err); ui.notifications.error(err.message); }
+    this._pregens = null; this.render();
+  }
+
+  /** Make your own: each player without a character gets a button to open the Character Builder (solo: it opens here). */
+  static async #onMakeOwn() {
+    const { CharacterBuilder } = await import("./builder.mjs");
+    if (this.solo) return new CharacterBuilder({ spec: { kind: "mage" }, onCreated: a => game.settings.set("mta20", "cogmSolo", a.id).then(() => this.render()) }).render(true);
+    const players = game.users.filter(u => !u.isGM && !u.character);
+    for (const u of players) await ChatMessage.implementation.create({ speaker: { alias: t("MTA20.AiSession.Speaker") }, whisper: [u.id, ...game.users.filter(x => x.isGM).map(x => x.id)],
+      content: `<div class="mta-card mta-ai-session-card"><p>${esc(t("MTA20.AiSession.Chars.MakeCard"))}</p><button type="button" class="mta-btn" data-open-builder="${u.id}"><i class="fa-solid fa-user-pen"></i> ${esc(t("MTA20.AiSession.Chars.OpenBuilder"))}</button></div>`,
+      flags: { mta20: { kind: "makeCharacter" } } });
+    ui.notifications.info(t("MTA20.AiSession.Chars.Sent", { n: players.length }));
   }
 
   static async #onMakeAdventure() { return this.#adventure(); }
@@ -327,4 +382,16 @@ export function registerAiSession() {
   Hooks.on("updateUser", refresh);
   Hooks.on("mta20CogmAdventure", refresh);
   Hooks.on("createFolder", refresh);
+  // "Make your own": the player's button opens the Character Builder; what they make becomes their character.
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (message.getFlag("mta20", "kind") !== "makeCharacter") return;
+    html.querySelectorAll("[data-open-builder]").forEach(b => {
+      if (b.dataset.openBuilder !== game.user.id && !game.user.isGM) { b.hidden = true; return; }
+      b.addEventListener("click", async () => {
+        if (!game.user.isGM && !game.user.can("ACTOR_CREATE")) return ui.notifications.warn(t("MTA20.AiSession.Chars.NoCreate"));
+        const { CharacterBuilder } = await import("./builder.mjs");
+        new CharacterBuilder({ spec: { kind: "mage" } }).render(true);
+      });
+    });
+  });
 }

@@ -36,6 +36,7 @@ const SECTIONS = [
     tool("CombatSounds", { icon: "fa-gun", run: menu("combatSoundMenu") }),
     tool("Syrinscape", { icon: "fa-music", run: menu("syrinscapeMenu") }),
     tool("SystemSettings", { icon: "fa-sliders", run: () => game.settings.sheet.render(true) }),
+    tool("RemoveImported", { icon: "fa-broom", run: () => import("./remove-imported.mjs").then(m => m.openRemoveImported()) }),
     tool("AiCosts", { icon: "fa-coins", noMark: true, run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),
   section("MTA20.StHub.Section.RunScene", { icon: "fa-masks-theater", tools: [
@@ -106,7 +107,7 @@ export class StorytellerHub extends ApplicationV2 {
     id: "mta20-st-hub", classes: ["mta20", "mta-st-hub"],
     window: { title: "MTA20.StHub.Title", icon: "fa-solid fa-chess-king", resizable: true },
     position: { width: 640, height: "auto" },
-    actions: { tool: StorytellerHub.#onTool, step: (event, el) => runStep(el.dataset.step), stepHelp: (event, el) => openHelp(el.dataset.page) }
+    actions: { tool: StorytellerHub.#onTool, step: (event, el) => runStep(el.dataset.step, el.dataset.which ?? ""), stepHelp: (event, el) => openHelp(el.dataset.page) }
   };
 
   /** "What can I do here?": a search over every feature, each result opening its window. */
@@ -122,11 +123,12 @@ export class StorytellerHub extends ApplicationV2 {
     const done = steps.filter(s => s.done).length;
     const open = this._stepsOpen ?? done < steps.length;
     return `<details class="mta-hub-steps" data-first-steps ${open ? "open" : ""}><summary><i class="fa-solid fa-list-check"></i> ${t("MTA20.Help.Hub.StepsTitle", { done, n: steps.length })}</summary>
-      <ul>${steps.map(s => `<li data-step="${s.id}" class="${s.done ? "done" : ""}">
+      <ul>${steps.map(s => `<li data-step="${s.id}" class="${s.done ? "done" : ""}${s.aiGm ? " ai-gm mta-ai" : ""}">
         <input type="checkbox" data-step-tick="${s.id}" ${s.done ? "checked" : ""} ${s.auto ? "disabled" : ""} aria-label="${esc(s.label)}"
-          data-tooltip="${esc(t(s.auto ? "MTA20.Help.Hub.StepAuto" : "MTA20.Help.Hub.StepManual"))}">
+          data-tooltip="${esc(t(s.aiGm ? "MTA20.Help.Steps.AiGm" : s.auto ? "MTA20.Help.Hub.StepAuto" : "MTA20.Help.Hub.StepManual"))}">
         <span class="mta-step-label"><i class="fa-solid ${s.icon}"></i> ${esc(s.label)} <span class="mta-hint">${esc(s.hint)}</span></span>
-        <button type="button" class="mta-btn small" data-action="step" data-step="${s.id}">${t("MTA20.Help.Hub.StepOpen")}</button></li>`).join("")}</ul></details>`;
+        ${s.aiGm ? "" : s.buttons.length ? s.buttons.map(b => `<button type="button" class="mta-btn small" data-action="step" data-step="${s.id}" data-which="${b.key}">${esc(b.label)}</button>`).join("")
+          : `<button type="button" class="mta-btn small" data-action="step" data-step="${s.id}">${t("MTA20.Help.Hub.StepOpen")}</button>`}</li>`).join("")}</ul></details>`;
   }
 
   async _renderHTML() {
@@ -198,5 +200,14 @@ export function registerHub() {
     if (!tokens?.tools) return;
     const tool = { name: "mtaHub", order: 90, title: t("MTA20.StHub.ControlTitle"), icon: "fa-solid fa-chess-king", button: true, onChange: () => openHub() };
     if (Array.isArray(tokens.tools)) tokens.tools.push(tool); else tokens.tools.mtaHub = tool;
+  });
+  // Foundry ignores scene-control tool clicks while the canvas isn't ready (no scene active, or the canvas switched off),
+  // so the button would do nothing there: open the window from the button itself in that case.
+  Hooks.on("renderSceneControls", (app, html) => {
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    const b = root?.querySelector?.('button.tool[data-tool="mtaHub"]') ?? document.querySelector('#scene-controls button.tool[data-tool="mtaHub"]');
+    if (!b || b.dataset.mtaHubBound) return;
+    b.dataset.mtaHubBound = "1";
+    b.addEventListener("click", ev => { if (canvas?.ready) return; ev.preventDefault(); ev.stopPropagation(); openHub(); }, { capture: true });
   });
 }

@@ -498,7 +498,9 @@ export const FIRST_STEPS = [
     let has = false; try { const { libraryStatus } = await import("../ai/retrieval.mjs"); has = !!(await libraryStatus())?.pdfs?.length; } catch { /* no library */ }
     pdfSeen = { at: Date.now(), has }; return has; },
     open: () => { const m = game.settings.menus.get("mta20.pdfLibraryMenu"); if (m) new m.type().render({ force: true }); } },
-  { id: "characters", icon: "fa-user-pen", check: () => game.actors.some(a => a.hasPlayerOwner), open: () => M().builder() },
+  // Player characters: made with the Builder, or an adventure's pregens (Use pregens confirms, then imports them).
+  { id: "characters", icon: "fa-user-pen", check: async () => game.actors.some(a => a.hasPlayerOwner) || (await import("../apps/pregens.mjs")).worldHasPregens(), open: () => M().builder(),
+    buttons: [{ key: "builder", run: () => M().builder() }, { key: "pregens", run: () => import("../apps/pregens.mjs").then(m => m.usePregens()) }] },
   { id: "players", icon: "fa-users", check: () => { const ps = game.users.filter(u => !u.isGM); return ps.length > 0 && ps.every(u => u.character); }, open: () => openHelp("player-guide") },
   { id: "clock", icon: "fa-clock", check: () => (game.time?.worldTime ?? 0) > 0, open: () => M().chronicle() },
   { id: "scene", icon: "fa-map", check: () => game.scenes.some(hasMap), open: async () => (await canOpen(PAGES["scene-builder"])) ? M().sceneBuilder() : ui.sidebar?.changeTab?.("scenes", "primary") },
@@ -509,14 +511,30 @@ export const FIRST_STEPS = [
   { id: "guide", icon: "fa-user", check: () => false, open: () => openHelp("player-guide") }
 ];
 
-/** The steps with their state: { id, icon, label, hint, auto (the world shows it), done }. Ticks kept by hand are a world setting. */
+/** The steps the AI Game Master takes on when it runs an adventure (an adventure in progress, a text AI, the Full tier). */
+export const AI_GM_STEPS = ["characters", "players", "clock", "roll", "guide"];
+export async function aiGmRuns() {
+  try {
+    const { tierAllows } = await import("../tiers.mjs"), { aiReady } = await import("../ai/providers.mjs"), { currentAdventure } = await import("../apps/cogm-tools/story.mjs");
+    return !!(tierAllows("cogm") && aiReady() && currentAdventure());
+  } catch { return false; }
+}
+
+/**
+ * The steps with their state: { id, icon, label, hint, auto (the world shows it), done, aiGm (the AI Game Master does it),
+ * buttons }. Ticks kept by hand are a world setting.
+ */
 export async function firstSteps() {
   const ticked = S("helpChecklist") ?? {};
+  const gm = await aiGmRuns();
   const out = [];
   for (const s of FIRST_STEPS) {
+    const label = t(`MTA20.Help.Steps.${s.id}.Label`);
+    const buttons = (s.buttons ?? []).map(b => ({ key: b.key, label: t(`MTA20.Help.Steps.${s.id}.Buttons.${b.key}`) }));
+    if (gm && AI_GM_STEPS.includes(s.id)) { out.push({ id: s.id, icon: s.icon, label, hint: t("MTA20.Help.Steps.AiGm"), auto: true, done: true, aiGm: true, buttons: [] }); continue; }
     let auto = false;
     try { auto = !!(await s.check()); } catch { /* unknown: by hand */ }
-    out.push({ id: s.id, icon: s.icon, label: t(`MTA20.Help.Steps.${s.id}.Label`), hint: t(`MTA20.Help.Steps.${s.id}.Hint`), auto, done: auto || !!ticked[s.id] });
+    out.push({ id: s.id, icon: s.icon, label, hint: t(`MTA20.Help.Steps.${s.id}.Hint`), auto, done: auto || !!ticked[s.id], aiGm: false, buttons });
   }
   return out;
 }
@@ -525,7 +543,7 @@ export async function tickStep(id, on) {
   if (on) ticked[id] = true; else delete ticked[id];
   await game.settings.set("mta20", "helpChecklist", ticked);
 }
-export const runStep = id => FIRST_STEPS.find(s => s.id === id)?.open?.();
+export const runStep = (id, which = "") => { const s = FIRST_STEPS.find(x => x.id === id); const b = which ? s?.buttons?.find(x => x.key === which) : null; return (b?.run ?? s?.open)?.(); };
 
 /* ---------------- registering ---------------- */
 

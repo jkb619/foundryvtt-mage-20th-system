@@ -248,12 +248,12 @@ export const cogmLevel = () => Math.min(3, Math.max(1, Number(S("cogmLevel", 1))
 /** Tools that change the scene: only from level 2. */
 export const MAP_TOOLS = new Set(["move_token", "show_token", "roll_for_npc", "npc_attack", "npc_use_item", "npc_cast", "npc_defend", "npc_take_damage", "npc_resist", "roll_damage", "set_lighting", "set_ambience", "set_roll_modifiers", "start_combat", "next_turn", "end_combat", "apply_hazard"]);
 /** Tools only the Game master level may use. */
-export const GM_TOOLS = new Set(["change_scene", "create_adventure"]);
+export const GM_TOOLS = new Set(["change_scene", "create_adventure", "set_story_time"]);
 const minLevel = name => (GM_TOOLS.has(name) ? 3 : MAP_TOOLS.has(name) ? 2 : 1);
 /** The tool definitions this level may use. */
 export const toolDefsFor = level => TOOL_DEFS.filter(t => minLevel(t.name) <= level);
 
 const ACTION_NAMES = { move_token: "move tokens", show_token: "reveal or hide tokens", roll_for_npc: "roll for NPCs", npc_attack: "attack with NPCs",
   set_lighting: "change the lighting", set_ambience: "change the ambience", set_roll_modifiers: "set roll modifiers for the scene", start_combat: "start fights", next_turn: "run combat turns", end_combat: "end fights" };
-Object.assign(ACTION_NAMES, { roll_damage: "roll damage for NPCs", change_scene: "change the scene", apply_hazard: "apply hazards" });
+Object.assign(ACTION_NAMES, { roll_damage: "roll damage for NPCs", change_scene: "change the scene", apply_hazard: "apply hazards", set_story_time: "set the story's date and time" });
 Object.assign(ACTION_NAMES, { create_adventure: "create adventures", npc_use_item: "use NPCs' items", npc_cast: "cast for NPCs", npc_defend: "defend with NPCs", npc_take_damage: "apply damage to NPCs", npc_resist: "resist statuses with NPCs" });

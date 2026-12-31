@@ -237,6 +237,12 @@ export class CharacterBuilder extends HandlebarsApplicationMixin(ApplicationV2) 
       if (!ok) return;
     }
     const actor = await createActorFromSpec(this.spec, { voice: !!this.element?.querySelector("[data-voice]")?.checked && !!voiceOffer() });
-    if (actor) { ui.notifications.info(t("MTA20.Builder.Info.Created", { name: actor.name })); this.close(); }
+    if (actor) {
+      ui.notifications.info(t("MTA20.Builder.Info.Created", { name: actor.name }));
+      // A player who has no character yet: this one is theirs (the AI Storyteller's "make your own").
+      if (!game.user.isGM && !game.user.character) await game.user.update({ character: actor.id }).catch(() => {});
+      try { await this.options.onCreated?.(actor); } catch (err) { console.warn("mta20 | builder onCreated", err); }
+      this.close();
+    }
   }
 }

@@ -1075,7 +1075,8 @@
         "NpcDefend": "{name}: {defence}",
         "NpcTakeDamage": "{name} soaks and takes the hit",
         "NpcResist": "{name} resists",
-        "ApplyHazard": "Hazard on {list}"
+        "ApplyHazard": "Hazard on {list}",
+        "SetStoryTime": "Setting the story's date ({date})"
       },
       "Levels": {
         "1": {
@@ -1152,7 +1153,8 @@
         "NpcHold": "{name} holds a {defence} for the turn",
         "NpcTakeDamage": "{name} soaks and takes the damage aimed at them",
         "NpcResist": "{name} resists being {status}",
-        "Hazard": "{kind} on {list}"
+        "Hazard": "{kind} on {list}",
+        "SetStoryTime": "Set the story's date to {date} {time}"
       },
       "Rolls": {
         "Private": "Private: only you and the Storyteller see this roll.",
@@ -1339,6 +1341,10 @@
         "Syrinscape": {
           "Label": "Syrinscape",
           "Hint": "Connect your Syrinscape account: its moods and sound effects play for everyone"
+        },
+        "RemoveImported": {
+          "Label": "Remove imported",
+          "Hint": "Take out of the world what came from a module's compendiums, to start an adventure fresh"
         }
       },
       "Tier": {
@@ -8439,8 +8445,12 @@
           "Hint": "the core book is enough"
         },
         "characters": {
-          "Label": "Make the player characters",
-          "Hint": "with the Character Builder, owned by their players"
+          "Label": "Player characters: make them, or use an adventure's pregens",
+          "Hint": "the Character Builder, or the pregenerated characters an adventure brings",
+          "Buttons": {
+            "builder": "Character Builder",
+            "pregens": "Use pregens"
+          }
         },
         "players": {
           "Label": "Give each player their character",
@@ -8469,7 +8479,8 @@
         "guide": {
           "Label": "Share the player guide",
           "Hint": "players type /help to find it"
-        }
+        },
+        "AiGm": "The AI Game Master does this when it runs the adventure"
       }
     },
     "A11y": {
@@ -8560,12 +8571,27 @@
       "Speaker": "AI Storyteller",
       "Card": {
         "Title": "The game is about to begin",
-        "Text": "Join when you can: the Storyteller starts play once everyone's here.",
-        "Solo": "A solo game is about to begin."
+        "Text": "Join when you can: the Storyteller starts play once everyone's here. New to the game? Type /help in chat for the player guide.",
+        "Solo": "A solo game is about to begin. Type /help in chat for the player guide."
       },
       "SoloBar": "Speaking as {name} (solo): what you type is in character.",
       "SoloStop": "Stop",
-      "SoloOffJoined": "{name} joined, so solo is off: your chat is your own again."
+      "SoloOffJoined": "{name} joined, so solo is off: your chat is your own again.",
+      "Chars": {
+        "Title": "Characters",
+        "Ask": "This adventure has pregenerated characters: {list}. Play them, or make your own?",
+        "None": "Everyone needs a character: make your own with the Character Builder.",
+        "Pregens": "Play the pregens",
+        "Own": "Make your own",
+        "PickTitle": "Which character?",
+        "AssignTitle": "Who plays whom?",
+        "AssignIntro": "Give each player a character. Players who haven't joined yet can get theirs now too.",
+        "YouPlay": "You play {name}. Open your sheet from the Actors sidebar.",
+        "MakeCard": "Make your character for this game with the Character Builder. When you finish, it becomes your character.",
+        "OpenBuilder": "Open the Character Builder",
+        "Sent": "The Character Builder button went to {n} player(s); the game starts once everyone has a character.",
+        "NoCreate": "You can't create characters yet: ask the Storyteller to allow it (Configure Settings → User Permissions → Create new actors), or to make one for you."
+      }
     },
     "CombatSound": {
       "Title": "Combat sounds",
@@ -9018,7 +9044,7 @@
       "BibleName": "Co-GM Story Bible: {name}",
       "Speaker": "AI Game Master",
       "Offer": "{name} is imported. Run it with the AI Game Master?",
-      "OfferButton": "Run {name} with the AI Game Master",
+      "OfferButton": "Run {name}",
       "Ready": "{name} is the adventure in progress; the AI Game Master will use its story bible.",
       "Drafting": "The AI is reading {name} and drafting its story bible…",
       "Drafted": "The story bible for {name} is drafted. Read it and change anything before play: the AI Game Master follows it.",
@@ -9036,8 +9062,12 @@
         "NoAi": "Set up a text AI first (Configure AI Assistant): the AI Game Master needs it.",
         "NoText": "{name} has no journal text to read.",
         "Failed": "The story bible couldn't be drafted: {message}",
-        "NoFolder": "No Journal folder called {name}."
-      }
+        "NoFolder": "No Journal folder called {name}.",
+        "FolderGone": "That adventure's folder is gone (deleted or renamed away), so it can't be run from this message."
+      },
+      "Working": "Starting…",
+      "Running": "Running with the AI Game Master",
+      "Confirm": "{name} is the adventure in progress for the AI Game Master. Its story bible: {bible}. Open the AI Storyteller window to start playing."
     },
     "FloorPlan": {
       "Fixed": "Plan repaired:",
@@ -9067,6 +9097,36 @@
       "Drifted": "The painting of {name} kept only {pct}% of the planned walls: the walls, doors and zones follow the plan, so check the picture still matches them (or paint again).",
       "DriftWarn": "The painting kept only {pct}% of the planned walls. The walls, doors and zones follow the plan; check the picture matches, or paint again.",
       "DriftOk": "The painting kept {pct}% of the planned walls."
+    },
+    "Pregens": {
+      "World": "this world",
+      "ConfirmTitle": "Which are the pregenerated characters?",
+      "ConfirmIntro": "These look like an adventure's pregenerated player characters. Untick any that aren't, or add one from all characters. Nothing is imported or given to a player until you confirm.",
+      "NoneFound": "No pregenerated characters were found. Pick any characters to use from all characters.",
+      "ShowAll": "Show all characters",
+      "Use": "Use these",
+      "Imported": "{n} pregenerated character(s) ready: {list}. Give each player theirs (next step)."
+    },
+    "RemoveImported": {
+      "Title": "Remove imported",
+      "GmOnly": "Only the Storyteller can remove imported documents.",
+      "Intro": "Everything in this world that came from one module's (or system's) compendiums: dragged or imported from its packs, or made by its Adventure import. Nothing else is touched, nor the compendium itself.",
+      "Source": "Source",
+      "Pack": "Pack",
+      "AllPacks": "All its packs",
+      "Scan": "Scan",
+      "All": "all / none",
+      "Changed": "changed in play",
+      "Note": {
+        "memory": "written in play by the AI Game Master: kept unless you tick it"
+      },
+      "Tokens": "Also remove {n} token(s) of these actors on other scenes",
+      "Warning": "This permanently deletes these from the world. Play changes on them (damage, notes, ownership) are lost. Back up the world first if unsure.",
+      "Delete": "Delete {n}",
+      "ConfirmTitle": "Delete from the world?",
+      "Confirm": "Delete {n} document(s) from this world for good?",
+      "Done": "Removed: {list}.",
+      "Nothing": "Nothing in this world came from {name}."
     }
   }
 }

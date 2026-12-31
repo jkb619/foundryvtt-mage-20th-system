@@ -2318,3 +2318,37 @@ test("Floor plans: a building's plan is trimmed to its rooms (no wide border), s
   assert.deepEqual(F.wallTone([[30, 25, 20], [200, 200, 200], [36, 31, 26], [180, 170, 160]]), [30, 25, 20], "the darkest tenth of the painting's wall tones");
   assert.deepEqual(F.wallTone([]), F.WALL_FALLBACK);
 });
+
+test("Pregens: RTWT-like actors give exactly the four pregens, no NPCs; the flag beats the folder and the guess", async () => {
+  const P = await import("../module/rules/pregens.mjs");
+  const a = (id, type, folders, linked, disposition, pregen) => ({ id, name: id, type, folders, linked, disposition, pregen });
+  const rtwt = [a("Hermit", "mage", ["Pregenerated Cabal"], true, 1), a("Luna", "mage", ["Pregenerated Cabal"], true, 1), a("Chariot", "mage", ["Pregenerated Cabal"], true, 1), a("Tower", "mage", ["Pregenerated Cabal"], true, 1),
+    a("Voss", "mage", ["The Amalgam"], false, -1), a("Sweeper", "mortal", ["The Amalgam"], false, -1), a("Night Clerk", "spirit", ["The Starlite"], false, 0), a("Della", "mortal", ["The Sleepers"], false, 0),
+    a("Friendly Ally", "mortal", ["The Sleepers"], true, 1)];
+  assert.deepEqual(P.findPregens(rtwt), { ids: ["Hermit", "Luna", "Chariot", "Tower"], by: "folder" });
+  // No folder name: the guess (linked, friendly character types) still finds just the four.
+  const bare = rtwt.map(x => ({ ...x, folders: [] }));
+  assert.deepEqual(P.findPregens(bare), { ids: ["Hermit", "Luna", "Chariot", "Tower"], by: "guess" });
+  // The flag is authoritative: only flagged actors, even if the folder or the guess would say more.
+  const flagged = rtwt.map(x => ({ ...x, pregen: ["Hermit", "Tower"].includes(x.id) }));
+  assert.deepEqual(P.findPregens(flagged), { ids: ["Hermit", "Tower"], by: "flag" });
+  assert.deepEqual(P.findPregens([a("Voss", "mage", ["Villains"], false, -1)]), { ids: [], by: null });
+  assert.ok(P.FOLDER_WORDS.test("Player Characters") && P.FOLDER_WORDS.test("PCs") && P.FOLDER_WORDS.test("Pregens") && !P.FOLDER_WORDS.test("The Amalgam"));
+});
+
+test("Remove imported: what came from a source (compendium link, or an Adventure's ids with the same type and name), changed in play, and folders left empty", async () => {
+  const I = await import("../module/rules/imported.mjs");
+  const keys = I.adventureKeys({ actors: [{ _id: "aaaaaaaaaaaaaaa1", name: "Hermit" }], journal: [{ _id: "jjjjjjjjjjjjjjj1", name: "Intro" }], folders: [{ _id: "fffffffffffffff1", name: "Pregenerated Cabal" }] });
+  const pre = I.sourcePrefix("rooms-that-werent-there");
+  const r = (id, name, type, source = "", created = 0, modified = 0) => ({ id, name, type, source, created, modified });
+  assert.equal(I.fromSource(r("x", "Dup", "Actor", "Compendium.rooms-that-werent-there.rtwt-m20-actors.Actor.zz"), pre, keys), "link");
+  assert.equal(I.fromSource(r("aaaaaaaaaaaaaaa1", "Hermit", "Actor"), pre, keys), "adventure");
+  assert.equal(I.fromSource(r("aaaaaaaaaaaaaaa1", "My Own", "Actor"), pre, keys), null, "a colliding id with another name isn't caught");
+  assert.equal(I.fromSource(r("aaaaaaaaaaaaaaa1", "Hermit", "Item"), pre, keys), null, "nor another type");
+  assert.equal(I.fromSource(r("y", "Mine", "Actor", "Compendium.mta-compendium.x.Actor.y"), pre, keys), null, "another source's isn't caught");
+  assert.equal(I.fromSource(r("y", "Dup", "Actor", "Compendium.rooms-that-werent-there.rtwt-m20-actors.Actor.zz"), I.sourcePrefix("rooms-that-werent-there.rtwt-m20-items"), keys), null, "one pack only");
+  assert.ok(I.changedInPlay(r("a", "a", "Actor", "", 1000, 1000 + 61000)) && !I.changedInPlay(r("a", "a", "Actor", "", 1000, 30000)));
+  const folders = [{ id: "F", parent: null }, { id: "G", parent: "F" }, { id: "H", parent: null }, { id: "E", parent: null }];
+  const contents = new Map([["F", ["a"]], ["G", ["b", "c"]], ["H", ["d", "mine"]]]);
+  assert.deepEqual(I.emptiedFolders(folders, contents, ["a", "b", "c", "d"]).sort(), ["F", "G"], "a folder still holding something stays; an already empty one isn't ours");
+});

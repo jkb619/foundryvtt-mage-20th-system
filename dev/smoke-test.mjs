@@ -3736,12 +3736,155 @@ try {
           Hooks.callAll("importAdventure", { name: "Smoke Test Module Adventure" }, {}, { Folder: [bf] }); await sleep(800);
           msgs = game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "runAdventure"));
           must(msgs.length === 1 && msgs[0].content.includes(`data-run-adventure="${bf.id}"`) && msgs[0].whisper.length, "no offer in chat to the Storyteller");
+          // The offer's button text fits inside its button: one folder (the short label) and two (each folder named), in
+          // the chat log and at a narrow width.
+          Hooks.callAll("importAdventure", { name: "Smoke Test Module Adventure" }, {}, { Folder: [a, bf] }); await sleep(800);
+          msgs = game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "runAdventure"));
+          must(msgs.length === 2, "the second offer isn't in chat");
+          const fits = () => msgs.flatMap(m => [...(document.querySelector(`#chat [data-message-id="${m.id}"], .chat-log [data-message-id="${m.id}"]`)?.querySelectorAll("[data-run-adventure]") ?? [])])
+            .map(b => ({ text: b.textContent.trim(), ok: b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1 }));
+          ui.chat?.activate?.(); ui.sidebar?.expand?.(); await sleep(600);
+          const one = fits();
+          must(one.length === 3 && one.every(x => x.ok), `offer text spills out of its button: ${JSON.stringify(one)}`);
+          must(one.some(x => x.text === game.i18n.localize("MTA20.RunAdventure.Menu")), "one folder: the button doesn't just say Run with the AI Game Master");
+          must(one.some(x => x.text.includes("Smoke Test Run Lighthouse")), "two folders: the buttons don't name their folders");
+          const log = document.querySelector("#chat .chat-log, .chat-log"), w0 = log?.style.width ?? "";
+          if (log) { log.style.width = "200px"; await sleep(300); const narrow = fits(); log.style.width = w0; must(narrow.every(x => x.ok), `at a narrow chat width the offer text spills: ${JSON.stringify(narrow)}`); }
           return `drafted ${b1.name}; shipped bible kept with no AI call; switching keeps each bible`;
         } finally {
           Hooks.off("mta20AiUsage", hook);
           if (msgs.length) await ChatMessage.implementation.deleteDocuments(msgs.map(m => m.id)).catch(() => {});
           await RAx.remove(made); if (actor) await actor.delete().catch(() => {});
           for (const [f, flag] of restore) if (game.folders.get(f.id)) await f.setFlag("mta20", "adventure", flag);
+        }
+      });
+      if (window.MOCK) await check("AI (mock): the chat offer's button, clicked, runs a folder with a shipped bible: busy then done (kept after a re-render), the adventure flagged, the AI Storyteller window open on it, a confirmation line with the bible's link; a deleted folder says so", async () => {
+        const made = [], msgs = [];
+        const restore = game.folders.filter(f => f.type === "JournalEntry" && f.getFlag("mta20", "adventure")).map(f => [f, foundry.utils.deepClone(f.getFlag("mta20", "adventure"))]);
+        try {
+          const f = await RAx.folderWith("Smoke Test Run Offer Click", [["Smoke Offer Notes", "Notes."], ["Smoke Offer Bible", "Premise.", { mta20: { storyBible: true } }]]); made.push(f);
+          const m0 = game.messages.size;
+          Hooks.callAll("importAdventure", { name: "Smoke Test Offer Module" }, {}, { Folder: [f] }); await sleep(800);
+          const offer = game.messages.contents.slice(m0).find(m => m.getFlag("mta20", "runAdventure")); must(offer, "no offer"); msgs.push(offer);
+          ui.chat?.activate?.(); await sleep(500);
+          const btnOf = () => document.querySelector(`#chat [data-message-id="${offer.id}"] [data-run-adventure], .chat-log [data-message-id="${offer.id}"] [data-run-adventure]`);
+          btnOf().click();
+          // Another adventure in progress: say yes to switching.
+          for (let i = 0; i < 30; i++) { const d = [...foundry.applications.instances.values()].find(a => a.rendered && a.title === game.i18n.localize("MTA20.RunAdventure.Switch.Title")); if (d) { d.element.querySelector('button[data-action="yes"]')?.click(); break; } await sleep(100); }
+          let session = null;
+          for (let i = 0; i < 60 && !(session = foundry.applications.instances.get("mta20-ai-session"))?.rendered; i++) await sleep(150);
+          must(session?.rendered && session.element.textContent.includes(f.name), "the AI Storyteller window didn't open on the adventure");
+          must(f.getFlag("mta20", "adventure")?.status === "running" && f.getFlag("mta20", "adventure")?.activeAt, "the folder isn't the adventure in progress");
+          const confirm = game.messages.contents.slice(m0).find(m => m.getFlag("mta20", "runConfirm") === f.id); must(confirm, "no confirmation line in chat"); msgs.push(confirm);
+          must(/@UUID\[JournalEntry\./.test(confirm.content) || confirm.content.includes("content-link"), "the confirmation has no link to the bible");
+          await sleep(500);
+          must(btnOf()?.disabled && (offer.getFlag("mta20", "runAdventureDone") ?? []).includes(f.id), "the button doesn't show it's done");
+          await ui.chat.render(true); await sleep(700);
+          must(btnOf()?.disabled, "after a re-render the button isn't shown as done");
+          await session.close();
+          // A deleted folder: the button says so.
+          const warned = [], orig = ui.notifications.warn.bind(ui.notifications); ui.notifications.warn = (m, o) => { warned.push(String(m)); return orig(m, o); };
+          try {
+            await offer.unsetFlag("mta20", "runAdventureDone"); await RAx.remove([f]); await sleep(600);
+            btnOf()?.click(); await sleep(400);
+          } finally { ui.notifications.warn = orig; }
+          must(warned.some(m => /gone/.test(m)), `a deleted folder isn't reported: ${warned}`);
+          return "busy → done, flagged, AI Storyteller open, confirmation with the bible link; gone folder reported";
+        } finally {
+          await ChatMessage.implementation.deleteDocuments(msgs.map(m => m.id).filter(id => game.messages.get(id))).catch(() => {});
+          await RAx.remove(made);
+          for (const [fo, flag] of restore) if (game.folders.get(fo.id)) await fo.setFlag("mta20", "adventure", flag);
+          await foundry.applications.instances.get("mta20-ai-session")?.close();
+        }
+      });
+      // First steps and the AI Storyteller with an adventure's pregenerated characters (apps/pregens.mjs, help.mjs, ai-session.mjs).
+      const PGx = {
+        make: async (tag, flagged = false) => {
+          const folder = await Folder.implementation.create({ name: `Pregenerated Cabal ${tag}`, type: "Actor" });
+          const actors = await Actor.implementation.createDocuments(["Hermit", "Luna", "Chariot"].map(n => ({ name: `Smoke Pregen ${n} ${tag}`, type: "mage", folder: folder.id,
+            prototypeToken: { actorLink: true, disposition: 1 }, ...(flagged ? { flags: { mta20: { pregen: true } } } : {}) })));
+          return { folder, actors };
+        },
+        clean: async ({ folder, actors } = {}) => { if (actors?.length) await Actor.implementation.deleteDocuments(actors.map(a => a.id).filter(id => game.actors.get(id))).catch(() => {}); if (folder && game.folders.get(folder.id)) await folder.delete().catch(() => {}); },
+        dialog: async (cls, title) => { for (let i = 0; i < 60; i++) { const d = [...foundry.applications.instances.values()].find(a => a.rendered && (cls ? a.element?.classList.contains(cls) : a.title === title)); if (d) return d; await sleep(100); } return null; }
+      };
+      await check("First steps: \"Player characters: make them, or use an adventure's pregens\" (Character Builder, Use pregens) is done once an adventure's pregens are in the world", async () => {
+        const H = await import("/systems/mta20/module/help/help.mjs");
+        let p = null;
+        const tier0 = game.settings.get("mta20", "featureTier");
+        try {
+          await game.settings.set("mta20", "featureTier", "basic");   // no AI Game Master: the list as for a human Storyteller
+          const others = game.actors.filter(a => a.hasPlayerOwner).length;
+          p = await PGx.make("FS");
+          const step = (await H.firstSteps()).find(s => s.id === "characters");
+          must(step.buttons.map(b => b.key).join() === "builder,pregens", `the step's buttons: ${step.buttons.map(b => b.key)}`);
+          must(step.done, `with pregens in the world the step isn't done (player-owned actors: ${others})`);
+          return `done with pregens; buttons: ${step.buttons.map(b => b.label).join(" / ")}`;
+        } finally { await PGx.clean(p); await game.settings.set("mta20", "featureTier", tier0); }
+      });
+      if (window.MOCK) await check("AI (mock): with the AI Game Master running, first steps say it makes or chooses the characters, gives them out, sets the clock, makes the first roll and shares the guide; the AI Storyteller asks pregens or own: Play the pregens confirms the list and gives each player one; Make your own sends each the Character Builder; solo picks one; set_story_time sets the clock", async () => {
+        const H = await import("/systems/mta20/module/help/help.mjs");
+        const AS = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
+        const out = [], made = [];
+        const users0 = game.users.filter(u => !u.isGM).map(u => [u, u.character?.id ?? null]);
+        const solo0 = game.settings.get("mta20", "cogmSolo"), time0 = game.time.worldTime, start0 = game.settings.get("mta20", "chronicleStart"), tier0 = game.settings.get("mta20", "featureTier");
+        let p = null, adv = null;
+        try {
+          await game.settings.set("mta20", "featureTier", "full");
+          adv = await Folder.implementation.create({ name: "Smoke Test Pregen Adventure", type: "JournalEntry", flags: { mta20: { adventure: { status: "running", activeAt: Date.now() } } } }); made.push(adv);
+          const steps = await H.firstSteps();
+          must(H.AI_GM_STEPS.every(id => steps.find(s => s.id === id)?.aiGm && steps.find(s => s.id === id)?.done), "the AI Game Master's steps aren't marked");
+          must(steps.filter(s => !H.AI_GM_STEPS.includes(s.id)).every(s => !s.aiGm), "a Storyteller's step is marked as the AI's");
+          out.push("first steps: 5 by the AI GM");
+          p = await PGx.make("AS", true);
+          // Group: the last player keeps a character (so the window doesn't switch to solo with nobody connected), the others have none.
+          must(users0.length >= 2, "the test world needs two players");
+          const keeper = await Actor.implementation.create({ name: "Smoke Pregen Keeper", type: "mage" }); made.push(keeper);
+          for (const [u] of users0) await u.update({ character: null });
+          await users0.at(-1)[0].update({ character: keeper.id });
+          const players = users0.slice(0, -1).map(([u]) => u).slice(0, 2);
+          let w = await game.mta20.aiStoryteller(); await sleep(800); w = AS.AiSessionApp.instance; w.solo = false; await w.render(); await sleep(800);
+          const charsText = w.element.querySelector("[data-chars]")?.closest(".mta-ai-session-body")?.textContent ?? "";
+          must(w.element.querySelector('[data-action="playPregens"]') && charsText.includes("Smoke Pregen Hermit AS"), "the AI Storyteller doesn't ask about the pregens");
+          w.element.querySelector('[data-action="playPregens"]').click();
+          const c = await PGx.dialog("mta-pregens-dialog"); must(c, "no pregens confirmation");
+          must(c.element.querySelectorAll("input[name=pick]:checked").length === 3, "the three pregens aren't ticked");
+          c.element.querySelector('button[data-action="ok"]').click();
+          const a = await PGx.dialog(null, game.i18n.localize("MTA20.AiSession.Chars.AssignTitle")); must(a, "no assignment dialog");
+          a.element.querySelector('button[data-action="ok"]').click(); await sleep(1500);
+          const got = players.map(u => game.users.get(u.id).character);
+          must(got.every(ch => ch && p.actors.some(x => x.id === ch.id)) && new Set(got.map(ch => ch.id)).size === got.length, `players' characters: ${got.map(ch => ch?.name)}`);
+          must(got.every((ch, i) => ch.testUserPermission(players[i], "OWNER")), "a player doesn't own their pregen");
+          out.push(`group: ${got.map(ch => ch.name).join(", ")}`);
+          // Make your own: a Builder button to each player still without a character.
+          await players[0].update({ character: null }); await w.render(); await sleep(600);
+          const m0 = game.messages.size;
+          w.element.querySelector('[data-action="makeOwn"]').click(); await sleep(800);
+          const cards = game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "kind") === "makeCharacter");
+          must(cards.length >= 1 && cards[0].content.includes("data-open-builder") && cards[0].whisper.includes(players[0].id), "no Character Builder card for the player");
+          await ChatMessage.implementation.deleteDocuments(cards.map(m => m.id)); out.push("make your own: Builder card sent");
+          // Solo: pick a pregen.
+          w.solo = true; await game.settings.set("mta20", "cogmSolo", ""); await w.render(); await sleep(600);
+          w.element.querySelector('[data-action="playPregens"]').click();
+          const c2 = await PGx.dialog("mta-pregens-dialog"); c2.element.querySelector('button[data-action="ok"]').click();
+          const pick = await PGx.dialog(null, game.i18n.localize("MTA20.AiSession.Chars.PickTitle")); pick?.element.querySelector('button[data-action="ok"]').click(); await sleep(1200);
+          must(p.actors.some(x => x.id === game.settings.get("mta20", "cogmSolo")), "solo didn't get a pregen");
+          out.push(`solo: ${game.actors.get(game.settings.get("mta20", "cogmSolo"))?.name}`);
+          await w.close();
+          // The clock: the AI Game Master's set_story_time.
+          const r = await B.TOOLS.set_story_time({ date: "1999-10-31", time: "21:30" });
+          must(r.now.startsWith("1999-10-31T21:30"), `the clock: ${r.now}`);
+          out.push(`clock: ${r.now}`);
+          return out.join("; ");
+        } finally {
+          await game.settings.set("mta20", "chronicleStart", start0); await game.time.set(time0);
+          await game.settings.set("mta20", "cogmSolo", solo0);
+          for (const [u, ch] of users0) await u.update({ character: ch });
+          await PGx.clean(p); for (const f of made) { if (f.documentName === "Folder" && game.folders.get(f.id)) await f.delete().catch(() => {}); if (f.documentName === "Actor" && game.actors.get(f.id)) await f.delete().catch(() => {}); }
+          await game.settings.set("mta20", "featureTier", tier0);
+          await AS.AiSessionApp.instance?.close();
+          const left = game.messages.filter(m => m.getFlag("mta20", "kind") === "aiSessionCharacter").map(m => m.id); if (left.length) await ChatMessage.implementation.deleteDocuments(left);
         }
       });
       if (window.MOCK) await check("AI (mock): the chantry generator's concept path: the AI's names and words, an affiliation not on the list replaced, the dots by the rules; the concept box marked AI", async () => {
@@ -4519,9 +4662,52 @@ try {
           return "links, Back and search";
         } finally { await app.close().catch(() => {}); }
       });
+      await check("The Storyteller tools control opens the window when clicked, with a scene and without one (Foundry ignores control clicks while the canvas isn't ready)", async () => {
+        const H = await import("/systems/mta20/module/apps/st-hub.mjs");
+        const hubOpen = () => [...foundry.applications.instances.values()].find(a => a instanceof H.StorytellerHub && a.rendered);
+        const closeHub = async () => { for (const a of [...foundry.applications.instances.values()]) if (a instanceof H.StorytellerHub) await a.close(); };
+        const out = [];
+        try {
+          await closeHub();
+          ui.controls.activate({ control: "tokens" }); await sleep(400);
+          let btn = document.querySelector('#scene-controls button.tool[data-tool="mtaHub"]'); must(btn, "no Storyteller tools control");
+          btn.click(); for (let i = 0; i < 30 && !hubOpen(); i++) await sleep(100);
+          must(hubOpen(), "clicking the control (canvas ready) didn't open the window"); out.push("with a scene"); await closeHub();
+          // No canvas: the control's own click opens it.
+          Object.defineProperty(canvas, "ready", { value: false, configurable: true });
+          try { btn = document.querySelector('#scene-controls button.tool[data-tool="mtaHub"]'); btn.click(); for (let i = 0; i < 30 && !hubOpen(); i++) await sleep(100); }
+          finally { delete canvas.ready; }
+          must(hubOpen(), "clicking the control with no canvas didn't open the window"); out.push("without a canvas");
+          return out.join(", ");
+        } finally { await closeHub(); }
+      });
+      await check("Remove imported (no AI): what came from a compendium module is listed (not the Storyteller's own), changed in play is marked, unticked ones stay, the rest is deleted; the window opens from the Storyteller tools", async () => {
+        const RI = await import("/systems/mta20/module/apps/remove-imported.mjs");
+        const pack = game.packs.find(p => p.metadata.packageName === "mta-compendium" && p.documentName === "Item");
+        if (!pack) return "no compendium module this run (the Adventure path is tested against RTWT separately)";
+        const made = [];
+        try {
+          const idx = [...await pack.getIndex()].slice(0, 2);
+          const a = await game.items.importFromCompendium(pack, idx[0]._id), b = await game.items.importFromCompendium(pack, idx[1]._id);
+          const mine = await Item.implementation.create({ name: "Smoke Remove Mine", type: "gear" }); made.push(a, b, mine);
+          b.updateSource({ "_stats.modifiedTime": (b._stats.createdTime ?? Date.now()) + 120000 });   // as if edited in play
+          const found = await RI.scan("mta-compendium");
+          const got = id => found.entries.find(e => e.id === id);
+          must(got(a.id) && got(b.id), "the imported items aren't listed");
+          must(!got(mine.id), "the Storyteller's own item is listed");
+          must(got(b.id).changed && !got(a.id).changed, "changed in play isn't marked");
+          for (const e of found.entries) e.ticked = e.id === a.id;   // only the first
+          await RI.removeFound(found);
+          must(!game.items.get(a.id) && game.items.get(b.id) && game.items.get(mine.id), "the delete didn't keep the unticked and the Storyteller's own");
+          const w = await RI.openRemoveImported(); await sleep(500);
+          must(w?.rendered && w.element.querySelector("[data-ri-source]"), "the window didn't open");
+          await w.close();
+          return `listed ${found.entries.length} from mta-compendium; changed marked; unticked kept; own kept`;
+        } finally { await Item.implementation.deleteDocuments(made.map(d => d.id).filter(id => game.items.get(id))).catch(() => {}); await RI.RemoveImportedApp.instance?.close(); }
+      });
       await check("Help: the Storyteller tools find a feature and open its window; first steps tick themselves from the world, and by hand", async () => {
         const C = await import("/systems/mta20/module/apps/chase.mjs");
-        const was = foundry.utils.deepClone(game.settings.get("mta20", "helpChecklist"));
+        const was = foundry.utils.deepClone(game.settings.get("mta20", "helpChecklist")), tier0h = game.settings.get("mta20", "featureTier");
         const hub = await (await import("/systems/mta20/module/apps/st-hub.mjs")).openHub(); await sleep(600);
         try {
           const input = hub.element.querySelector("[data-help-find]"); must(input, "no What can I do here?");
@@ -4534,11 +4720,19 @@ try {
           must(tier && (!game.settings.get("mta20", "featureTier") || (tier.checked && tier.disabled)), "the tier step doesn't follow the world");
           const roll = hub.element.querySelector('[data-step-tick="roll"]');
           must(roll?.checked, "the roll step isn't ticked though this test has rolled");
+          // With the AI Game Master running the adventure, the guide is its step; ticking by hand is checked without it (Basic).
+          const Hp = await import("/systems/mta20/module/help/help.mjs");
+          let note = "";
+          if (await Hp.aiGmRuns()) {
+            const li = hub.element.querySelector('[data-step="guide"]');
+            must(li?.classList.contains("ai-gm") && li.querySelector("[data-step-tick]")?.checked, "with the AI Game Master running, the guide step isn't shown as its");
+            await game.settings.set("mta20", "featureTier", "basic"); await hub.render(); await sleep(600); note = "; the AI GM's while it runs";
+          }
           const guide = hub.element.querySelector('[data-step-tick="guide"]'); must(guide && !guide.disabled, "the player guide step can't be ticked by hand");
           guide.checked = !guide.checked; guide.dispatchEvent(new Event("change", { bubbles: true }));
           await until(() => !!game.settings.get("mta20", "helpChecklist")?.guide === !was?.guide, "ticking a step by hand wasn't kept");
-          return "chase found and opened; tier and roll ticked from the world; guide by hand";
-        } finally { await C.ChaseApp.instance?.close(); await hub.close(); await game.settings.set("mta20", "helpChecklist", was ?? {}); }
+          return `chase found and opened; tier and roll ticked from the world; guide by hand${note}`;
+        } finally { await C.ChaseApp.instance?.close(); await hub.close(); await game.settings.set("mta20", "helpChecklist", was ?? {}); await game.settings.set("mta20", "featureTier", tier0h); }
       });
       /* ---------------- localization (lang/en.json) ---------------- */
       /** Raw MTA20.* keys showing in an element: its text and the attributes people read. */

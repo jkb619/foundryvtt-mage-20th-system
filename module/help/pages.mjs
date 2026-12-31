@@ -102,6 +102,8 @@ export const PAGES = {
     steps: [
       "Type in What can I do here? to find any feature by what you want to do. Press a result to open its window.",
       "Work down First steps for a new chronicle. Items tick themselves off when the world shows they're done; tick the rest by hand.",
+      "Player characters: make them with the Character Builder, or Use pregens to play an adventure's pregenerated characters. The pregens found in the world and the modules' compendiums are listed for you to confirm (untick a wrong one, or add one from Show all characters); nothing is imported or given to a player until you confirm.",
+      "When the AI Game Master runs the adventure (an adventure in progress, a text AI, the Full tier), it takes on making or choosing the characters, giving them out, setting the clock, the first roll and pointing players to /help: those steps say so instead of waiting for you.",
       "Press a tool to open it. Rest the cursor on a tool to see what it does.",
       "Open What players can see at the bottom to check what's visible to the players right now."
     ],
@@ -577,6 +579,19 @@ export const PAGES = {
   },
 
   /* ---------------- AI ---------------- */
+  "remove-imported": {
+    title: "Remove imported", group: "settings", gm: true, keys: "remove delete imported compendium duplicates cruft fresh start adventure clean reset module",
+    open: () => M().removeImported(),
+    purpose: "Take out of the world everything that came from one module's (or system's) compendiums, so an adventure can start fresh without duplicates. No AI, no cost.",
+    steps: [
+      "Open it from the Storyteller tools (Remove imported) or game.mta20.removeImported(\"module-id\") in a macro.",
+      "Pick the source (a module such as The Rooms That Weren't There, or the compendium module), and optionally one of its packs. Scan.",
+      "Everything that came from it is listed by type, all ticked: what was dragged or imported from its packs (it records where it came from) and what its Adventure import made (the same ids, names and types). Untick anything to keep. Changed in play marks what was edited since it was imported.",
+      "Story bibles, recaps and other journals the AI Game Master wrote are listed unticked. Tokens of these actors on other scenes are offered, unticked.",
+      "Delete warns that this is permanent (play changes on them are lost: back up the world if unsure), then asks once more with the total. Folders left empty go too; the compendium itself is never touched. If the adventure in progress is removed, it's no longer in progress."
+    ],
+    links: ["hub", "adventures"]
+  },
   "run-adventure": {
     title: "Run any adventure with the AI Game Master", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "run adventure ai game master module import journal folder story bible draft solo existing published",
     purpose: "The AI Game Master can run an adventure it didn't write: one from a module, or journals you wrote yourself. It works from a story bible, drafted from the adventure's journals for you to check.",
@@ -763,7 +778,7 @@ export const COMMANDS = [
 export const CLASS_PAGES = {
   HelpWindow: "help",
   StorytellerHub: "hub", SetupWizard: "setup", FeatureTierApp: "tiers", WelcomeApp: "welcome",
-  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues", ChantrySheet: "chantry", ChantryGenerator: "chantry-generator",
+  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues", ChantrySheet: "chantry", ChantryGenerator: "chantry-generator", RemoveImportedApp: "remove-imported",
   StorytellerModsApp: "roll-mods", ChaseApp: "chase", RealityLedger: "ledger", ChronicleApp: "chronicle",
   CueBoard: "cues", HandoutMaker: "handouts", CharacterBuilder: "builder", CharacterGenerator: "generator",
   ItemGenerator: "item-creator", JournalGenerator: "journal-generator", JournalBuilder: "journal-build",
@@ -782,6 +797,8 @@ export const CLASS_PAGES = {
  * shared helpers: the file that called them names the page, and theirs is used only when no caller is found.
  */
 export const FILE_PAGES = {
+  "apps/remove-imported.mjs": "remove-imported",
+  "apps/pregens.mjs": "hub",
   "ai/describe.mjs": "descriptions", "ai/providers.mjs": "ai-settings", "ai/settings.mjs": "ai-settings", "ai/video.mjs": "ai-settings",
   "apps/adventures.mjs": "adventures", "apps/ambience.mjs": "ambience", "apps/book.mjs": "book", "apps/builder.mjs": "builder", "apps/create-chooser.mjs": "builder", "apps/npc-voice.mjs": "npc-voices",
   "apps/chantry.mjs": "chantry", "apps/chase.mjs": "chase", "apps/combat-sound.mjs": "combat-sounds", "apps/chronicle.mjs": "chronicle", "apps/clock.mjs": "clock", "apps/cogm.mjs": "cogm",
