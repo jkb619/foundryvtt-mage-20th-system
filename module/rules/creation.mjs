@@ -458,6 +458,12 @@ export function randomSpec(kind = "mage", { affiliation = "", affinityList = nul
   const bgs = {};
   spread(bgs, bgPool.filter((v, i, a) => a.indexOf(v) === i), T.backgrounds, 4, 0);
   spec.backgrounds = Object.entries(bgs).map(([name, value]) => ({ name, value }));
+  // A mage without an Avatar dot can't use Quintessence at all (M20 p. 304): move one dot into Avatar (the budget stays the same).
+  if (kind === "mage" && !spec.backgrounds.some(b => b.name === "Avatar")) {
+    const donor = [...spec.backgrounds].sort((a, b) => b.value - a.value)[0];
+    if (donor) donor.value--;
+    spec.backgrounds = [...spec.backgrounds.filter(b => b.value > 0), { name: "Avatar", value: 1 }];
+  }
   if (kind === "mage") {
     spec.affiliation = affiliation || pick(Object.keys(affinityTable()));
     spec.technocratic = technocratic ?? isTechnocratic(spec.affiliation);

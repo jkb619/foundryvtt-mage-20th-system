@@ -3472,6 +3472,112 @@ try {
         }
       });
 
+      // The chantry generator: a cabal, its base and its opponents at once (rules/chantry-gen.mjs, apps/chantry-generator.mjs).
+      const CGx = {
+        remove: async res => {
+          if (!res) return;
+          if (res.actorIds?.length) await Actor.implementation.deleteDocuments(res.actorIds.filter(id => game.actors.get(id))).catch(() => {});
+          if (res.chantryId && game.items.get(res.chantryId)) await game.items.get(res.chantryId).delete().catch(() => {});
+          if (res.journalId && game.journal.get(res.journalId)) await game.journal.get(res.journalId).delete().catch(() => {});
+          if (res.folderIds?.length) await Folder.implementation.deleteDocuments(res.folderIds.filter(id => game.folders.get(id))).catch(() => {});
+        },
+        legal: (R, item) => { const log = []; for (const e of item.system.log) { const r = R.refusal(log, e.kind, { points: e.points, what: e.what, gm: true }); must(!r, `log entry refused: ${e.kind} ${e.what} ${r?.key}`); log.push(e); } return R.totals(item.system.log); }
+      };
+      await check("Chantry generator at the Basic tier (no AI controls): from Create Actor, 3 members, a Secure Squat with a Library, a Node and wards, 2 opponents; everything in a folder named after it; the Chantry's log legal by the Chantry rules (M20 pp. 301-309)", async () => {
+        const R = await import("/systems/mta20/module/rules/chantry.mjs");
+        const CGM = await import("/systems/mta20/module/apps/chantry-generator.mjs");
+        const tier0 = game.settings.get("mta20", "featureTier");
+        let res = null, g = null;
+        try {
+          await game.settings.set("mta20", "featureTier", "basic"); await sleep(300);
+          // Create Actor: the Storyteller's "Chantry (cabal and base)" offers only the chantry generator, which opens it.
+          const p = Actor.implementation.createDialog(); let d = null;
+          for (let i = 0; i < 60 && !d; i++) { d = [...foundry.applications.instances.values()].find(a => a.element?.classList?.contains("mta-create-chooser-dialog")); if (!d) await sleep(100); }
+          must(d, "Create Actor didn't ask how");
+          const sel = d.element.querySelector("select[name=type]"); sel.value = "chantry-cabal"; sel.dispatchEvent(new Event("change"));
+          const shown = [...d.element.querySelectorAll("footer button[data-action]")].filter(b => !b.hidden).map(b => b.dataset.action).join(",");
+          must(shown === "chantry", `buttons for a chantry: ${shown}`);
+          d.element.querySelector('button[data-action="chantry"]').click(); await p;
+          for (let i = 0; i < 60 && !g; i++) { g = [...foundry.applications.instances.values()].find(a => a instanceof CGM.ChantryGenerator); if (!g) await sleep(100); }
+          must(g, "the chantry generator didn't open"); await sleep(500);
+          const aiShown = [...g.element.querySelectorAll(".mta-ai")].filter(e => e.offsetParent !== null).length;
+          must(!aiShown, `AI controls at the Basic tier: ${aiShown}`);
+          must(!g.element.querySelector("[data-field=concept]"), "the concept box shows at the Basic tier");
+          Object.assign(g.inputs, { name: "Smoke Test Cabal Squat", members: 3, mix: "mixed", base: "squat", features: { library: 2, node: 1, wards: 1 }, enemies: ["technocracy", "nephandi", ""], map: false });
+          await g.render(); await sleep(300);
+          g.element.querySelector('button[data-action="generate"]').click();
+          for (let i = 0; i < 200 && !g.result && !g.error; i++) await sleep(150);
+          must(!g.error, g.error); res = g.result; must(res, "nothing was made");
+          // The folder: members and opponents, the Chantry, the Storyteller's notes.
+          const fA = game.folders.find(f => f.type === "Actor" && f.name === res.name), fI = game.folders.find(f => f.type === "Item" && f.name === res.name), fJ = game.folders.find(f => f.type === "JournalEntry" && f.name === res.name);
+          must(fA && fI && fJ, "a folder named after the chantry for actors, items and the journal");
+          must(fA.contents.length === 5, `actors in the folder: ${fA.contents.length}`);
+          const item = game.items.get(res.chantryId); must(item?.folder?.id === fI.id && item.type === "chantry", "the Chantry in its folder");
+          const journal = game.journal.get(res.journalId); must(journal?.folder?.id === fJ.id && journal.pages.size === 3, `the journal: ${journal?.pages.size} pages`);
+          must((journal.ownership.default ?? 0) === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the journal is the Storyteller's only");
+          must(item.system.members.length === 3, `members: ${item.system.members.length}`);
+          must(/discretion \(M20 p\. 301\)|discretion, as a tight circle/.test(journal.pages.contents[0].text.content), "the Overview says pooling is at the Storyteller's discretion (p. 301)");
+          // The rules: every log entry accepted in order; the size, the Backgrounds, nothing owed.
+          const T = CGx.legal(R, item);
+          must(T.tier.key === "squat" && T.free >= 0, `size ${T.tier.key}, free ${T.free}`);
+          must(T.backgrounds.Library === 2 && T.backgrounds.Node === 1, `Backgrounds: ${JSON.stringify(T.backgrounds)}`);
+          const awards = item.system.log.filter(e => e.kind === "award");
+          must(awards.some(e => /story-only/.test(e.note)), "the story-only Node comes from a Storyteller award");
+          // The members' own Chantry dots are what they put in.
+          const dots = item.system.members.map(id => game.actors.get(id).items.find(i => i.type === "background" && /^Chantry/.test(i.name))?.system.value ?? 0);
+          const fromMembers = awards.filter(e => e.actor).reduce((a, e) => a + e.points, 0);
+          must(dots.reduce((a, b) => a + b, 0) === fromMembers && fromMembers > 0, `members' dots ${dots} vs their awards ${fromMembers}`);
+          must(fA.contents.some(a => a.system.technocratic) && fA.contents.some(a => /Nephandi/.test(a.system.identity?.affiliation ?? "")), "a Convention agent and a Nephandi among the opponents");
+          return `${res.name}: ${T.tier.key}, pool ${T.given} (members ${fromMembers}), ${JSON.stringify(T.backgrounds)}`;
+        } finally { await CGx.remove(res); await g?.close().catch(() => {}); await game.settings.set("mta20", "featureTier", tier0); }
+      });
+      await check("Chantry generator in a Victorian world: the era's factions (Traditions and Crafts for members, an Order of Reason Convention against them); Technocrats get a Construct and no Chantry item (p. 301)", async () => {
+        const C = await import("/systems/mta20/module/rules/creation.mjs");
+        const Bk = await import("/systems/mta20/module/rules/books.mjs");
+        const CGM = await import("/systems/mta20/module/apps/chantry-generator.mjs");
+        const era0 = game.settings.get("mta20", "era"), out = [];
+        let a = null, b = null;
+        try {
+          Bk.BOOKS.override = new Set(["M20 Victorian Age"]);
+          await game.settings.set("mta20", "era", "victorian"); await sleep(300);
+          a = await CGM.generateChantry({ name: "Smoke Test Cabal Victorian", members: 2, mix: "mixed", base: "none", features: {}, enemies: ["technocracy"] }, { ai: false });
+          const mem = a.actorIds.map(id => game.actors.get(id));
+          const enemy = mem.find(x => x.system.technocratic);
+          must(enemy && C.VICTORIAN_CONVENTIONS.includes(enemy.system.identity.affiliation), `the opponent's Convention: ${enemy?.system.identity.affiliation}`);
+          must(mem.filter(x => !x.system.technocratic).every(x => x.system.identity.affiliation in C.VICTORIAN_AFFINITY), `members: ${mem.map(x => x.system.identity.affiliation)}`);
+          must(!a.chantryId, "no base: no Chantry item"); out.push(`Victorian: ${enemy.system.identity.affiliation}`);
+        } finally { Bk.BOOKS.override = null; await game.settings.set("mta20", "era", era0); await CGx.remove(a); }
+        try {
+          b = await CGM.generateChantry({ name: "Smoke Test Cabal Construct", members: 2, mix: "technocrats", base: "construct", features: { library: 3 }, enemies: [] }, { ai: false });
+          const mem = b.actorIds.map(id => game.actors.get(id));
+          must(!b.chantryId && !game.items.some(i => i.type === "chantry" && i.name === b.name), "Technocrats got a Chantry item");
+          must(mem.every(x => x.system.technocratic), "the members aren't Technocrats");
+          must(mem.every(x => x.items.some(i => i.type === "background" && /^Chantry/.test(i.name) && i.system.value > 0)), "each Technocrat has Chantry/Construct dots");
+          must(/Construct/.test(game.journal.get(b.journalId).pages.contents[0].text.content), "the notes describe the Construct");
+          out.push("Technocrats: a Construct, no Chantry");
+        } finally { await CGx.remove(b); }
+        return out.join("; ");
+      });
+      if (window.MOCK) await check("AI (mock): the chantry generator's concept path: the AI's names and words, an affiliation not on the list replaced, the dots by the rules; the concept box marked AI", async () => {
+        const R = await import("/systems/mta20/module/rules/chantry.mjs");
+        const CGM = await import("/systems/mta20/module/apps/chantry-generator.mjs");
+        let res = null;
+        const g = await new CGM.ChantryGenerator().render(true); await sleep(600);
+        try {
+          must(g.element.querySelector("[data-field=concept]")?.closest(".mta-ai"), "the concept box isn't marked AI");
+          res = await CGM.generateChantry({ members: 3, mix: "mixed", base: "sanctuary", features: { library: 1 }, enemies: ["rival", "marauder"], concept: "night-shift tram workers" });
+          const names = res.actorIds.map(id => game.actors.get(id)?.name);
+          must(res.name === "The Copper Lantern", `the name: ${res.name}`);
+          must(names.includes("Mock Member One") && names.includes("Mock Enemy Two"), `names: ${names}`);
+          const two = game.actors.find(a => a.name === "Mock Member Two");
+          must(two && two.system.identity.affiliation !== "Not A Real Tradition", `an affiliation not on the list was kept: ${two?.system.identity.affiliation}`);
+          const T = CGx.legal(R, game.items.get(res.chantryId));
+          must(T.tier.key === "sanctuary" && T.free >= 0, `size ${T.tier.key}`);
+          must(/last tram/.test(game.journal.get(res.journalId).pages.contents[1].text.content), "the AI's hooks");
+          return `${res.name}: ${names.join(", ")}`;
+        } finally { await CGx.remove(res); await g.close().catch(() => {}); }
+      });
+
       await check("The Mage Reference comes with the compendium: it opens (and the co-GM's rule lookup reads it) with the module; without it, its links are hidden and nothing breaks", async () => {
         const R = await import("/systems/mta20/module/dice/rolls.mjs");
         const on = !!game.modules.get("mta-compendium")?.active;

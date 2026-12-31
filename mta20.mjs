@@ -264,6 +264,8 @@ Hooks.once("init", () => {
       const c = game.items.find(i => i.type === "chantry" && (!nameOrId || i.id === nameOrId || i.name === nameOrId));
       return c ? c.sheet.render(true) : game.user.isGM ? createChantry() : ui.notifications.info(t("MTA20.Chantry.NoneYet"));
     },
+    /** The chantry generator: a whole cabal, its base and its opponents at once (Storyteller). */
+    chantryGenerator: async () => (await import("./module/apps/chantry-generator.mjs")).openChantryGenerator(),
     cues: { open: openCues, play: playCue, stop: stopCue, make: makeCue, makeAll, create: createCue, narration: playNarration, narrationCue },
     hub: () => openHub(),
     setup: () => openSetupWizard(),

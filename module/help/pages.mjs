@@ -195,6 +195,23 @@ export const PAGES = {
     settings: ["chantryXpRate", "xpBackgrounds"],
     links: ["character-sheet", "item-sheet", "paint-art"]
   },
+  "chantry-generator": {
+    title: "Chantry generator", group: "create", keys: "chantry generator cabal coven base generate random members enemies opposition construct npc folder",
+    open: () => M().chantryGenerator(),
+    purpose: "A whole cabal at once: the members, the place they share and who stands against them, made by the rules (M20 pp. 301-309). Open it from Create Actor (Chantry (cabal and base)) or game.mta20.chantryGenerator() in a macro.",
+    steps: [
+      "Choose how many members (1 to 6) and who they are: one Tradition, a mix, Orphans or Technocrats. In a Victorian world the choices are the era's Traditions, Crafts and Order of Reason Conventions. With M20 Sorcerer in the PDF library, one of them can be a hedge sorcerer.",
+      "Pick a base: none, or a size from Secure Squat to Power Center. Each member pools their Chantry dots (one point each, p. 309); where that doesn't reach the size, the rest is the Storyteller's grant, shown as its own entry in the Chantry's log. Technocrats can't pool toward a Chantry (p. 301): they get an assigned Construct instead, with no Chantry item.",
+      "Base features with a Background (Library, Allies, Node…) cost a pooled point per dot. The story-only ones (feathered: Arcane, Familiar, Mentor, Node, Patron, Resources, Wonder) come from a Storyteller award. Wards, a hidden way in and a lookout are described only.",
+      "Choose up to three opponents: a Technocratic Convention, a Nephandi cell, a Marauder, a rival chantry or Night-Folk. Each gets one NPC and an agenda.",
+      "Generate. Everything lands in a folder named after the chantry: the members and opponents (Actors), the Chantry (Items) and the Storyteller's notes (Journal: overview, hooks and each opponent's agenda). The Chantry is a normal one: open it to add members, grant points or undo anything."
+    ],
+    sections: [
+      { heading: "With the AI", text: "With a text AI set up (not at the Basic tier), a concept box appears: the AI writes the names, the place and the hooks from it, and the dots still come from the rules. Portraits, a painted picture of the base and voices are extras, each unticked, with its cost shown, and hidden when that service isn't set up." },
+      { heading: "A map", text: "Tick the map box to open the Scene Builder with the base's description filled in. At the Basic tier you pick or upload the picture yourself; with the picture AI it can paint one, showing its cost first." }
+    ],
+    links: ["chantry", "generator", "scene-builder"]
+  },
   rolling: {
     title: "Rolling dice", group: "play", keys: "roll dice pool difficulty specialty botch willpower successes quick roll",
     open: () => M().quickRoll(),
@@ -733,7 +750,7 @@ export const COMMANDS = [
 export const CLASS_PAGES = {
   HelpWindow: "help",
   StorytellerHub: "hub", SetupWizard: "setup", FeatureTierApp: "tiers", WelcomeApp: "welcome",
-  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues", ChantrySheet: "chantry",
+  MtaActorSheet: "character-sheet", MtaItemSheet: "item-sheet", CueSheet: "cues", ChantrySheet: "chantry", ChantryGenerator: "chantry-generator",
   StorytellerModsApp: "roll-mods", ChaseApp: "chase", RealityLedger: "ledger", ChronicleApp: "chronicle",
   CueBoard: "cues", HandoutMaker: "handouts", CharacterBuilder: "builder", CharacterGenerator: "generator",
   ItemGenerator: "item-creator", JournalGenerator: "journal-generator", JournalBuilder: "journal-build",

@@ -8691,7 +8691,10 @@
       "Tarot": "Tarot reading",
       "Blank": "Blank sheet",
       "HowAi": "With the AI ready, the Generator can also write one, and a Tarot reading draws one from the cards.",
-      "HowAiNoDeck": "With the AI ready, the Generator can also write one."
+      "HowAiNoDeck": "With the AI ready, the Generator can also write one.",
+      "Chantry": "Chantry generator",
+      "ChantryType": "Chantry (cabal and base)",
+      "HowChantry": "A whole cabal: members, their base and their enemies, made by the rules."
     },
     "VoiceChoice": {
       "Label": "Give them a voice",
@@ -8719,6 +8722,296 @@
     "VoiceCost": {
       "Passage": "Read aloud by your voice service: about {cost} a passage of some 600 characters. Off unless you tick it.",
       "Unknown": "Read aloud by your voice service: a cent or so a passage. Off unless you tick it."
+    },
+    "ChantryGen": {
+      "Title": "Chantry generator",
+      "Intro": "A whole cabal at once: its members, the place they share and who stands against them. Everything is made by the rules (M20 pp. 301-309) and can be edited afterwards.",
+      "Name": "Name",
+      "NamePlaceholder": "Leave empty for a random one",
+      "Members": "Members",
+      "Mix": "Who they are",
+      "MixOpt": {
+        "tradition": "One Tradition",
+        "mixed": "Mixed",
+        "orphans": "Orphans",
+        "technocrats": "Technocrats"
+      },
+      "MixOptVictorian": {
+        "tradition": "One Tradition or Craft",
+        "mixed": "Mixed",
+        "orphans": "Hollow Ones and the unaffiliated",
+        "technocrats": "Order of Reason"
+      },
+      "Faction": "Which",
+      "FactionRandom": "Any (random)",
+      "Sorcerer": "One of them is a sorcerer (hedge magician)",
+      "Base": "Base",
+      "BaseNone": "None",
+      "BaseConstruct": "An assigned Construct",
+      "BaseHint": "Each member pools their Chantry dots (one pool point each, p. 309). Where that doesn't reach the size, the rest is the Storyteller's grant.",
+      "BaseHintTechno": "Technocrats can't pool toward a Chantry (p. 301): the Union assigns them a Construct (p. 308). They get Chantry dots as their Construct, and no Chantry item.",
+      "Features": "Base features",
+      "FeaturesHint": "Backgrounds tied to the Chantry cost a pooled point per dot (p. 309); the feathered ones are story-only (p. 336) and come from the Storyteller. The rest are described only.",
+      "Feature": {
+        "library": "Library",
+        "node": "Node",
+        "allies": "Allies",
+        "retainers": "Retainers",
+        "spies": "Spies",
+        "influence": "Influence",
+        "backup": "Backup",
+        "cult": "Cult",
+        "resources": "Resources",
+        "wonder": "Wonder",
+        "arcane": "Arcane",
+        "familiar": "Familiar",
+        "mentor": "Mentor",
+        "patron": "Patron",
+        "wards": "Wards on the doors and windows",
+        "hidden": "A hidden way in",
+        "lookout": "A lookout who watches the street"
+      },
+      "DescribedOnly": "described only",
+      "Opposition": "Opposition",
+      "OppositionNone": "None",
+      "Enemy": {
+        "technocracy": "A Technocratic Convention",
+        "nephandi": "A Nephandi cell",
+        "marauder": "A Marauder",
+        "rival": "A rival chantry",
+        "nightfolk": "Night-Folk"
+      },
+      "EnemyVictorian": {
+        "technocracy": "An Order of Reason Convention"
+      },
+      "Concept": "Concept for the AI",
+      "ConceptPlaceholder": "e.g. a coven of night-shift nurses who keep a hospital's forgotten wing",
+      "ConceptHint": "The AI writes the names, the place and the hooks from this; the dots still come from the rules. Leave empty for the random tables.",
+      "Extras": "Extras (paid AI, only when ticked)",
+      "Portraits": "Portraits for everyone ({n} pictures, a few cents each)",
+      "Paint": "A painted picture of the base (one picture, a few cents)",
+      "Map": "Open the Scene Builder for a map of the base",
+      "MapBasic": "Open the Scene Builder to make a map of the base yourself",
+      "Voice": "Give them a voice",
+      "Generate": "Generate",
+      "Working": "Making the cabal…",
+      "PoolLine": "Pool: {members} from members · {grant} granted · {story} story award · structure {built} · Backgrounds {bgs} · {free} left",
+      "Done": "{name} is ready: {members} members, {enemies} opponents.",
+      "Result": {
+        "Title": "Made",
+        "Folder": "Everything is in the folder <b>{name}</b> (Actors, Items and Journal).",
+        "OpenChantry": "Open the Chantry",
+        "OpenJournal": "Open the Storyteller's notes",
+        "Again": "Make another"
+      },
+      "Note": {
+        "members": "Chantry dots from character creation (M20 pp. 301-302)",
+        "grant": "The Storyteller's grant: the place as the chronicle finds it",
+        "story": "Story award for {name} (story-only, p. 336)"
+      },
+      "Journal": {
+        "Overview": "Overview",
+        "Hooks": "Hooks",
+        "Opposition": "Opposition",
+        "Place": "{form}, {location}.",
+        "Size": "Size: {tier} ({built} points in its structure).",
+        "Pool": "Its points: {members} from the members' Chantry dots, {grant} granted by the Storyteller, {story} as story awards.",
+        "Backgrounds": "Backgrounds of the Chantry: {list}.",
+        "Described": "Also: {list}.",
+        "Members": "Members",
+        "Construct": "The Construct",
+        "ConstructLine": "Assigned by the Union (M20 p. 308): {form}, {location}.",
+        "Agenda": "Agenda: {agenda}",
+        "Kind": "{kind}",
+        "StOnly": "Storyteller only.",
+        "Discretion": "Pooling toward a Chantry assumes the Storyteller allows it: mystic mages may pool only at the Storyteller's discretion, as a tight circle with a common purpose (M20 p. 301)."
+      },
+      "Member": {
+        "Concept": "Member of {name}",
+        "Construct": "Construct: {name}"
+      },
+      "Error": {
+        "NoMembers": "Choose at least one member.",
+        "Failed": "The chantry couldn't be made: {message}",
+        "AiFailed": "The AI didn't answer ({message}); the random tables were used instead.",
+        "GmOnly": "Only the Storyteller can make a chantry."
+      },
+      "Table": {
+        "Form": {
+          "modern": {
+            "1": "a shuttered cinema with its marquee dark",
+            "2": "the top floor of a defunct textile mill",
+            "3": "a converted church with a leaking bell tower",
+            "4": "a bookshop that never seems to open",
+            "5": "a ring of trailers deep in a pine wood",
+            "6": "a laundromat with a back room nobody rents",
+            "7": "an old observatory on a hill road",
+            "8": "a houseboat moored where the river bends",
+            "9": "a machine shop under a railway arch",
+            "10": "a greenhouse complex gone half wild",
+            "11": "a basement jazz club with a sealed lower floor",
+            "12": "a lighthouse keeper's cottage on a spit of rock"
+          },
+          "victorian": {
+            "1": "a Georgian townhouse behind a locked iron gate",
+            "2": "a disused chapel of rest",
+            "3": "a bookbinder's shop with rooms above",
+            "4": "a riverside warehouse of the old wool trade",
+            "5": "a country lodge at the end of a yew avenue",
+            "6": "a private museum of curiosities",
+            "7": "a bathhouse closed by the health board",
+            "8": "a coaching inn that lost its coaches to the railway",
+            "9": "a lighthouse keeper's cottage on a spit of rock",
+            "10": "an orangery attached to a crumbling hall"
+          }
+        },
+        "ConstructForm": {
+          "modern": {
+            "1": "an office floor above a logistics firm",
+            "2": "a sealed wing of a research hospital",
+            "3": "a data centre behind a car-parts warehouse",
+            "4": "a training facility listed as a closed school"
+          },
+          "victorian": {
+            "1": "a counting-house with a locked upper floor",
+            "2": "a lecture theatre of a learned society",
+            "3": "a foundry office by the canal",
+            "4": "a lighthouse board's private station"
+          }
+        },
+        "Location": {
+          "modern": {
+            "1": "at the frayed edge of the old industrial district",
+            "2": "two streets from the busiest market in town",
+            "3": "on a county road past the last streetlight",
+            "4": "under the shadow of a new glass tower",
+            "5": "where the suburbs give way to farmland",
+            "6": "in a neighbourhood the city forgot to rebuild",
+            "7": "above a harbour that smells of diesel and salt"
+          },
+          "victorian": {
+            "1": "in a fog-bound street off the river",
+            "2": "behind the cathedral close",
+            "3": "on the moor road a day's walk from the town",
+            "4": "in a square of faded gentility",
+            "5": "above the docks, where the gas lamps give out",
+            "6": "at the edge of the new railway suburb"
+          }
+        },
+        "ChantryName": {
+          "1": "The {w} House",
+          "2": "The {w} Hall",
+          "3": "{w} Lodge",
+          "4": "The {w} Room",
+          "5": "The Sign of the {w}",
+          "6": "{w} Gate",
+          "7": "The {w} Rest"
+        },
+        "NameWord": {
+          "1": "Lantern",
+          "2": "Hollow",
+          "3": "Crooked",
+          "4": "Ninth",
+          "5": "Silver",
+          "6": "Ember",
+          "7": "Thistle",
+          "8": "Quiet",
+          "9": "Saltmarsh",
+          "10": "Mirror",
+          "11": "Raven",
+          "12": "Seventh",
+          "13": "Tidewater",
+          "14": "Copper",
+          "15": "Lark"
+        },
+        "Hook": {
+          "1": "Someone left a key on the doorstep that fits no lock in the building.",
+          "2": "The wards ring at the same hour every night, and nothing is ever there.",
+          "3": "A former member wants their points back, and has found someone to help take them.",
+          "4": "The landlord, or the council, wants the place empty by the end of the month.",
+          "5": "A Sleeper has started photographing the front door from across the street.",
+          "6": "The lights in one room flicker whenever a certain song plays on the radio.",
+          "7": "A letter arrives addressed to the cabal by a name none of them has used.",
+          "8": "Something in the cellar was here before the cabal, and it would like the cellar back.",
+          "9": "A neighbouring cabal asks for shelter, and brings trouble with them.",
+          "10": "An old map shows a room on this floor that no one can find."
+        },
+        "Agenda": {
+          "technocracy": {
+            "1": "Map the cabal's members and their habits, then pick off the weakest.",
+            "2": "Buy the building out from under them through a shell company.",
+            "3": "Turn one member into an informant with a carefully timed favour.",
+            "4": "Declare the area a hazard and seal it for 'renovation'."
+          },
+          "nephandi": {
+            "1": "Corrupt the Node so every working there feeds something hungry.",
+            "2": "Win one member's trust with gifts that cost them later.",
+            "3": "Find the oldest secret in the library and trade it to worse things.",
+            "4": "Make the cabal turn on each other before the new moon."
+          },
+          "marauder": {
+            "1": "Drag a piece of the place into a story only the Marauder believes.",
+            "2": "Rescue the cabal from a danger that exists only in their own mind.",
+            "3": "Steal the wards because they 'sing too loudly'.",
+            "4": "Recruit the cabal into a crusade against a colour."
+          },
+          "rival": {
+            "1": "Claim the Node by older right, with paperwork to prove it.",
+            "2": "Outbid the cabal for the allies and Sleepers they rely on.",
+            "3": "Prove to the elders that the cabal is reckless and should be shut down.",
+            "4": "Poach the most gifted member with promises of rank."
+          },
+          "nightfolk": {
+            "1": "Use the cabal's cellar as a resting place, quietly, for as long as possible.",
+            "2": "Settle an old debt with whoever owned the building before.",
+            "3": "Hunt in the neighbourhood and let the mages take the blame.",
+            "4": "Bargain for protection, and break the bargain when it suits."
+          }
+        },
+        "Feature": {
+          "wards": "Wards are worked into the doors and windows; they ring when something unwelcome crosses.",
+          "hidden": "A hidden way in lets members come and go unseen.",
+          "lookout": "Someone always watches the street from an upper window."
+        },
+        "Place": {
+          "squat": "It is cramped and hidden, a refuge more than a home.",
+          "sanctuary": "It is a modest, warded home with room to work.",
+          "chantry": "It has paranormal trappings: a scrying pool, a spirit at the door, a way to somewhere else.",
+          "stronghold": "It is extensive and well defended, mundane and magickal alike.",
+          "power": "It is a seat of real power, known and watched far beyond the city."
+        }
+      },
+      "NightFolk": {
+        "blood": {
+          "concept": "A blood-drinker who keeps to the night",
+          "attack": "Bite",
+          "power": "Unnatural speed",
+          "powerText": "Moves and strikes faster than an eye can follow for a turn.",
+          "weakness": "Sunlight",
+          "weaknessText": "Burns in daylight and avoids it at any cost."
+        },
+        "beast": {
+          "concept": "A shapechanger of the old woods",
+          "attack": "Claws",
+          "power": "Change shape",
+          "powerText": "Takes the shape of a great beast, or of something between beast and person.",
+          "weakness": "Silver",
+          "weaknessText": "Wounds from silver can't be soaked."
+        },
+        "dead": {
+          "concept": "A restless dead thing that remembers too much",
+          "attack": "Grave-cold touch",
+          "power": "Pass through walls",
+          "powerText": "Slips through walls and closed doors as if they weren't there.",
+          "weakness": "Anchored",
+          "weaknessText": "Can't go far from the place or thing that holds it."
+        },
+        "origin": "Night-Folk"
+      },
+      "Ai": {
+        "Cost": "One request to your text AI, roughly a few cents.",
+        "Step": "The AI is writing the cabal…"
+      }
     }
   }
 }

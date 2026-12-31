@@ -2157,9 +2157,66 @@ test("the rulings sheet: every ruling cites its page; it rides with the AI's sha
 
 test("Create Actor's chooser: the Builder for characters and spirits, the Generator always, the Tarot only with the AI and the deck", async () => {
   const CC = await import("../module/apps/create-chooser.mjs");
-  assert.deepEqual(CC.methodsFor("mage", { ai: false, deck: true }), { builder: true, generator: true, tarot: false, blank: true }, "no AI: no Tarot");
-  assert.deepEqual(CC.methodsFor("mage", { ai: true, deck: false }), { builder: true, generator: true, tarot: false, blank: true }, "no deck: no Tarot");
+  assert.deepEqual(CC.methodsFor("mage", { ai: false, deck: true }), { builder: true, generator: true, tarot: false, blank: true, chantry: false }, "no AI: no Tarot");
+  assert.deepEqual(CC.methodsFor("mage", { ai: true, deck: false }), { builder: true, generator: true, tarot: false, blank: true, chantry: false }, "no deck: no Tarot");
   assert.equal(CC.methodsFor("mortal", { ai: true, deck: true }).tarot, true);
   assert.equal(CC.methodsFor("creature", { ai: true, deck: true }).builder, false, "the Builder makes no creatures");
   assert.equal(CC.KIND.mortal, "sleeper");
+});
+test("Create Actor's chooser: Chantry (cabal and base) offers only the chantry generator", async () => {
+  const CC = await import("../module/apps/create-chooser.mjs");
+  assert.deepEqual(CC.methodsFor(CC.CHANTRY, { ai: true, deck: true }), { builder: false, generator: false, tarot: false, blank: false, chantry: true });
+});
+
+test("Chantry generator: members pool Chantry dots, keeping Avatar and their Background total (M20 pp. 301, 309)", async () => {
+  const G = await import("../module/rules/chantry-gen.mjs");
+  const r = G.poolBackgrounds([{ name: "Avatar", value: 3 }, { name: "Resources", value: 2 }, { name: "Contacts", value: 2 }], 5);
+  assert.equal(r.dots, 5);
+  assert.equal(r.backgrounds.reduce((a, b) => a + b.value, 0), 7, "the creation budget is unchanged");
+  assert.ok(r.backgrounds.find(b => b.name === "Avatar").value >= 1, "a point or two in Avatar (p. 301)");
+  const thin = G.poolBackgrounds([{ name: "Avatar", value: 1 }], 4);
+  assert.equal(thin.dots, 0, "Avatar never goes below one");
+  assert.ok(G.poolBackgrounds([{ name: "Avatar", value: 2 }, { name: "Allies", value: 9 }], 9).dots <= 5, "at most five dots");
+});
+
+test("Chantry generator: the plan is a legal Chantry log at every size, story-only Backgrounds from the Storyteller (pp. 309, 336)", async () => {
+  const G = await import("../module/rules/chantry-gen.mjs");
+  const Ch = await import("../module/rules/chantry.mjs");
+  const members = [{ actor: "a", points: 4 }, { actor: "b", points: 3 }, { actor: "c", points: 5 }];
+  for (const tier of ["squat", "sanctuary", "chantry", "stronghold", "power"]) {
+    const f = { Library: 2, Node: 2, Allies: 1 };
+    const p = G.planChantry({ contributions: members, tier, features: f });
+    assert.ok(G.planLegal(p, tier, f), `${tier}: legal`);
+    assert.equal(p.totals.tier.key, tier);
+    assert.equal(p.totals.free, 0, `${tier}: nothing left over or owed`);
+    assert.equal(p.members, 12);
+    assert.equal(p.storyGrant, 2, "Node is story-only: a Storyteller award of its own");
+    assert.equal(p.grant, Math.max(0, Ch.TIERS.find(x => x.key === tier).min + 3 - 12), `${tier}: the Storyteller grants only what the members lack`);
+    // Replayed as the Storyteller would enter it, every entry is accepted.
+    const log = [];
+    for (const e of p.log) { assert.equal(Ch.refusal(log, e.kind, { points: e.points, what: e.what, gm: true }), null, `${tier}: ${e.kind} ${e.what}`); log.push(e); }
+  }
+  const rich = G.planChantry({ contributions: [{ actor: "a", points: 5 }, { actor: "b", points: 5 }, { actor: "c", points: 5 }], tier: "squat", features: {} });
+  assert.equal(rich.grant, 0); assert.equal(rich.totals.free, 5, "more dots than the Squat needs stay in the pool");
+});
+
+test("Chantry generator: lang tables and Night-Folk words exist; no dotted keys", async () => {
+  const G = await import("../module/rules/chantry-gen.mjs");
+  const T = EN.MTA20.ChantryGen.Table;
+  for (const k of ["Hook", "ChantryName", "NameWord"]) assert.ok(Object.keys(T[k]).length >= 5, k);
+  for (const e of ["modern", "victorian"]) { assert.ok(Object.keys(T.Form[e]).length && Object.keys(T.Location[e]).length && Object.keys(T.ConstructForm[e]).length, e); assert.ok(G.NAMES[e].first.length >= 10); }
+  for (const o of G.OPPOSITION) { assert.ok(Object.keys(T.Agenda[o]).length >= 3, o); assert.ok(EN.MTA20.ChantryGen.Enemy[o], o); }
+  for (const a of G.NIGHT_FOLK) for (const w of ["concept", "attack", "power", "powerText", "weakness", "weaknessText"]) assert.ok(EN.MTA20.ChantryGen.NightFolk[a.key][w], `${a.key}.${w}`);
+  for (const f of G.FEATURES) assert.ok(EN.MTA20.ChantryGen.Feature[f.key], f.key);
+  const dotted = []; const walk = (o, p) => { for (const k in o) { if (k.includes(".")) dotted.push(p + k); if (o[k] && typeof o[k] === "object") walk(o[k], `${p}${k}/`); } };
+  walk(EN.MTA20.ChantryGen, ""); assert.deepEqual(dotted, []);
+});
+
+test("A random mage always has at least one Avatar dot (M20 p. 304: without it, no Quintessence)", async () => {
+  const C = await import("../module/rules/creation.mjs");
+  for (let i = 0; i < 200; i++) {
+    const s = C.randomSpec("mage", { affiliation: "Order of Hermes" });
+    assert.ok((s.backgrounds.find(b => b.name === "Avatar")?.value ?? 0) >= 1, JSON.stringify(s.backgrounds));
+    assert.ok(C.analyze(s).ok, "still within the creation rules");
+  }
 });

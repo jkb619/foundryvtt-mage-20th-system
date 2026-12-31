@@ -1,0 +1,72 @@
+<div class="mta-gen-wrap">
+  <div class="mta-cg-body mta-gen-body">
+    {{#if result}}
+    <h3><i class="fa-solid fa-place-of-worship"></i> {{result.name}}</h3>
+    <p>{{{result.folderText}}}</p>
+    {{#if result.line}}<p class="mta-hint">{{result.line}}</p>{{/if}}
+    <div class="mta-form-row">
+      {{#if result.chantryId}}<button type="button" class="mta-btn" data-action="openChantry"><i class="fa-solid fa-place-of-worship"></i> {{localize "MTA20.ChantryGen.Result.OpenChantry"}}</button>{{/if}}
+      <button type="button" class="mta-btn" data-action="openJournal"><i class="fa-solid fa-book-open"></i> {{localize "MTA20.ChantryGen.Result.OpenJournal"}}</button>
+      <button type="button" class="mta-btn" data-action="again"><i class="fa-solid fa-rotate"></i> {{localize "MTA20.ChantryGen.Result.Again"}}</button>
+    </div>
+    {{else}}
+    <p class="mta-hint">{{localize "MTA20.ChantryGen.Intro"}}</p>
+    <div class="mta-form-row">
+      <label class="grow">{{localize "MTA20.ChantryGen.Name"}} <input type="text" data-field="name" value="{{i.name}}" placeholder="{{localize 'MTA20.ChantryGen.NamePlaceholder'}}"/></label>
+    </div>
+    <div class="mta-form-row">
+      <label>{{localize "MTA20.ChantryGen.Members"}} <select data-field="members">{{selectOptions counts selected=i.members}}</select></label>
+      <label class="grow">{{localize "MTA20.ChantryGen.Mix"}} <select data-field="mix">{{selectOptions mixes selected=i.mix}}</select></label>
+      {{#if showFaction}}<label class="grow">{{localize "MTA20.ChantryGen.Faction"}} <select data-field="faction">{{selectOptions factions selected=i.faction}}</select></label>{{/if}}
+    </div>
+    {{#if sorcererOk}}<label class="mta-check"><input type="checkbox" data-field="sorcerer" {{checked i.sorcerer}}/> {{localize "MTA20.ChantryGen.Sorcerer"}}</label>{{/if}}
+
+    <fieldset class="mta-cg-base">
+      <legend>{{localize "MTA20.ChantryGen.Base"}}</legend>
+      <select data-field="base">{{selectOptions bases selected=i.base}}</select>
+      <p class="mta-hint">{{baseHint}}</p>
+      {{#if hasBase}}{{#if features.length}}
+      <p class="mta-hint">{{localize "MTA20.ChantryGen.FeaturesHint"}}</p>
+      <div class="mta-cg-features">
+        {{#each features}}
+        <label class="mta-cg-feature">
+          {{#if dotOptions}}<select data-field="feature" data-key="{{key}}">{{#each dotOptions}}<option value="{{n}}" {{#if sel}}selected{{/if}}>{{n}}</option>{{/each}}</select>
+          {{else}}<input type="checkbox" data-field="feature" data-key="{{key}}" {{checked on}}/>{{/if}}
+          <span>{{label}}{{#if story}} <i class="fa-solid fa-feather" data-tooltip="{{localize 'MTA20.Chantry.StoryOnlyTip'}}"></i>{{/if}}{{#unless bg}} <em class="mta-hint">({{localize "MTA20.ChantryGen.DescribedOnly"}})</em>{{/unless}}</span>
+        </label>
+        {{/each}}
+      </div>
+      {{/if}}{{/if}}
+    </fieldset>
+
+    <fieldset>
+      <legend>{{localize "MTA20.ChantryGen.Opposition"}}</legend>
+      <div class="mta-form-row">
+        {{#each enemySlots}}<select data-field="enemy" data-idx="{{idx}}">{{#each options}}<option value="{{v}}" {{#if sel}}selected{{/if}}>{{l}}</option>{{/each}}</select>{{/each}}
+      </div>
+    </fieldset>
+
+    {{#if ai}}
+    <label class="mta-stack mta-ai"><span>{{localize "MTA20.ChantryGen.Concept"}}</span>
+      <textarea data-field="concept" rows="3" placeholder="{{localize 'MTA20.ChantryGen.ConceptPlaceholder'}}">{{i.concept}}</textarea>
+      <span class="mta-hint">{{localize "MTA20.ChantryGen.ConceptHint"}} {{aiCost}}</span>
+    </label>
+    {{/if}}
+
+    {{#if showExtras}}
+    <fieldset class="mta-cg-extras">
+      {{#if paidExtras}}<legend>{{localize "MTA20.ChantryGen.Extras"}}</legend>{{/if}}
+      {{#if images}}<label class="mta-check mta-ai"><input type="checkbox" data-field="portraits" {{checked i.portraits}}/> {{portraitsLabel}}</label>{{/if}}
+      {{#if images}}{{#if hasBase}}{{#unless techno}}<label class="mta-check mta-ai"><input type="checkbox" data-field="paint" {{checked i.paint}}/> {{localize "MTA20.ChantryGen.Paint"}}</label>{{/unless}}{{/if}}{{/if}}
+      {{#if voice}}<label class="mta-check mta-ai"><input type="checkbox" data-field="voice" {{checked i.voice}}/> {{localize "MTA20.VoiceChoice.Label"}}</label>{{/if}}
+      {{#if hasBase}}<label class="mta-check"><input type="checkbox" data-field="map" {{checked i.map}}/> {{mapLabel}}</label>{{/if}}
+    </fieldset>
+    {{/if}}
+
+    {{#if error}}<p class="mta-warn">{{error}}</p>{{/if}}
+    <div class="mta-form-row">
+      <button type="button" class="mta-btn active" data-action="generate" {{#if busy}}disabled{{/if}}>{{#if busy}}<i class="fa-solid fa-spinner fa-spin"></i> {{localize "MTA20.ChantryGen.Working"}}{{else}}<i class="fa-solid fa-dice"></i> {{localize "MTA20.ChantryGen.Generate"}}{{/if}}</button>
+    </div>
+    {{/if}}
+  </div>
+</div>
