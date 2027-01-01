@@ -10,6 +10,7 @@ import { registerVoiceInput } from "./module/apps/voice-input.mjs";
 import { registerVoiceLearn } from "./module/apps/voice-learn.mjs";
 import { registerAdventures } from "./module/apps/adventures.mjs";
 import { registerRunAdventure } from "./module/apps/run-adventure.mjs";
+import { registerPregenChat } from "./module/apps/pregen-chat.mjs";
 import { registerChronicle, openChronicle } from "./module/apps/chronicle.mjs";
 import { registerBook } from "./module/apps/book.mjs";
 import { registerClock } from "./module/apps/clock.mjs";
@@ -202,6 +203,7 @@ Hooks.once("init", () => {
   registerVoiceLearn();
   registerAdventures();
   registerRunAdventure();
+  registerPregenChat();
   registerChronicle();
   registerBook();
   registerClock();

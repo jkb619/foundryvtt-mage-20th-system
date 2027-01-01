@@ -162,8 +162,8 @@ export const tools = {
         note: r.outcome === "success" ? "The card shows what it does; damage or healing buttons are there when it has successes for them, and a target holding countermagick can answer it." : "It didn't work." };
     }
     // A Periapt or Matrix gives up its Quintessence, a Fetish wakes its spirit: the same as a player pressing Use.
-    await useWonder(tok.actor, it, { direct: true });
-    return { used: it.name, note: "Done as a player's Use would (a window may ask the Storyteller how much)." };
+    await useWonder(tok.actor, it, { direct: true, auto: true });
+    return { used: it.name, note: "Done as a player's Use would (a Periapt or Matrix gives up to 3 points; a Fetish's Willpower roll is made at once)." };
   },
 
   /** A mage NPC casts an Effect: the Spheres and style given, rolled with the system's casting rules. */

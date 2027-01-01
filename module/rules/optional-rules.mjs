@@ -239,11 +239,18 @@ export class OptionalRulesApp extends ApplicationV2 {
 
 /** End of a scene: remind the Storyteller of staved-off backlashes (M20 p. 549). */
 async function stavedReminder() {
-  if (!game.user.isGM) return;
+  if (!game.user.isGM || !game.users.activeGM?.isSelf) return;
+  const U = await import("../apps/unattended.mjs");
   for (const a of game.actors.filter(x => x.getFlag("mta20", "staved"))) {
     const s = a.getFlag("mta20", "staved");
     if (s.scene && s.scene === canvas.scene?.id) continue;
     await a.unsetFlag("mta20", "staved");
+    // The AI Game Master playing unattended: the staved backlash comes due now, rolled by the system.
+    if (U.aiGmUnattended()) {
+      await U.tellStoryteller(foundry.utils.escapeHTML(t("MTA20.Paradox.Unattended.Staved", { name: a.name })));
+      await (await import("../dice/cast.mjs")).rollBacklash(a, { direct: true });
+      continue;
+    }
     await ChatMessage.implementation.create({ whisper: game.users.filter(u => u.isGM).map(u => u.id),
       content: `<div class="mta-card"><p>${t("MTA20.OptionalRules.Staved.Text", { name: `<b>${foundry.utils.escapeHTML(a.name)}</b>` })}</p>
         <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${a.uuid}"><i class="fa-solid fa-burst"></i> ${t("MTA20.OptionalRules.Staved.RollBacklash")}</button></div></div>` });

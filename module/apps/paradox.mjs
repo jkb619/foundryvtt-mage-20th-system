@@ -39,6 +39,7 @@ export function registerParadox() {
   Hooks.on("mta20Cast", onCast);
   Hooks.on("mta20Backlash", onBacklash);
   Hooks.on("renderChatMessageHTML", decorateBacklash);
+  Hooks.on("createChatMessage", m => { unattendedParadox(m, "create").catch(err => console.warn("mta20 | paradox (unattended)", err)); });
   Hooks.once("ready", () => game.socket.on(SOCKET, msg => {
     if (msg?.action === "paradox-glitch") glitch(msg.strength);
     if (msg?.action === "paradox-notice" && game.user === game.users.activeGM) addNotice(msg.entry);
@@ -79,6 +80,42 @@ async function maybeNudge(actor, { botch = false, gained = 0 } = {}) {
       <div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${actor.uuid}"><i class="fa-solid fa-burst"></i> ${t("MTA20.Paradox.Nudge.RollBacklash")}</button></div></div>`,
     flags: { mta20: { kind: "paradox-nudge" } }
   });
+}
+
+/**
+ * The AI Game Master playing unattended (apps/unattended.mjs): nobody presses the Storyteller's Paradox buttons, so the
+ * system does. A reminder rolls the backlash at once; a backlash with successes is described (the story for the table)
+ * and what it does is applied to the mage; a spirit is placed by the AI's pick. Each step is noted to the Storyteller.
+ */
+const paradoxDone = new Set();
+async function unattendedParadox(m, why) {
+  if (!game.users.activeGM?.isSelf) return;
+  const { aiGmUnattended, tellStoryteller } = await import("./unattended.mjs");
+  if (!aiGmUnattended()) return;
+  const kind = m.getFlag("mta20", "kind"), key = `${m.id}:${why}`;
+  if (paradoxDone.has(key)) return;
+  if (why === "create" && kind === "paradox-nudge") {
+    paradoxDone.add(key);
+    const actor = await fromUuid(m.content.match(/data-actor="([^"]+)"/)?.[1] ?? "");
+    if (!actor) return;
+    const { rollBacklash } = await import("../dice/cast.mjs");
+    await tellStoryteller(esc(t("MTA20.Paradox.Unattended.Rolled", { name: actor.name })));
+    await rollBacklash(actor, { direct: true });
+  } else if (why === "create" && kind === "backlash") {
+    const res = m.getFlag("mta20", "botch") ? 0 : Number(m.getFlag("mta20", "successes")) || 0;
+    if (!(res > 0)) return;
+    paradoxDone.add(key);
+    if (!aiReady()) return tellStoryteller(esc(t("MTA20.Paradox.Unattended.NoAi", { n: res })));
+    await describeBacklash(m, res);
+  } else if (why === "create" && kind === "paradox-rules") {
+    paradoxDone.add(key);
+    const effects = m.getFlag("mta20", "effects") ?? [], done = [];
+    for (const [i, e] of effects.entries()) {
+      try { if (await applyEffect(m, e, { auto: true })) done.push(i); } catch (err) { console.warn("mta20 | paradox effect", err.message); }
+    }
+    if (done.length) await m.setFlag("mta20", "applied", done);
+    await tellStoryteller(esc(t("MTA20.Paradox.Unattended.Applied", { list: done.map(i => effectLabel(effects[i])).join("; ") || t("MTA20.Paradox.Unattended.Nothing") })));
+  }
 }
 
 /* -------------------------------------------- */
@@ -220,13 +257,13 @@ function decorateRules(message, html) {
 }
 
 /** Apply one effect to the mage. Returns true when it was done. */
-async function applyEffect(message, e) {
+async function applyEffect(message, e, { auto = false } = {}) {
   const actor = await fromUuid(message.getFlag("mta20", "actor") ?? "");
   if (!actor) throw new Error(t("MTA20.Paradox.MageGone"));
   if (e.kind === "burn") {
     const { rollDamage } = await import("../dice/rolls.mjs");
     // Bashing Burn soaks as usual; armour doesn't help against lethal or aggravated Burn (M20 p. 551).
-    await rollDamage({ actor, pool: e.amount, type: e.damage, label: t("MTA20.Paradox.BurnLabel"), targets: [actor.uuid], noArmour: e.damage !== "bashing" });
+    await rollDamage({ actor, pool: e.amount, type: e.damage, label: t("MTA20.Paradox.BurnLabel"), targets: [actor.uuid], noArmour: e.damage !== "bashing", direct: auto });
     return true;
   }
   if (e.kind === "flaw" || e.kind === "quiet" || e.kind === "realm") {
@@ -249,7 +286,7 @@ async function applyEffect(message, e) {
   if (e.kind === "spirit") {
     const backlash = game.messages.get(message.getFlag("mta20", "backlash"));
     if (!backlash) throw new Error(t("MTA20.Paradox.BacklashGone"));
-    await summonSpirit(backlash);
+    await summonSpirit(backlash, { auto });
     return true;
   }
   return false;
@@ -264,7 +301,8 @@ export async function describeBacklash(message, successes) {
     prompt: `Backlash roll: ${successes} successes. Tier: ${tierOf(successes)}.` });
   const d = res.data ?? {};
   if (!d.story) throw new AiError(t("MTA20.Paradox.NoBacklash"), { kind: "request" });
-  const gmOnly = S("proseAudience") !== "table";
+  // Unattended, the story goes to the table: nobody reads the Storyteller's whispers.
+  const gmOnly = S("proseAudience") !== "table" && !(await import("./unattended.mjs")).aiGmUnattended();
   // A narration card, so Read aloud and Generate video work on it; the rules line is whispered to the Storyteller.
   await ChatMessage.implementation.create({
     speaker: { alias: d.title || t("MTA20.Paradox.Speaker") },
@@ -299,7 +337,8 @@ const PICK = `# Task: choose the Paradox spirit that answers a mage's magick
 From the numbered list, choose the spirit whose nature best fits the magick that caused the backlash (its Spheres and what was done). Return its number and exact name. Return JSON: { "number": 1, "name": "...", "why": "one sentence" }`;
 const PICK_SCHEMA = { type: "object", additionalProperties: false, required: ["number", "name", "why"], properties: { number: { type: "integer" }, name: { type: "string" }, why: { type: "string" } } };
 
-export async function summonSpirit(message) {
+/** auto: the AI's pick is placed (visible) without the window, and no Talk window opens (the AI Game Master plays it). */
+export async function summonSpirit(message, { auto = false } = {}) {
   const actor = backlashActor(message);
   const list = await spiritCandidates();
   if (!list.length) throw new AiError(t("MTA20.Paradox.NoSpirits"), { kind: "config" });
@@ -314,7 +353,7 @@ export async function summonSpirit(message) {
     pick = byName ?? list[Number(d.number) - 1] ?? pick; why = d.why ?? "";
   }
   const { DialogV2 } = foundry.applications.api;
-  const chosen = await DialogV2.wait({
+  const chosen = auto ? pick.key : await DialogV2.wait({
     window: { title: "MTA20.Paradox.Spirit", icon: "fa-solid fa-ghost" }, classes: ["mta20", "mta-dialog"], rejectClose: false,
     content: `${why ? `<p class="mta-hint">${esc(why)}</p>` : ""}<label>${t("MTA20.Paradox.SpiritLabel")} <select name="key">${list.map(s => `<option value="${esc(s.key)}" ${s.key === pick.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
       <p class="mta-hint">${t("MTA20.Paradox.SpiritHint", { name: esc(actor?.name ?? t("MTA20.Paradox.TheMage")) })}</p>`,
@@ -329,10 +368,11 @@ export async function summonSpirit(message) {
   if (canvas?.scene && spirit) {
     const g = canvas.scene.grid.size;
     const pos = near ? { x: near.x + g * (near.width + 0.5), y: near.y } : { x: canvas.scene.width / 2, y: canvas.scene.height / 2 };
-    const td = await spirit.getTokenDocument({ ...pos, hidden: true });
+    const td = await spirit.getTokenDocument({ ...pos, hidden: !auto });
     await canvas.scene.createEmbeddedDocuments("Token", [td.toObject()]);
   }
   ui.notifications.info(t("MTA20.Paradox.Placed", { spirit: spirit.name, name: actor?.name ?? t("MTA20.Paradox.TheMage") }));
+  if (auto) return (await import("./unattended.mjs")).tellStoryteller(esc(t("MTA20.Paradox.Placed", { spirit: spirit.name, name: actor?.name ?? t("MTA20.Paradox.TheMage") })));
   game.mta20.npcTalk?.(spirit);
 }
 

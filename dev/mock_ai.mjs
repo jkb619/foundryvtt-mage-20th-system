@@ -156,6 +156,9 @@ function answerFor(schema, hint = "") {
   if ("hooks" in p && "reading" in p) return tarotReading;
   if ("attributes" in p) return /hedge sorcerer or psychic/.test(hint) ? sorcererCharacter : /Victorian-era mage of a Tradition/.test(hint) ? victorianCharacter : character;
   if ("style_reason" in p) return /Patch and Pull test/i.test(hint) ? wrongEffect : effect;
+  // A Paradox backlash described: a Burn and a Flaw, so applying them can be checked.
+  if ("story" in p && "rules" in p && "effects" in p) return { title: "Mock Backlash", story: "The lights burst around the mage as reality snaps back.", rules: "Burn: 2 bashing; Paradox Flaw: flickering lights.",
+    effects: [{ kind: "burn", amount: 2, damage: "bashing", name: "", detail: "" }, { kind: "flaw", amount: 0, damage: "", name: "Flickering Lights", detail: "Lights flicker near the mage until sunrise." }] };
   return { ok: true };
 }
 

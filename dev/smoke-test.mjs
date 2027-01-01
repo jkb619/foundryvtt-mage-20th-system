@@ -157,7 +157,7 @@ try {
       await check("Ranged attack: cover, position, range shift", async () => {
         dice([8]); const p = go(R.rollAttack(mage, gun)); const d = await dialog(/Smoke pistol/);
         set(d, "coverId", "wall"); set(d, "shooterId", "moving"); set(d, "range", "short"); submit(d); await p; await sleep(300);
-        must(lastMsg().flags.mta20?.diff === 7, `difficulty ${lastMsg().flags.mta20?.diff} (want 6 + 2 wall + 1 moving − 2 point blank = 7)`); return "difficulty 7";
+        must(lastMsg().flags.mta20?.diff === 7, `difficulty ${lastMsg().flags.mta20?.diff} (want 6 + 2 wall + 1 moving − 2 point blank = 7): ${text(lastMsg()).slice(0, 500)}; scene mods ${JSON.stringify(canvas.scene?.getFlag("mta20", "stMods") ?? null)}`); return "difficulty 7";
       });
       await check("Cast Magick: successes needed from the charts", async () => {
         dice([9]); const p = go(R.castMagick(mage)); const d = await dialog(/Cast Magick/);
@@ -1533,8 +1533,12 @@ try {
           const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"), voice: game.settings.get("mta20", "aiVoiceAuto"), session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null) };
           const made = [];
           const out = [];
+          const director0 = game.settings.get("mta20", "cogmDirector");
           try {
             await game.settings.set("mta20", "cogmDrafts", true);
+            // Start game turns Drafts first off; a fight left running in this world would then be the director's, and the
+            // co-GM doesn't listen to chat during it. This check is about the table's lines, so the director stays out.
+            await game.settings.set("mta20", "cogmDirector", false);
             const t0 = Date.now();
             const ready = A.readiness();
             must(ready.length === 3 && ready.find(c => c.id === "tier") && ready.find(c => c.id === "key")?.ok, `readiness: ${JSON.stringify(ready.map(c => [c.id, c.ok]))}`);
@@ -1553,6 +1557,10 @@ try {
             must(app.phase === "waiting", `Start game didn't start (phase ${app.phase}, ${app.error})`);
             must(game.settings.get("mta20", "cogmLevel") === 3, "the co-GM isn't the Game master (level 3)");
             must(!game.settings.get("mta20", "aiVoiceAuto"), "Start game turned read-aloud on");
+            must(game.settings.get("mta20", "cogmDrafts") === false, "Start game left Drafts first on (the game runs unattended)");
+            // From here the mock AI's answers would run their tools at once (building an adventure, say) and outlive this
+            // check: Drafts first back on keeps them as drafts.
+            await game.settings.set("mta20", "cogmDrafts", true);
             const card = game.messages.contents.slice(n0).find(m => m.flags?.mta20?.kind === "aiSessionWaiting"); must(card, "no waiting card in chat"); made.push(card);
             out.push("Start game");
             app.element.querySelector('[data-action="startPlaying"]')?.click();
@@ -1613,7 +1621,7 @@ try {
             }
             await app.close();
           } finally {
-            await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts); await game.settings.set("mta20", "aiVoiceAuto", was.voice);
+            await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "cogmDrafts", was.drafts); await game.settings.set("mta20", "aiVoiceAuto", was.voice); await game.settings.set("mta20", "cogmDirector", director0);
             if (was.session) await game.user.setFlag("mta20", "cogmSession", was.session); else await game.user.unsetFlag("mta20", "cogmSession");
             C.reloadSession();
             for (const m of made) await m.delete().catch(() => {});
@@ -3822,7 +3830,7 @@ try {
           return `done with pregens; buttons: ${step.buttons.map(b => b.label).join(" / ")}`;
         } finally { await PGx.clean(p); await game.settings.set("mta20", "featureTier", tier0); }
       });
-      if (window.MOCK) await check("AI (mock): with the AI Game Master running, first steps say it makes or chooses the characters, gives them out, sets the clock, makes the first roll and shares the guide; the AI Storyteller asks pregens or own: Play the pregens confirms the list and gives each player one; Make your own sends each the Character Builder; solo picks one; set_story_time sets the clock", async () => {
+      if (window.MOCK) await check("AI (mock): with the AI Game Master running, first steps say it makes or chooses the characters, gives them out, sets the clock, makes the first roll and shares the guide; the AI Storyteller asks pregens or own: Ask the players in chat confirms the list and posts each player a card, a pick (run on the Storyteller side) becomes theirs, a taken pregen, a second click and another player's card are refused; Start game asks in chat and tells the Storyteller the list; Make your own sends each the Character Builder; solo picks one; set_story_time sets the clock", async () => {
         const H = await import("/systems/mta20/module/help/help.mjs");
         const AS = await import("/systems/mta20/module/apps/ai-session.mjs");
         const B = await import("/systems/mta20/module/apps/cogm-bridge.mjs");
@@ -3846,19 +3854,56 @@ try {
           const players = users0.slice(0, -1).map(([u]) => u).slice(0, 2);
           let w = await game.mta20.aiStoryteller(); await sleep(800); w = AS.AiSessionApp.instance; w.solo = false; await w.render(); await sleep(800);
           const charsText = w.element.querySelector("[data-chars]")?.closest(".mta-ai-session-body")?.textContent ?? "";
-          must(w.element.querySelector('[data-action="playPregens"]') && charsText.includes("Smoke Pregen Hermit AS"), "the AI Storyteller doesn't ask about the pregens");
-          w.element.querySelector('[data-action="playPregens"]').click();
+          must(w.element.querySelector('[data-action="askChat"]') && charsText.includes("Smoke Pregen Hermit AS"), "the AI Storyteller doesn't offer to ask the players in chat");
+          const mc0 = game.messages.size;
+          w.element.querySelector('[data-action="askChat"]').click();
           const c = await PGx.dialog("mta-pregens-dialog"); must(c, "no pregens confirmation");
           must(c.element.querySelectorAll("input[name=pick]:checked").length === 3, "the three pregens aren't ticked");
-          c.element.querySelector('button[data-action="ok"]').click();
-          const a = await PGx.dialog(null, game.i18n.localize("MTA20.AiSession.Chars.AssignTitle")); must(a, "no assignment dialog");
-          a.element.querySelector('button[data-action="ok"]').click(); await sleep(1500);
+          c.element.querySelector('button[data-action="ok"]').click(); await sleep(1200);
+          const asks = game.messages.contents.slice(mc0).filter(m => m.getFlag("mta20", "kind") === "pregenChoice");
+          must(players.every(u => asks.some(m => m.getFlag("mta20", "for") === u.id && m.whisper.includes(u.id))) && !asks.some(m => m.getFlag("mta20", "for") === users0.at(-1)[0].id),
+            `the chat cards: ${asks.map(m => game.users.get(m.getFlag("mta20", "for"))?.name)}`);
+          const card = u => asks.find(m => m.getFlag("mta20", "for") === u.id);
+          // The GM's view of the first card draws a button per pregen and Make your own.
+          const li = document.querySelector(`[data-message-id="${card(players[0]).id}"]`);
+          must(!li || li.querySelectorAll("[data-pregen-pick]").length === 3 && li.querySelector("[data-pregen-own]"), "the chat card's buttons");
+          // The Storyteller's side of the players' clicks (what the query runs): the first player takes Hermit.
+          const PC = await import("/systems/mta20/module/apps/pregen-chat.mjs");
+          const hi = card(players[0]).getFlag("mta20", "pregens").findIndex(e => e.name.startsWith("Smoke Pregen Hermit"));
+          const r1 = await PC.pickPregen({ messageId: card(players[0]).id, index: hi }, players[0]);
+          must(r1.ok && game.users.get(players[0].id).character?.name.startsWith("Smoke Pregen Hermit"), `the first pick: ${JSON.stringify(r1)}`);
+          must(game.users.get(players[0].id).character.testUserPermission(players[0], "OWNER"), "the player doesn't own their pregen");
+          const again = await PC.pickPregen({ messageId: card(players[0]).id, index: hi }, players[0]);
+          must(again.error, "a second click gave another character");
+          const wrong = await PC.pickPregen({ messageId: card(players[0]).id, index: 0 }, players[1]);
+          must(wrong.error, "a player could answer another's card");
+          const taken = await PC.pickPregen({ messageId: card(players[1]).id, index: hi }, players[1]);
+          must(taken.error && !game.users.get(players[1].id).character, `the second player took a taken pregen: ${JSON.stringify(taken)}`);
+          await sleep(400);
+          const li2 = document.querySelector(`[data-message-id="${card(players[1]).id}"]`);
+          must(!li2 || li2.querySelector(`[data-pregen-pick="${hi}"]`)?.disabled, "the taken pregen isn't shown taken");
+          const r2 = await PC.pickPregen({ messageId: card(players[1]).id, index: (hi + 1) % 3 }, players[1]);
+          must(r2.ok, `the second pick: ${JSON.stringify(r2)}`);
           const got = players.map(u => game.users.get(u.id).character);
           must(got.every(ch => ch && p.actors.some(x => x.id === ch.id)) && new Set(got.map(ch => ch.id)).size === got.length, `players' characters: ${got.map(ch => ch?.name)}`);
-          must(got.every((ch, i) => ch.testUserPermission(players[i], "OWNER")), "a player doesn't own their pregen");
-          out.push(`group: ${got.map(ch => ch.name).join(", ")}`);
+          must(game.messages.contents.slice(mc0).filter(m => m.getFlag("mta20", "kind") === "aiSessionCharacter").length === 2, "no \"yours\" lines");
+          await ChatMessage.implementation.deleteDocuments(asks.map(m => m.id));
+          out.push(`group in chat: ${got.map(ch => ch.name).join(", ")}; taken, twice and not-yours refused`);
+          // Start game with a player still without a character: the chat asks them, and the Storyteller is told which list.
+          await players[0].update({ character: null });
+          const mc1 = game.messages.size, lvl0 = game.settings.get("mta20", "cogmLevel");
+          await w.render(); await sleep(500);
+          w.element.querySelector('[data-action="startGame"]')?.click(); await sleep(1500);
+          const after = game.messages.contents.slice(mc1);
+          const ask2 = after.filter(m => m.getFlag("mta20", "kind") === "pregenChoice");
+          const note = after.find(m => m.getFlag("mta20", "kind") === "aiSessionNote");
+          await game.settings.set("mta20", "cogmLevel", lvl0); w.phase = "setup";
+          must(ask2.length === 1 && ask2[0].getFlag("mta20", "for") === players[0].id, `Start game's chat card: ${ask2.length}`);
+          must(note && note.whisper.every(id => game.users.get(id)?.isGM) && note.content.includes("Smoke Pregen"), "the Storyteller isn't told which pregens were offered");
+          await ChatMessage.implementation.deleteDocuments(after.filter(m => ["pregenChoice", "aiSessionNote", "aiSessionWaiting"].includes(m.getFlag("mta20", "kind"))).map(m => m.id));
+          out.push("start game: asked in chat, Storyteller told");
           // Make your own: a Builder button to each player still without a character.
-          await players[0].update({ character: null }); await w.render(); await sleep(600);
+          await w.render(); await sleep(600);
           const m0 = game.messages.size;
           w.element.querySelector('[data-action="makeOwn"]').click(); await sleep(800);
           const cards = game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "kind") === "makeCharacter");
@@ -3885,6 +3930,109 @@ try {
           await game.settings.set("mta20", "featureTier", tier0);
           await AS.AiSessionApp.instance?.close();
           const left = game.messages.filter(m => m.getFlag("mta20", "kind") === "aiSessionCharacter").map(m => m.id); if (left.length) await ChatMessage.implementation.deleteDocuments(left);
+        }
+      });
+      await check("Tarot reveal from the socket: a player's is ignored (with a warning), the Storyteller's is shown", async () => {
+        const TR = await import("/systems/mta20/module/apps/tarot-reveal.mjs");
+        const player = game.users.find(u => !u.isGM); must(player, "the test world needs a player");
+        const msg = { action: "tarot-reveal", title: "Smoke reveal", back: "systems/mta20/assets/tex/cover.webp", cards: [{ src: "systems/mta20/assets/tex/cover.webp", name: "The Fool", label: "Smoke", x: 0, y: 0 }], size: [1, 1], interval: 50 };
+        const warn0 = console.warn, warned = []; console.warn = (...a) => { warned.push(a.join(" ")); };
+        let fromPlayer;
+        try { fromPlayer = TR.onReveal(msg, player.id); } finally { console.warn = warn0; }
+        must(fromPlayer === false && !document.getElementById("mta-tarot-reveal"), "a player's reveal was shown");
+        must(warned.some(w => /tarot reveal ignored/.test(w)), "no warning for the player's reveal");
+        const fromGm = TR.onReveal(msg, game.user.id);
+        must(fromGm === true && document.getElementById("mta-tarot-reveal"), "the Storyteller's reveal wasn't shown");
+        document.getElementById("mta-tarot-reveal")?.click(); await sleep(200);
+        must(!TR.onReveal({ ...msg, back: "https://example.invalid/x.webp" }, game.user.id), "a reveal with outside art was shown");
+        return "player's ignored and warned; Storyteller's shown";
+      });
+      if (window.MOCK) await check("AI (mock): the AI Storyteller states the estimated spend by Start game: text per hour from the model's price (or this table's average), read-aloud only when ticked, and price unknown when the model isn't priced", async () => {
+        const A = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const P = await import("/systems/mta20/module/ai/providers.mjs");
+        const was = { voice: game.settings.get("mta20", "aiVoiceAuto"), model: game.settings.get("mta20", "aiModel") };
+        try {
+          await game.settings.set("mta20", "aiVoiceAuto", false);
+          await game.settings.set("mta20", "aiModel", "claude-sonnet-5-5");
+          const per = P.costOf("claude-sonnet-5-5", A.COST_ASSUME.turn) * A.COST_ASSUME.turnsPerHour;
+          const line = await A.costEstimate();
+          const saved = game.user.getFlag("mta20", "cogmSession"), turns = (saved?.history ?? []).filter(h => h.role === "assistant").length;
+          must(/an hour/.test(line) && (turns >= 5 ? /\$\d/.test(line) : line.includes(`$${per.toFixed(2)}`)), `the text estimate: ${line} (want $${per.toFixed(2)} an hour)`);
+          must(!/read-aloud/.test(line), "read-aloud priced though it's off");
+          await game.settings.set("mta20", "aiModel", "smoke-unpriced-model");
+          const un = await A.costEstimate();
+          must(turns >= 5 || un.includes(game.i18n.localize("MTA20.AiSession.Cost.Unknown")), `an unpriced model: ${un}`);
+          // In the window, by the Start game button (when the checks pass).
+          const app = await A.openAiSession(); for (let i = 0; i < 30 && !app.rendered; i++) await sleep(100);
+          app.phase = "setup"; await app.render(); await sleep(600);
+          const ok = A.readiness({ solo: app.solo }).every(c => c.ok);
+          must(!ok || app.element.querySelector("[data-cost-estimate].mta-ai"), "no estimate line by Start game");
+          await app.close();
+          return line;
+        } finally { await game.settings.set("mta20", "aiVoiceAuto", was.voice); await game.settings.set("mta20", "aiModel", was.model); }
+      });
+      if (window.MOCK) await check("AI (mock): unattended GM: at level 3 with Drafts off nothing opens a window on the Storyteller's browser: time passing applies the defaults, a failed AI request doesn't offer a switch, an NPC's Periapt draws by itself, a maneuver's status and a Mind Effect's resistance on an NPC are done by the system, and a Paradox reminder rolls the backlash, describes it and applies it; each noted to the Storyteller", async () => {
+        const U = await import("/systems/mta20/module/apps/unattended.mjs");
+        const was = { level: game.settings.get("mta20", "cogmLevel"), drafts: game.settings.get("mta20", "cogmDrafts"), tier: game.settings.get("mta20", "featureTier"), rand: CONFIG.Dice.randomUniform };
+        const m0 = game.messages.size, made = [], opened = [], out = [];
+        const before = new Set([...foundry.applications.instances.values()].filter(a => a.rendered).map(a => a.id));
+        const rec = app => { if (app.options?.window?.frame === false || Object.values(ui).includes(app) || before.has(app.id)) return; opened.push(`${app.constructor.name}: ${app.title ?? ""}`); };
+        const hooks = [["renderApplicationV2", Hooks.on("renderApplicationV2", rec)]];
+        try {
+          await game.settings.set("mta20", "featureTier", "full"); await game.settings.set("mta20", "cogmLevel", 3); await game.settings.set("mta20", "cogmDrafts", false);
+          must(U.aiGmUnattended(), "not unattended at level 3 with Drafts off");
+          opened.length = 0;
+          const notes = () => game.messages.contents.slice(m0).filter(m => m.getFlag("mta20", "kind") === "unattendedNote");
+          // Time passing with a consequence due: the defaults, and a note.
+          const CL = await import("/systems/mta20/module/apps/clock.mjs");
+          await CL.reviewDue({ schemes: [], consequences: [{ id: "smokeNone", effect: "Smoke unattended consequence" }] }, 0, 3600);
+          must(notes().some(m => m.content.includes("Smoke unattended consequence")), "no note of the time passing");
+          out.push("time: defaults noted");
+          // A failed AI request: no switch offered, a note.
+          const PR = await import("/systems/mta20/module/ai/providers.mjs");
+          const sw = await PR.offerProviderSwitch({ section: "text", what: "smoke", err: { kind: "credit", message: "Smoke credit gone" }, current: "SmokeAI", alts: [{ id: "grok", label: "Grok" }] });
+          must(sw === null && notes().some(m => m.content.includes("SmokeAI")), "the provider switch asked, or no note");
+          out.push("AI failure: noted, no switch");
+          // An NPC and a mage NPC.
+          const [npc, mage] = await Actor.implementation.createDocuments([{ name: "Smoke Unattended Thug", type: "mortal" }, { name: "Smoke Unattended Mage", type: "mage" }]); made.push(npc, mage);
+          await npc.update({ "system.willpower.value": 3 }); await mage.update({ "system.wheel.paradox": 6 });
+          // The AI's NPC uses a Periapt: up to 3 points, no window.
+          const [peri] = await mage.createEmbeddedDocuments("Item", [{ name: "Smoke Periapt", type: "wonder", system: { kind: "periapt", quintessence: { value: 5, max: 5 } } }]);
+          const C = await import("/systems/mta20/module/dice/cast.mjs");
+          await C.useWonder(mage, peri, { direct: true, auto: true });
+          must(mage.items.get(peri.id).system.quintessence.value === 2, `the Periapt has ${mage.items.get(peri.id).system.quintessence.value}`);
+          out.push("periapt: drew 3");
+          // A maneuver's status and a Mind Effect offered to NPCs: done by the system.
+          await ChatMessage.implementation.create({ content: `<div class="mta-card"><div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="setStatus" data-status="prone" data-targets="${npc.uuid}">Apply</button>
+            <button type="button" class="mta-chat-btn" data-mta-action="resistMind" data-target="${mage.uuid}" data-attack="smokeAttack00001" data-successes="2" data-label="Smoke Mind">Resist</button></div></div>` });
+          for (let i = 0; i < 60 && !(npc.statuses?.has("prone") && game.messages.contents.slice(m0).some(m => m.getFlag("mta20", "defence")?.who === mage.name)); i++) await sleep(100);
+          must(npc.statuses?.has("prone"), "the NPC isn't prone");
+          must(game.messages.contents.slice(m0).some(m => m.getFlag("mta20", "defence")?.who === mage.name), "the NPC mage didn't resist the Mind Effect");
+          out.push("status and Mind resistance: done");
+          // A Paradox reminder: the backlash rolled (every die a 10), described and applied.
+          CONFIG.Dice.randomUniform = () => 0.05;
+          await ChatMessage.implementation.create({ whisper: game.users.filter(u => u.isGM).map(u => u.id), flags: { mta20: { kind: "paradox-nudge" } },
+            content: `<div class="mta-card mta-paradox-nudge"><div class="mta-card-buttons"><button type="button" class="mta-chat-btn" data-mta-action="backlash" data-actor="${mage.uuid}">Roll</button></div></div>` });
+          let rules = null;
+          for (let i = 0; i < 100 && !(rules?.getFlag("mta20", "applied")?.length); i++) { rules = game.messages.contents.slice(m0).find(m => m.getFlag("mta20", "kind") === "paradox-rules"); await sleep(150); }
+          CONFIG.Dice.randomUniform = was.rand;
+          must(game.messages.contents.slice(m0).some(m => m.getFlag("mta20", "kind") === "backlash"), "no backlash rolled");
+          const bl = game.messages.contents.slice(m0).find(m => m.getFlag("mta20", "kind") === "backlash");
+          must(rules, `the backlash wasn't described (backlash successes ${bl?.getFlag("mta20", "successes")}, botch ${bl?.getFlag("mta20", "botch")}, AI ready ${(await import("/systems/mta20/module/ai/providers.mjs")).aiReady()}; since: ${game.messages.contents.slice(m0).map(m => m.getFlag("mta20", "kind") ?? "-").join(",")})`);
+          must(game.messages.contents.slice(m0).some(m => m.getFlag("mta20", "kind") === "prose" && !m.whisper.length), "the backlash's story isn't for the table");
+          must(mage.items.some(i => /Flickering Lights/.test(i.name)), "the Flaw wasn't added");
+          must(rules.getFlag("mta20", "applied").length === 2, `applied: ${rules.getFlag("mta20", "applied")}`);
+          out.push("paradox: rolled, described, applied");
+          await sleep(1500);
+          must(!opened.length, `windows opened on the Storyteller's browser: ${opened.join(" | ")}`);
+          return `${out.join("; ")}; ${notes().length} notes, no window`;
+        } finally {
+          CONFIG.Dice.randomUniform = was.rand;
+          for (const [h, id] of hooks) Hooks.off(h, id);
+          await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmDrafts", was.drafts); await game.settings.set("mta20", "featureTier", was.tier);
+          await sleep(300);
+          const mine = game.messages.contents.slice(m0).map(m => m.id); if (mine.length) await ChatMessage.implementation.deleteDocuments(mine);
+          const ids = made.map(a => a.id).filter(id => game.actors.get(id)); if (ids.length) await Actor.implementation.deleteDocuments(ids);
         }
       });
       if (window.MOCK) await check("AI (mock): the chantry generator's concept path: the AI's names and words, an affiliation not on the list replaced, the dots by the rules; the concept box marked AI", async () => {
@@ -4690,12 +4838,20 @@ try {
           const idx = [...await pack.getIndex()].slice(0, 2);
           const a = await game.items.importFromCompendium(pack, idx[0]._id), b = await game.items.importFromCompendium(pack, idx[1]._id);
           const mine = await Item.implementation.create({ name: "Smoke Remove Mine", type: "gear" }); made.push(a, b, mine);
+          // A story bible that came from the source goes with it; a recap the AI wrote in play inside its folder doesn't.
+          const src = "Compendium.mta-compendium.smoke-fake.";
+          const folder = await Folder.implementation.create({ name: "Smoke Remove Source Folder", type: "JournalEntry", _stats: { compendiumSource: `${src}Folder.smokeFolder00001` } });
+          const bible = await JournalEntry.implementation.create({ name: "Smoke Remove Shipped Bible", folder: folder.id, flags: { mta20: { storyBible: true } }, _stats: { compendiumSource: `${src}JournalEntry.smokeBible000001` } });
+          const recap = await JournalEntry.implementation.create({ name: "Smoke Remove AI Recap", folder: folder.id, flags: { mta20: { recap: { to: 1 } } } });
+          made.push(bible, recap, folder);
           b.updateSource({ "_stats.modifiedTime": (b._stats.createdTime ?? Date.now()) + 120000 });   // as if edited in play
           const found = await RI.scan("mta-compendium");
           const got = id => found.entries.find(e => e.id === id);
           must(got(a.id) && got(b.id), "the imported items aren't listed");
           must(!got(mine.id), "the Storyteller's own item is listed");
           must(got(b.id).changed && !got(a.id).changed, "changed in play isn't marked");
+          must(got(bible.id)?.ticked, "the source's own story bible isn't ticked");
+          must(got(recap.id) && !got(recap.id).ticked && got(recap.id).note === "memory", "the AI's recap inside the source's folder isn't listed unticked");
           for (const e of found.entries) e.ticked = e.id === a.id;   // only the first
           await RI.removeFound(found);
           must(!game.items.get(a.id) && game.items.get(b.id) && game.items.get(mine.id), "the delete didn't keep the unticked and the Storyteller's own");
@@ -4703,7 +4859,43 @@ try {
           must(w?.rendered && w.element.querySelector("[data-ri-source]"), "the window didn't open");
           await w.close();
           return `listed ${found.entries.length} from mta-compendium; changed marked; unticked kept; own kept`;
-        } finally { await Item.implementation.deleteDocuments(made.map(d => d.id).filter(id => game.items.get(id))).catch(() => {}); await RI.RemoveImportedApp.instance?.close(); }
+        } finally {
+          await Item.implementation.deleteDocuments(made.filter(d => d.documentName === "Item").map(d => d.id).filter(id => game.items.get(id))).catch(() => {});
+          await JournalEntry.implementation.deleteDocuments(made.filter(d => d.documentName === "JournalEntry").map(d => d.id).filter(id => game.journal.get(id))).catch(() => {});
+          for (const f of made.filter(d => d.documentName === "Folder")) if (game.folders.get(f.id)) await f.delete().catch(() => {});
+          await RI.RemoveImportedApp.instance?.close();
+        }
+      });
+      await check("Long lists stay usable: Remove imported with 120 entries scrolls its list, keeps Delete in view and names the types; the pregens confirmation with many characters keeps its button in view", async () => {
+        const RI = await import("/systems/mta20/module/apps/remove-imported.mjs");
+        const P = await import("/systems/mta20/module/apps/pregens.mjs");
+        const types = ["Actor", "Item", "JournalEntry", "Scene"];
+        const entries = Array.from({ length: 120 }, (_, i) => ({ uuid: `Fake.${i}`, id: `fake${i}`, type: types[i % 4], name: `Smoke Long Entry ${i} with a fairly long name`, how: "link", changed: i % 7 === 0, ticked: true, note: i % 11 === 0 ? "memory" : "" }));
+        const w = await RI.openRemoveImported(); w.found = { entries, folders: [], tokens: [], advFolders: [] }; w.setPosition({ height: 520 }); await w.render(); await sleep(500);
+        const out = [];
+        try {
+          const list = w.element.querySelector("[data-ri-list]"), del = w.element.querySelector('[data-action="remove"]');
+          must(list && list.scrollHeight > list.clientHeight + 10, `the list doesn't scroll (${list?.scrollHeight} / ${list?.clientHeight})`);
+          const win = w.element.getBoundingClientRect(), b = del?.getBoundingClientRect();
+          must(b && b.bottom <= win.bottom + 1 && b.top >= win.top, "the Delete button isn't in the window's visible area");
+          const heads = [...w.element.querySelectorAll(".mta-ri-group summary b")].map(x => x.textContent.trim());
+          must(heads.length === 4 && !heads.some(h => ["JournalEntry", "Actor", "Item", "Scene"].includes(h)), `type headings not localized: ${heads}`);
+          const row = w.element.querySelector(".mta-ri-row"); must(row && getComputedStyle(row).display === "flex" && row.firstElementChild?.matches("input"), "an entry isn't its own row with the box first");
+          out.push(`remove imported: scrolls, Delete in view, ${heads.join("/")}`);
+        } finally { await w.close(); }
+        // The pregens confirmation with many characters (Show all opened).
+        const many = Array.from({ length: 60 }, (_, i) => ({ uuid: `Fake.p${i}`, id: `p${i}`, name: `Smoke Long Pregen ${i}`, img: "", source: "test", inWorld: null }));
+        const pr = P.confirmPregens({ found: many });
+        let d = null; for (let i = 0; i < 60 && !d; i++) { d = [...foundry.applications.instances.values()].find(a => a.rendered && a.element?.classList.contains("mta-pregens-dialog")); if (!d) await sleep(100); }
+        try {
+          must(d, "no pregens confirmation");
+          d.element.querySelector(".mta-pregen-all")?.setAttribute("open", ""); await sleep(300);
+          const ok = d.element.querySelector('button[data-action="ok"]').getBoundingClientRect();
+          must(ok.bottom <= window.innerHeight + 1 && ok.top >= 0, "the pregens confirmation's button is off screen");
+          const lst = d.element.querySelector(".mta-pregen-list"); must(lst.scrollHeight > lst.clientHeight, "the pregens list doesn't scroll");
+          out.push("pregens: list scrolls, button on screen");
+        } finally { d?.close(); await pr.catch(() => null); }
+        return out.join("; ");
       });
       await check("Help: the Storyteller tools find a feature and open its window; first steps tick themselves from the world, and by hand", async () => {
         const C = await import("/systems/mta20/module/apps/chase.mjs");

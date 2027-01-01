@@ -4,7 +4,8 @@
  * compendium source a dragged or imported document records, and the ids an Adventure import keeps (matched with the
  * type and name too).
  *  - A source, optionally one pack; Scan lists what came from it, grouped by type, every one ticked, with "changed in
- *    play" on those edited since. Story bibles, recaps and other journals the AI Game Master wrote are listed unticked.
+ *    play" on those edited since (the source's own story bible too). Journals the AI Game Master wrote in play inside
+ *    the adventure's folders (a drafted bible, recaps, outcomes) didn't come from the source: listed, unticked.
  *    Tokens of those actors on other scenes are offered, unticked, as a count.
  *  - Delete warns first, then asks once more with the total. Folders left empty go too. An adventure in progress that
  *    is removed (or whose folder stays) is no longer in progress.
@@ -47,8 +48,8 @@ export async function scan(sourceId, pack = "") {
   for (const [type, coll] of Object.entries(COLL())) for (const d of coll ?? []) {
     const how = R.fromSource(rec(d), prefix, keys);
     if (!how) continue;
-    const memory = aiMemory(d);
-    entries.push({ uuid: d.uuid, id: d.id, type, name: d.name, how, changed: R.changedInPlay(rec(d)), ticked: !memory, note: memory ? "memory" : "" });
+    // Anything that came from the source goes by default, its own story bible included (changed in play is marked).
+    entries.push({ uuid: d.uuid, id: d.id, type, name: d.name, how, changed: R.changedInPlay(rec(d)), ticked: true, note: "" });
   }
   const matchedFolders = game.folders.filter(f => R.fromSource(rec(f), prefix, keys)).map(f => f.id);
   // Journals the AI Game Master wrote inside the adventure's folders: listed, unticked.
@@ -88,7 +89,7 @@ export class RemoveImportedApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "mta20-remove-imported", classes: ["mta20", "mta-remove-imported"],
     window: { title: "MTA20.RemoveImported.Title", icon: "fa-solid fa-broom", resizable: true },
-    position: { width: 560, height: 640 },
+    position: { width: 640, height: Math.max(420, Math.min(760, (globalThis.innerHeight ?? 800) - 120)) },
     actions: { scan: RemoveImportedApp.#onScan, remove: RemoveImportedApp.#onRemove, all: RemoveImportedApp.#onAll }
   };
   static get instance() { return foundry.applications.instances.get("mta20-remove-imported"); }
@@ -101,22 +102,28 @@ export class RemoveImportedApp extends ApplicationV2 {
     const src = list.find(s => s.id === this.source);
     const f = this.found, groups = f ? R.TYPES.filter(ty => ty !== "Folder").map(ty => [ty, f.entries.filter(e => e.type === ty)]).filter(([, l]) => l.length) : [];
     const n = f ? f.entries.filter(e => e.ticked).length : 0, nt = f ? f.tokens.reduce((a, x) => a + x.ids.length, 0) : 0;
+    const typeLabel = ty => { const k = foundry.utils.getDocumentClass(ty)?.metadata?.labelPlural; const l = k ? game.i18n.localize(k) : ty; return l && !l.startsWith("DOCUMENT.") ? l : ty; };
+    const row = e => `<label class="mta-ri-row"><input type="checkbox" data-ri-pick="${esc(e.uuid)}" ${e.ticked ? "checked" : ""}>
+      <span class="mta-ri-name">${esc(e.name)}${e.changed ? ` <em class="mta-warn">${esc(t("MTA20.RemoveImported.Changed"))}</em>` : ""}${e.note ? ` <em class="mta-hint">${esc(t(`MTA20.RemoveImported.Note.${e.note}`))}</em>` : ""}</span></label>`;
     return `<div class="mta-ri-body">
-      <p class="mta-hint">${esc(t("MTA20.RemoveImported.Intro"))}</p>
-      <div class="mta-form-row"><label class="grow">${esc(t("MTA20.RemoveImported.Source"))} <select data-ri-source>${list.map(s => `<option value="${esc(s.id)}" ${s.id === this.source ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select></label>
-        <label class="grow">${esc(t("MTA20.RemoveImported.Pack"))} <select data-ri-pack><option value="">${esc(t("MTA20.RemoveImported.AllPacks"))}</option>${(src?.packs ?? []).map(p => `<option value="${esc(p.id)}" ${p.id === this.pack ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></label></div>
-      <p><button type="button" class="mta-btn" data-action="scan" ${this.busy ? "disabled" : ""}><i class="fa-solid fa-magnifying-glass"></i> ${esc(t("MTA20.RemoveImported.Scan"))}</button></p>
-      ${this.result ? `<p class="mta-good">${esc(this.result)}</p>` : ""}
-      ${f ? (f.entries.length ? `${groups.map(([ty, l]) => `<details class="mta-ri-group" open><summary>${esc(t(`DOCUMENT.${ty}s`) !== `DOCUMENT.${ty}s` ? t(`DOCUMENT.${ty}s`) : ty)} (${l.filter(e => e.ticked).length}/${l.length})
-          <a data-action="all" data-type="${ty}">${esc(t("MTA20.RemoveImported.All"))}</a></summary>
-          ${l.map(e => `<label class="mta-check mta-ri-row"><input type="checkbox" data-ri-pick="${esc(e.uuid)}" ${e.ticked ? "checked" : ""}> <span>${esc(e.name)}${e.changed ? ` <em class="mta-warn">${esc(t("MTA20.RemoveImported.Changed"))}</em>` : ""}${e.note ? ` <em class="mta-hint">${esc(t(`MTA20.RemoveImported.Note.${e.note}`))}</em>` : ""}</span></label>`).join("")}</details>`).join("")}
+      <div class="mta-ri-head">
+        <p class="mta-hint">${esc(t("MTA20.RemoveImported.Intro"))}</p>
+        <div class="mta-form-row"><label class="grow">${esc(t("MTA20.RemoveImported.Source"))} <select data-ri-source>${list.map(s => `<option value="${esc(s.id)}" ${s.id === this.source ? "selected" : ""}>${esc(s.label)}</option>`).join("")}</select></label>
+          <label class="grow">${esc(t("MTA20.RemoveImported.Pack"))} <select data-ri-pack><option value="">${esc(t("MTA20.RemoveImported.AllPacks"))}</option>${(src?.packs ?? []).map(p => `<option value="${esc(p.id)}" ${p.id === this.pack ? "selected" : ""}>${esc(p.label)}</option>`).join("")}</select></label>
+          <button type="button" class="mta-btn" data-action="scan" ${this.busy ? "disabled" : ""}><i class="fa-solid fa-magnifying-glass"></i> ${esc(t("MTA20.RemoveImported.Scan"))}</button></div>
+        ${this.result ? `<p class="mta-good">${esc(this.result)}</p>` : ""}
+        ${f && !f.entries.length ? `<p class="mta-hint">${esc(t("MTA20.RemoveImported.Nothing", { name: src?.label ?? this.source }))}</p>` : ""}
+      </div>
+      <div class="mta-ri-list" data-ri-list>${f ? groups.map(([ty, l]) => `<details class="mta-ri-group" open><summary><b>${esc(typeLabel(ty))}</b> (${l.filter(e => e.ticked).length}/${l.length})
+          <a data-action="all" data-type="${ty}">${esc(t("MTA20.RemoveImported.All"))}</a></summary><div class="mta-ri-rows">${l.map(row).join("")}</div></details>`).join("") : ""}</div>
+      ${f?.entries.length ? `<div class="mta-ri-foot">
         ${nt ? `<label class="mta-check"><input type="checkbox" data-ri-tokens ${this.tokens ? "checked" : ""}> <span>${esc(t("MTA20.RemoveImported.Tokens", { n: nt }))}</span></label>` : ""}
         <p class="mta-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(t("MTA20.RemoveImported.Warning"))}</p>
-        <p><button type="button" class="mta-btn mta-danger" data-action="remove" ${n && !this.busy ? "" : "disabled"}><i class="fa-solid fa-trash"></i> ${esc(t("MTA20.RemoveImported.Delete", { n }))}</button></p>`
-        : `<p class="mta-hint">${esc(t("MTA20.RemoveImported.Nothing", { name: src?.label ?? this.source }))}</p>`) : ""}
+        <button type="button" class="mta-btn mta-danger" data-action="remove" ${n && !this.busy ? "" : "disabled"}><i class="fa-solid fa-trash"></i> ${esc(t("MTA20.RemoveImported.Delete", { n }))}</button>
+      </div>` : ""}
     </div>`;
   }
-  _replaceHTML(result, content) { content.innerHTML = result; }
+  _replaceHTML(result, content) { const top = content.querySelector("[data-ri-list]")?.scrollTop ?? 0; content.innerHTML = result; const l = content.querySelector("[data-ri-list]"); if (l) l.scrollTop = top; }
   _onRender() {
     const el = this.element;
     el.querySelector("[data-ri-source]")?.addEventListener("change", ev => { this.source = ev.target.value; this.pack = ""; this.found = null; this.result = ""; this.render(); });

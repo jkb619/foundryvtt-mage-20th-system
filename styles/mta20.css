@@ -1522,5 +1522,27 @@ section[data-category="system"] > .mta20-setting-find { padding: 0 0 .5em; }
 
 /* First steps the AI Game Master takes on, and the pregens list */
 .mta-hub-steps li.ai-gm { opacity: .7; }
-.mta-pregens-dialog .mta-pregen-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; margin: 6px 0; }
+.mta-pregens-dialog .dialog-content { max-height: calc(100vh - 220px); overflow-y: auto; }
+.mta-pregens-dialog .mta-pregen-list { display: flex; flex-direction: column; gap: 4px; max-height: min(320px, 35vh); overflow-y: auto; margin: 6px 0; }
+.mta-pregens-dialog .mta-pregen-row { display: flex; width: 100%; }
 .mta-pregens-dialog .mta-pregen-row img { border: none; border-radius: 3px; object-fit: cover; }
+
+/* Remove imported: the pickers on top, the list scrolls, the warning and Delete always in view */
+.mta-remove-imported .window-content { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.mta-remove-imported .mta-ri-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; }
+.mta-remove-imported .mta-ri-head, .mta-remove-imported .mta-ri-foot { flex: none; }
+.mta-remove-imported .mta-ri-head .mta-form-row { align-items: end; }
+.mta-remove-imported .mta-ri-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.mta-remove-imported .mta-ri-group summary { cursor: pointer; padding: 2px 0; }
+.mta-remove-imported .mta-ri-group summary a { margin-left: 8px; font-size: 12px; }
+.mta-remove-imported .mta-ri-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 14px; padding: 2px 0 6px 4px; }
+.mta-remove-imported .mta-ri-row { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 13px; cursor: pointer; }
+.mta-remove-imported .mta-ri-row input { flex: none; margin: 2px 0 0; }
+.mta-remove-imported .mta-ri-name { min-width: 0; overflow-wrap: anywhere; }
+.mta-remove-imported .mta-ri-foot { border-top: 1px solid var(--mta-border, rgba(255,255,255,0.15)); padding-top: 6px; }
+.mta-remove-imported .mta-ri-foot .mta-warn { margin: 4px 0; }
+
+/* The players' character choice in chat */
+.mta-pregen-choice [data-pregen-buttons] { display: flex; flex-direction: column; gap: 4px; }
+.mta-pregen-choice .mta-btn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 6px; width: 100%; height: auto; min-height: 28px; white-space: normal; line-height: 1.3; }
+.mta-pregen-choice .mta-btn em { font-size: 11px; opacity: .8; }

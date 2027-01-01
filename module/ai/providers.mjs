@@ -667,7 +667,7 @@ const SWITCHABLE = new Set(["credit", "rate", "server", "timeout"]);
 /** A text provider the user chose for the rest of this session (until the page reloads); settings stay as they are. */
 let _textOverride = null;
 /** One question at a time: requests that fail together share the same dialog. */
-const _asking = new Map();
+const _asking = new Map(), _told = new Map();
 
 /** The text providers (other than `current`) that this browser has a key for in any AI section, set up with their default model. */
 async function otherTextProviders(current, effort) {
@@ -704,6 +704,16 @@ export async function offerProviderSwitch({ section, what, err, current, alts })
   const k = `${section}:${current}`;
   if (_asking.has(k)) return _asking.get(k);
   const esc = v => foundry.utils.escapeHTML(String(v ?? ""));
+  // The AI Game Master playing unattended: nobody is at the Storyteller's browser to answer, and it never switches by
+  // itself. The request fails as it would have; the Storyteller gets a note (once a minute at most) for later.
+  const { aiGmUnattended, tellStoryteller } = await import("../apps/unattended.mjs");
+  if (aiGmUnattended()) {
+    if (Date.now() - (_told.get(k) ?? 0) > 60000) {
+      _told.set(k, Date.now());
+      await tellStoryteller(esc(t("MTA20.AI.Switch.Unattended", { provider: current, error: err.message, providers: alts.map(a => a.label).join(", ") }))).catch(() => {});
+    }
+    return null;
+  }
   const why = ["credit", "rate", "server", "timeout"].includes(err.kind) ? err.kind : "failed";
   const S = (key, data) => t(`MTA20.AI.Switch.${key}`, data);
   const ask = foundry.applications.api.DialogV2.wait({

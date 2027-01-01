@@ -64,7 +64,10 @@ export async function confirmPregens({ found = null, title = "MTA20.Pregens.Conf
   const content = `<p>${esc(t(found.length ? "MTA20.Pregens.ConfirmIntro" : "MTA20.Pregens.NoneFound"))}</p>
     <div class="mta-pregen-list">${found.map(e => row(e, true)).join("")}</div>
     ${others.length ? `<details class="mta-pregen-all"><summary>${esc(t("MTA20.Pregens.ShowAll"))}</summary><div class="mta-pregen-list">${others.map(e => row(e, false)).join("")}</div></details>` : ""}`;
+  // Opening "Show all characters" makes the dialog taller: centre it again so its button stays on screen.
+  const recentre = d => requestAnimationFrame(() => { const h = d.element?.offsetHeight ?? 0; d.setPosition({ top: Math.max(10, Math.round((window.innerHeight - h) / 2)) }); });
   const res = await foundry.applications.api.DialogV2.prompt({ window: { title }, classes: ["mta20", "mta-dialog", "mta-pregens-dialog"], position: { width: 460 }, content, rejectClose: false,
+    render: (ev, d) => { d.element.querySelector(".mta-pregen-all")?.addEventListener("toggle", () => recentre(d)); recentre(d); },
     ok: { label: "MTA20.Pregens.Use", icon: "fa-solid fa-check", callback: (ev, btn) => [...btn.form.querySelectorAll("input[name=pick]:checked")].map(i => i.value) } });
   if (!res) return null;
   return [...found, ...others].filter(e => res.includes(e.uuid));

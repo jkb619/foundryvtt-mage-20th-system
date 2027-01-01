@@ -4786,7 +4786,8 @@
         "KeepText": "Keep using it for text until this page is reloaded",
         "KeepPictures": "Keep using it for pictures until this page is reloaded",
         "TryButton": "Try {name}",
-        "ThisRequest": "this AI request"
+        "ThisRequest": "this AI request",
+        "Unattended": "The AI Game Master couldn't reach {provider} ({error}). It didn't switch by itself: this browser also has keys for {providers}, which you can choose in AI settings. It tries {provider} again on the next request."
       },
       "Gap": {
         "SttLabel": "Speech to text",
@@ -5409,7 +5410,11 @@
         "Care": "Rest and medical care",
         "Birthdays": "{list}.",
         "Turns": "{name} turns {age}",
-        "Rumours": "Then write Word on the street for the players"
+        "Rumours": "Then write Word on the street for the players",
+        "Auto": "Time passed ({from} → {to}) while the AI Game Master ran the game, so the defaults were applied:",
+        "AutoScheme": "{name} advanced to \"{stage}\".",
+        "AutoLanded": "Landed: {effect}",
+        "AutoRecovery": "{name} recovered with care: {what}"
       }
     },
     "TimeTravel": {
@@ -6998,7 +7003,14 @@
       "SpiritHint": "Its token is placed hidden beside {name}; reveal it when it arrives.",
       "TheMage": "the mage",
       "BringIt": "Bring it",
-      "Placed": "{spirit} is placed, hidden, beside {name}."
+      "Placed": "{spirit} is placed, hidden, beside {name}.",
+      "Unattended": {
+        "Rolled": "{name}'s Paradox came due while the AI Game Master ran the game: the backlash was rolled.",
+        "NoAi": "A backlash of {n} successes was rolled, but the AI can't be reached to describe it: its Burn button is on the card for the mage's player.",
+        "Applied": "The backlash was applied: {list}.",
+        "Nothing": "nothing to apply",
+        "Staved": "{name}'s staved-off backlash came due at the end of the scene: it was rolled."
+      }
     },
     "Roll": {
       "Form": {
@@ -8571,7 +8583,7 @@
       "Speaker": "AI Storyteller",
       "Card": {
         "Title": "The game is about to begin",
-        "Text": "Join when you can: the Storyteller starts play once everyone's here. New to the game? Type /help in chat for the player guide.",
+        "Text": "Join when you can, and choose your character in the card meant for you. Once everyone is here, press We're ready: begin. New to the game? Type /help in chat for the player guide.",
         "Solo": "A solo game is about to begin. Type /help in chat for the player guide."
       },
       "SoloBar": "Speaking as {name} (solo): what you type is in character.",
@@ -8590,7 +8602,23 @@
         "MakeCard": "Make your character for this game with the Character Builder. When you finish, it becomes your character.",
         "OpenBuilder": "Open the Character Builder",
         "Sent": "The Character Builder button went to {n} player(s); the game starts once everyone has a character.",
-        "NoCreate": "You can't create characters yet: ask the Storyteller to allow it (Configure Settings → User Permissions → Create new actors), or to make one for you."
+        "NoCreate": "You can't create characters yet: ask the Storyteller to allow it (Configure Settings → User Permissions → Create new actors), or to make one for you.",
+        "AskChat": "Ask the players in chat"
+      },
+      "Unattended": "Start game hands the game to the AI Game Master: from then on nobody needs to watch this browser. It acts at once (Drafts first goes off), players make their own choices in chat, and anything the system must decide takes its default and is noted to you in a whisper. Pressing Start game agrees to the spending estimated below.",
+      "Begin": {
+        "Button": "We're ready: begin",
+        "Begun": "The game has begun.",
+        "NeedCharacter": "Choose your character first (the card above), then begin.",
+        "NotRunning": "The AI Game Master isn't running the game any more."
+      },
+      "Cost": {
+        "Line": "Estimated spend once you press Start game: {list}. Figures are estimates; the AI cost window shows what is actually spent.",
+        "Text": "AI turns about {cost} an hour (about {n} turns, {model})",
+        "ReadAloud": "read-aloud about {cost} an hour",
+        "Sounds": "item sounds {cost} each (up to {n} when a fight starts)",
+        "Pictures": "pictures {cost} each (only if it builds an adventure)",
+        "Unknown": "price unknown"
       }
     },
     "CombatSound": {
@@ -9118,7 +9146,7 @@
       "All": "all / none",
       "Changed": "changed in play",
       "Note": {
-        "memory": "written in play by the AI Game Master: kept unless you tick it"
+        "memory": "written in play by the AI Game Master (not from this source): kept unless you tick it"
       },
       "Tokens": "Also remove {n} token(s) of these actors on other scenes",
       "Warning": "This permanently deletes these from the world. Play changes on them (damage, notes, ownership) are lost. Back up the world first if unsure.",
@@ -9127,6 +9155,25 @@
       "Confirm": "Delete {n} document(s) from this world for good?",
       "Done": "Removed: {list}.",
       "Nothing": "Nothing in this world came from {name}."
+    },
+    "PregenChat": {
+      "Ask": "{name}: play one of this adventure's characters, or make your own?",
+      "AskOwn": "{name}: make your character for this game.",
+      "Own": "Make your own",
+      "Taken": "taken ({player})",
+      "Done": "{player} plays {name}.",
+      "Yours": "{name} is yours, {player}. Open your sheet from the Actors sidebar.",
+      "Asked": "Asked {n} player(s) in chat.",
+      "GmNote": "Asked {n} player(s) in chat to choose their characters. Pregens offered (the ones found): {list}. To change the list, use Ask the players in chat in the AI Storyteller window.",
+      "GmNoteNone": "Asked {n} player(s) in chat to make their characters (this adventure has no pregens).",
+      "Error": {
+        "NoGm": "No Storyteller is connected to hand out characters: try again once they are.",
+        "Gone": "That choice isn't available any more.",
+        "NotYours": "That choice is for another player.",
+        "HasOne": "You already play {name}.",
+        "Taken": "{name} is already {player}'s.",
+        "NoQuery": "Your role can't send requests to the Storyteller (Foundry's \"Query other users\" permission): ask them to pick for you."
+      }
     }
   }
 }

@@ -587,7 +587,7 @@ export const PAGES = {
       "Open it from the Storyteller tools (Remove imported) or game.mta20.removeImported(\"module-id\") in a macro.",
       "Pick the source (a module such as The Rooms That Weren't There, or the compendium module), and optionally one of its packs. Scan.",
       "Everything that came from it is listed by type, all ticked: what was dragged or imported from its packs (it records where it came from) and what its Adventure import made (the same ids, names and types). Untick anything to keep. Changed in play marks what was edited since it was imported.",
-      "Story bibles, recaps and other journals the AI Game Master wrote are listed unticked. Tokens of these actors on other scenes are offered, unticked.",
+      "The adventure's own story bible, if it shipped one, goes with the rest. Journals the AI Game Master wrote in play inside the adventure's folders (a bible it drafted, recaps, outcomes) are listed unticked, since they didn't come from the module. Tokens of these actors on other scenes are offered, unticked.",
       "Delete warns that this is permanent (play changes on them are lost: back up the world if unsure), then asks once more with the total. Folders left empty go too; the compendium itself is never touched. If the adventure in progress is removed, it's no longer in progress."
     ],
     links: ["hub", "adventures"]
@@ -605,17 +605,19 @@ export const PAGES = {
     links: ["ai-storyteller", "cogm", "ai-settings"]
   },
   "ai-storyteller": {
-    title: "AI Storyteller", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "ai storyteller game master gm start game playing solo alone players join",
+    title: "AI Storyteller", group: "ai", gm: true, tier: "cogm", needs: "text", keys: "ai storyteller game master gm start game playing solo alone players join pregens characters chat choose",
     open: () => M().aiStoryteller(),
     purpose: "Run a game with the AI as Game master, for a group or for one player alone. Start game gets everything ready and lets the players join; Start playing opens the scene.",
     steps: [
-      "Open it from the Storyteller tools (AI Storyteller). It lists what's missing, each with a button to fix it: the Full tier, an AI text key, a player with an assigned character.",
+      "Open it from the Storyteller tools (AI Storyteller). It lists what's missing, each with a button to fix it: the Full tier, an AI text key, a player (with a character, or one still to choose it in chat).",
       "The adventure: it carries on the one in progress, or makes one (a new one, or a follow-up of the last one played). To run an adventure it didn't write (a module's, or your own journals), right-click its Journal folder: Run with the AI Game Master.",
-      "Press Start game. The co-GM becomes the Game master (level 3), a message tells the players the game is about to begin, and the list shows who has joined as they arrive.",
-      "Press Start playing when everyone's here: the AI reads its story notes and the last recap, opens the scene and asks what the players do. Follow it in the co-GM window and in chat.",
+      "Characters: players choose their own, in chat. Ask the players in chat (or Start game) whispers each player without a character a card: a button per pregen, and Make your own. You confirm which characters are the pregens first; at Start game the ones found are used and a note tells you which. A player's click reaches your browser, which imports the pregen, gives them ownership and makes it their character; a pregen someone has shows as taken. Make your own opens the Character Builder on their screen (they need permission to create actors). Your browser must be connected for the pregen buttons to work.",
+      "Press Start game. The co-GM becomes the Game master (level 3) and Drafts first goes off: from here the game runs unattended, and nobody needs to watch your browser. A message tells the players the game is about to begin, and the list shows who has joined as they arrive. Pressing Start game also agrees to what the AI spends as it plays.",
+      "Begin: when everyone's here, a player presses We're ready: begin on the waiting card (or you press Start playing). The AI reads its story notes and the last recap, opens the scene and asks what the players do.",
+      "While it runs unattended, nothing waits on your browser: players make their choices in chat; an NPC's defence, resistance, status and damage are rolled and applied; a Paradox backlash is rolled, described for the table and applied; time passing takes its defaults; a failed AI request doesn't offer another provider (it tries again next time). Each is noted to you in a whisper for later.",
       "Item sounds: with a Sound effects key, the AI Game Master gives sounds to the items in the adventures it builds (reusing any that already exist for the same item, then a matching Syrinscape sound effect if your table uses Syrinscape, at most 25 new a time) and catches up its own NPCs' items when a fight starts. It tells you how many and the cost. Your items and the players' are never touched.",
       "Playing alone, in this window: with nobody else connected, tick the solo box and choose your character. While it's on, what you type in chat is spoken in character as them and the AI answers; a bar by the chat box says so, with Stop. /ooc lines, whispers and commands are left alone. Solo turns off by itself when a player connects or the world reloads.",
-      "Drafts first stays as you set it in the co-GM window: on, you approve each step; off, the AI acts at once."
+      "To take the game back, turn Drafts first on in the co-GM window (you then approve each step), or lower the level."
     ],
     links: ["cogm", "ai-settings", "tiers"]
   },

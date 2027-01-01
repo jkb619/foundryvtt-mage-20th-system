@@ -926,7 +926,7 @@ try {
   });
 
   /* ---------- 7. Table playback ---------- */
-  if (ready) await step("7. Table playback: a cue plays on every client; a player's forged playback is ignored", async () => {
+  if (ready) await step("7. Table playback: a cue plays on every client; a player's forged playback (a cue, a video, a narration, a tarot reveal) is ignored", async () => {
     S.cue = await act("GM", "make a picture cue and play it for the table", async () => {
       const Q = await import("/systems/mta20/module/apps/cues.mjs");
       const cue = await Q.createCue({ name: "Play Test cue", system: { kind: "image", origin: "file", src: "systems/mta20/assets/tex/cover.webp", audience: "all" } });
@@ -941,19 +941,21 @@ try {
     await act("GM", "stop it everywhere", async id => { const Q = await import("/systems/mta20/module/apps/cues.mjs"); await Q.stopCue(id); }, S.cue);
     for (const who of CLIENTS) await check(who, "stopped here", async id => { const Q = await import("/systems/mta20/module/apps/cues.mjs"); await PT.until(() => !Q.playing().includes(id), "the cue to stop"); return ""; }, S.cue);
     const t0 = Date.now();
-    await act("P1", "send forged table playback (a cue, a video, a narration)", () => {
+    await act("P1", "send forged table playback (a cue, a video, a narration, a tarot reveal)", () => {
+      game.socket.emit("system.mta20", { action: "tarot-reveal", title: "Play Test forged reading", back: "systems/mta20/assets/tex/cover.webp", cards: [{ src: "systems/mta20/assets/tex/cover.webp", name: "The Fool", label: "Forged", x: 0, y: 0 }], size: [1, 1] });
       game.socket.emit("system.mta20", { action: "cue-play", cue: { id: "ptForged", kind: "image", src: "systems/mta20/assets/tex/cover.webp", name: "forged" } });
       game.socket.emit("system.mta20", { action: "video-play", src: "toolclips/tools/light-reset.webm" });
       game.socket.emit("system.mta20", { action: "narration", op: "play", id: "ptForgedNarration", src: "sounds/notify.wav" });
     });
     for (const who of ["GM", "P2"]) await check(who, "receives P1's forged playback and ignores it", async ({ t0, p1 }) => {
       const Q = await import("/systems/mta20/module/apps/cues.mjs");
-      await PT.until(() => PT.log.sys.filter(e => e.at >= t0 && e.sender === p1 && ["cue-play", "video-play", "narration"].includes(e.action)).length === 3, "the forged messages to arrive");
+      await PT.until(() => PT.log.sys.filter(e => e.at >= t0 && e.sender === p1 && ["cue-play", "video-play", "narration", "tarot-reveal"].includes(e.action)).length === 4, "the forged messages to arrive");
       await PT.sleep(1200);
       PT.must(!Q.playing().includes("ptForged"), "the forged cue played");
       PT.must(!document.getElementById("mta-video-overlay"), "the forged video played");
       PT.must(![...foundry.applications.instances.values()].some(a => a.constructor.name === "ImagePopout" && a.element?.isConnected), "a forged picture is shown");
-      return "3 messages from P1, none played";
+      PT.must(!document.getElementById("mta-tarot-reveal"), "the forged tarot reveal is shown");
+      return "4 messages from P1, none played";
     }, { t0, p1: S.p1 });
   });
 
@@ -1321,6 +1323,9 @@ try {
         app.element.querySelector('[data-action="startGame"]').click();
         await PT.until(() => app.phase === "waiting", `Start game (${app.error})`);
         PT.must(game.settings.get("mta20", "cogmLevel") === 3, "the co-GM isn't the Game master");
+        PT.must(game.settings.get("mta20", "cogmDrafts") === false, "Start game left Drafts first on");
+        // This step checks the windows and the prompts; the mock's tools stay drafts (step 14 runs it unattended).
+        await game.settings.set("mta20", "cogmDrafts", true);
         return "";
       });
       for (const who of ["P1", "P2"]) await check(who, "sees the AI Storyteller's waiting card", async () => {
@@ -1334,7 +1339,7 @@ try {
         await PT.until(() => app.phase === "playing" || app.error, "Start playing", 60000);
         PT.must(app.phase === "playing", app.error);
         const asked = (game.user.getFlag("mta20", "cogmSession")?.history ?? []).find(h => h.role === "user" && (h.time ?? 0) >= t0 && /Start the session/.test(h.text));
-        PT.must(asked && /Play Test Ada/.test(asked.text) && /Play Test Bram/.test(asked.text), "the start didn't name who's at the table");
+        PT.must(asked && /Play Test Ada/.test(asked.text) && /Play Test Bram/.test(asked.text), `the start didn't name who's at the table: ${asked ? asked.text.slice(-200) : (game.user.getFlag("mta20", "cogmSession")?.history ?? []).filter(h => (h.time ?? 0) >= t0).map(h => `${h.role}: ${String(h.text).slice(0, 80)}`).join(" / ")}`);
         await app.close(); return "";
       }, S.aisWas);
       await check("GM", "solo in one window: the Storyteller's in-character line as their character reaches the co-GM; out of character doesn't", async ({ t0, ada }) => {
@@ -1370,6 +1375,153 @@ try {
         if (w.session) await game.user.setFlag("mta20", "cogmSession", w.session); else await game.user.unsetFlag("mta20", "cogmSession");
         (await import("/systems/mta20/module/apps/cogm.mjs")).reloadSession();
       }, S.aisWas);
+    }
+  });
+  /* ---------- 13. Characters asked in chat (Full only): a pregen picked by a player, taken for the other, Make your own ---------- */
+  if (ready && !BASIC) await step("13. Characters in chat: each player without a character gets the choice in chat; P1 clicks a pregen and it becomes theirs (the Storyteller's client does it); P2 sees it taken; P2's Make your own opens the Character Builder on P2's screen", async () => {
+    Object.assign(S, await act("GM", "two pregens; both players without characters; the players may create actors; the choice posted", async ({ ada, bram }) => {
+      const perms = foundry.utils.deepClone(game.settings.get("core", "permissions"));
+      const p1 = game.users.getName("Play Test P1"), p2 = game.users.getName("Play Test P2");
+      const pre = await Actor.implementation.createDocuments(["Hermit", "Luna"].map(n => ({ name: `Play Test Pregen ${n}`, type: "mage", flags: { mta20: { pregen: true } }, prototypeToken: { actorLink: true, disposition: 1 } })));
+      const next = foundry.utils.deepClone(perms); next.ACTOR_CREATE = [...new Set([...(next.ACTOR_CREATE ?? []), CONST.USER_ROLES.PLAYER])];
+      await game.settings.set("core", "permissions", next);
+      await p1.update({ character: null }); await p2.update({ character: null });
+      const C = await import("/systems/mta20/module/apps/pregen-chat.mjs");
+      const cards = await C.askPlayersInChat(pre.map(a => ({ uuid: a.uuid, name: a.name, img: a.img })), [p1, p2]);
+      return { pcWas: { perms, ada, bram, p1: p1.id, p2: p2.id }, pcCards: Object.fromEntries(cards.map(m => [m.getFlag("mta20", "for") === p1.id ? "P1" : "P2", m.id])), pcHermit: pre[0].id };
+    }, { ada: S.ada, bram: S.bram }));
+    try {
+      await check("P1", "sees the choice in chat and clicks Play Test Pregen Hermit; it becomes their character", async ({ id, hermit }) => {
+        const btn = await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]'), "the pregen buttons in chat");
+        PT.must(PT.chatHas(id).querySelector("[data-pregen-own]"), "no Make your own button");
+        const warns = [], w0 = ui.notifications.warn.bind(ui.notifications);
+        ui.notifications.warn = (m, o) => { warns.push(String(m)); return w0(m, o); };
+        try {
+          btn.click();
+          await PT.until(() => game.user.character?.id === hermit, `Hermit to become P1's character (warnings: ${warns.join(" | ")})`, 30000);
+          PT.must(game.user.character.isOwner, "P1 doesn't own Hermit");
+          await PT.until(() => game.messages.contents.some(m => m.flags?.mta20?.kind === "aiSessionCharacter" && /Hermit/.test(m.content)),
+            `the "yours" line (warnings: ${warns.join(" | ")}; recent: ${game.messages.contents.slice(-4).map(m => `${m.flags?.mta20?.kind ?? "-"}:${m.content.replace(/<[^>]+>/g, "").slice(0, 60)}`).join(" / ")})`, 30000);
+        } finally { ui.notifications.warn = w0; }
+        await PT.until(() => PT.chatHas(id)?.querySelector(".mta-good"), "the card to show done");
+        return "";
+      }, { id: S.pcCards.P1, hermit: S.pcHermit });
+      await check("P2", "sees Hermit taken on their own card; Make your own opens the Character Builder here", async ({ id }) => {
+        const card = await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]') && PT.chatHas(id), "the pregen buttons in chat");
+        await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]')?.disabled, "Hermit shown taken");
+        PT.must(!PT.chatHas(id).querySelector('[data-pregen-pick="1"]').disabled, "Luna is shown taken too");
+        PT.chatHas(id).querySelector("[data-pregen-own]").click();
+        const b = await PT.until(() => [...foundry.applications.instances.values()].find(a => a.rendered && a.constructor.name === "CharacterBuilder"), "the Character Builder");
+        await b.close();
+        PT.must(!game.user.character, "P2 got a character without choosing");
+        return "";
+      }, { id: S.pcCards.P2 });
+      await check("GM", "Hermit is P1's and owned by them, with a \"yours\" line whispered to P1; P2 still has none", async ({ p1, p2, hermit }) => {
+        const y = game.messages.contents.findLast(m => m.flags?.mta20?.kind === "aiSessionCharacter");
+        PT.must(y && /Hermit/.test(y.content) && y.whisper.includes(p1), `the "yours" line: ${y ? y.content.replace(/<[^>]+>/g, "").slice(0, 80) + " to " + y.whisper : "none"}`);
+        PT.must(game.users.get(p1).character?.id === hermit && game.actors.get(hermit).testUserPermission(game.users.get(p1), "OWNER"), "Hermit isn't P1's");
+        PT.must(!game.users.get(p2).character, "P2 has a character");
+        return "";
+      }, { ...S.pcWas, hermit: S.pcHermit });
+    } finally {
+      await act("GM", "put back the players' characters and the permissions; the cards gone", async ({ w, cards }) => {
+        await game.settings.set("core", "permissions", w.perms);
+        await game.users.get(w.p1)?.update({ character: w.ada }); await game.users.get(w.p2)?.update({ character: w.bram });
+        const ids = game.messages.filter(m => Object.values(cards).includes(m.id) || m.flags?.mta20?.kind === "aiSessionCharacter").map(m => m.id);
+        if (ids.length) await ChatMessage.implementation.deleteDocuments(ids);
+      }, { w: S.pcWas, cards: S.pcCards });
+    }
+  });
+  /* ---------- 14. Unattended GM (Full only): Start game, then nobody touches the Storyteller's browser ---------- */
+  if (ready && !BASIC) await step("14. Unattended GM: the Storyteller presses Start game and never touches their browser again; the players choose their characters in chat, begin, roll, and fight a round (the AI runs the NPC and applies the damage); no dialog or window opens on the Storyteller's browser", async () => {
+    Object.assign(S, await act("GM", "set up (before hands off): Ada and Bram are pregens nobody has; a fight with the Nephandus ready; a recorder for windows; then press Start game", async S => {
+      const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), drafts: game.settings.get("mta20", "cogmDrafts"),
+        session: foundry.utils.deepClone(game.user.getFlag("mta20", "cogmSession") ?? null), director: game.settings.get("mta20", "cogmDirector") };
+      const p1 = game.users.getName("Play Test P1"), p2 = game.users.getName("Play Test P2");
+      for (const id of [S.ada, S.bram]) await game.actors.get(id).setFlag("mta20", "pregen", true);
+      await p1.update({ character: null }); await p2.update({ character: null });
+      await game.settings.set("mta20", "cogmDirector", true);
+      const combat = await Combat.implementation.create({ scene: S.sceneId, active: true });
+      const cs = await combat.createEmbeddedDocuments("Combatant", [[S.adaTok, 10], [S.bramTok, 8], [S.nephTok, 5]].map(([t, ini]) => ({ tokenId: t, sceneId: S.sceneId, actorId: canvas.scene.tokens.get(t).actorId, initiative: ini })));
+      await combat.startCombat();
+      const A = await import("/systems/mta20/module/apps/ai-session.mjs");
+      const app = await A.openAiSession(); await PT.until(() => app.rendered, "the AI Storyteller window");
+      app.solo = false; app.phase = "setup"; app.busy = ""; await app.render(); await PT.sleep(500);
+      const ready = A.readiness(); PT.must(ready.every(c => c.ok), `not ready: ${ready.filter(c => !c.ok).map(c => c.id).join(", ")}`);
+      // The recorder: any window rendered from here on that wasn't open before (Foundry's sidebar and HUD excluded).
+      const before = new Set([...foundry.applications.instances.values()].filter(a => a.rendered).map(a => a.id));
+      window.PTopened = [];
+      window.PTrec = Hooks.on("renderApplicationV2", a => { if (a.options?.window?.frame === false || Object.values(ui).includes(a) || before.has(a.id)) return; window.PTopened.push(`${a.constructor.name}: ${a.title ?? ""}`); });
+      window.PTm0 = game.messages.size;
+      const btn = app.element.querySelector('[data-action="startGame"]'); PT.must(btn && !btn.disabled, "no Start game button");
+      btn.click();
+      await PT.until(() => app.phase === "waiting", `Start game (${app.error})`);
+      return { unWas: was, unCombat: combat.id, unP1: p1.id, unP2: p2.id };
+    }, S));
+    try {
+      await check("GM", "(reading only) Start game left the AI acting at once and asked both players in chat; the Storyteller was told which pregens", async () => {
+        PT.must(game.settings.get("mta20", "cogmLevel") === 3 && game.settings.get("mta20", "cogmDrafts") === false, "not level 3 with Drafts off");
+        const since = () => game.messages.contents.slice(window.PTm0);
+        await PT.until(() => since().filter(m => m.flags?.mta20?.kind === "pregenChoice").length === 2, "two chat cards");
+        PT.must(since().some(m => m.flags?.mta20?.kind === "aiSessionNote" && /Play Test Ada/.test(m.content)), "no note of the pregens used");
+        return "";
+      });
+      for (const [who, name] of [["P1", "Play Test Ada"], ["P2", "Play Test Bram"]]) await check(who, `chooses ${name} in chat; it becomes theirs`, async ({ name }) => {
+        const card = await PT.until(() => game.messages.contents.findLast(m => m.flags?.mta20?.kind === "pregenChoice" && m.flags.mta20.for === game.user.id), "my chat card");
+        const btn = await PT.until(() => [...(PT.chatHas(card.id)?.querySelectorAll("[data-pregen-pick]") ?? [])].find(b => b.textContent.includes(name) && !b.disabled), `the ${name} button`);
+        btn.click();
+        await PT.until(() => game.user.character?.name === name, `${name} to become mine`, 30000);
+        return "";
+      }, { name });
+      await check("P1", "presses We're ready: begin on the waiting card; the game begins", async () => {
+        const card = game.messages.contents.findLast(m => m.flags?.mta20?.kind === "aiSessionWaiting");
+        const btn = await PT.until(() => PT.chatHas(card.id)?.querySelector("[data-begin-go]"), "the Begin button");
+        btn.click();
+        await PT.until(() => game.messages.get(card.id)?.flags?.mta20?.begun, "the game to begin", 30000);
+        return "";
+      });
+      await check("P1", "a roll: Dexterity + Athletics", async () => {
+        const R = await import("/systems/mta20/module/dice/rolls.mjs");
+        const r = await R.rollTrait(game.user.character, { first: "attribute.dexterity", second: "ability.athletics", difficulty: 6, direct: true, auto: true, title: "Play Test unattended roll" });
+        PT.must(r?.message, "no roll card"); return `${r.successes} successes`;
+      });
+      await check("P1", "hits the Nephandus for 4 dice of bashing; the damage is applied by the Storyteller's browser with nobody there", async S => {
+        const R = await import("/systems/mta20/module/dice/rolls.mjs");
+        const neph = game.actors.get(S.neph), tok = canvas.scene.tokens.get(S.nephTok);
+        const h0 = (neph.system.health.bashing ?? 0) + (neph.system.health.lethal ?? 0);
+        PT.dice([9, 9, 9, 9]);
+        try { await R.rollDamage({ actor: game.user.character, pool: 4, type: "bashing", targets: [tok.uuid], direct: true, label: "Play Test unattended blow" }); } finally { PT.restoreDice(); }
+        await PT.until(() => (neph.system.health.bashing ?? 0) + (neph.system.health.lethal ?? 0) > h0, "the Nephandus to take the damage", 40000);
+        return `health ${neph.system.health.status ?? ""}`;
+      }, S);
+      for (const who of ["P1", "P2"]) await check(who, "ends their turn", async ({ c }) => {
+        const mine = () => game.combat?.combatant?.actor?.id === game.user.character?.id;
+        await PT.until(mine, "my turn", 30000);
+        await game.combat.nextTurn();
+        await PT.until(() => !mine(), "the turn to pass", 15000);
+        return "";
+      });
+      await check("GM", "(reading only) the AI runs the Nephandus's turn and the round comes back round", async S => {
+        await PT.until(() => (game.combats.get(S.unCombat)?.round ?? 0) >= 2, "round 2 (the NPC's turn ended by the director)", 120000);
+        return `round ${game.combats.get(S.unCombat).round}`;
+      }, S);
+      await check("GM", "(reading only) no dialog or window opened on the Storyteller's browser since Start game", async () => {
+        await PT.sleep(1500);
+        PT.must(!window.PTopened.length, `opened: ${window.PTopened.join(" | ")}`);
+        return "none";
+      });
+    } finally {
+      await act("GM", "put back: the fight, the players' characters, the flags, the co-GM", async S => {
+        if (window.PTrec) Hooks.off("renderApplicationV2", window.PTrec);
+        await game.combats.get(S.unCombat)?.delete();
+        for (const id of [S.ada, S.bram]) await game.actors.get(id)?.unsetFlag("mta20", "pregen");
+        await game.users.get(S.unP1)?.update({ character: S.ada }); await game.users.get(S.unP2)?.update({ character: S.bram });
+        const w = S.unWas;
+        await game.settings.set("mta20", "cogmLevel", w.level); await game.settings.set("mta20", "cogmSolo", w.solo); await game.settings.set("mta20", "cogmDrafts", w.drafts); await game.settings.set("mta20", "cogmDirector", w.director);
+        if (w.session) await game.user.setFlag("mta20", "cogmSession", w.session); else await game.user.unsetFlag("mta20", "cogmSession");
+        (await import("/systems/mta20/module/apps/cogm.mjs")).reloadSession();
+        const A = await import("/systems/mta20/module/apps/ai-session.mjs"); await A.AiSessionApp.instance?.close();
+      }, S);
     }
   });
 } catch (err) {

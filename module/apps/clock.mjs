@@ -247,7 +247,17 @@ export async function reviewDue(due, from, to, { downtime = [], birthdays = [] }
   const con = due.consequences.map((x, i) => `<tr><td><select name="c${i}"><option value="landed">${tr("MTA20.Clock.Review.LandsNow")}</option><option value="keep">${tr("MTA20.Clock.Review.NotYet")}</option><option value="dropped">${tr("MTA20.Clock.Review.DropIt")}</option></select></td><td colspan="2">${esc(x.effect)} <small>${tr("MTA20.Clock.Review.Due", { date: esc(fmtDay(x.due)) })}</small></td></tr>`).join("");
   const ai = (await import("../ai/providers.mjs")).aiReady();
   const nothing = tr("MTA20.Clock.Review.Nothing");
-  const a = await DialogV2.prompt({
+  // The AI Game Master playing unattended: the boxes' defaults (schemes advance, consequences land, recovery with care,
+  // no rumours), and a note to the Storyteller of what was applied.
+  const U = await import("./unattended.mjs");
+  const a = U.aiGmUnattended() ? await (async () => {
+    const d = { schemes: due.schemes.map(s => ({ ...s, apply: true })), consequences: due.consequences.map(x => ({ ...x, set: "landed" })), rumours: false, downtime: downtime.map(x => ({ ...x, apply: true, care: true })) };
+    const parts = [...due.schemes.map(s => tr("MTA20.Clock.Review.AutoScheme", { name: s.name, stage: s.stage })), ...due.consequences.map(x => tr("MTA20.Clock.Review.AutoLanded", { effect: x.effect })),
+      ...downtime.map(x => tr("MTA20.Clock.Review.AutoRecovery", { name: x.actor.name, what: downtimeText(x.care) || nothing })),
+      ...birthdays.map(b => tr("MTA20.Clock.Review.Turns", { name: b.actor.name, age: b.age }))];
+    await U.tellStoryteller(`${esc(tr("MTA20.Clock.Review.Auto", { from: fmt(from), to: fmt(to) }))}<br>${parts.map(esc).join("<br>")}`);
+    return d;
+  })() : await DialogV2.prompt({
     window: { title: "MTA20.Clock.Review.Title", icon: "fa-solid fa-hourglass-half", resizable: true }, classes: ["mta20", "mta-dialog", "mta-chronicle-review"], position: { width: 720 },
     content: `<p><b>${esc(fmt(from))}</b> → <b>${esc(fmt(to))}</b>.${sch || con ? ` ${tr("MTA20.Clock.Review.Between")}` : ""}${sch ? ` ${tr("MTA20.Clock.Review.Untick")}` : ""}</p>
       ${sch ? `<h4 class="mta-subhead">${tr("MTA20.Clock.Review.Schemes")}</h4><table class="mta-outcome-cast">${sch}</table>` : ""}

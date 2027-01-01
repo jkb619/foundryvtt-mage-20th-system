@@ -278,7 +278,8 @@ export async function magickHeal(b) {
 }
 
 /** A target resists a Mind Effect with Willpower (M20 p. 544): each success removes one of the Effect's. */
-export async function resistMind(b) {
+/** opts.auto: rolled without the window (an NPC resisting while the AI Game Master runs the game). */
+export async function resistMind(b, { auto = false } = {}) {
   const doc = await fromUuid(b.target);
   const target = doc?.actor ?? doc;
   if (!target) return ui.notifications.warn(t("MTA20.Cast.Resist.Gone"));
@@ -290,7 +291,7 @@ export async function resistMind(b) {
     if (wp < 1) return ui.notifications.warn(t("MTA20.Cast.Resist.NoWillpower", { name: target.name }));
     await target.update({ "system.willpower.value": wp - 1 });
   }
-  const r = await rollTrait(target, { first: "willpower", difficulty: 6, title: t("MTA20.Cast.Resist.Title"), direct: true, noConditions: true, ctx: { kind: "resistMind" },
+  const r = await rollTrait(target, { first: "willpower", difficulty: 6, title: t("MTA20.Cast.Resist.Title"), direct: true, auto, noConditions: true, ctx: { kind: "resistMind" },
     note: t(sleeper ? "MTA20.Cast.Resist.NoteSleeper" : "MTA20.Cast.Resist.Note", { label: b.label }), hint: t("MTA20.Cast.Resist.Hint") });
   if (!r) return;
   const hits = num(b.successes), blocked = r.botch || r.outcome !== "success" ? 0 : r.successes, left = Math.max(0, hits - blocked);
@@ -879,7 +880,8 @@ export async function useWonder(actor, item, opts = {}) {
     const have = w.quintessence?.value ?? 0;
     if (have <= 0) return ui.notifications.warn(t("MTA20.Cast.Wonder.NoQuintessence", { name: item.name }));
     const prime = actor.system.spheres?.prime?.value ?? 0;
-    const n = await foundry.applications.api.DialogV2.prompt({ window: { title: t("MTA20.Cast.Wonder.DrawTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"],
+    // opts.auto (the AI Game Master's NPC): the window's default, up to 3 points, without asking.
+    const n = opts.auto ? Math.min(have, 3) : await foundry.applications.api.DialogV2.prompt({ window: { title: t("MTA20.Cast.Wonder.DrawTitle", { name: item.name }) }, classes: ["mta20", "mta-dialog"],
       content: `<p>${prime < 2 ? t("MTA20.Cast.Wonder.DrawTextLowPrime", { name: item.name, n: have, actor: actor.name, prime }) : t("MTA20.Cast.Wonder.DrawText", { name: item.name, n: have })}</p><label>${t("MTA20.Cast.Wonder.Points")} <input type="number" name="n" value="${Math.min(have, 3)}" min="1" max="${have}"></label>`,
       ok: { label: "MTA20.Cast.Wonder.Draw", callback: (_e, b) => num(b.form.elements.n.value) }, rejectClose: false });
     if (!n) return;
@@ -914,11 +916,12 @@ export async function pushBackQuiet(actor) {
 /*  Paradox backlash                            */
 /* -------------------------------------------- */
 
-export async function rollBacklash(actor) {
+/** direct: rolled as the rules give it, without the adjustment window (the AI Game Master playing unattended). */
+export async function rollBacklash(actor, { direct = false } = {}) {
   const w = actor.system.wheel;
   const pool = w.paradox; // permanent points are part of the Paradox total and count again
   if (pool <= 0) return ui.notifications.info(t("MTA20.Cast.Backlash.NoParadox", { name: actor.name }));
-  const adj = await adjustRoll({ actor, label: t("MTA20.Cast.Backlash.Title"), pool, breakdown: t("MTA20.Cast.Backlash.Breakdown", { n: pool }), button: t("MTA20.Cast.Backlash.Button"), hint: t("MTA20.Cast.Backlash.Hint") });
+  const adj = direct ? { pool, difficulty: 6, auto: 0, note: "" } : await adjustRoll({ actor, label: t("MTA20.Cast.Backlash.Title"), pool, breakdown: t("MTA20.Cast.Backlash.Breakdown", { n: pool }), button: t("MTA20.Cast.Backlash.Button"), hint: t("MTA20.Cast.Backlash.Hint") });
   if (!adj) return null;
   const r = await rollPool({ actor, title: t("MTA20.Cast.Backlash.Title"), subtitle: t(adj.note ? "MTA20.Cast.Backlash.SubtitleNote" : "MTA20.Cast.Backlash.Subtitle", { n: adj.pool, diff: adj.difficulty, note: adj.note }), kind: "backlash",
     pool: adj.pool, difficulty: adj.difficulty, autoSuccesses: adj.auto,

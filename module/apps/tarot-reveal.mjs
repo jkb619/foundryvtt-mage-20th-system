@@ -13,7 +13,16 @@ const SOCKET = "system.mta20";
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 
 export function registerTarotReveal() {
-  Hooks.once("ready", () => game.socket.on(SOCKET, msg => { if (msg?.action === "tarot-reveal" && [msg.back, msg.audio, ...(msg.cards ?? []).map(c => c?.src)].every(s => s == null || s === "" || localSrc(s))) show(msg); }));
+  Hooks.once("ready", () => game.socket.on(SOCKET, (msg, sender) => onReveal(msg, sender)));
+}
+
+/** A reveal from the socket: only the Storyteller's is shown (a player's is ignored, with a warning), and only local art. */
+export function onReveal(msg, sender) {
+  if (msg?.action !== "tarot-reveal") return false;
+  if (!fromGM(sender)) { console.warn(`mta20 | tarot reveal ignored: sent by ${game.users.get(sender)?.name ?? "an unknown user"}, not the Storyteller`); return false; }
+  if (![msg.back, msg.audio, ...(msg.cards ?? []).map(c => c?.src)].every(s => s == null || s === "" || localSrc(s))) return false;
+  show(msg);
+  return true;
 }
 
 /** Send a reveal to everyone (and show it here). */

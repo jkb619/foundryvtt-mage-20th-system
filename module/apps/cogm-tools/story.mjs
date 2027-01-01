@@ -184,7 +184,9 @@ export const tools = {
       ui.notifications.info(t("MTA20.CoGM.Notify.WritingAdventure"));
       const journal = await writeJournal({ kind: "story", description, follow: followed?.id ?? null });
       const builder = new JournalBuilder({ journal });
-      await builder.render(true);
+      // Unattended, no window opens on the Storyteller's browser: the build runs (and reports) without it.
+      const { aiGmUnattended } = await import("../unattended.mjs");
+      if (!aiGmUnattended()) await builder.render(true);
       const r = await builder.buildAll({ confirm: false });
       return { journal, r };
     })();

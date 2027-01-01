@@ -294,10 +294,30 @@ function scheduleListen() {
  * if the AI hasn't, a few seconds after the card (soak and wounds by the usual rules, through npc_take_damage). A spell
  * that a defence could still answer waits longer, so a held countermagick or dodge is rolled first.
  */
-const autoTimers = new Map();
+const autoTimers = new Map(), autoDone = new Set();
+/** The buttons only an NPC's owner may press, pressed for it: a maneuver's status (Sweep, Tackle...) and resisting a Mind
+ *  Effect (mages and Night-Folk free; a Sleeper spends Willpower, when they have it). Each once per card. */
+function autoNpcButtons(m, tpl) {
+  const npc = u => { const d = fromUuidSync(u); const a = d?.actor ?? d; return a && !a.hasPlayerOwner ? a : null; };
+  for (const b of tpl.content.querySelectorAll('[data-mta-action="setStatus"]')) {
+    const targets = String(b.dataset.targets ?? "").split(",").filter(u => npc(u));
+    const key = `${m.id}:status:${b.dataset.status}:${targets.join(",")}`;
+    if (!targets.length || autoDone.has(key)) continue;
+    autoDone.add(key);
+    setTimeout(() => import("../dice/combat-extras.mjs").then(X => X.setStatusOn({ ...b.dataset, targets: targets.join(",") })).catch(err => console.warn("mta20 | co-GM status", err.message)), 1500);
+  }
+  for (const b of tpl.content.querySelectorAll('[data-mta-action="resistMind"]')) {
+    const a = npc(b.dataset.target); const key = `${m.id}:mind:${b.dataset.target}`;
+    if (!a || autoDone.has(key)) continue;
+    autoDone.add(key);
+    if (["mortal", "sorcerer"].includes(a.type) && !(a.system.willpower?.value > 0)) continue;
+    setTimeout(() => import("../dice/cast.mjs").then(C => C.resistMind({ ...b.dataset }, { auto: true })).catch(err => console.warn("mta20 | co-GM resist", err.message)), 1500);
+  }
+}
 function autoApply(m) {
   if (game.user !== game.users.activeGM || cogmLevel() < 3 || S("cogmDrafts", true) || !tierAllows("cogm")) return;
   const tpl = document.createElement("template"); tpl.innerHTML = m.content ?? "";
+  autoNpcButtons(m, tpl);
   const btns = [...tpl.content.querySelectorAll('[data-mta-action="apply"][data-soak="1"], [data-mta-action="magickDamage"]')];
   if (!btns.length) return;
   const magick = btns.some(b => b.dataset.mtaAction === "magickDamage");
