@@ -654,13 +654,14 @@ export const PAGES = {
     links: ["narration", "ai-settings"]
   },
   "ai-settings": {
-    title: "AI Assistant", group: "ai", tier: "ai", keys: "ai key provider model anthropic claude openai gemini grok xai elevenlabs voice pictures video music speech",
+    title: "AI Assistant", group: "ai", tier: "ai", keys: "ai key provider model anthropic claude openai gemini grok xai elevenlabs voice pictures video music speech use off disable section",
     open: () => M().aiSettings(),
     purpose: "Where you choose the AI providers and enter the keys for each kind of AI: text, pictures, video, voice, music, sound effects and speech to text. Keys are kept in this browser.",
     steps: [
       "Choose a provider for text and paste its key. Test it.",
       "Add the other kinds you want; one company's key can serve several kinds.",
-      "Save. The AI tools appear where they're needed."
+      "Save. The AI tools appear where they're needed.",
+      "Each section folds up: its header keeps a Use box and a status (ready, no key, not chosen, off). Untick Use to stop a kind for now without removing its key: its buttons hide and nothing of that kind is sent. Text off also stops the co-GM and the AI Game Master. Tick it again to use it with the same key. Kept in this browser, like the keys."
     ],
     settings: ["aiMenu", "aiAutoHandouts", "aiVoiceAuto", "voiceLearn"],
     links: ["ai-cost", "pdf-library", "tiers"]

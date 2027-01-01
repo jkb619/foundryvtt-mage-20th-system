@@ -13,6 +13,7 @@
  * All four take the WebM/Opus audio browsers record. Anthropic's models don't take audio, so Claude isn't offered.
  * Keys come from the other AI sections (Text, Pictures, Video or Voice), as for music and sound effects.
  */
+import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, creditError, PROVIDERS } from "./providers.mjs";
 import { voiceKey, VOICE_PROVIDERS } from "./voice.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
@@ -53,7 +54,7 @@ export function sttConfig() {
   return { provider, def, apiKey: def ? voiceKey(provider) : "", url: String(url).replace(/\/+$/, ""), model: S("aiSttModel") || def?.model || "",
     language: String(S("aiSttLanguage") ?? "").trim().toLowerCase() };
 }
-export const sttReady = () => { if (!tierAllows("stt")) return false; const c = sttConfig(); return !!(c.def && c.apiKey); };
+export const sttReady = () => { if (!tierAllows("stt") || !sectionOn("stt")) return false; const c = sttConfig(); return !!(c.def && c.apiKey); };
 
 const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); };
 const baseType = blob => String(blob.type || "audio/webm").split(";")[0];
@@ -83,6 +84,7 @@ async function send(url, init, label, signal) {
  */
 export async function transcribe(blob, { seconds = null, signal, hints = [], cfg = sttConfig() } = {}) {
   assertAiAllowed("stt");   // (the Basic tier: no AI at all)
+  assertSection("stt");
   hints = [...new Set(hints.map(h => String(h ?? "").trim()).filter(h => h.length >= 2))].slice(0, 40);
   const feature = featureFromStack();
   if (!cfg.def) throw new AiError(t("MTA20.Stt.Error.NoProvider"), { kind: "config" });

@@ -13,6 +13,7 @@
  * OpenAI isn't offered: its Videos API (Sora 2) was shut down on 24 September 2026 with no replacement.
  * The key is the Video key, or that company's key from another AI section.
  */
+import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
@@ -78,7 +79,7 @@ export function otherVideoProvider() {
 }
 
 /** True when videos can be made: a video provider chosen and a key for it. */
-export function videoReady() { if (!tierAllows("ai")) return false; const c = videoConfig(); return !!(c.def && c.apiKey); }
+export function videoReady() { if (!tierAllows("ai") || !sectionOn("video")) return false; const c = videoConfig(); return !!(c.def && c.apiKey); }
 
 /** Estimated price of one video, in dollars. */
 export function videoCost(cfg = videoConfig(), { seconds = null, resolution = null } = {}) {
@@ -264,6 +265,7 @@ async function videoBlob(cfg, part, signal) {
  */
 export async function generateVideo({ prompt, images = [], onStatus = () => {}, signal = null, startImage = null, seconds = null, resolution = null, aspect = "16:9", provider = null, feature = null }) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("video");
   feature ||= featureFromStack();
   const base = videoConfig(provider);
   prompt = eraVisual(prompt, 4000);

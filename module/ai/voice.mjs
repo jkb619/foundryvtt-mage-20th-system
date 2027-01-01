@@ -17,6 +17,7 @@
  *    voice_settings } → MP3. Voices (with accent, age and gender labels): GET /voices.
  * Each provider's key is its Voice key, or a key for the same company from Text, Pictures or Video.
  */
+import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { findPart } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
@@ -97,13 +98,13 @@ export function voiceConfig(provider = S("aiVoiceProvider")) {
 
 /** Providers that have a key, narrator's first. */
 export function voiceProviders() {
-  if (!tierAllows("ai")) return [];
+  if (!tierAllows("ai") || !sectionOn("voice")) return [];
   const n = S("aiVoiceProvider");
   return Object.keys(VOICE_PROVIDERS).filter(p => voiceKey(p)).sort((a, b) => (b === n) - (a === n));
 }
 
 /** True when the narrator can speak. */
-export function voiceReady() { if (!tierAllows("ai")) return false; const c = voiceConfig(); return !!(c.def && c.apiKey); }
+export function voiceReady() { if (!tierAllows("ai") || !sectionOn("voice")) return false; const c = voiceConfig(); return !!(c.def && c.apiKey); }
 /** True when any provider can speak (for character voices). */
 export function anyVoiceReady() { return voiceProviders().length > 0; }
 
@@ -146,6 +147,7 @@ function pcmToWav(b64, rate = 24000) {
  */
 export async function speak(text, { provider = null, voice = null, notes = null, speed = null, signal = null, feature = null } = {}) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("voice");
   feature ||= featureFromStack();
   const cfg = voiceConfig(provider || S("aiVoiceProvider"));
   if (!cfg.def || !cfg.apiKey) throw new AiError(cfg.def ? t("MTA20.Voice.Error.NeedsKey", { provider: cfg.def.label }) : t("MTA20.Voice.Error.NeedsProviderKey"), { kind: "config" });
@@ -251,6 +253,7 @@ const audioBlob = (b64data, type) => {
  */
 export async function designVoices(description, { text = "", signal = null, provider = designProviders()[0] ?? "elevenlabs", name = "" } = {}) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("voice");
   const feature = featureFromStack();
   const cfg = voiceConfig(provider);
   if (!cfg.apiKey) throw new AiError(t("MTA20.Voice.Error.DesignNeedsKey"), { kind: "config" });

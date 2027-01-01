@@ -6,6 +6,7 @@
  *  - Google Gemini: generateContent with responseJsonSchema (REST; the key goes in the query string).
  * The API key lives in this browser only (client-scoped setting); the browser calls the provider directly.
  */
+import { sectionOn, assertSection } from "./sections.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { withEra } from "../era.mjs";
 import { withLanguage, t } from "../i18n.mjs";
@@ -69,7 +70,7 @@ export function aiConfig() {
 }
 
 export function aiReady() {
-  if (!tierAllows("ai")) return false;   // the Basic tier hides the AI (the keys stay)
+  if (!tierAllows("ai") || !sectionOn("text")) return false;   // the Basic tier hides the AI (the keys stay); so does Text's Use box
   const c = aiConfig();
   return !!(c.def && c.apiKey);
 }
@@ -105,6 +106,7 @@ const minutes = ms => Math.round(ms / 60000);
 
 export async function generateStructured(opts) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("text");
   const feature = opts.feature || featureFromStack();
   const o = { ...opts, system: withLanguage(withEra(opts.system)) };
   const cfg = _textOverride ?? aiConfig();
@@ -480,6 +482,7 @@ const fmt = n => (n == null ? "?" : n < 1 ? n.toFixed(2) : n.toFixed(n % 1 ? 2 :
  */
 export async function chatWithTools(opts) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("text");
   const feature = opts.feature || featureFromStack();
   const o = { ...opts, system: withLanguage(withEra(opts.system)) };
   const cfg = _textOverride ?? aiConfig();

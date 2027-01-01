@@ -1,7 +1,8 @@
 <div class="mta-ai-body">
   <p class="mta-hint">{{{localize "MTA20.AI.Settings.Intro"}}} <a data-action="guide">{{localize "MTA20.AI.Settings.ReadGuide"}}</a>.</p>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.TextRules"}}</legend>
+  <details class="mta-ai-section{{#unless sections.text.on}} mta-section-off{{/unless}}" data-section="text">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="text" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.text.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.TextRules"}}</b><small class="mta-ai-needed">{{localize "MTA20.AI.Sections.NeededBy"}}</small><span class="mta-ai-status" data-section-status="text" data-state="{{sections.text.status}}">{{sections.text.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.TextHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.TextProvider"}} <select name="aiProvider">{{selectOptions providers selected=provider}}</select></label>
@@ -48,9 +49,11 @@
     </div>
     {{#if (mtaAiTier)}}<div class="mta-form-row"><button type="button" class="mta-btn" data-action="test"><i class="fa-solid fa-plug"></i> {{localize "MTA20.AI.Settings.TestConnection"}}</button><span data-test-result class="mta-test-result"></span></div>{{/if}}
     {{/if}}
-  </fieldset>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.Pictures"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.images.on}} mta-section-off{{/unless}}" data-section="images">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="images" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.images.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.Pictures"}}</b><span class="mta-ai-status" data-section-status="images" data-state="{{sections.images.status}}">{{sections.images.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.PicturesHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.PictureProvider"}} <select name="aiImageProvider">{{selectOptions imageProviders selected=imageProvider}}</select></label>
@@ -81,9 +84,11 @@
     {{/if}}
     {{#if isGM}}<label class="mta-check" data-tooltip="{{localize "MTA20.AI.Settings.AutoHandoutsTip"}}"><input type="checkbox" name="aiAutoHandouts" {{#if autoHandouts}}checked{{/if}}/><span>{{localize "MTA20.AI.Settings.AutoHandouts"}}</span></label>{{/if}}
     <p class="mta-hint">{{localize "MTA20.AI.Settings.Midjourney"}}</p>
-  </fieldset>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.Voice"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.voice.on}} mta-section-off{{/unless}}" data-section="voice">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="voice" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.voice.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.Voice"}}</b><span class="mta-ai-status" data-section-status="voice" data-state="{{sections.voice.status}}">{{sections.voice.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.VoiceHint"}}</p>
     <table class="mta-voice-keys">
       <thead><tr><th>{{localize "MTA20.AI.Settings.Company"}}</th><th>{{localize "MTA20.AI.Settings.ApiKey"}}</th><th>{{localize "MTA20.AI.Settings.Model"}}</th><th></th></tr></thead>
@@ -130,9 +135,11 @@
     {{#each gaps.design}}<p class="mta-hint mta-warn" data-gap="design">{{this}}</p>{{/each}}{{/if}}
     <p class="mta-hint" data-voice-result></p>
     {{/if}}
-  </fieldset>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.Music"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.music.on}} mta-section-off{{/unless}}" data-section="music">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="music" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.music.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.Music"}}</b><span class="mta-ai-status" data-section-status="music" data-state="{{sections.music.status}}">{{sections.music.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.MusicHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.MusicProvider"}} <select name="aiMusicProvider">{{selectOptions musicProviders selected=musicProvider}}</select></label>
@@ -140,9 +147,11 @@
     </div>
     {{#each gaps.music}}<p class="mta-hint mta-warn" data-gap="music">{{this}}</p>{{/each}}
     {{#if musicProvider}}<p class="mta-hint">{{#if musicKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=musicKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=musicKeyNote}}</span>{{/if}}</p>{{/if}}
-  </fieldset>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.SoundEffects"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.sfx.on}} mta-section-off{{/unless}}" data-section="sfx">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="sfx" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.sfx.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.SoundEffects"}}</b><span class="mta-ai-status" data-section-status="sfx" data-state="{{sections.sfx.status}}">{{sections.sfx.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.SfxHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.SfxProvider"}} <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
@@ -150,9 +159,11 @@
     {{#each gaps.sfx}}<p class="mta-hint mta-warn" data-gap="sfx">{{this}}</p>{{/each}}
     {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sfxKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sfxKeyNote}}</span>{{/if}}</p>{{/if}}
     <p class="mta-hint"><i class="fa-solid fa-music"></i> {{localize "MTA20.AI.Settings.SyrinscapeMoved"}}</p>
-  </fieldset>
-  <fieldset class="mta-fieldset" data-stt>
-    <legend>{{localize "MTA20.AI.Settings.SpeechToText"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.stt.on}} mta-section-off{{/unless}}" data-section="stt" data-stt>
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="stt" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.stt.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.SpeechToText"}}</b><span class="mta-ai-status" data-section-status="stt" data-state="{{sections.stt.status}}">{{sections.stt.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.SttHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.Provider"}} <select name="aiSttProvider">{{selectOptions sttProviders selected=sttProvider}}</select></label>
@@ -176,9 +187,11 @@
     </div>
     {{/if}}
     {{{sttAdvanced}}}
-  </fieldset>
-  <fieldset class="mta-fieldset">
-    <legend>{{localize "MTA20.AI.Settings.Video"}}</legend>
+    </div>
+  </details>
+  <details class="mta-ai-section{{#unless sections.video.on}} mta-section-off{{/unless}}" data-section="video">
+    <summary class="mta-ai-section-head"><label class="mta-ai-use" data-tooltip="{{localize "MTA20.AI.Sections.UseTip"}}"><input type="checkbox" data-section-use="video" aria-label="{{localize "MTA20.AI.Sections.Use"}}" {{#if sections.video.on}}checked{{/if}}/> <span>{{localize "MTA20.AI.Sections.Use"}}</span></label><b class="mta-ai-section-name">{{localize "MTA20.AI.Settings.Video"}}</b><span class="mta-ai-status" data-section-status="video" data-state="{{sections.video.status}}">{{sections.video.label}}</span></summary>
+    <div class="mta-ai-section-body">
     <p class="mta-hint">{{localize "MTA20.AI.Settings.VideoHint"}}</p>
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.VideoProvider"}} <select name="aiVideoProvider">{{selectOptions videoProviders selected=videoProvider}}</select></label>
@@ -200,7 +213,8 @@
     </div>
     <p class="mta-hint">{{localize "MTA20.AI.Settings.VideoCostLine" estimate=videoEstimate}}</p>
     {{/if}}
-  </fieldset>
+    </div>
+  </details>
   <fieldset class="mta-fieldset">
     <legend>{{localize "MTA20.AI.Settings.PdfLibrary"}}</legend>
     <p class="mta-hint">{{{localize "MTA20.AI.Settings.PdfMoved"}}}</p>

@@ -11,6 +11,7 @@
  *    (Imagen 4 was shut down on 17 August 2026; it never took a reference, so a reference goes to the edit model).
  * The key is the Pictures key, or that company's key from another AI section.
  */
+import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError, offerProviderSwitch } from "./providers.mjs";
 import { companyKey } from "./defaults.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
@@ -52,7 +53,7 @@ export function imageConfig() {
 
 /** True when pictures can be painted: a picture provider chosen and a key for it. */
 export function imagesReady() {
-  if (!tierAllows("ai")) return false;
+  if (!tierAllows("ai") || !sectionOn("images")) return false;
   const c = imageConfig();
   return !!(c.def && c.apiKey);
 }
@@ -132,6 +133,7 @@ const b64 = (data, mime = "image/png") => `data:${mime};base64,${data}`;
  */
 export async function generateImages(opts) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("images");
   const o = { ...opts, prompt: eraVisual(opts.prompt), feature: opts.feature || featureFromStack() };
   const cfg = _imageOverride ?? imageConfig();
   try { return await paint(cfg, { ...o, model: o.model || cfg.model || DEFAULT_IMAGE_MODEL }); }

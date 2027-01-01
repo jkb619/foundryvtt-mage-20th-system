@@ -11,6 +11,7 @@ import { advancedFold, groupKeys, saveAdvanced, resetField, bindAdvanced } from 
 import { tierAllows } from "../tiers.mjs";
 import { libraryStatus, buildLibraryIndex, DEFAULT_LIBRARY, OLD_DEFAULT_LIBRARIES, ensureLibraryFolder, uploadPdfs } from "./retrieval.mjs";
 import { t } from "../i18n.mjs";
+import { AI_SECTIONS, sectionOn, setSectionOn } from "./sections.mjs";
 
 const { HandlebarsApplicationMixin, ApplicationV2, DialogV2 } = foundry.applications.api;
 
@@ -18,6 +19,8 @@ export function registerAiSettings() {
   const reg = (k, o) => game.settings.register("mta20", k, { config: false, ...o });
   // Secrets and per-person choices live in this browser only (client scope), never in the world database.
   reg("aiProvider", { scope: "client", type: String, default: "" });
+  // Each AI section's Use box (ai/sections.mjs): the sections turned off in this browser, keys kept.
+  reg("aiSectionsOff", { scope: "client", type: Object, default: {} });
   reg("aiApiKey", { scope: "client", type: String, default: "" });
   reg("aiBaseUrl", { scope: "client", type: String, default: "" });
   reg("aiModel", { scope: "client", type: String, default: "" });
@@ -61,6 +64,51 @@ export function registerAiSettings() {
   });
 }
 
+/** Each section's header: its Use box, and ready / no key / not chosen / off. (The key counts without the Use box.) */
+function sectionStates() {
+  const keyed = {
+    text: () => { const c = aiConfig(); return [c.provider, c.def && c.apiKey]; },
+    images: () => { const c = imageConfig(); return [c.provider, c.def && c.apiKey]; },
+    voice: () => { const c = voiceConfig(); return [c.provider, Object.keys(VOICE_PROVIDERS).some(p => voiceKey(p))]; },
+    music: () => { const c = musicConfig(); return [c.provider, c.def && c.apiKey]; },
+    sfx: () => { const c = sfxConfig(); return [c.provider, c.def && c.apiKey]; },
+    stt: () => { const c = sttConfig(); return [c.provider, c.def && c.apiKey]; },
+    video: () => { const c = videoConfig(); return [c.provider, c.def && c.apiKey]; }
+  };
+  return Object.fromEntries(AI_SECTIONS.map(k => {
+    let provider = "", ready = false;
+    try { [provider, ready] = keyed[k](); } catch { /* not set up */ }
+    const on = sectionOn(k);
+    const status = !on ? "off" : ready ? "ready" : provider ? "nokey" : "none";
+    return [k, { on, status, label: t(`MTA20.AI.Sections.Status.${status}`) }];
+  }));
+}
+
+/** The sections' twisties (open or closed remembered in this browser) and Use boxes (saved at once, keys kept). */
+const OPEN_KEY = "mta20.aiSectionsOpen";
+function bindSections(root) {
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem(OPEN_KEY) || "{}"); } catch { /* none */ }
+  for (const d of root.querySelectorAll("details[data-section]")) {
+    d.open = !!open[d.dataset.section];
+    d.addEventListener("toggle", () => {
+      try { const o = JSON.parse(localStorage.getItem(OPEN_KEY) || "{}"); o[d.dataset.section] = d.open; localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch { /* private mode */ }
+    });
+  }
+  for (const cb of root.querySelectorAll("input[data-section-use]")) {
+    cb.addEventListener("click", ev => ev.stopPropagation());
+    cb.addEventListener("change", async () => {
+      const k = cb.dataset.sectionUse;
+      await setSectionOn(k, cb.checked);
+      const st = sectionStates()[k], out = root.querySelector(`[data-section-status="${k}"]`);
+      if (out) { out.textContent = st.label; out.dataset.state = st.status; }
+      cb.closest("details")?.classList.toggle("mta-section-off", !cb.checked);
+      // The AI buttons follow at once (as after Save).
+      for (const a of [ui.scenes, ui.journal, ui.items, ui.actors, ui.chat]) a?.render?.();
+    });
+  }
+}
+
 export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta20-ai-settings", tag: "form", classes: ["mta20", "mta-ai-settings"],
@@ -77,6 +125,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const provider = g("aiProvider");
     const def = PROVIDERS[provider];
     return {
+      sections: sectionStates(),
       providers: Object.fromEntries([["", t("MTA20.AI.Settings.NoneText")], ...Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])]),
       provider, apiKey: g("aiApiKey"), hasKey: !!g("aiApiKey"),
       baseUrl: g("aiBaseUrl"), urlPlaceholder: def?.url ?? "", model: g("aiModel") || def?.model || "",
@@ -179,7 +228,8 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const g = k => game.settings.get("mta20", k);
     // At the Basic tier the AI is off: no network calls from this window.
     if (!tierAllows("ai")) return;
-    if (!this._autoLoaded && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
+    bindSections(this.element);
+    if (!this._autoLoaded && sectionOn("text") && g("aiProvider") && g("aiApiKey") && !(g("aiModelCache")?.[g("aiProvider")]?.models?.length)) {
       this._autoLoaded = true;
       const out = this.element.querySelector("[data-models-result]");
       if (out) out.textContent = t("MTA20.AI.Settings.LoadingModels");
@@ -187,7 +237,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     // Pictures: the same automatic first load of the model list, and the provider switch.
     const ic = imageConfig();
-    if (!this._autoImages && ic.def && ic.apiKey && !(g("aiImageModelCache")?.[ic.provider]?.models?.length)) {
+    if (!this._autoImages && sectionOn("images") && ic.def && ic.apiKey && !(g("aiImageModelCache")?.[ic.provider]?.models?.length)) {
       this._autoImages = true;
       const out = this.element.querySelector("[data-image-models-result]");
       if (out) out.textContent = t("MTA20.AI.Settings.LoadingImageModels");

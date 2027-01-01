@@ -4802,6 +4802,27 @@
         "sfx": "{who} has no sound-effect model: choose another provider for sound effects ({can}).",
         "openaiSpeechEnds": "OpenAI shuts down its speech models (gpt-4o-mini-tts, tts-1) on 6 January 2027; its replacement only works over the Realtime API, which this system doesn't use. After that, give OpenAI voices to another company.",
         "designNone": "Designing voices needs an ElevenLabs or Google key; without one, characters get a voice picked from the lists."
+      },
+      "Sections": {
+        "Use": "Use",
+        "UseTip": "Untick to turn this section off in this browser without removing its key: its buttons hide and nothing of this kind is sent. Tick again to use it with the same key.",
+        "Off": "{section} is turned off in this browser (AI settings: its Use box).",
+        "NeededBy": "Needed by the co-GM, the AI Game Master, and every AI writing or ruling button.",
+        "Status": {
+          "ready": "ready",
+          "nokey": "no key",
+          "none": "not chosen",
+          "off": "off"
+        },
+        "Name": {
+          "text": "Text and rules",
+          "images": "Pictures",
+          "voice": "Voice",
+          "music": "Music",
+          "sfx": "Sound effects",
+          "stt": "Speech to text",
+          "video": "Video"
+        }
       }
     },
     "PdfLibrary": {

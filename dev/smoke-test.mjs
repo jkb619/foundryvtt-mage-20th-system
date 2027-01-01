@@ -1743,7 +1743,7 @@ try {
             // xAI as the text model (pointed at the mock): speech to text uses the same key and address.
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
             app = new AiSettingsApp(); await app.render(true); await sleep(1200);
-            const fs = app.element.querySelector("fieldset[data-stt]"); must(fs, "no Speech to text section");
+            const fs = app.element.querySelector("details[data-stt]"); must(fs, "no Speech to text section");
             const opts = [...fs.querySelectorAll("select[name=aiSttProvider] option")].map(o => o.value).filter(Boolean);
             must(["grok", "openai", "gemini", "elevenlabs"].every(p => opts.includes(p)) && !opts.includes("anthropic"), `providers ${opts.join(",")}`);
             must(/Uses your xAI key/.test(fs.textContent), "the xAI key isn't picked up");
@@ -1788,6 +1788,64 @@ try {
             out.push(`${p}${model ? ` ${model}` : ""}${plain?.cost != null ? ` $${plain.cost.toFixed(3)}` : ""}`);
           });
           return out.join("; ");
+        });
+        await check("AI (mock): a section's Use box: Voice off with its key kept hides read-aloud, says not ready and sends nothing; ticking it again restores it; collapsed sections still show their Use box and status", async () => {
+          const Vo = await import("/systems/mta20/module/ai/voice.mjs");
+          const SEC = await import("/systems/mta20/module/ai/sections.mjs");
+          const Caps = await import("/systems/mta20/module/ai/caps.mjs");
+          const off0 = foundry.utils.deepClone(game.settings.get("mta20", "aiSectionsOff")), open0 = localStorage.getItem("mta20.aiSectionsOpen"), auto0 = game.settings.get("mta20", "aiVoiceAuto");
+          const sent = [], fetch0 = window.fetch;
+          window.fetch = (u, ...a) => { const url = String(u?.url ?? u); if (url.includes(`:${MOCK_PORT}`)) sent.push(url); return fetch0(u, ...a); };
+          let app = null;
+          try {
+            localStorage.removeItem("mta20.aiSectionsOpen");
+            return await withAi({ aiVoiceKey_grok: "mock-key", aiVoiceProvider: "grok", aiVoiceModels: {}, aiVoiceList: {} }, async () => {
+              await game.settings.set("mta20", "aiVoiceAuto", true);
+              must(Vo.voiceReady() && Caps.aiCaps().voice, "voice isn't ready with its key");
+              await SEC.setSectionOn("voice", false);
+              must(!Vo.voiceReady() && !Caps.aiCaps().voice && !Vo.voiceProviders().length, "voice still counts as ready with its Use box off");
+              must(game.settings.get("mta20", "aiVoiceKey_grok") === "mock-key", "the key was removed");
+              sent.length = 0;
+              let refused = false; try { await Vo.speak("Smoke: this must not be sent.", { provider: "grok", voice: "altair" }); } catch { refused = true; }
+              must(refused && !sent.length, `a voice request was sent with Voice off (${sent.join(", ")})`);
+              // The AI Storyteller window offers no read-aloud.
+              const AS = await import("/systems/mta20/module/apps/ai-session.mjs");
+              const w = await AS.openAiSession(); for (let i = 0; i < 30 && !w.rendered; i++) await sleep(100);
+              await w.render(); await sleep(400);
+              must(!w.element.querySelector("[data-read-aloud]"), "the AI Storyteller still offers read-aloud");
+              await w.close();
+              // The settings window: every section collapsed, each header showing its Use box and status.
+              const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+              app = await new AiSettingsApp().render({ force: true }); await sleep(600);
+              const secs = [...app.element.querySelectorAll("details[data-section]")];
+              must(secs.length === SEC.AI_SECTIONS.length, `${secs.length} sections`);
+              must(secs.every(d => !d.open), "a section starts open");
+              for (const d of secs) {
+                const cb = d.querySelector("summary input[data-section-use]"), st = d.querySelector("summary [data-section-status]");
+                must(cb && cb.offsetParent && st && st.offsetParent && st.textContent.trim(), `${d.dataset.section}: its Use box or status isn't shown collapsed`);
+              }
+              const voice = app.element.querySelector('details[data-section="voice"]');
+              const vcb = voice.querySelector("input[data-section-use]"), vst = voice.querySelector("[data-section-status]");
+              must(!vcb.checked && vst.dataset.state === "off", `voice header: checked ${vcb.checked}, ${vst.dataset.state}`);
+              // Ticking it again (in the header) restores it, with the same key, and doesn't open the section.
+              vcb.click(); await sleep(500);
+              must(SEC.sectionOn("voice") && Vo.voiceReady(), "ticking Use didn't restore voice");
+              must(vst.dataset.state === "ready", `the status after ticking: ${vst.dataset.state}`);
+              must(!voice.open, "clicking the Use box opened the section");
+              // Open or closed is remembered.
+              voice.querySelector("summary .mta-ai-section-name").click(); await sleep(200);
+              must(voice.open && JSON.parse(localStorage.getItem("mta20.aiSectionsOpen") || "{}").voice === true, "opening the section isn't remembered");
+              // Narrow (detached or a small screen): the header wraps, nothing spills out.
+              app.setPosition({ width: 340 }); await sleep(300);
+              const hd = voice.querySelector("summary"); must(hd.scrollWidth <= hd.clientWidth + 2, "the header spills at a narrow width");
+              return `voice off: hidden, not ready, nothing sent; ticked: ready; ${secs.length} collapsed headers with their boxes`;
+            });
+          } finally {
+            window.fetch = fetch0;
+            await app?.close();
+            await game.settings.set("mta20", "aiSectionsOff", off0); await game.settings.set("mta20", "aiVoiceAuto", auto0);
+            if (open0 == null) localStorage.removeItem("mta20.aiSectionsOpen"); else localStorage.setItem("mta20.aiSectionsOpen", open0);
+          }
         });
         await check("AI (mock): voices through each provider (xAI, OpenAI, Google Gemini 3.8 TTS and 2.5 TTS, ElevenLabs): speech, voice lists, costs", async () => {
           const Vo = await import("/systems/mta20/module/ai/voice.mjs");
@@ -4420,7 +4478,7 @@ try {
           must(!Object.values(T.TIERS).some(t => Object.keys(t.settings).some(k => k in A.ADVANCED)), "an advanced setting is a tier setting");
           // AI Assistant → Speech to text: the Advanced fold, closed, with its defaults.
           ai = new AiSettingsApp(); await ai.render(true); await sleep(1000);
-          const fold = ai.element.querySelector("fieldset[data-stt] details[data-advanced=stt]");
+          const fold = ai.element.querySelector("details[data-stt] details[data-advanced=stt]");
           must(fold && !fold.open, "no closed Advanced fold in Speech to text");
           must(fold.querySelector("[name=advSttPerMinute]") && fold.querySelector("[name=advVoiceSure]") && fold.querySelector("[name=advVoiceKeep]"), "the speech-to-chat or voice-learning fields are missing");
           must(/Default 8 · 1 to 30/.test(fold.querySelector("[data-adv-field=advSttPerMinute] [data-adv-default]")?.textContent ?? ""), "the default isn't shown");

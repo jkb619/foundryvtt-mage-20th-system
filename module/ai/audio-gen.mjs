@@ -14,6 +14,7 @@
  */
 const ELEVEN = () => providerUrl("elevenlabs", "https://api.elevenlabs.io/v1");
 const GEMINI = () => providerUrl("gemini", "https://generativelanguage.googleapis.com/v1beta");
+import { sectionOn, assertSection } from "./sections.mjs";
 import { AiError, creditError } from "./providers.mjs";
 import { companyKey as anyKey, providerUrl } from "./defaults.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
@@ -41,8 +42,8 @@ export function companyKey(provider) {
 }
 export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: companyKey(p) }; };
 export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: companyKey(p) }; };
-export const musicReady = () => { if (!tierAllows("ai")) return false; const c = musicConfig(); return !!(c.def && c.apiKey); };
-export const sfxReady = () => { if (!tierAllows("ai")) return false; const c = sfxConfig(); return !!(c.def && c.apiKey); };
+export const musicReady = () => { if (!tierAllows("ai") || !sectionOn("music")) return false; const c = musicConfig(); return !!(c.def && c.apiKey); };
+export const sfxReady = () => { if (!tierAllows("ai") || !sectionOn("sfx")) return false; const c = sfxConfig(); return !!(c.def && c.apiKey); };
 
 /** Rough prices in dollars, for the confirmation. */
 export function musicCost(seconds, cfg = musicConfig()) {
@@ -76,6 +77,7 @@ function findAudio(obj, depth = 0) {
 /** Make an instrumental track. @returns {Promise<Blob>} */
 export async function generateMusic(opts) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("music");
   const feature = opts.feature || featureFromStack();
   const blob = await makeMusic(opts);
   const c = musicConfig();
@@ -107,6 +109,7 @@ async function makeMusic({ prompt, seconds = 120, signal = null }) {
 /** Make a sound effect (or a seamless loop for ambience). @returns {Promise<Blob>} */
 export async function generateSfx(opts) {
   assertAiAllowed("ai");   // (the Basic tier: no AI at all)
+  assertSection("sfx");
   const feature = opts.feature || featureFromStack();
   const blob = await makeSfx(opts);
   addUsage({ provider: sfxConfig().provider, feature, cost: sfxCost(opts.seconds ?? 5), sfx: 1 });
