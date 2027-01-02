@@ -40,8 +40,9 @@ const SECTIONS = [
     tool("AiCosts", { icon: "fa-coins", noMark: true, run: () => import("../ai/session-usage.mjs").then(m => m.showCostTracker()), needs: "text|images|video|voice|music|sfx", tier: "ai" })
   ] }),
   section("MTA20.StHub.Section.RunScene", { icon: "fa-masks-theater", tools: [
-    tool("AiStoryteller", { icon: "fa-dice-d20", run: () => M().aiStoryteller(), needs: "text", tier: "cogm" }),
-    tool("Cogm", { icon: "fa-hat-wizard", run: () => M().cogm(), needs: "text", tier: "cogm" }),
+    // explain: shown even before text AI is ready (dimmed, with why): their windows list what's missing and how to fix it.
+    tool("AiStoryteller", { icon: "fa-dice-d20", run: () => M().aiStoryteller(), needs: "text", tier: "cogm", explain: true }),
+    tool("Cogm", { icon: "fa-hat-wizard", run: () => M().cogm(), needs: "text", tier: "cogm", explain: true }),
     tool("RollMods", { icon: "fa-scale-unbalanced", run: () => import("../dice/st-mods.mjs").then(m => m.openStorytellerMods()) }),
     tool("Chase", { icon: "fa-person-running", run: () => M().chase() }),
     tool("GroupDamage", { icon: "fa-burst", run: () => import("../dice/combat-extras.mjs").then(m => m.openGroupDamage()) }),
@@ -137,11 +138,13 @@ export class StorytellerHub extends ApplicationV2 {
     const can = x => !x.needs || String(x.needs).split("|").some(k => caps[k]);
     const all = SECTIONS.flatMap(s => s.tools);
     const byTier = all.filter(x => !shown(x));
-    const hidden = all.filter(x => shown(x) && !can(x));
+    const hidden = all.filter(x => shown(x) && !can(x) && !x.explain);
+    // A tool shown though its AI isn't ready: dimmed, saying what it needs; a click opens its window, which says how to set it up.
+    const needsTip = x => String(x.needs).split("|").map(k => t(`MTA20.StHub.Needs.${k}`)).join(" / ");
     const tier = featureTier();
     const div = document.createElement("div");
     div.innerHTML = `${this.#findHtml()}${await this.#stepsHtml()}${SECTIONS.map((s, si) => `<section class="mta-hub-sec"><h3><i class="fa-solid ${s.icon}"></i> ${esc(s.title)}</h3><div class="mta-hub-grid">
-      ${s.tools.map((x, ti) => shown(x) && can(x) ? `<button type="button" class="mta-hub-tool${x.needs && !x.noMark ? " mta-ai" : ""}" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(x.hint)}"><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span></button>` : "").join("")}
+      ${s.tools.map((x, ti) => shown(x) && (can(x) || x.explain) ? `<button type="button" class="mta-hub-tool${x.needs && !x.noMark ? " mta-ai" : ""}${can(x) ? "" : " mta-hub-needs"}" data-action="tool" data-s="${si}" data-t="${ti}" data-tool="${esc(x.en)}" data-tooltip="${esc(can(x) ? x.hint : t("MTA20.StHub.Needs.Tip", { what: needsTip(x) }))}"${can(x) ? "" : ` data-needs="${esc(x.needs)}"`}><i class="fa-solid ${x.icon}"></i><span>${esc(x.label)}</span>${can(x) ? "" : `<small class="mta-hub-needs-note">${esc(t("MTA20.StHub.Needs.Short", { what: needsTip(x) }))}</small>`}</button>` : "").join("")}
       </div></section>`).join("")}
       <p class="mta-hint" data-tier="${tier}">${t(`MTA20.StHub.Tier.${TIERS[tier] ? "Line" : "LineCustom"}${byTier.length ? (byTier.length > 1 ? "HidesOther" : "HidesOne") : ""}`, {
         tier: esc(tierLabel(tier)), link: `<a data-action="tool" data-s="0" data-t="0">${esc(SECTIONS[0].tools[0].label)}</a>`, n: byTier.length, list: esc(byTier.map(x => x.label).join(", ")) })}</p>
@@ -184,6 +187,7 @@ export function registerHub() {
   Hooks.on("updateSetting", st => { if (watched(st)) rerender(); });
   Hooks.on("createSetting", st => { if (watched(st)) rerender(); });
   Hooks.on("clientSettingChanged", key => { if (key === "mta20.voiceLearn") rerender(); });
+  Hooks.on("mta20AiSectionsChanged", rerender);   // an AI section's Use box: its tools dim, show or hide
   for (const h of ["createUser", "updateUser", "deleteUser"]) Hooks.on(h, rerender);
   game.settings.registerMenu("mta20", "stHubMenu", {
     name: "MTA20.Settings.stHubMenu.Name", label: "MTA20.Settings.stHubMenu.Label", icon: "fa-solid fa-chess-king",

@@ -1340,7 +1340,8 @@ try {
           "aiMusicProvider", "aiSfxProvider", "aiVideoProvider", "aiVideoKey", "aiSttProvider"];
         const was = Object.fromEntries(KEYS.map(k => [k, game.settings.get("mta20", k)]));
         const vis = el => !!el && el.offsetParent !== null && !el.hidden && getComputedStyle(el).display !== "none";
-        const aiIn = el => [...(el?.querySelectorAll?.(".mta-ai") ?? [])].filter(vis).map(x => x.dataset.action ?? x.dataset.tool ?? x.className).slice(0, 6);
+        // (A Storyteller tool shown dimmed with what it needs, .mta-hub-needs, is an explanation, not a working AI control.)
+        const aiIn = el => [...(el?.querySelectorAll?.(".mta-ai") ?? [])].filter(x => vis(x) && !x.classList.contains("mta-hub-needs")).map(x => x.dataset.action ?? x.dataset.tool ?? x.className).slice(0, 6);
         const win = async (open, cls) => { await open(); await sleep(1200); const a = [...foundry.applications.instances.values()].filter(x => x.element?.classList?.contains(cls)).pop(); return a; };
         const [cue] = await Item.implementation.createDocuments([{ name: "Smoke Test AI Cue", type: "cue", system: { kind: "voice", origin: "ai", text: "Hello there." } }]);
         const pass = async label => {
@@ -3989,6 +3990,130 @@ try {
           await AS.AiSessionApp.instance?.close();
           const left = game.messages.filter(m => m.getFlag("mta20", "kind") === "aiSessionCharacter").map(m => m.id); if (left.length) await ChatMessage.implementation.deleteDocuments(left);
         }
+      });
+      if (window.MOCK) await check("Storyteller tools without text AI in this browser: AI Storyteller and Co-GM still show, dimmed with what they need, and open their windows (which say how to set it up); other text tools hide; the run confirmation's button opens the AI Storyteller", async () => {
+        const SEC = await import("/systems/mta20/module/ai/sections.mjs");
+        const H = await import("/systems/mta20/module/apps/st-hub.mjs");
+        const AS = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const off0 = foundry.utils.deepClone(game.settings.get("mta20", "aiSectionsOff")), tier0 = game.settings.get("mta20", "featureTier");
+        let hub = null, msg = null;
+        try {
+          await game.settings.set("mta20", "featureTier", "full");
+          await SEC.setSectionOn("text", false);   // as a browser with no text key
+          hub = await H.openHub(); for (let i = 0; i < 30 && !hub.rendered; i++) await sleep(100); await sleep(300);
+          const btn = en => hub.element.querySelector(`.mta-hub-tool[data-tool="${en}"]`);
+          const st = btn("AI Storyteller"), cg = btn("Co-GM");
+          must(st && cg, `AI Storyteller ${!!st}, Co-GM ${!!cg}: hidden without text AI`);
+          must(st.classList.contains("mta-hub-needs") && /text AI/.test(st.dataset.tooltip) && st.querySelector(".mta-hub-needs-note"), "AI Storyteller isn't marked as needing text AI");
+          must(!hub.element.querySelector('.mta-hub-tool[data-tool="Session recap"]'), "another text tool still shows");
+          await AS.AiSessionApp.instance?.close();
+          st.click(); await sleep(900);
+          const w = AS.AiSessionApp.instance; must(w?.rendered, "the AI Storyteller window didn't open");
+          must(w.element.querySelector('[data-fix="ai"]'), "the window doesn't offer to set up the AI");
+          await w.close();
+          await SEC.setSectionOn("text", true); await hub.render(); await sleep(400);
+          must(!btn("AI Storyteller").classList.contains("mta-hub-needs"), "still dimmed with text AI ready");
+          // The run confirmation's button.
+          msg = await ChatMessage.implementation.create({ whisper: [game.user.id], flags: { mta20: { runConfirm: "smokeFolder" } },
+            content: `<div class="mta20 mta-run-offer"><p>Smoke confirm</p><button type="button" class="mta-btn" data-open-ai-storyteller>Open</button></div>` });
+          await sleep(500);
+          const ob = [...document.querySelectorAll(`[data-message-id="${msg.id}"] [data-open-ai-storyteller]`)].find(b => b.isConnected && !b.hidden);
+          must(ob, "no Open the AI Storyteller button on the card");
+          ob.click(); await sleep(900);
+          must(AS.AiSessionApp.instance?.rendered, "the card's button didn't open the AI Storyteller");
+          return "dimmed with why; windows open; card button works";
+        } finally {
+          await AS.AiSessionApp.instance?.close(); await hub?.close(); await msg?.delete();
+          await game.settings.set("mta20", "aiSectionsOff", off0); await game.settings.set("mta20", "featureTier", tier0);
+        }
+      });
+      if (window.MOCK) await check("AI Storyteller: a connected player with no character keeps the window in players mode (no solo box, nothing forced); with nobody connected solo is suggested once and the Storyteller's unticking sticks", async () => {
+        const AS = await import("/systems/mta20/module/apps/ai-session.mjs");
+        const p = game.users.find(u => !u.isGM); must(p, "the test world needs a player");
+        const ch0 = p.character?.id ?? null, tier0 = game.settings.get("mta20", "featureTier"), solo0 = game.settings.get("mta20", "cogmSolo");
+        const others = game.users.filter(u => !u.isGM && u.id !== p.id).map(u => [u, u.character?.id ?? null]);
+        let w = null;
+        try {
+          await game.settings.set("mta20", "featureTier", "full");
+          for (const [u] of others) await u.update({ character: null });
+          await p.update({ character: null });
+          // Nobody connected, nobody with a character: solo is suggested; unticking it sticks across renders.
+          await AS.AiSessionApp.instance?.close();
+          w = await AS.openAiSession(); for (let i = 0; i < 30 && !w.rendered; i++) await sleep(100); await sleep(400);
+          must(w.solo === true && w.element.querySelector("[data-solo]"), `solo wasn't suggested with nobody here (solo ${w.solo})`);
+          const box = w.element.querySelector("[data-solo]"); box.checked = false; box.dispatchEvent(new Event("change")); await sleep(500);
+          await w.render(); await sleep(400);
+          must(w.solo === false, "unticking solo didn't stick");
+          await w.close();
+          // The player connects (stood in for: this page can't log them in), still without a character.
+          Object.defineProperty(p, "active", { configurable: true, get: () => true });
+          w = await AS.openAiSession(); for (let i = 0; i < 30 && !w.rendered; i++) await sleep(100); await sleep(400);
+          must(w.solo === false, "the window went solo with a player connected");
+          must(!w.element.querySelector("[data-solo]"), "the solo box is offered with a player connected");
+          must(w.element.querySelector("[data-who]")?.textContent.includes(p.name), "the connected player isn't listed");
+          must(AS.readiness({ solo: w.solo }).find(c => c.id === "players")?.ok, "players check not met with a player connected");
+          return "players mode with a connected characterless player; solo suggested once and unticking sticks";
+        } finally {
+          delete p.active;
+          await w?.close();
+          await p.update({ character: ch0 }); for (const [u, c] of others) await u.update({ character: c });
+          await game.settings.set("mta20", "cogmSolo", solo0); await game.settings.set("mta20", "featureTier", tier0);
+        }
+      });
+      if (window.MOCK) await check("AI game: a player who connects after Start game with no character gets exactly one chat card (and the Storyteller a note); reconnecting posts no second one; once begun, the AI Game Master brings their new character in", async () => {
+        const PC = await import("/systems/mta20/module/apps/pregen-chat.mjs");
+        const p = game.users.find(u => !u.isGM); must(p, "the test world needs a player");
+        const was = { level: game.settings.get("mta20", "cogmLevel"), solo: game.settings.get("mta20", "cogmSolo"), tier: game.settings.get("mta20", "featureTier"), ch: p.character?.id ?? null };
+        const m0 = game.messages.size;
+        const cards = () => game.messages.filter(m => m.getFlag("mta20", "kind") === "pregenChoice" && m.getFlag("mta20", "for") === p.id);
+        let newcomer = null;
+        try {
+          await game.settings.set("mta20", "featureTier", "full"); await game.settings.set("mta20", "cogmLevel", 3); await game.settings.set("mta20", "cogmSolo", "");
+          await p.update({ character: null });
+          await ChatMessage.implementation.create({ content: "<p>Smoke waiting card</p>", flags: { mta20: { kind: "aiSessionWaiting", cogm: true } } });
+          must(PC.aiGameOn(), "the AI game doesn't count as on");
+          const before = cards().length;
+          Object.defineProperty(p, "active", { configurable: true, get: () => true });
+          Hooks.callAll("userConnected", p, true);
+          for (let i = 0; i < 40 && cards().length === before; i++) await sleep(100);
+          must(cards().length === Math.max(1, before), `cards for the player: ${cards().length}`);
+          const noted = () => game.messages.contents.slice(m0).some(m => m.getFlag("mta20", "kind") === "aiSessionNote" && m.content.includes(p.name));
+          if (!before) { for (let i = 0; i < 40 && !noted(); i++) await sleep(100); must(noted(), "no note to the Storyteller"); }
+          // Reconnecting (and a second call) posts nothing new.
+          Hooks.callAll("userConnected", p, false); Hooks.callAll("userConnected", p, true); await sleep(2200);
+          must(!(await PC.offerOnArrival(p)), "a second card was offered");
+          must(cards().length === Math.max(1, before), `after reconnecting: ${cards().length} cards`);
+          // Once the game has begun, the character they take is brought into the scene by the AI Game Master.
+          const wc = game.messages.contents.slice(m0).find(m => m.getFlag("mta20", "kind") === "aiSessionWaiting"); await wc.setFlag("mta20", "begun", true);
+          const drafts0 = game.settings.get("mta20", "cogmDrafts"); await game.settings.set("mta20", "cogmDrafts", true);   // the mock's tools stay drafts
+          const t0 = Date.now();
+          newcomer = await Actor.implementation.create({ name: "Smoke Late Arrival", type: "mage" });
+          await p.update({ character: newcomer.id });
+          const asked = () => (game.user.getFlag("mta20", "cogmSession")?.history ?? []).some(h => h.role === "user" && (h.time ?? 0) >= t0 && /has just joined the game/.test(h.text) && h.text.includes("Smoke Late Arrival"));
+          for (let i = 0; i < 100 && !asked(); i++) await sleep(150);
+          await game.settings.set("mta20", "cogmDrafts", drafts0);
+          must(asked(), "the AI Game Master wasn't asked to bring the new character in");
+          return `one card${before ? " (already had one)" : ", Storyteller noted"}; none on reconnect; the AI GM brings the new character in`;
+        } finally {
+          delete p.active;
+          if (newcomer && game.actors.get(newcomer.id)) { await p.update({ character: was.ch }); await newcomer.delete(); }
+          const mine = game.messages.contents.slice(m0).map(m => m.id); if (mine.length) await ChatMessage.implementation.deleteDocuments(mine);
+          await p.update({ character: was.ch });
+          await game.settings.set("mta20", "cogmLevel", was.level); await game.settings.set("mta20", "cogmSolo", was.solo); await game.settings.set("mta20", "featureTier", was.tier);
+        }
+      });
+      await check("User Configuration: no Player Pronouns field (the avatar and the rest stay), also after a re-render", async () => {
+        const u = game.users.find(x => !x.isGM) ?? game.user;
+        const app = u.sheet; await app.render({ force: true });
+        try {
+          for (let i = 0; i < 30 && !app.rendered; i++) await sleep(100);
+          await sleep(300);
+          must(!app.element.querySelector('[name="pronouns"]'), "the pronouns field is shown");
+          must(app.element.querySelector('[name="avatar"]'), "the avatar field is gone too");
+          await app.render(); await sleep(300);
+          must(!app.element.querySelector('[name="pronouns"]'), "the pronouns field came back after a re-render");
+          return "pronouns hidden; avatar kept";
+        } finally { await app.close(); }
       });
       await check("Tarot reveal from the socket: a player's is ignored (with a warning), the Storyteller's is shown", async () => {
         const TR = await import("/systems/mta20/module/apps/tarot-reveal.mjs");

@@ -10,6 +10,7 @@
  * Which characters count as pregens stays the Storyteller's (apps/pregens.mjs confirms them).
  */
 import { t } from "../i18n.mjs";
+import { tierAllows } from "../tiers.mjs";
 
 const esc = s => foundry.utils.escapeHTML(String(s ?? ""));
 const KIND = "pregenChoice";
@@ -23,6 +24,9 @@ export async function askPlayersInChat(pregens, users = null) {
   users ??= game.users.filter(u => !u.isGM && !u.character);
   const gms = game.users.filter(u => u.isGM).map(u => u.id), list = pregens.map(p => ({ uuid: p.uuid, name: p.name, img: p.img ?? "" }));
   const out = [];
+  // One card per player: a new card replaces their earlier one (the new list is the one that counts).
+  const old = game.messages.filter(m => m.getFlag("mta20", "kind") === KIND && users.some(u => u.id === m.getFlag("mta20", "for"))).map(m => m.id);
+  if (old.length) await ChatMessage.implementation.deleteDocuments(old).catch(() => {});
   for (const u of users) out.push(await ChatMessage.implementation.create({
     speaker: { alias: t("MTA20.AiSession.Speaker") }, whisper: [u.id, ...gms], flags: { mta20: { kind: KIND, for: u.id, pregens: list } },
     content: `<div class="mta20 mta-card mta-ai-session-card mta-pregen-choice"><p>${esc(t(list.length ? "MTA20.PregenChat.Ask" : "MTA20.PregenChat.AskOwn", { name: u.name }))}</p><div data-pregen-buttons></div></div>`
@@ -82,7 +86,63 @@ function drawButtons(message, html) {
   });
 }
 
+/* ---------------- players who arrive later ---------------- */
+
+const S = (k, d) => { try { return game.settings.get("mta20", k); } catch { return d; } };
+/** The latest AI game's waiting card (Start game posts it), or null. */
+const waitingCard = () => game.messages.contents.findLast(m => m.getFlag("mta20", "kind") === "aiSessionWaiting") ?? null;
+
+/** Is an AI game on, run from this browser? (the active Storyteller's; the AI Game Master level; not solo; Start game pressed) */
+export function aiGameOn() {
+  if (!game.users.activeGM?.isSelf) return false;
+  const level = Math.min(3, Math.max(1, Number(S("cogmLevel", 1)) || 1));
+  return level >= 3 && !S("cogmSolo", "") && !!waitingCard() && tierAllows("cogm");
+}
+
+const offered = new Set();
+/**
+ * A player in an AI game with no character and no card of their own: post them the card (the pregens offered at Start
+ * game, or the ones found now). One card per player: a card already in chat serves again (it shows the choice while they
+ * have no character), so reconnecting or reloading posts nothing new. Returns the new card, or null.
+ */
+export async function offerOnArrival(user) {
+  if (!user || user.isGM || user.character || !aiGameOn()) return null;
+  if (offered.has(user.id) || game.messages.some(m => m.getFlag("mta20", "kind") === KIND && m.getFlag("mta20", "for") === user.id)) return null;
+  offered.add(user.id);
+  try {
+    const last = game.messages.contents.findLast(m => m.getFlag("mta20", "kind") === KIND);
+    const list = last?.getFlag("mta20", "pregens") ?? await (await import("./pregens.mjs")).adventurePregens().catch(() => []);
+    // Checked again after the wait: a card posted meanwhile (Start game, Ask the players in chat) serves instead.
+    if (user.character || game.messages.some(m => m.getFlag("mta20", "kind") === KIND && m.getFlag("mta20", "for") === user.id)) return null;
+    const [card] = await askPlayersInChat(list, [user]);
+    const { tellStoryteller } = await import("./unattended.mjs");
+    await tellStoryteller(esc(t("MTA20.PregenChat.Arrived", { player: user.name })), "aiSessionNote");
+    return card ?? null;
+  } catch (err) { offered.delete(user.id); throw err; }
+}
+
+/** A player's character chosen (a pregen, or made in the Builder) once the game has begun: the AI Game Master brings them in. */
+const welcomed = new Set();
+async function welcomeIn(user) {
+  if (!user || user.isGM || !user.character || !aiGameOn() || !waitingCard()?.getFlag("mta20", "begun") || welcomed.has(user.id)) return;
+  welcomed.add(user.id);
+  try {
+    const { aiReady } = await import("../ai/providers.mjs");
+    if (!aiReady()) return;
+    const C = await import("./cogm.mjs");
+    await C.askCogm(`A player has just joined the game: ${user.name} plays ${user.character.name}. Bring ${user.character.name} into the scene in a way that fits the story, then carry on.`, { kind: "ask" });
+  } catch (err) { console.warn("mta20 | welcome a new player", err); }
+}
+
 export function registerPregenChat() {
+  // Whoever connects (or loses their character) during an AI game gets the choice; a reload checks who's here.
+  Hooks.on("userConnected", (user, connected) => { if (connected) setTimeout(() => offerOnArrival(user).catch(err => console.warn("mta20 | pregen card", err)), 1500); });
+  Hooks.on("updateUser", (user, changes) => {
+    if (!("character" in changes) || !game.users.activeGM?.isSelf) return;
+    if (!user.character && user.active) offerOnArrival(user).catch(err => console.warn("mta20 | pregen card", err));
+    else if (user.character) welcomeIn(user);
+  });
+  Hooks.once("ready", () => setTimeout(() => { for (const u of game.users.filter(x => x.active && !x.isGM)) offerOnArrival(u).catch(() => {}); }, 3000));
   CONFIG.queries["mta20.pregenChoice"] = async (data, { user } = {}) => {
     if (!game.users.activeGM?.isSelf) return { error: t("MTA20.PregenChat.Error.NoGm") };
     try { return await pickPregen(data ?? {}, user); } catch (err) { console.error("mta20 | pregen choice", err); return { error: err.message }; }

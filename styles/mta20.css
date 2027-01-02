@@ -1560,3 +1560,8 @@ section[data-category="system"] > .mta20-setting-find { padding: 0 0 .5em; }
 .mta20.mta-ai-settings .mta-ai-status[data-state="off"], .mta20.mta-ai-settings .mta-ai-status[data-state="none"] { opacity: .7; }
 .mta20.mta-ai-settings details.mta-section-off > .mta-ai-section-body { opacity: .6; }
 .mta20.mta-ai-settings .mta-ai-section-body { padding-bottom: 6px; }
+
+/* Storyteller tools: a tool shown before its AI is set up (dimmed, says what it needs; a click explains) */
+.mta20.mta-st-hub .mta-hub-tool.mta-hub-needs { opacity: .6; border-style: dashed; }
+.mta20.mta-st-hub .mta-hub-tool.mta-hub-needs:hover { opacity: .9; }
+.mta20.mta-st-hub .mta-hub-needs-note { display: block; font-size: 10px; line-height: 1.2; opacity: .85; }

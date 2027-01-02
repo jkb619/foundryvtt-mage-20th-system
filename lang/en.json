@@ -1379,6 +1379,16 @@
         "Browse": "{names} may browse files, so they can open pictures, clips, handouts and film kits in the Data folder before you show them. To stop it, take away <i>Browse files</i> (Game Settings → Configure Permissions).",
         "Stt": "Speech to chat is on. A player's recording goes to your browser, and your browser sends it to your speech-to-text company.",
         "VoiceLearn": "Voice learning is on in this browser. It keeps voiceprints of the people who speak here (in this browser only). Tell your players and get their OK."
+      },
+      "Needs": {
+        "Tip": "Needs {what}, not set up in this browser (AI keys are kept per browser). Click to open it: it lists what is missing and how to fix it.",
+        "Short": "needs {what}",
+        "text": "text AI",
+        "images": "a Pictures key",
+        "video": "a Video key",
+        "voice": "a Voice key",
+        "music": "a Music key",
+        "sfx": "a Sound effects key"
       }
     },
     "Voice": {
@@ -9116,7 +9126,8 @@
       },
       "Working": "Starting…",
       "Running": "Running with the AI Game Master",
-      "Confirm": "{name} is the adventure in progress for the AI Game Master. Its story bible: {bible}. Open the AI Storyteller window to start playing."
+      "Confirm": "{name} is the adventure in progress for the AI Game Master. Its story bible: {bible}. Open the AI Storyteller window to start playing.",
+      "OpenStoryteller": "Open the AI Storyteller"
     },
     "FloorPlan": {
       "Fixed": "Plan repaired:",
@@ -9194,7 +9205,8 @@
         "HasOne": "You already play {name}.",
         "Taken": "{name} is already {player}'s.",
         "NoQuery": "Your role can't send requests to the Storyteller (Foundry's \"Query other users\" permission): ask them to pick for you."
-      }
+      },
+      "Arrived": "{player} joined the AI game without a character: they were asked in chat to choose one."
     }
   }
 }

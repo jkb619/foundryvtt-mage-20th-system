@@ -1388,11 +1388,12 @@ try {
       await p1.update({ character: null }); await p2.update({ character: null });
       const C = await import("/systems/mta20/module/apps/pregen-chat.mjs");
       const cards = await C.askPlayersInChat(pre.map(a => ({ uuid: a.uuid, name: a.name, img: a.img })), [p1, p2]);
-      return { pcWas: { perms, ada, bram, p1: p1.id, p2: p2.id }, pcCards: Object.fromEntries(cards.map(m => [m.getFlag("mta20", "for") === p1.id ? "P1" : "P2", m.id])), pcHermit: pre[0].id };
+      return { pcWas: { perms, ada, bram, p1: p1.id, p2: p2.id }, pcCards: Object.fromEntries(cards.map(m => [m.getFlag("mta20", "for") === p1.id ? "P1" : "P2", m.id])), pcHermit: pre.find(a => /Hermit/.test(a.name)).id };
     }, { ada: S.ada, bram: S.bram }));
     try {
       await check("P1", "sees the choice in chat and clicks Play Test Pregen Hermit; it becomes their character", async ({ id, hermit }) => {
-        const btn = await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]'), "the pregen buttons in chat");
+        // By name: Foundry doesn't keep the order the two pregens were made in.
+        const btn = await PT.until(() => [...(PT.chatHas(id)?.querySelectorAll("[data-pregen-pick]") ?? [])].find(b => /Hermit/.test(b.textContent)), "the Hermit button in chat");
         PT.must(PT.chatHas(id).querySelector("[data-pregen-own]"), "no Make your own button");
         const warns = [], w0 = ui.notifications.warn.bind(ui.notifications);
         ui.notifications.warn = (m, o) => { warns.push(String(m)); return w0(m, o); };
@@ -1401,15 +1402,16 @@ try {
           await PT.until(() => game.user.character?.id === hermit, `Hermit to become P1's character (warnings: ${warns.join(" | ")})`, 30000);
           PT.must(game.user.character.isOwner, "P1 doesn't own Hermit");
           await PT.until(() => game.messages.contents.some(m => m.flags?.mta20?.kind === "aiSessionCharacter" && /Hermit/.test(m.content)),
-            `the "yours" line (warnings: ${warns.join(" | ")}; recent: ${game.messages.contents.slice(-4).map(m => `${m.flags?.mta20?.kind ?? "-"}:${m.content.replace(/<[^>]+>/g, "").slice(0, 60)}`).join(" / ")})`, 30000);
+            `the "yours" line (me: ${game.user.character?.name} ${game.user.character?.id}, hermit ${hermit} ${game.actors.get(hermit)?.name}; card: ${(game.messages.get(id)?.flags?.mta20?.pregens ?? []).map(e => e.name + "@" + e.uuid).join(", ")}; yours lines: ${game.messages.filter(m => m.flags?.mta20?.kind === "aiSessionCharacter").map(m => m.content.replace(/<[^>]+>/g, "").slice(0, 60)).join(" / ")}; warnings: ${warns.join(" | ")}; recent: ${game.messages.contents.slice(-4).map(m => `${m.flags?.mta20?.kind ?? "-"}:${m.content.replace(/<[^>]+>/g, "").slice(0, 60)}`).join(" / ")})`, 30000);
         } finally { ui.notifications.warn = w0; }
         await PT.until(() => PT.chatHas(id)?.querySelector(".mta-good"), "the card to show done");
         return "";
       }, { id: S.pcCards.P1, hermit: S.pcHermit });
       await check("P2", "sees Hermit taken on their own card; Make your own opens the Character Builder here", async ({ id }) => {
-        const card = await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]') && PT.chatHas(id), "the pregen buttons in chat");
-        await PT.until(() => PT.chatHas(id)?.querySelector('[data-pregen-pick="0"]')?.disabled, "Hermit shown taken");
-        PT.must(!PT.chatHas(id).querySelector('[data-pregen-pick="1"]').disabled, "Luna is shown taken too");
+        const byName = re => [...(PT.chatHas(id)?.querySelectorAll("[data-pregen-pick]") ?? [])].find(b => re.test(b.textContent));
+        await PT.until(() => byName(/Hermit/), "the pregen buttons in chat");
+        await PT.until(() => byName(/Hermit/)?.disabled, "Hermit shown taken");
+        PT.must(!byName(/Luna/).disabled, "Luna is shown taken too");
         PT.chatHas(id).querySelector("[data-pregen-own]").click();
         const b = await PT.until(() => [...foundry.applications.instances.values()].find(a => a.rendered && a.constructor.name === "CharacterBuilder"), "the Character Builder");
         await b.close();
@@ -1446,7 +1448,9 @@ try {
       await combat.startCombat();
       const A = await import("/systems/mta20/module/apps/ai-session.mjs");
       const app = await A.openAiSession(); await PT.until(() => app.rendered, "the AI Storyteller window");
-      app.solo = false; app.phase = "setup"; app.busy = ""; await app.render(); await PT.sleep(500);
+      app.phase = "setup"; app.busy = ""; await app.render(); await PT.sleep(500);
+      // Both players are connected and have no character: the window is in players mode by itself (no solo box).
+      PT.must(app.solo === false && !app.element.querySelector("[data-solo]"), `the window went solo with two players connected (solo ${app.solo})`);
       const ready = A.readiness(); PT.must(ready.every(c => c.ok), `not ready: ${ready.filter(c => !c.ok).map(c => c.id).join(", ")}`);
       // The recorder: any window rendered from here on that wasn't open before (Foundry's sidebar and HUD excluded).
       const before = new Set([...foundry.applications.instances.values()].filter(a => a.rendered).map(a => a.id));

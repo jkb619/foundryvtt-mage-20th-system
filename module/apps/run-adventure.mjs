@@ -160,7 +160,8 @@ export async function afterRun(folder, bible, drafted) {
   ui.notifications.info(t(drafted ? "MTA20.RunAdventure.Drafted" : "MTA20.RunAdventure.Ready", { name: folder.name }));
   await ChatMessage.implementation.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: t("MTA20.RunAdventure.Speaker") },
     flags: { mta20: { runConfirm: folder.id } },
-    content: `<div class="mta20 mta-run-offer"><p><i class="fa-solid fa-circle-check"></i> ${t("MTA20.RunAdventure.Confirm", { name: `<b>${esc(folder.name)}</b>`, bible: `@UUID[JournalEntry.${bible.id}]{${esc(bible.name)}}` })}</p></div>` });
+    content: `<div class="mta20 mta-run-offer"><p><i class="fa-solid fa-circle-check"></i> ${t("MTA20.RunAdventure.Confirm", { name: `<b>${esc(folder.name)}</b>`, bible: `@UUID[JournalEntry.${bible.id}]{${esc(bible.name)}}` })}</p>
+      <button type="button" class="mta-btn" data-open-ai-storyteller><i class="fa-solid fa-dice-d20"></i> <span>${esc(t("MTA20.RunAdventure.OpenStoryteller"))}</span></button></div>` });
   try { await game.mta20?.aiStoryteller?.(); } catch (err) { console.warn("mta20 | AI Storyteller window", err); }
 }
 
@@ -186,6 +187,15 @@ export function registerRunAdventure() {
     await ChatMessage.implementation.create({ whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id), speaker: { alias: t("MTA20.RunAdventure.Speaker") },
       flags: { mta20: { runAdventure: pick.map(f => f.id) } },
       content: `<div class="mta20 mta-run-offer"><p>${esc(t("MTA20.RunAdventure.Offer", { name: adventure.name }))}</p>${pick.map(f => `<button type="button" class="mta-btn mta-ai" data-run-adventure="${f.id}"><i class="fa-solid fa-hat-wizard"></i> <span>${esc(pick.length > 1 ? t("MTA20.RunAdventure.OfferButton", { name: f.name }) : t("MTA20.RunAdventure.Menu"))}</span></button>`).join("")}</div>` });
+  });
+  // The confirmation's button: the AI Storyteller window, for the Storyteller (on any of their browsers: without text AI
+  // ready there, the window says so and how to set it up).
+  Hooks.on("renderChatMessageHTML", (message, html) => {
+    if (!message.getFlag("mta20", "runConfirm")) return;
+    html.querySelectorAll("[data-open-ai-storyteller]").forEach(b => {
+      if (!game.user.isGM) { b.hidden = true; return; }
+      b.addEventListener("click", ev => { ev.preventDefault(); game.mta20?.aiStoryteller?.(); });
+    });
   });
   // The offer's buttons: busy while it runs, done afterwards (kept on the message, so a reload shows it), errors shown.
   Hooks.on("renderChatMessageHTML", (message, html) => {

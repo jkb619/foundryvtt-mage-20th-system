@@ -91,8 +91,14 @@ export class AiSessionApp extends ApplicationV2 {
     if (!game.user.isGM) return `<p class="mta-warn">${esc(t("MTA20.AiSession.GmOnly"))}</p>`;
     if (!tierAllows("cogm")) return `<div class="mta-ai-session-body"><p class="mta-warn">${esc(t("MTA20.AiSession.NeedsFull"))}</p>
       <p><button type="button" class="mta-btn" data-action="fix" data-fix="tier"><i class="fa-solid fa-layer-group"></i> ${esc(t("MTA20.AiSession.Fix.tier"))}</button></p></div>`;
-    const connected = playersWithCharacters({ active: true });
-    if (this.phase === "setup" && !connected.length && this.solo === false && !playersWithCharacters().length) this.solo = true;
+    // Who's here: any connected player, with a character or still to choose one (the chat card asks them at Start game).
+    const connected = game.users.filter(u => !u.isGM && u.active);
+    if (this.phase === "setup") {
+      // A player here: the game is theirs (the solo box isn't offered). Nobody here and nobody with a character: solo is
+      // suggested, unless the Storyteller has ticked or unticked the box themself.
+      if (connected.length) this.solo = false;
+      else if (!this._soloByUser && !playersWithCharacters().length) this.solo = true;
+    }
     const checks = readiness({ solo: this.solo });
     const ready = checks.every(c => c.ok);
     const adv = await adventureState();
@@ -152,7 +158,7 @@ export class AiSessionApp extends ApplicationV2 {
   _onRender() {
     const el = this.element;
     el.querySelector("[data-solo]")?.addEventListener("change", async ev => {
-      this.solo = ev.currentTarget.checked;
+      this.solo = ev.currentTarget.checked; this._soloByUser = true;
       if (!this.solo) await game.settings.set("mta20", "cogmSolo", "");
       this.render();
     });

@@ -204,6 +204,9 @@ Hooks.once("init", () => {
   registerAdventures();
   registerRunAdventure();
   registerPregenChat();
+  // Foundry's "Player Pronouns" field in User Configuration: not used by this system; the window leaves it out (the
+  // avatar and the rest stay). On every render, so a detached or re-rendered window stays without it.
+  Hooks.on("renderUserConfig", (app, html) => { (html instanceof HTMLElement ? html : html?.[0])?.querySelector('[name="pronouns"]')?.closest(".form-group")?.remove(); });
   registerChronicle();
   registerBook();
   registerClock();
