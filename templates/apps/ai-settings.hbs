@@ -14,6 +14,7 @@
         <span class="mta-key-row"><input type="password" name="aiApiKey" value="{{apiKey}}" autocomplete="off" placeholder="{{keyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
+    {{#if textCopies.length}}<p class="mta-hint mta-copy-keys">{{#each textCopies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.Model"}}
         <select name="aiModelSelect">
@@ -62,9 +63,10 @@
     {{#if imageProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
-        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{#if imageSameAsText}}{{localize "MTA20.AI.Settings.UseTextKey"}}{{else}}{{imageKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiImageKey" value="{{imageKey}}" autocomplete="off" placeholder="{{imageKeyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
+    {{#if imageCopies.length}}<p class="mta-hint mta-copy-keys">{{#each imageCopies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.PictureModel"}}
         <select name="aiImageModelSelect">
@@ -96,7 +98,7 @@
       {{#each voiceKeys}}
       <tr>
         <td>{{label}}{{#if ready}} <i class="fa-solid fa-check" data-tooltip="{{localize "MTA20.AI.Settings.Ready"}}"></i>{{/if}}</td>
-        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{#if shared}}{{localize "MTA20.AI.Settings.UsesKeyAbove"}}{{else}}{{hint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></td>
+        <td><span class="mta-key-row"><input type="password" name="aiVoiceKey_{{id}}" value="{{key}}" autocomplete="off" placeholder="{{hint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>{{#if copies.length}}<p class="mta-hint mta-copy-keys">{{#each copies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}</td>
         <td>{{#if hasModel}}<input type="text" name="aiVoiceModel_{{id}}" value="{{model}}" placeholder="{{modelPlaceholder}}"/>{{/if}}</td>
         <td><button type="button" class="mta-btn" data-action="voices" data-provider="{{id}}" data-tooltip="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}" aria-label="{{localize "MTA20.AI.Settings.LoadVoicesTip"}}"><i class="fa-solid fa-rotate"></i></button></td>
       </tr>
@@ -146,7 +148,11 @@
       {{#if musicProvider}}<label class="grow">{{localize "MTA20.AI.Settings.Model"}} <select name="aiMusicModel">{{selectOptions musicModels selected=musicModel}}</select></label>{{/if}}
     </div>
     {{#each gaps.music}}<p class="mta-hint mta-warn" data-gap="music">{{this}}</p>{{/each}}
-    {{#if musicProvider}}<p class="mta-hint">{{#if musicKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=musicKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=musicKeyNote}}</span>{{/if}}</p>{{/if}}
+    {{#if musicKey}}<div class="mta-form-row mta-company-key" data-company-row="{{musicKey.provider}}">
+      <label class="grow">{{localize "MTA20.AI.Settings.CompanyKey" company=musicKey.company}} <span class="mta-key-row"><input type="password" name="{{musicKey.name}}" data-section-key="{{musicKey.provider}}" value="{{musicKey.key}}" autocomplete="off" placeholder="{{musicKey.hint}}" aria-label="{{localize "MTA20.AI.Settings.CompanyKey" company=musicKey.company}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></label>
+    </div>
+    <p class="mta-hint" data-company-status="{{musicKey.provider}}">{{#if musicKey.ok}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.CompanyKeySet" company=musicKey.company}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.CompanyKeyNeeded" company=musicKey.company}}</span>{{/if}}</p>
+    {{#if musicKey.copies.length}}<p class="mta-hint mta-copy-keys">{{#each musicKey.copies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}<p class="mta-hint"></p>{{/if}}
     </div>
   </details>
   <details class="mta-ai-section{{#unless sections.sfx.on}} mta-section-off{{/unless}}" data-section="sfx">
@@ -157,7 +163,11 @@
       <label class="grow">{{localize "MTA20.AI.Settings.SfxProvider"}} <select name="aiSfxProvider">{{selectOptions sfxProviders selected=sfxProvider}}</select></label>
     </div>
     {{#each gaps.sfx}}<p class="mta-hint mta-warn" data-gap="sfx">{{this}}</p>{{/each}}
-    {{#if sfxProvider}}<p class="mta-hint">{{#if sfxKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sfxKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sfxKeyNote}}</span>{{/if}}</p>{{/if}}
+    {{#if sfxKey}}<div class="mta-form-row mta-company-key" data-company-row="{{sfxKey.provider}}">
+      <label class="grow">{{localize "MTA20.AI.Settings.CompanyKey" company=sfxKey.company}} <span class="mta-key-row"><input type="password" name="{{sfxKey.name}}" data-section-key="{{sfxKey.provider}}" value="{{sfxKey.key}}" autocomplete="off" placeholder="{{sfxKey.hint}}" aria-label="{{localize "MTA20.AI.Settings.CompanyKey" company=sfxKey.company}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></label>
+    </div>
+    <p class="mta-hint" data-company-status="{{sfxKey.provider}}">{{#if sfxKey.ok}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.CompanyKeySet" company=sfxKey.company}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.CompanyKeyNeeded" company=sfxKey.company}}</span>{{/if}}</p>
+    {{#if sfxKey.copies.length}}<p class="mta-hint mta-copy-keys">{{#each sfxKey.copies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}<p class="mta-hint"></p>{{/if}}
     <p class="mta-hint"><i class="fa-solid fa-music"></i> {{localize "MTA20.AI.Settings.SyrinscapeMoved"}}</p>
     </div>
   </details>
@@ -172,7 +182,11 @@
     </div>
     {{#each gaps.stt}}<p class="mta-hint mta-warn" data-gap="stt">{{this}}</p>{{/each}}
     {{#if sttProvider}}
-    <p class="mta-hint">{{#if sttKeyOk}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.UsesKey" note=sttKeyNote}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.NeedsKey" note=sttKeyNote}}</span>{{/if}}{{#if sttPrice}} {{localize "MTA20.AI.Settings.Costs" price=sttPrice}}{{/if}}</p>
+    {{#if sttKey}}<div class="mta-form-row mta-company-key" data-company-row="{{sttKey.provider}}">
+      <label class="grow">{{localize "MTA20.AI.Settings.CompanyKey" company=sttKey.company}} <span class="mta-key-row"><input type="password" name="{{sttKey.name}}" data-section-key="{{sttKey.provider}}" value="{{sttKey.key}}" autocomplete="off" placeholder="{{sttKey.hint}}" aria-label="{{localize "MTA20.AI.Settings.CompanyKey" company=sttKey.company}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span></label>
+    </div>
+    <p class="mta-hint" data-company-status="{{sttKey.provider}}">{{#if sttKey.ok}}<i class="fa-solid fa-check mta-good"></i> {{localize "MTA20.AI.Settings.CompanyKeySet" company=sttKey.company}}{{else}}<span class="mta-warn">{{localize "MTA20.AI.Settings.CompanyKeyNeeded" company=sttKey.company}}</span>{{/if}}</p>
+    {{#if sttKey.copies.length}}<p class="mta-hint mta-copy-keys">{{#each sttKey.copies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}<p class="mta-hint">{{#if sttPrice}} {{localize "MTA20.AI.Settings.Costs" price=sttPrice}}{{/if}}</p>{{/if}}
     {{#if micProblem}}<p class="mta-warn">{{micProblem}}</p>{{/if}}
     <div class="mta-form-row">
       <button type="button" class="mta-btn" data-action="micTest" {{#unless sttKeyOk}}disabled{{/unless}}><i class="fa-solid fa-microphone"></i> {{localize "MTA20.AI.Settings.TestMic"}}</button>
@@ -200,9 +214,10 @@
     {{#if videoProvider}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.ApiKey"}}
-        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{#if videoKeyShared}}{{localize "MTA20.AI.Settings.UseSameCompanyKey"}}{{else}}{{videoKeyHint}}{{/if}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
+        <span class="mta-key-row"><input type="password" name="aiVideoKey" value="{{videoKey}}" autocomplete="off" placeholder="{{videoKeyHint}}"/><a data-action="reveal" data-tooltip="{{localize "MTA20.AI.Settings.ShowHide"}}" aria-label="{{localize "MTA20.AI.Settings.ShowHide"}}"><i class="fa-solid fa-eye"></i></a></span>
       </label>
     </div>
+    {{#if videoCopies.length}}<p class="mta-hint mta-copy-keys">{{#each videoCopies}}<button type="button" class="mta-btn" data-action="copyKey" data-to="{{to}}" data-from="{{from}}" data-provider="{{provider}}"><i class="fa-solid fa-copy"></i> {{label}}</button>{{/each}}</p>{{/if}}
     <div class="mta-form-row">
       <label class="grow">{{localize "MTA20.AI.Settings.VideoModel"}} <input type="text" name="aiVideoModel" value="{{videoModel}}" placeholder="{{videoModelPlaceholder}}"/></label>
     </div>

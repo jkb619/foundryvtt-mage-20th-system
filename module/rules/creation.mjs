@@ -108,6 +108,47 @@ const sum = a => a.reduce((t, x) => t + x, 0);
 /** A message in the user's language; "...One"/"...Other" picked by n. */
 const C = (key, data) => t(`MTA20.Creation.${key}`, data);
 const Cn = (key, n, data = {}) => C(`${key}${n === 1 ? "One" : "Other"}`, { n, ...data });
+/** The four Avatar Essences. */
+export const ESSENCES = ["Dynamic", "Pattern", "Primordial", "Questing"];
+// What leans a character toward each Essence: words in the concept or Nature, the affinity Sphere, the faction.
+const ESSENCE_HINTS = {
+  Dynamic: { words: ["maverick", "rebel", "trickster", "bon vivant", "thrill", "gallant", "rogue", "rocker", "hacker", "inventor", "tinker", "mechanic", "racer", "dancer", "musician", "artist", "revolution", "activist", "party", "storm", "fire", "punk", "celebrant", "jester", "innovat", "engineer"],
+    spheres: ["forces", "entropy"], factions: ["cult of ecstasy", "virtual adepts", "society of ether", "sons of ether", "hollow ones", "orphan"] },
+  Pattern: { words: ["architect", "builder", "traditionalist", "conformist", "director", "judge", "bureaucrat", "autocrat", "perfectionist", "guardian", "protector", "caregiver", "soldier", "officer", "lawyer", "accountant", "teacher", "scholar", "doctor", "craftsman", "mason", "foreman", "administrator", "manager", "priest", "cop", "police"],
+    spheres: ["matter", "life", "prime"], factions: ["order of hermes", "hermetic", "celestial chorus", "technocra", "iteration x", "new world order", "progenitor", "syndicate", "void engineer", "order of reason"] },
+  Primordial: { words: ["survivor", "monster", "loner", "penitent", "martyr", "child", "shaman", "witch", "hermit", "wild", "hunter", "healer", "midwife", "druid", "medium", "ghost", "spirit", "ancient", "farmer", "gardener", "grave", "undertaker", "animal"],
+    spheres: ["spirit", "time"], factions: ["verbena", "dreamspeaker", "euthanatos", "kha'vadi", "bata'a", "nephandi"] },
+  Questing: { words: ["visionary", "explorer", "seeker", "pilgrim", "idealist", "crusader", "sage", "curmudgeon", "wanderer", "drifter", "traveler", "trucker", "driver", "detective", "investigator", "journalist", "reporter", "researcher", "student", "monk", "philosopher", "pilot", "sailor", "courier"],
+    spheres: ["correspondence", "mind"], factions: ["akashic", "akashayana", "ahl-i-batin", "taftani", "wu lung"] }
+};
+/**
+ * The Essence that fits a mage best: from the Nature and concept first, then the affinity Sphere and the faction. A tie
+ * goes the same way every time for the same character (a hash of name, concept and faction), never a fresh roll.
+ */
+export function fitEssence(spec = {}) {
+  const words = `${spec.concept ?? ""} ${spec.demeanor ?? ""}`.toLowerCase();
+  const nature = String(spec.nature ?? "").toLowerCase(), faction = `${spec.affiliation ?? ""} ${spec.sect ?? ""}`.toLowerCase();
+  const score = Object.fromEntries(ESSENCES.map(e => {
+    const h = ESSENCE_HINTS[e];
+    let n = 0;
+    for (const w of h.words) { if (nature.includes(w)) n += 3; if (words.includes(w)) n += 2; }
+    if (h.spheres.includes(spec.affinity)) n += 1;
+    if (h.factions.some(f => faction.includes(f))) n += 1;
+    return [e, n];
+  }));
+  const best = Math.max(...Object.values(score));
+  const top = ESSENCES.filter(e => score[e] === best);
+  let hash = 0;
+  for (const ch of `${spec.name ?? ""}|${spec.concept ?? ""}|${spec.affiliation ?? ""}`) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return top[hash % top.length];
+}
+/** A generated mage always has an Essence: one given that names a real Essence (in any case) is kept, else one that fits. */
+export function ensureEssence(spec, names = ESSENCES) {
+  if (spec?.kind !== "mage") return spec;
+  const given = String(spec.essence ?? "").trim(), all = [...new Set([...names, ...ESSENCES])];
+  spec.essence = all.find(e => e.toLowerCase() === given.toLowerCase()) ?? fitEssence(spec);
+  return spec;
+}
 const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
 export function blankSpec(kind = "mage") {
@@ -243,6 +284,7 @@ export function analyze(spec) {
   if (spent > available) errors.push(C("Error.FreebiesOverspent", { spent, available }));
   else if (spent < available) warnings.push(C("Warn.FreebiesUnspent", { n: available - spent }));
   if (!spec.name?.trim()) warnings.push(C("Warn.NoName"));
+  if (spec.kind === "mage" && !String(spec.essence ?? "").trim()) warnings.push(C("Warn.NoEssence"));
   return {
     ok: errors.length === 0, errors: [...new Set(errors)], warnings: [...new Set(warnings)],
     freebies: { base: T.freebies, flawBonus, available, spent, remaining: available - spent, lines },
@@ -486,6 +528,6 @@ export function randomSpec(kind = "mage", { affiliation = "", affinityList = nul
     else if (r < 0.9 && free >= 5) { const k = pick(ALL_ATTRS); if (spec.attributes[k] < 5) { spec.attributes[k]++; free -= 5; } }
     else if (kind === "mage" && free >= 7) { const k = pick(MTA.spheres); if (spec.spheres[k] < spec.arete) { spec.spheres[k]++; free -= 7; } }
   }
-  if (kind === "mage") spec.quintessence = avatarRating(spec);
+  if (kind === "mage") { spec.quintessence = avatarRating(spec); ensureEssence(spec); }
   return repair(spec).spec;
 }

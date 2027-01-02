@@ -13,7 +13,7 @@
  */
 import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError, offerProviderSwitch } from "./providers.mjs";
-import { companyKey } from "./defaults.mjs";
+
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { eraVisual } from "../era.mjs";
 import { tierAllows, assertAiAllowed } from "../tiers.mjs";
@@ -46,7 +46,7 @@ export function imageConfig() {
   // Before the Pictures section existed, pictures always used the xAI text key.
   const provider = S("aiImageProvider") || (text.provider === "grok" ? "grok" : "");
   const def = IMAGE_PROVIDERS[provider] ?? null;
-  const apiKey = S("aiImageKey") || (provider && provider === text.provider ? text.apiKey : "") || companyKey(provider);
+  const apiKey = provider ? S("aiImageKey") || "" : "";
   const url = (S("aiImageBaseUrl") || (provider === text.provider && text.url ? text.url : "") || def?.url || "").replace(/\/+$/, "");
   return { provider, def, apiKey, url, model: S("aiImageModel") || def?.model || "" };
 }

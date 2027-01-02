@@ -48,6 +48,7 @@ export function registerDefaultSettings() {
   // An API address per company for voice, speech to text, video, music and sound effects (a proxy, or the tests' mock).
   // Empty: each company's own address. Text and Pictures have their own address fields.
   reg("aiProviderUrls", { type: Object, default: {} });
+  Hooks.once("ready", () => migrateSectionKeys().catch(err => console.warn("mta20 | AI keys per section", err.message)));
 }
 
 /** The address to use for a company in the sections without their own address field. */
@@ -55,15 +56,54 @@ export function providerUrl(provider, fallback = "") {
   return String(S("aiProviderUrls")?.[provider] || fallback || "").replace(/\/+$/, "");
 }
 
+/** Each section's own key setting, and the setting naming the company it uses (Voice has a key per company). */
+export const SECTION_KEYS = {
+  text: ["aiProvider", "aiApiKey"], images: ["aiImageProvider", "aiImageKey"], video: ["aiVideoProvider", "aiVideoKey"],
+  music: ["aiMusicProvider", "aiMusicKey"], sfx: ["aiSfxProvider", "aiSfxKey"], stt: ["aiSttProvider", "aiSttKey"]
+};
+const voiceKeySetting = p => game.settings.settings.has(`mta20.aiVoiceKey_${p}`) ? `aiVoiceKey_${p}` : "";
+/** The key a section holds for a company ("" when the section uses another company or has no key). */
+export function sectionKeyFor(section, provider) {
+  if (!provider) return "";
+  if (section === "voice") { const k = voiceKeySetting(provider); return (k && S(k)) || (S("aiVoiceProvider") === provider ? S("aiVoiceKey") : "") || ""; }
+  const [prov, key] = SECTION_KEYS[section] ?? [];
+  return prov && S(prov) === provider ? S(key) || "" : "";
+}
 /**
- * A company's key, from wherever it was entered: the Text key (when Text uses that company), the Pictures key, the
- * Video key, the company's key under Voice (or the older single Voice key). Empty when there is none.
+ * Whether any section holds a key for a company. Keys are per section (each section uses only its own); this is only
+ * for suggestions: which companies to offer, gaps to mention, a "copy from" choice.
  */
 export function companyKey(provider) {
   if (!provider) return "";
-  const own = (setting, key) => S(setting) === provider && S(key) ? S(key) : "";
-  return own("aiProvider", "aiApiKey") || own("aiImageProvider", "aiImageKey") || own("aiVideoProvider", "aiVideoKey")
-    || S(`aiVoiceKey_${provider}`) || own("aiVoiceProvider", "aiVoiceKey") || "";
+  for (const s of ["text", "images", "video", "voice", "music", "sfx", "stt"]) { const k = sectionKeyFor(s, provider); if (k) return k; }
+  return "";
+}
+/** Other sections that hold a key for this company: the section's "Copy the key from …" choices. */
+export const keySources = (provider, except) => ["text", "images", "video", "voice", "music", "sfx", "stt"].filter(s => s !== except && sectionKeyFor(s, provider));
+
+/**
+ * Once per browser, after keys became per section: every section keeps the key it used before (when it fell back to the
+ * same company's key from another section), written into its own key. From then on each section uses only its own.
+ */
+export async function migrateSectionKeys() {
+  const rec = { ...(S("aiChosenSections") ?? {}) };
+  if (rec._keys) return [];
+  const own = (setting, key, p) => S(setting) === p && S(key) ? S(key) : "";
+  const legacy = p => !p ? "" : own("aiProvider", "aiApiKey", p) || own("aiImageProvider", "aiImageKey", p) || own("aiVideoProvider", "aiVideoKey", p)
+    || (voiceKeySetting(p) && S(voiceKeySetting(p))) || own("aiVoiceProvider", "aiVoiceKey", p) || "";
+  const text = S("aiProvider"), textKey = S("aiApiKey") || legacy(text);
+  const pics = S("aiImageProvider") || (text === "grok" ? "grok" : ""), picsKey = S("aiImageKey") || (pics && pics === text ? textKey : "") || legacy(pics);
+  const vid = S("aiVideoProvider"), vidKey = S("aiVideoKey") || (vid ? (vid === text && textKey) || (vid === pics && picsKey) || legacy(vid) : "");
+  const music = S("aiMusicProvider"), sfx = S("aiSfxProvider"), stt = S("aiSttProvider");
+  const writes = { aiApiKey: text ? textKey : "", aiImageKey: pics ? picsKey : "", aiVideoKey: vidKey,
+    aiMusicKey: ["gemini", "elevenlabs"].includes(music) ? legacy(music) : "", aiSfxKey: ["gemini", "elevenlabs"].includes(sfx) ? legacy(sfx) : "",
+    aiSttKey: voiceKeySetting(stt) ? legacy(stt) : "" };
+  for (const p of COMPANIES) if (voiceKeySetting(p)) writes[voiceKeySetting(p)] = legacy(p);
+  const done = [];
+  for (const [k, v] of Object.entries(writes)) if (v && !S(k)) { await game.settings.set("mta20", k, v); done.push(k); }
+  rec._keys = 1;
+  await game.settings.set("mta20", "aiChosenSections", rec);
+  return done;
 }
 
 /** The companies this browser has a key for. */

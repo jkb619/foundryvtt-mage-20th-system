@@ -1313,12 +1313,6 @@
         "OpenAI": "OpenAI (transcription)",
         "Gemini": "Google Gemini (compréhension audio)"
       },
-      "KeyNote": {
-        "Grok": "votre clé xAI (Texte, Images, Vidéo ou Voix)",
-        "OpenAI": "votre clé OpenAI (Texte, Images ou Voix)",
-        "Gemini": "votre clé Gemini (Texte, Images, Vidéo ou Voix)",
-        "ElevenLabs": "la clé ElevenLabs dans Voix"
-      },
       "Error": {
         "Cancelled": "Annulé.",
         "Unreachable": "Impossible de joindre {provider} (réseau, ou le navigateur l'a bloqué).",
@@ -4277,7 +4271,6 @@
         "Pictures": "Images",
         "PicturesHint": "Le modèle qui peint les cartes, portraits, images d'objets, illustrations de journaux et images d'ambiance. Il peut venir d'une autre société que le modèle de texte.",
         "PictureProvider": "Fournisseur d'images",
-        "UseTextKey": "Laissez vide pour utiliser la clé du texte",
         "PictureModel": "Modèle d'images",
         "LoadImageModelsTip": "Demander au fournisseur quels modèles d'images cette clé peut utiliser",
         "ImageModelIdPlaceholder": "identifiant exact du modèle d'images",
@@ -4290,7 +4283,6 @@
         "VoiceHint": "Lit la narration à voix haute et donne aux personnages leur propre voix. Saisissez une clé pour chaque société que vous voulez utiliser : le narrateur en utilise une, et la voix de chaque personnage peut venir de n'importe laquelle. OpenAI et Google jouent les indications de diction (accent, humeur, rythme) ; les voix ElevenLabs ont leur propre accent ; xAI règle le ton par la voix et la vitesse.",
         "Company": "Société",
         "Ready": "Prêt",
-        "UsesKeyAbove": "Utilise votre clé ci-dessus",
         "LoadVoicesTip": "Charger les voix de cette société",
         "Narrator": "Narrateur",
         "NarratorVoice": "Voix du narrateur",
@@ -4309,8 +4301,6 @@
         "Music": "Musique",
         "MusicHint": "Musique d'ambiance et de combat pour les paysages sonores des scènes (outils Son d'ambiance → Paysage sonore). Créée une fois par scène puis enregistrée. Suno n'a pas d'API officielle, il n'est donc pas proposé.",
         "MusicProvider": "Fournisseur de musique",
-        "UsesKey": "Utilise {note}.",
-        "NeedsKey": "Nécessite {note}.",
         "SoundEffects": "Effets sonores",
         "SfxHint": "Une boucle d'ambiance et une palette d'effets pour le paysage sonore de chaque scène, joués depuis la table de mixage.",
         "SfxProvider": "Fournisseur d'effets sonores",
@@ -4332,7 +4322,6 @@
         "Video": "Vidéo",
         "VideoHint": "Transforme une narration en un court clip qui peut être joué par-dessus la carte. Le clip utilise les portraits des personnages et l'image de la scène comme références, pour ressembler à votre table. Choisissez xAI (Grok Imagine) ou Google (Gemini Omni).",
         "VideoProvider": "Fournisseur de vidéo",
-        "UseSameCompanyKey": "Laissez vide pour utiliser la clé de la même société ci-dessus",
         "VideoModel": "Modèle vidéo",
         "VideoModels": "Modèles : {hint} Laissez vide pour le modèle par défaut.",
         "Quality": "Qualité",
@@ -4354,10 +4343,6 @@
         "NoneVideo": "Aucun (pas de vidéos IA)",
         "VideoEstimate": "environ ${cost} par vidéo",
         "NoneVoice": "Aucun (pas de lecture à voix haute)",
-        "KeyNote": {
-          "elevenlabs": "la clé ElevenLabs de Voix",
-          "gemini": "votre clé Gemini (Texte, Images, Vidéo ou Voix)"
-        },
         "NoneStt": "Aucun (pas de reconnaissance vocale)",
         "SttPrice": "environ ${cost} par heure de parole",
         "VoiceLines": {

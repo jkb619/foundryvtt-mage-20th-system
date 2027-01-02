@@ -27,18 +27,80 @@ function packRank(pack) {
  * Index Item compendia for this system: a list of {uuid, name, type, keys, rank}.
  * keys holds the normalised name plus each part of "A / B" names, so "Sanctum" finds "Sanctum / Laboratory".
  */
+// Simple original rotes, one per Sphere at ranks 1 and 2: the last resort when the library has none this mage can cast.
+const BASIC_ROTES = {
+  correspondence: [["Where It Lies", "Feel how far away and in which direction a thing or person you know well is.", "One success gives the direction; more give the distance and whether they are moving."],
+    ["Far Window", "Look or listen through a place you know as if you stood there.", "One success gives a blurred glimpse; three or more a clear view and sound."]],
+  entropy: [["Read the Odds", "See which way luck and decay lean: the loose stair, the winning card, the failing engine.", "One success shows the likeliest failure; more show when and how it comes."],
+    ["Nudge of Chance", "Tip a random event a little: the coin, the traffic light, the dropped glass.", "Each success shifts the outcome a step your way."]],
+  forces: [["Feel the Current", "Sense light, heat, sound, electricity and motion around you, even the ones people can't.", "One success notes a force nearby; more give its strength and source."],
+    ["Bend the Light", "Dim, brighten or redirect light and sound that is already there.", "One success makes a small change; three or more darken a room or hush a voice."]],
+  life: [["Know the Body", "Read a living thing's health, injuries and age by touch or close look.", "One success finds the obvious; more find hidden illness or what ails it."],
+    ["Mend the Flesh", "Close your own wounds and ease your own body.", "Each success heals one level of bashing or lethal damage on yourself."]],
+  matter: [["Know the Make", "Understand what a thing is made of, how it was built and where it will break.", "One success gives the material; more its flaws and hidden parts."],
+    ["Simple Change", "Turn one simple substance into another while it keeps its shape: rust back to iron, a wooden peg to stone.", "One success changes a handful; more change larger pieces."]],
+  mind: [["Read the Room", "Feel the moods and surface intent of the people around you.", "One success gives a general mood; more single out who feels what."],
+    ["Quiet Word", "Push a thought or feeling into a nearby mind: calm, doubt, trust.", "Each success deepens the feeling; the target may resist with Willpower."]],
+  prime: [["See the Flow", "See Quintessence and magick: enchanted things, Nodes, Tass and Effects at work.", "One success shows that magick is there; more its strength and kind."],
+    ["Hold Fast", "Pour Quintessence into an object's Pattern so it holds together against harm.", "Each success lets it shrug off one more level of damage before it breaks."]],
+  spirit: [["Thin Places", "Sense the Gauntlet and the spirits on its far side.", "One success gives the Gauntlet's strength; more show spirits close by."],
+    ["Call Across", "Speak with a spirit on the other side of the Gauntlet.", "One success gets its attention; more let you talk plainly."]],
+  time: [["Inner Clock", "Know the exact time and feel how it runs around you.", "One success gives the exact time; more notice time running oddly here."],
+    ["Glance Back", "See a moment that happened in this place, a little way into the past or future.", "One success shows minutes away; more reach hours or days."]]
+};
+
+/**
+ * A generated mage's rotes: two or three it can cast. Castable ones it already has are kept (three at most); the rest come
+ * from the library's rotes (supplements only with their PDF, as listItems gives them) that fit its faction, practice and
+ * Spheres, else simple original ones from its own Spheres. Sleepers, sorcerers and spirits are left alone.
+ */
+export async function fillRotes(spec, list = null) {
+  if (spec?.kind !== "mage") return spec;
+  const level = k => Number(spec.spheres?.[k] ?? 0);
+  const castable = r => { const sp = r.spheres ?? {}; return MTA.spheres.some(k => Number(sp[k] ?? 0) > 0) && MTA.spheres.every(k => Number(sp[k] ?? 0) <= level(k)); };
+  const seen = new Set();
+  spec.rotes = (spec.rotes ?? []).filter(r => r?.name && castable(r) && !seen.has(r.name.toLowerCase()) && seen.add(r.name.toLowerCase())).slice(0, 3);
+  let hash = 0;
+  for (const ch of `${spec.name ?? ""}|${spec.affiliation ?? ""}|${spec.concept ?? ""}`) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const want = Math.max(spec.rotes.length, MTA.spheres.reduce((n, k) => n + level(k), 0) >= 5 || hash % 2 ? 3 : 2);
+  if (spec.rotes.length >= want) return spec;
+  list ??= await listItems("rote");
+  const lc = x => String(x ?? "").toLowerCase();
+  const aff = lc(spec.affiliation), practice = lc(spec.focus?.practice);
+  const techy = r => !!r.technocratic || /technocra|iteration|new world order|progenitor|syndicate|void engineer/.test(lc(r.faction));
+  const pool = (list ?? []).filter(r => r?.name && castable(r) && !seen.has(lc(r.name)) && techy(r) === !!spec.technocratic);
+  const score = r => (aff && lc(r.faction) && (lc(r.faction).includes(aff) || aff.includes(lc(r.faction))) ? 4 : 0) + (practice && lc(r.practice).includes(practice) ? 3 : 0)
+    + (spec.affinity && Number(r.spheres?.[spec.affinity] ?? 0) > 0 ? 2 : 0) + Math.max(0, ...MTA.spheres.map(k => Number(r.spheres?.[k] ?? 0)));
+  const tie = r => { let h = hash; for (const ch of r.name) h = (h * 33 + ch.charCodeAt(0)) >>> 0; return h; };
+  for (const r of pool.sort((a, b) => score(b) - score(a) || tie(a) - tie(b))) {
+    if (spec.rotes.length >= want) break;
+    spec.rotes.push({ name: r.name, uuid: r.uuid, spheres: { ...(r.spheres ?? {}) }, style: r.style ?? "coincidental" });
+    seen.add(lc(r.name));
+  }
+  // Nothing (or not enough) in the library: simple original rotes from the mage's own Spheres, affinity first.
+  const spheres = MTA.spheres.filter(k => level(k) > 0).sort((a, b) => (b === spec.affinity) - (a === spec.affinity) || level(b) - level(a));
+  for (const k of spheres) for (const rank of [Math.min(2, level(k)), 1]) {
+    if (spec.rotes.length >= want) break;
+    const [name, description, successes] = BASIC_ROTES[k][rank - 1];
+    if (seen.has(lc(name))) continue;
+    spec.rotes.push({ name, spheres: { [k]: rank }, style: "coincidental", description, successes, instruments: "", invented: true });
+    seen.add(lc(name));
+  }
+  return spec;
+}
+
 export async function itemIndex() {
   if (_index) return _index;
   const index = [];
   const packs = game.packs.filter(p => p.documentName === "Item" && (!p.metadata.system || p.metadata.system === game.system.id))
     .sort((a, b) => packRank(a) - packRank(b));
   for (const pack of packs) {
-    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation", "system.path", "system.level", "system.ability", "system.paths", "system.category", "system.affinity", "system.technocratic", "system.source"] });
+    const idx = await pack.getIndex({ fields: ["type", "system.spheres", "system.value", "system.cost", "system.kind", "system.style", "system.affiliation", "system.path", "system.level", "system.ability", "system.paths", "system.category", "system.affinity", "system.technocratic", "system.source", "system.faction", "system.practice"] });
     for (const e of idx) {
       const full = norm(e.name);
       const parts = e.name.includes("/") ? e.name.split("/").map(norm).filter(Boolean) : [];
       index.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, type: e.type, kind: e.system?.kind, style: e.system?.style, affiliation: e.system?.affiliation,
-        spheres: e.system?.spheres, path: e.system?.path, level: e.system?.level, ability: e.system?.ability, favoured: e.system?.paths, category: e.system?.category, affinityList: e.system?.affinity, technocratic: e.system?.technocratic,
+        spheres: e.system?.spheres, path: e.system?.path, level: e.system?.level, ability: e.system?.ability, favoured: e.system?.paths, category: e.system?.category, affinityList: e.system?.affinity, technocratic: e.system?.technocratic, faction: e.system?.faction ?? "", practice: e.system?.practice ?? "",
         victorian: isVictorianPack(pack), source: e.system?.source ?? "",
         full, parts, rank: packRank(pack) });
     }

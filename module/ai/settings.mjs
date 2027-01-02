@@ -5,7 +5,7 @@ import { VOICE_PROVIDERS, voiceConfig, voiceOptions, voiceKey, loadVoices, speak
 import { VIDEO_PROVIDERS, VIDEO_RESOLUTION_OPTIONS, VIDEO_MODEL_HINTS, VIDEO_LENGTHS, videoConfig, videoCost, registerVideoSettings } from "./video.mjs";
 import { showCostTracker } from "./session-usage.mjs";
 import { STT_PROVIDERS, sttConfig, sttKeyNote, sttPerHour, registerSttSettings, transcribe, startRecording, micProblem } from "./stt.mjs";
-import { registerDefaultSettings, applyDefaultProviders, markChosen, gapHints, picksText, keyedCompanies, SUPPORT } from "./defaults.mjs";
+import { registerDefaultSettings, applyDefaultProviders, markChosen, gapHints, picksText, keyedCompanies, SUPPORT, SECTION_KEYS, sectionKeyFor, keySources, sectionLabel, COMPANY_NAME } from "./defaults.mjs";
 import { known as knownVoices, forgetVoices, loadModel, MODEL_SIZE, minLines } from "../apps/voice-learn.mjs";
 import { advancedFold, groupKeys, saveAdvanced, resetField, bindAdvanced } from "../advanced.mjs";
 import { tierAllows } from "../tiers.mjs";
@@ -109,13 +109,27 @@ function bindSections(root) {
   }
 }
 
+/** "Copy the X key from …" choices for a section with no key of its own (never automatic). */
+function copies(section, provider, to) {
+  if (!provider || sectionKeyFor(section, provider)) return [];
+  const company = COMPANY_NAME[provider] ?? VOICE_PROVIDERS[provider]?.short ?? provider;
+  return keySources(provider, section).map(from => ({ to, from, provider, label: t("MTA20.AI.Settings.CopyKey", { company, section: sectionLabel(from) }) }));
+}
+/** The key box of Music, Sound effects or Speech to text: that section's own key, for the company it uses. */
+function keyRow(section, provider) {
+  const d = VOICE_PROVIDERS[provider];
+  if (!d) return null;
+  const name = SECTION_KEYS[section][1], key = game.settings.get("mta20", name);
+  return { name, provider, company: d.short ?? d.label, key, ok: !!key, hint: d.keyHint ?? "", copies: copies(section, provider, name) };
+}
+
 export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
     id: "mta20-ai-settings", tag: "form", classes: ["mta20", "mta-ai-settings"],
     window: { title: "MTA20.AI.Settings.WindowTitle", icon: "fa-solid fa-wand-magic-sparkles", resizable: true },
     position: { width: 620, height: "auto" },
     form: { handler: AiSettingsApp.#onSubmit, closeOnSubmit: false, submitOnChange: false },
-    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, guide: () => new WelcomeApp().render(true),
+    actions: { micTest: AiSettingsApp.#onMicTest, voiceLearn: AiSettingsApp.#onVoiceLearn, forgetVoices: AiSettingsApp.#onForgetVoices, voices: AiSettingsApp.#onVoices, voicePreview: AiSettingsApp.#onVoicePreview, resetUsage: AiSettingsApp.#onResetUsage, costWindow: () => showCostTracker(), models: AiSettingsApp.#onModels, imageModels: AiSettingsApp.#onImageModels, test: AiSettingsApp.#onTest, library: () => new PdfLibraryApp().render(true), reveal: AiSettingsApp.#onReveal, copyKey: AiSettingsApp.#onCopyKey, guide: () => new WelcomeApp().render(true),
       advReset: function (event, el) { return resetField(this.element, el.dataset.key); } }
   };
   static PARTS = { body: { template: "systems/mta20/templates/apps/ai-settings.hbs" } };
@@ -127,7 +141,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     return {
       sections: sectionStates(),
       providers: Object.fromEntries([["", t("MTA20.AI.Settings.NoneText")], ...Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])]),
-      provider, apiKey: g("aiApiKey"), hasKey: !!g("aiApiKey"),
+      provider, apiKey: g("aiApiKey"), hasKey: !!g("aiApiKey"), textCopies: copies("text", provider, "aiApiKey"),
       baseUrl: g("aiBaseUrl"), urlPlaceholder: def?.url ?? "", model: g("aiModel") || def?.model || "",
       ...(() => {
         const mo = modelOptions(provider);
@@ -145,7 +159,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const known = list.some(m => m.id === ic.model);
         return {
           imageProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneImages")], ...Object.entries(IMAGE_PROVIDERS).map(([k, v]) => [k, v.label])]),
-          imageProvider: ic.provider, imageKey: g("aiImageKey"), imageSameAsText: !!ic.provider && ic.provider === provider,
+          imageProvider: ic.provider, imageKey: g("aiImageKey"), imageCopies: copies("images", ic.provider, "aiImageKey"),
           imageKeyHint: { grok: "xai-…", openai: "sk-…", gemini: "AIza…" }[ic.provider] ?? "",
           imageModel: ic.model, imageModelList: list, imageModelsLoaded: !!cache?.models?.length,
           imageModelLoadedAt: String(cache?.loaded ?? "").slice(0, 16).replace("T", " "),
@@ -155,10 +169,9 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })(),
       ...(() => {
         const vc = videoConfig();
-        const sharedKey = !!vc.provider && ((provider === vc.provider && g("aiApiKey")) || (imageConfig().provider === vc.provider && imageConfig().apiKey));
         return {
           videoProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneVideo")], ...Object.entries(VIDEO_PROVIDERS).map(([k, v]) => [k, v.label])]),
-          videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoKeyShared: !!sharedKey,
+          videoProvider: vc.provider, videoKey: g("aiVideoKey"), videoCopies: copies("video", vc.provider, "aiVideoKey"),
           videoKeyHint: { grok: "xai-…", gemini: "AIza…" }[vc.provider] ?? "", videoModelHint: VIDEO_MODEL_HINTS[vc.provider] ?? "",
           videoModel: g("aiVideoModel"), videoModelPlaceholder: vc.def?.model ?? "",
           videoResolutions: VIDEO_RESOLUTION_OPTIONS[vc.provider] ?? {}, videoResolution: vc.resolution,
@@ -169,12 +182,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       ...(() => {
         const vc = voiceConfig();
         const list = voiceOptions(vc.provider);
-        const shared = p => [aiConfig(), imageConfig(), videoConfig()].some(c => c.provider === p && c.apiKey);
         return {
           voiceProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneVoice")], ...Object.entries(VOICE_PROVIDERS).map(([k, v]) => [k, v.label])]),
           voiceProvider: vc.provider,
           voiceKeys: Object.entries(VOICE_PROVIDERS).map(([id, d]) => ({ id, label: d.label, key: g(`aiVoiceKey_${id}`) || (id === vc.provider ? g("aiVoiceKey") : ""),
-            shared: shared(id), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
+            copies: copies("voice", id, `aiVoiceKey_${id}`), hint: d.keyHint, model: g("aiVoiceModels")?.[id] ?? "", modelPlaceholder: d.model, hasModel: !!d.model, ready: !!voiceKey(id) })),
           voiceList: list.some(v => v.id === vc.voice) || !vc.voice ? list : [{ id: vc.voice, label: vc.voice }, ...list], voiceNarrator: vc.voice,
           voiceSpeed: vc.speed, voiceNotes: g("aiVoiceNotes"), voiceTakesNotes: !!vc.def?.instructions,
           voiceAuto: game.settings.get("mta20", "aiVoiceAuto"), autoHandouts: game.settings.get("mta20", "aiAutoHandouts"), voiceForNew: game.settings.get("mta20", "aiVoiceForNew")
@@ -182,12 +194,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       })(),
       ...(() => {
         const mc = musicConfig(), sc = sfxConfig();
-        const keyNote = p => p === "elevenlabs" ? t("MTA20.AI.Settings.KeyNote.elevenlabs") : p === "gemini" ? t("MTA20.AI.Settings.KeyNote.gemini") : "";
         return {
           musicProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(MUSIC_PROVIDERS).map(([k, v]) => [k, v.label])]), musicProvider: mc.provider,
-          musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKeyNote: keyNote(mc.provider), musicKeyOk: !!mc.apiKey,
+          musicModels: MUSIC_PROVIDERS[mc.provider]?.models ?? {}, musicModel: mc.model, musicKey: keyRow("music", mc.provider),
           sfxProviders: Object.fromEntries([["", t("MTA20.Common.None")], ...Object.entries(SFX_PROVIDERS).map(([k, v]) => [k, v.label])]), sfxProvider: sc.provider,
-          sfxKeyNote: keyNote(sc.provider), sfxKeyOk: !!sc.apiKey
+          sfxKey: keyRow("sfx", sc.provider)
         };
       })(),
       ...(() => {
@@ -195,7 +206,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
           sttProviders: Object.fromEntries([["", t("MTA20.AI.Settings.NoneStt")], ...Object.entries(STT_PROVIDERS).map(([k, v]) => [k, v.label])]),
           sttProvider: c.provider, sttModel: g("aiSttModel"), sttModelPlaceholder: c.def?.model ?? "", sttLanguage: g("aiSttLanguage"),
-          sttKeyNote: sttKeyNote(c.provider), sttKeyOk: !!c.apiKey, sttPrice: sttPerHour(c) ? t("MTA20.AI.Settings.SttPrice", { cost: sttPerHour(c).toFixed(2) }) : "", micProblem: micProblem(),
+          sttKey: keyRow("stt", c.provider), sttKeyOk: !!c.apiKey, sttPrice: sttPerHour(c) ? t("MTA20.AI.Settings.SttPrice", { cost: sttPerHour(c).toFixed(2) }) : "", micProblem: micProblem(),
           voiceLearn: !!g("voiceLearn"), voiceModelSize: MODEL_SIZE, voiceMinLines: minLines(),
           sttAdvanced: advancedFold(["stt", "voice"], { name: "stt", editable: g => g !== "stt" || game.user.isGM }),
           voicesKnown: knownVoices().map(v => t(v.lines === 1 ? "MTA20.AI.Settings.VoiceLines.One" : "MTA20.AI.Settings.VoiceLines.Other", { name: v.name, n: v.lines })).join(", ")
@@ -256,6 +267,11 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       this._autoImages = false;
       this.render();
     });
+    // Music, Sound effects and Speech to text: a key typed in the section's box is saved at once, so its status follows.
+    for (const el of this.element.querySelectorAll("input[data-section-key]")) el.addEventListener("change", async () => {
+      await AiSettingsApp.#save(this.element);
+      this.render();
+    });
     for (const n of ["aiMusicProvider", "aiSfxProvider", "aiSttProvider"]) this.element.querySelector(`select[name=${n}]`)?.addEventListener("change", async ev => {
       await markChosen({ aiMusicProvider: "music", aiSfxProvider: "sfx", aiSttProvider: "stt" }[n]);
       await AiSettingsApp.#save(this.element);
@@ -303,7 +319,7 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     if (fd.aiImageModelSelect !== undefined) fd.aiImageModel = fd.aiImageModelSelect === "__other" ? (fd.aiImageModelCustom ?? "") : fd.aiImageModelSelect;
     for (const k of ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiEffort", "aiLibraryChunks", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel",
       "aiVideoProvider", "aiVideoKey", "aiVideoModel", "aiVideoResolution", "aiVideoSeconds",
-      "aiMusicProvider", "aiMusicModel", "aiSfxProvider", "aiSttProvider", "aiSttModel", "aiSttLanguage",
+      "aiMusicProvider", "aiMusicModel", "aiMusicKey", "aiSfxProvider", "aiSfxKey", "aiSttProvider", "aiSttModel", "aiSttKey", "aiSttLanguage",
       "aiVoiceProvider", "aiVoiceNarrator", "aiVoiceForNew", "aiVoiceSpeed", "aiVoiceNotes", ...Object.keys(VOICE_PROVIDERS).map(p => `aiVoiceKey_${p}`)]) {
       const n = k === "aiLibraryChunks" || k === "aiVideoSeconds" || k === "aiVoiceSpeed";
       if (k in fd) await game.settings.set("mta20", k, n ? Number(fd[k]) || 0 : String(fd[k] ?? "").trim());
@@ -452,6 +468,16 @@ export class AiSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
       out.textContent = err instanceof AiError ? err.message : t("MTA20.AI.Settings.Failed", { message: err.message }); out.classList.add("bad");
     }
   }
+  /** "Copy the X key from …": that section's key becomes this one's too (the user's explicit choice; each stays its own). */
+  static async #onCopyKey(event, target) {
+    const { to, from, provider } = target.dataset;
+    const key = sectionKeyFor(from, provider);
+    if (!to || !key) return;
+    await AiSettingsApp.#save(this.element);
+    await game.settings.set("mta20", to, key);
+    this.render();
+  }
+
   static #onReveal(event, target) {
     const input = target.closest(".mta-key-row")?.querySelector("input") ?? this.element.querySelector("input[name=aiApiKey]");
     input.type = input.type === "password" ? "text" : "password";

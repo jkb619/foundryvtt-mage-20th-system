@@ -11,7 +11,7 @@ import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { withEra } from "../era.mjs";
 import { withLanguage, t } from "../i18n.mjs";
 import { tierAllows, assertAiAllowed } from "../tiers.mjs";
-import { companyKey } from "./defaults.mjs";
+
 const S = k => game.settings.get("mta20", k);
 
 export const PROVIDERS = {
@@ -60,8 +60,8 @@ export function aiConfig() {
   const def = PROVIDERS[provider] ?? null;
   return {
     provider, def,
-    // The Text key, or this company's key from another AI section.
-    apiKey: S("aiApiKey") || companyKey(provider),
+    // The Text section's own key (each section uses only its own).
+    apiKey: S("aiApiKey") || "",
     url: (S("aiBaseUrl") || def?.url || "").replace(/\/+$/, ""),
     model: S("aiModel") || def?.model || "",
     lightModel: S("aiLightModel") || "",

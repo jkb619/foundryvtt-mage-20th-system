@@ -92,6 +92,44 @@ export async function assignPregen(actor, user) {
   if (!actor || !user) return;
   await actor.update({ [`ownership.${user.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
   await user.update({ character: actor.id });
+  await fillIdentity(actor, user);
+}
+
+const inFlight = new Map();
+/**
+ * A character given to a player gets its Player (the player's name) and Chronicle (the adventure running) filled in.
+ * Only blank fields, plus a Player still naming someone who had it before, or a Chronicle this filled for an earlier
+ * adventure. With no adventure running, Chronicle is left alone. Runs on the active Game master, once per actor at a time.
+ */
+export function fillIdentity(actor, user) {
+  if (!actor?.system?.identity || !user || user.isGM || !game.users.activeGM?.isSelf) return Promise.resolve(null);
+  const key = `${actor.id}.${user.id}`;
+  if (inFlight.has(key)) return inFlight.get(key);
+  const job = (async () => {
+    const id = actor.system.identity, was = actor.getFlag("mta20", "identityFilled") ?? {};
+    const others = new Set(game.users.filter(u => u.id !== user.id).map(u => u.name));
+    const upd = {}, filled = { ...was };
+    const player = (id.player ?? "").trim();
+    if (player !== user.name && (!player || others.has(player) || player === was.player)) { upd["system.identity.player"] = user.name; filled.player = user.name; }
+    const { currentAdventure } = await import("./cogm-tools/story.mjs");
+    const name = currentAdventure()?.name?.trim();
+    const chron = (id.chronicle ?? "").trim();
+    if (name && chron !== name && (!chron || chron === was.chronicle)) { upd["system.identity.chronicle"] = name; filled.chronicle = name; }
+    if (!Object.keys(upd).length) return null;
+    upd["flags.mta20.identityFilled"] = filled;
+    await actor.update(upd);
+    return upd;
+  })().catch(err => { console.warn("mta20 | fill identity", err); return null; }).finally(() => inFlight.delete(key));
+  inFlight.set(key, job);
+  return job;
+}
+
+/** Any way a player gets a character (the chat card, the Storyteller's dialog, the Builder, User Configuration): fill it in. */
+export function registerIdentityFill() {
+  Hooks.on("updateUser", (user, changes) => {
+    if (!("character" in changes) || !user.character || !game.users.activeGM?.isSelf) return;
+    fillIdentity(user.character, user);
+  });
 }
 
 /** First steps' "Use pregens": confirm, import, and say what's next. */

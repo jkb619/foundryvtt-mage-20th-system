@@ -1,7 +1,7 @@
 import { MTA } from "../config.mjs";
 import { isVictorian } from "../era.mjs";
-import { blankSpec, analyze, repair, randomSpec, avatarRating, isTechnocratic, affinityTable, AFFINITY, VICTORIAN_AFFINITY } from "../rules/creation.mjs";
-import { createActorFromSpec, listItems, fillSorcerer } from "../rules/spec-actor.mjs";
+import { blankSpec, analyze, repair, randomSpec, ensureEssence, avatarRating, isTechnocratic, affinityTable, AFFINITY, VICTORIAN_AFFINITY } from "../rules/creation.mjs";
+import { createActorFromSpec, listItems, fillSorcerer, fillRotes } from "../rules/spec-actor.mjs";
 import { generateStructured, aiReady, usageInfo, aiConfig, AiError } from "../ai/providers.mjs";
 import { voiceOffer } from "../ai/voice-choice.mjs";
 import { AiProgress } from "./progress.mjs";
@@ -93,6 +93,7 @@ export class CharacterGenerator extends HandlebarsApplicationMixin(ApplicationV2
       technocratic = isTechnocratic(aff) || this.inputs.type === "technocrat";
     }
     const spec = randomSpec(kind, { affiliation: aff, technocratic });
+    await fillRotes(spec);
     if (kind === "sorcerer") { await fillSorcerer(spec); if (this.inputs.affiliation) spec.affiliation = this.inputs.affiliation; }
     spec.name ||= t("MTA20.Generator.Unnamed");
     this.error = "";
@@ -215,6 +216,7 @@ export async function aiCharacter({ type = "mage", affiliation = "", description
   const { spec, fixes } = repair(raw);
   const dropped = pruneRotes(spec);
   if (dropped) fixes.push(t("MTA20.Generator.Fix.RotesPruned", { n: dropped }));
+  await fillRotes(spec, lists.rotes);
   return { spec, fixes, res };
 }
 
@@ -370,6 +372,7 @@ export function namesOf(lists, kind) {
   const n = l => l.map(x => x.name);
   const out = { archetypes: n(lists.archetypes), essences: n(lists.essences), backgrounds: n(lists.backgrounds), merits: n(lists.merits), flaws: n(lists.flaws),
     weapons: n(lists.weapons), armor: n(lists.armor), wonders: n(lists.wonders) };
+  if (kind === "mage") out.mage = true;
   if (kind === "sorcerer") Object.assign(out, { sorcerer: true, paths: n(lists.paths), phenomena: n(lists.phenomena), rituals: n(lists.rituals) });
   if (kind === "spirit") out.charms = n(lists.charms);
   return out;
@@ -402,6 +405,7 @@ export function aiToSpec(d, kind, form, roteHits, lists = {}) {
   const s = (v) => String(v ?? "").trim();
   Object.assign(spec, { name: s(d.name), concept: s(d.concept), nature: s(d.nature), demeanor: s(d.demeanor), essence: s(d.essence), affiliation: s(form.affiliation || d.affiliation), sect: s(d.sect) });
   fixAffiliation(spec, lists);
+  if (kind === "mage") ensureEssence(spec, (lists.essences ?? []).map(e => e.name));
   // A faction from the compendium carries its own Affinity Spheres (the Victorian factions especially).
   const affItem = (lists.affiliations ?? []).find(a => a.name.toLowerCase() === spec.affiliation.toLowerCase());
   if (affItem?.affinityList?.length) spec.affinityList = affItem.affinityList;

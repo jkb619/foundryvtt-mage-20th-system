@@ -1504,6 +1504,55 @@ try {
           const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
           must(/Vivian/.test(JSON.stringify(r ?? {})), "no character"); return "Vivian Okafor";
         });
+        await check("AI (mock): a generated mage always has an Essence: the schema asks for one (no blank), a blank or odd-cased answer becomes one that fits, a Sleeper or sorcerer is left without", async () => {
+          const G = await import("/systems/mta20/module/apps/generator.mjs");
+          const K = await import("/systems/mta20/module/ai/knowledge.mjs");
+          const E = ["Dynamic", "Pattern", "Primordial", "Questing"];
+          const sch = l => K.generateSchema(l).properties.essence;
+          must(JSON.stringify(sch({ mage: true }).enum) === JSON.stringify(E), `the mage schema without essence items: ${JSON.stringify(sch({ mage: true }))}`);
+          must(!sch({ mage: true, essences: [...E, "Infinite"] }).enum.includes(""), "the mage schema still allows a blank Essence");
+          must(sch({ essences: E }).enum.includes(""), "a Sleeper's schema should still allow none");
+          const base = { name: "Smoke Essence", concept: "Long-haul trucker", nature: "Loner", demeanor: "Caregiver", affiliation: "Hollow Ones", attributes: {}, abilities: [] };
+          const one = G.aiToSpec({ ...base, essence: "" }, "mage", {}, [], {}).essence, two = G.aiToSpec({ ...base, essence: "" }, "mage", {}, [], {}).essence;
+          must(E.includes(one) && one === two, `a blank Essence: ${one} / ${two}`);
+          must(G.aiToSpec({ ...base, essence: "dynamic" }, "mage", {}, [], {}).essence === "Dynamic", "an odd-cased Essence isn't kept");
+          must(G.aiToSpec({ ...base, concept: "Vintage-car mechanic and inventor", nature: "Maverick", essence: "" }, "mage", {}, [], {}).essence === "Dynamic", "a Maverick inventor doesn't lean Dynamic");
+          must(G.aiToSpec({ ...base, essence: "" }, "sleeper", {}, [], {}).essence === "", "a Sleeper got an Essence");
+          const C = await import("/systems/mta20/module/rules/creation.mjs");
+          const rolled = Array.from({ length: 6 }, () => C.randomSpec("mage").essence);
+          must(rolled.every(e => E.includes(e)), `rolled mages: ${rolled}`);
+          must(!C.randomSpec("sleeper").essence && !C.randomSpec("sorcerer").essence, "a rolled Sleeper or sorcerer got an Essence");
+          // The Character Builder doesn't force one, but its check says so.
+          const w = C.analyze(C.blankSpec("mage")).warnings, msg = game.i18n.localize("MTA20.Creation.Warn.NoEssence");
+          must(w.includes(msg) && !C.analyze({ ...C.blankSpec("mage"), essence: "Pattern" }).warnings.includes(msg) && !C.analyze(C.blankSpec("sleeper")).warnings.includes(msg), "the Builder's check about a missing Essence");
+          const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
+          must(E.includes(r.spec.essence), `the Generator's mage: ${r.spec.essence}`);
+          return `trucker ${one}; rolled ${rolled.join(", ")}; generated ${r.spec.essence}`;
+        });
+        await check("AI (mock): every generated mage has two or three rotes it can cast (rolled, with and without library rotes, and by the AI); Sleepers and sorcerers get none", async () => {
+          const C = await import("/systems/mta20/module/rules/creation.mjs");
+          const SA = await import("/systems/mta20/module/rules/spec-actor.mjs");
+          const G = await import("/systems/mta20/module/apps/generator.mjs");
+          const ok = sp => sp.rotes.length >= 2 && sp.rotes.length <= 3 && sp.rotes.every(r => Object.entries(r.spheres ?? {}).every(([k, v]) => (Number(v) || 0) <= (sp.spheres[k] ?? 0)) && Object.values(r.spheres ?? {}).some(v => v > 0));
+          const lib = await SA.listItems("rote");
+          const out = [];
+          for (let i = 0; i < 6; i++) {
+            const a = await SA.fillRotes(C.randomSpec("mage")), b = await SA.fillRotes(C.randomSpec("mage"), []);
+            must(ok(a), `a rolled mage's rotes: ${a.rotes.map(r => `${r.name} ${JSON.stringify(r.spheres)}`)} with ${JSON.stringify(a.spheres)}`);
+            must(ok(b) && b.rotes.every(r => r.invented && r.description), `with no library rotes: ${b.rotes.map(r => r.name)}`);
+            if (!i) out.push(`library: ${a.rotes.map(r => r.name).join(", ")}`, `none in library: ${b.rotes.map(r => r.name).join(", ")}`);
+          }
+          // Too many, or ones it can't cast, from the AI: trimmed to castable ones, three at most.
+          const sp = C.randomSpec("mage"); const k = Object.keys(sp.spheres).find(x => sp.spheres[x] > 0);
+          sp.rotes = [{ name: "Smoke Too High", spheres: { [k]: 5 } }, ...Array.from({ length: 5 }, (_, i) => ({ name: `Smoke Fine ${i}`, spheres: { [k]: 1 } }))];
+          await SA.fillRotes(sp, lib);
+          must(ok(sp) && sp.rotes.length === 3 && !sp.rotes.some(r => r.name === "Smoke Too High"), `trimming: ${sp.rotes.map(r => r.name)}`);
+          for (const kind of ["sleeper", "sorcerer"]) { const x = C.randomSpec(kind); await SA.fillRotes(x, lib); must(!(x.rotes ?? []).length, `a ${kind} got rotes`); }
+          const r = await G.aiCharacter({ type: "mage", description: "A retired stage magician" });
+          must(ok(r.spec), `the AI's mage: ${r.spec.rotes.map(x => x.name)}`);
+          out.push(`AI: ${r.spec.rotes.map(x => x.name).join(", ")}`);
+          return out.join("; ");
+        });
         await check("AI (mock): the Character Generator makes a Sorcerer: its Paths, rituals on the ladder and casting Path, repaired to the 21-freebie template (M20 Sorcerer pp. 104-105)", async () => {
           const G = await import("/systems/mta20/module/apps/generator.mjs"), Cr = await import("/systems/mta20/module/rules/creation.mjs"), Bk = await import("/systems/mta20/module/rules/books.mjs");
           try {
@@ -1737,17 +1786,17 @@ try {
         await check("AI (mock): speech to text is set up in AI Assistant and transcribes a recording", async () => {
           const T = await import("/systems/mta20/module/ai/stt.mjs");
           const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiSttKey"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let app;
           try {
-            // xAI as the text model (pointed at the mock): speech to text uses the same key and address.
-            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
+            // xAI as the text model (pointed at the mock): speech to text uses its own key and the same address.
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttKey: "mock-key", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
             app = new AiSettingsApp(); await app.render(true); await sleep(1200);
             const fs = app.element.querySelector("details[data-stt]"); must(fs, "no Speech to text section");
             const opts = [...fs.querySelectorAll("select[name=aiSttProvider] option")].map(o => o.value).filter(Boolean);
             must(["grok", "openai", "gemini", "elevenlabs"].every(p => opts.includes(p)) && !opts.includes("anthropic"), `providers ${opts.join(",")}`);
-            must(/Uses your xAI key/.test(fs.textContent), "the xAI key isn't picked up");
+            must(fs.querySelector('input[name="aiSttKey"]')?.value === "mock-key" && fs.querySelector("[data-company-status] .mta-good"), "the section's own xAI key isn't shown");
             must(!fs.querySelector("[data-action=micTest]")?.disabled, "the microphone test is off");
             must(T.sttReady(), "not ready");
             const text = await T.transcribe(new Blob([new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4])], { type: "audio/webm;codecs=opus" }), { seconds: 2.5 });
@@ -1763,7 +1812,7 @@ try {
         const URLS = { grok: `${M}/v1`, openai: `${M}/openai/v1`, gemini: `${M}/gemini/v1beta`, elevenlabs: `${M}/elevenlabs/v1` };
         const AI_ALL = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiLightModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVideoProvider", "aiVideoKey", "aiVideoModel",
           "aiVideoResolution", "aiVideoSeconds", "aiVoiceProvider", "aiVoiceKey", "aiVoiceKey_grok", "aiVoiceKey_openai", "aiVoiceKey_gemini", "aiVoiceKey_elevenlabs", "aiVoiceModels", "aiVoiceNarrator",
-          "aiVoiceList", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiMusicProvider", "aiMusicModel", "aiSfxProvider", "aiProviderUrls", "aiChosenSections", "aiVoiceForNew"];
+          "aiVoiceList", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiSttKey", "aiMusicProvider", "aiMusicModel", "aiMusicKey", "aiSfxProvider", "aiSfxKey", "aiProviderUrls", "aiChosenSections", "aiVoiceForNew"];
         /** Run with these AI settings (every company's address pointed at the mock), then put everything back. */
         const withAi = async (vals, fn) => {
           const kept = Object.fromEntries(AI_ALL.map(k => [k, game.settings.get("mta20", k)]));
@@ -1848,6 +1897,66 @@ try {
             if (open0 == null) localStorage.removeItem("mta20.aiSectionsOpen"); else localStorage.setItem("mta20.aiSectionsOpen", open0);
           }
         });
+        await check("AI (mock): keys are per section: a Gemini key in Music makes Music ready but not Speech to text (which offers to copy it), an ElevenLabs key in Sound effects leaves Voice alone, Text stays on xAI; the one-time move keeps a shared set-up working", async () => {
+          const SEC = await import("/systems/mta20/module/ai/sections.mjs");
+          const AG = await import("/systems/mta20/module/ai/audio-gen.mjs");
+          const ST = await import("/systems/mta20/module/ai/stt.mjs");
+          const PR = await import("/systems/mta20/module/ai/providers.mjs");
+          const IM = await import("/systems/mta20/module/ai/images.mjs");
+          const Vo = await import("/systems/mta20/module/ai/voice.mjs");
+          const D = await import("/systems/mta20/module/ai/defaults.mjs");
+          const { AiSettingsApp } = await import("/systems/mta20/module/ai/settings.mjs");
+          const off0 = foundry.utils.deepClone(game.settings.get("mta20", "aiSectionsOff")), tier0 = game.settings.get("mta20", "featureTier");
+          let app = null;
+          const typeKey = async (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); await sleep(900); };
+          try {
+            await game.settings.set("mta20", "featureTier", "full");
+            for (const k of ["text", "images", "voice", "music", "sfx", "stt"]) await SEC.setSectionOn(k, true);
+            const blank = { aiProvider: "grok", aiApiKey: "mock-key", aiImageProvider: "", aiImageKey: "", aiVideoProvider: "", aiVideoKey: "", aiVoiceProvider: "", aiVoiceKey: "",
+              aiVoiceKey_grok: "", aiVoiceKey_openai: "", aiVoiceKey_gemini: "", aiVoiceKey_elevenlabs: "", aiMusicProvider: "gemini", aiMusicModel: "", aiMusicKey: "",
+              aiSttProvider: "gemini", aiSttModel: "", aiSttKey: "", aiSfxProvider: "elevenlabs", aiSfxKey: "" };
+            const out = await withAi(blank, async () => {
+              must(!AG.musicReady() && !ST.sttReady() && !AG.sfxReady(), "ready before any key");
+              app = await new AiSettingsApp().render({ force: true }); await sleep(600);
+              const sec = k => app.element.querySelector(`details[data-section="${k}"]`);
+              for (const [k, n] of [["music", "aiMusicKey"], ["stt", "aiSttKey"], ["sfx", "aiSfxKey"]]) {
+                must(sec(k).querySelector(`input[name="${n}"]`), `${k} has no key box`);
+                must(sec(k).querySelector("[data-company-status] .mta-warn") && sec(k).querySelector("[data-section-status]").dataset.state === "nokey", `${k} doesn't say it needs a key`);
+              }
+              must(!/Text, Pictures, Video or Voice|ElevenLabs key in Voice/.test(app.element.textContent), "an old 'needs the key elsewhere' line is still there");
+              await typeKey(sec("music").querySelector('input[name="aiMusicKey"]'), "mock-gemini-music");
+              must(AG.musicReady() && !ST.sttReady(), `a key in Music: music ${AG.musicReady()}, speech to text ${ST.sttReady()}`);
+              must(PR.aiConfig().provider === "grok" && PR.aiConfig().apiKey === "mock-key", "Text changed");
+              // Speech to text offers to copy it (only on a click).
+              const copy = sec("stt").querySelector('[data-action="copyKey"][data-from="music"]');
+              must(copy && sec("stt").querySelector("[data-section-status]").dataset.state === "nokey", "Speech to text doesn't offer Music's key, or took it");
+              copy.click(); await sleep(900);
+              must(ST.sttReady() && game.settings.get("mta20", "aiSttKey") === "mock-gemini-music", "copying the key didn't make Speech to text ready");
+              // Changing Music's key afterwards leaves Speech to text's copy alone.
+              await typeKey(sec("music").querySelector('input[name="aiMusicKey"]'), "mock-gemini-music-2");
+              must(game.settings.get("mta20", "aiSttKey") === "mock-gemini-music", "Speech to text followed Music's key");
+              await typeKey(sec("sfx").querySelector('input[name="aiSfxKey"]'), "mock-eleven-sfx");
+              must(AG.sfxReady() && !Vo.voiceKey("elevenlabs") && !game.settings.get("mta20", "aiVoiceKey_elevenlabs"), "a key in Sound effects touched Voice, or didn't make them ready");
+              // Pictures on the Text company with no key of its own isn't ready.
+              await game.settings.set("mta20", "aiImageProvider", "grok");
+              must(!IM.imageConfig().apiKey, "Pictures used the Text key");
+              return "Music alone ready; Speech to text by an explicit copy; Sound effects without Voice; Pictures not from Text";
+            });
+            await app?.close(); app = null;
+            // The move to per-section keys, for a set-up that relied on sharing: every section keeps working.
+            const moved = await withAi({ ...blank, aiVoiceKey_gemini: "mock-gemini-shared", aiVoiceKey_elevenlabs: "mock-eleven-shared", aiChosenSections: { _v: 1 } }, async () => {
+              must(!AG.musicReady() && !ST.sttReady() && !AG.sfxReady(), "before the move, the sections shouldn't count shared keys");
+              const done = await D.migrateSectionKeys();
+              must(game.settings.get("mta20", "aiMusicKey") === "mock-gemini-shared" && game.settings.get("mta20", "aiSttKey") === "mock-gemini-shared" && game.settings.get("mta20", "aiSfxKey") === "mock-eleven-shared", `after the move: ${done}`);
+              must(game.settings.get("mta20", "aiImageKey") === "mock-key" && IM.imageConfig().provider === "grok" && IM.imageConfig().apiKey, "Pictures on xAI lost the Text key it used");
+              must(game.settings.get("mta20", "aiVoiceKey_grok") === "mock-key", "Voice's xAI key wasn't kept from Text");
+              must(AG.musicReady() && ST.sttReady() && AG.sfxReady(), "a section stopped working after the move");
+              must(game.settings.get("mta20", "aiChosenSections")._keys === 1 && !(await D.migrateSectionKeys()).length, "the move runs more than once");
+              return `moved ${done.length} keys`;
+            });
+            return `${out}; ${moved}`;
+          } finally { await app?.close(); await game.settings.set("mta20", "aiSectionsOff", off0); await game.settings.set("mta20", "featureTier", tier0); }
+        });
         await check("AI (mock): voices through each provider (xAI, OpenAI, Google Gemini 3.8 TTS and 2.5 TTS, ElevenLabs): speech, voice lists, costs", async () => {
           const Vo = await import("/systems/mta20/module/ai/voice.mjs");
           return withAi({ aiVoiceKey_grok: "mock-key", aiVoiceKey_openai: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceKey_elevenlabs: "mock-key", aiVoiceProvider: "gemini", aiVoiceModels: {}, aiVoiceList: {} }, async () => {
@@ -1893,7 +2002,7 @@ try {
           const T = await import("/systems/mta20/module/ai/stt.mjs");
           const clip = new Blob([new Uint8Array([26, 69, 223, 163, 1, 2, 3, 4])], { type: "audio/webm;codecs=opus" });
           const out = [];
-          for (const [p, model] of [["grok", ""], ["openai", ""], ["gemini", ""], ["gemini", "gemini-2.5-flash"], ["elevenlabs", ""]]) await withAi({ aiVoiceKey_grok: "mock-key", aiVoiceKey_openai: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceKey_elevenlabs: "mock-key", aiSttProvider: p, aiSttModel: model, aiSttLanguage: "en" }, async () => {
+          for (const [p, model] of [["grok", ""], ["openai", ""], ["gemini", ""], ["gemini", "gemini-2.5-flash"], ["elevenlabs", ""]]) await withAi({ aiVoiceKey_grok: "mock-key", aiVoiceKey_openai: "mock-key", aiVoiceKey_gemini: "mock-key", aiVoiceKey_elevenlabs: "mock-key", aiSttKey: "mock-key", aiSttProvider: p, aiSttModel: model, aiSttLanguage: "en" }, async () => {
             must(T.sttReady(), `${p}: not ready`);
             const text = await T.transcribe(clip, { seconds: 2.5, hints: ["Pip", "Sera"] });
             must(/door for wards/.test(text), `${p} ${model}: heard "${text}"`);
@@ -1919,7 +2028,7 @@ try {
         await check("AI (mock): music (ElevenLabs, Google Lyria) and sound effects (ElevenLabs) through each provider", async () => {
           const A = await import("/systems/mta20/module/ai/audio-gen.mjs");
           const out = [];
-          for (const p of ["elevenlabs", "gemini"]) await withAi({ aiVoiceKey_elevenlabs: "mock-key", aiVoiceKey_gemini: "mock-key", aiMusicProvider: p, aiMusicModel: "", aiSfxProvider: "elevenlabs" }, async () => {
+          for (const p of ["elevenlabs", "gemini"]) await withAi({ aiVoiceKey_elevenlabs: "mock-key", aiVoiceKey_gemini: "mock-key", aiMusicProvider: p, aiMusicKey: "mock-key", aiMusicModel: "", aiSfxProvider: "elevenlabs", aiSfxKey: "mock-key" }, async () => {
             must(A.musicReady() && A.sfxReady(), `${p}: not ready`);
             const music = await A.generateMusic({ prompt: "Low strings, rain", seconds: 20 });
             must(music.size > 4, `${p}: no music`); out.push(`music ${p}`);
@@ -1945,7 +2054,8 @@ try {
             const set = await D.applyDefaultProviders();
             eq(prov(), { text: "openai", images: "openai", voice: "openai", stt: "openai", video: "", music: "", sfx: "" }, "applied, OpenAI only");
             const C = await import("/systems/mta20/module/ai/providers.mjs"), I = await import("/systems/mta20/module/ai/images.mjs");
-            must(C.aiConfig().apiKey === "mock-key" && I.imageConfig().apiKey === "mock-key", "the OpenAI key isn't used for text and pictures");
+            // Keys are per section: the Voice key chose the company, but Text and Pictures wait for their own key (or a copy).
+            must(!C.aiConfig().apiKey && !I.imageConfig().apiKey, "the Voice key was used for Text or Pictures");
             notes.push(`OpenAI key: ${set.length} sections`);
             // Applying again changes nothing.
             must(!(await D.applyDefaultProviders()).length, "a second pass changed something");
@@ -1991,13 +2101,13 @@ try {
         });
         await check("AI (mock): speech to chat: hold the key (not Foundry's voice-chat key) or the chat mic, speak, and it's words in chat as the character", async () => {
           const V = await import("/systems/mta20/module/apps/voice-input.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "sttEnabled", "sttSendNow"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiSttKey", "sttEnabled", "sttSendNow"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let toks = [], msg;
           const box = () => document.querySelector("#chat-message");
           const clearBox = () => { const pm = box()?.querySelector(".ProseMirror[contenteditable=true]"); if (pm) { pm.focus(); document.execCommand("selectAll"); document.execCommand("delete"); pm.blur(); } else if (box()) box().value = ""; };
           try {
-            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", sttEnabled: true, sttSendNow: false }))
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttKey: "mock-key", aiSttModel: "", aiSttLanguage: "en", sttEnabled: true, sttSendNow: false }))
               await game.settings.set("mta20", k, v);
             must(game.keybindings.actions.has("mta20.pushToTalk"), "no speech-to-chat key");
             const ours = game.keybindings.get("mta20", "pushToTalk")?.[0]?.key, voice = game.keybindings.get("core", "pushToTalk")?.[0]?.key;
@@ -3041,7 +3151,7 @@ try {
         });
         await check("AI (mock): a fight's film: the end-of-fight card, reference kits (4 views, prompt, 6 voice samples), shot prompts with references and lines, in the world's folder", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "aiVoiceKey_grok", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let toks = [], combat, journal;
           // A world on the old Dreamina / Seedance profile moves to Higgsfield (which runs Seedance with the same layout).
@@ -3051,7 +3161,7 @@ try {
             await game.settings.set("mta20", "filmMaker", "seedance"); await F.migrateFilmMaker();
             must(game.settings.get("mta20", "filmMaker") === "higgsfield" && !("seedance" in F.MAKERS) && !("kling" in F.MAKERS), `filmMaker after the move: ${game.settings.get("mta20", "filmMaker")}`);
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", aiVoiceKey_grok: "mock-key" })) await game.settings.set("mta20", k, v);
             // A fight ends: the card for the film.
             toks = await place([mage, 0, 600], [npc, 100, 600]);
             combat = await Combat.implementation.create({ scene: canvas.scene.id, active: true });
@@ -3125,7 +3235,7 @@ try {
         await check("AI (mock): an adventure's film kit: a trailer from its sources, its cast's kits, the voiceover, under the story's folder", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "aiVoiceKey_grok", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const npcFolder = npc.folder?.id ?? null;
           const keptCustom = foundry.utils.deepClone(game.settings.get("mta20", "filmCustom"));
@@ -3135,7 +3245,7 @@ try {
           let adv, af, journal;
           try {
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", aiVoiceKey_grok: "mock-key" })) await game.settings.set("mta20", k, v);
             adv = await A.adventureFolder("Smoke Test Film Story");
             await JournalEntry.implementation.create({ name: "Smoke plan film", folder: adv.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Smoke Test NPC runs the laundromat drop.</p>" } }] });
             af = await Folder.implementation.create({ name: adv.name, type: "Actor" }); await npc.update({ folder: af.id });
@@ -3171,7 +3281,7 @@ try {
         await check("AI (mock): a story arc's film kit: going back up the timeline tree (this adventure, one before, or to the seed), its sources oldest first, the dialog offers each", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "aiVoiceKey_grok", "filmMaker"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const advs = [], journals = [];
           try {
@@ -3210,7 +3320,7 @@ try {
         await check("AI (mock): video-maker profiles: Higgsfield built in; a custom maker (its window, 3 references, 2 views, no audio, a 600-character prompt, 5 s shots, one shot per clip) shapes the kit", async () => {
           const F = await import("/systems/mta20/module/apps/film.mjs");
           const A = await import("/systems/mta20/module/apps/adventures.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "filmMaker", "filmCustom"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVoiceProvider", "aiVoiceKey_grok", "filmMaker", "filmCustom"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const npcFolder = npc.folder?.id ?? null;
           let adv, af, journal, win;
@@ -3242,7 +3352,7 @@ try {
             win.element.requestSubmit(); for (let i = 0; i < 20 && game.settings.get("mta20", "filmMaker") !== "custom"; i++) await sleep(100);
             must(game.settings.get("mta20", "filmMaker") === "custom" && F.filmProfile().maxRefs === 3, `custom not saved: ${JSON.stringify(game.settings.get("mta20", "filmCustom"))}`);
             for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+              aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVoiceProvider: "grok", aiVoiceKey_grok: "mock-key" })) await game.settings.set("mta20", k, v);
             adv = await A.adventureFolder("Smoke Test Custom Film");
             await JournalEntry.implementation.create({ name: "Smoke plan custom", folder: adv.id, pages: [{ name: "Plan", type: "text", text: { content: "<p>Smoke Test NPC runs the laundromat drop.</p>" } }] });
             af = await Folder.implementation.create({ name: adv.name, type: "Actor" }); await npc.update({ folder: af.id });
@@ -3269,11 +3379,11 @@ try {
         });
         await check("AI (mock): a picked voice is one nobody else in the story uses", async () => {
           const V = await import("/systems/mta20/module/apps/npc-voice.mjs");
-          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiVoiceProvider"];
+          const keys = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiVoiceProvider", "aiVoiceKey_grok"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           let folder;
           try {
-            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiVoiceProvider: "grok" })) await game.settings.set("mta20", k, v);
+            for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiVoiceProvider: "grok", aiVoiceKey_grok: "mock-key" })) await game.settings.set("mta20", k, v);
             folder = await Folder.implementation.create({ name: "Smoke Test Voices", type: "Actor" });
             const [a, b] = await Actor.implementation.createDocuments([{ name: "Smoke Voice A", type: "mortal", folder: folder.id }, { name: "Smoke Voice B", type: "mortal", folder: folder.id }]);
             const first = await V.pickProfile(a);
@@ -3345,11 +3455,11 @@ try {
         });
         /** Player handouts: the mock pictures provider (and a video provider whose clip is stood in for), put back afterwards. */
         const handoutAi = async fn => {
-          const keys = ["aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVideoProvider", "aiAutoHandouts"];
+          const keys = ["aiImageProvider", "aiImageKey", "aiImageBaseUrl", "aiImageModel", "aiVideoProvider", "aiVideoKey", "aiAutoHandouts"];
           const kept = Object.fromEntries(keys.map(k => [k, game.settings.get("mta20", k)]));
           const hadFolders = game.folders.map(f => f.id), hadJournals = game.journal.map(j => j.id);
           try {
-            for (const [k, v] of Object.entries({ aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVideoProvider: "grok" })) await game.settings.set("mta20", k, v);
+            for (const [k, v] of Object.entries({ aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiImageModel: "grok-imagine-image", aiVideoProvider: "grok", aiVideoKey: "mock-key" })) await game.settings.set("mta20", k, v);
             return await fn();
           } finally {
             for (const [k, v] of Object.entries(kept)) await game.settings.set("mta20", k, v);
@@ -3589,6 +3699,10 @@ try {
           const fA = game.folders.find(f => f.type === "Actor" && f.name === res.name), fI = game.folders.find(f => f.type === "Item" && f.name === res.name), fJ = game.folders.find(f => f.type === "JournalEntry" && f.name === res.name);
           must(fA && fI && fJ, "a folder named after the chantry for actors, items and the journal");
           must(fA.contents.length === 5, `actors in the folder: ${fA.contents.length}`);
+          const noEss = fA.contents.filter(x => x.type === "mage" && !["Dynamic", "Pattern", "Primordial", "Questing"].includes(x.system.identity.essence));
+          must(!noEss.length, `mages without an Essence: ${noEss.map(x => x.name)}`);
+          const badRotes = fA.contents.filter(x => x.type === "mage").filter(x => { const r = x.items.filter(i => i.type === "rote"); return r.length < 2 || r.length > 3 || r.some(i => Object.entries(i.system.spheres).some(([k, v]) => v > (x.system.spheres[k]?.value ?? 0))); });
+          must(!badRotes.length, `mages without 2-3 castable rotes: ${badRotes.map(x => `${x.name} (${x.items.filter(i => i.type === "rote").map(i => i.name)})`)}`);
           const item = game.items.get(res.chantryId); must(item?.folder?.id === fI.id && item.type === "chantry", "the Chantry in its folder");
           const journal = game.journal.get(res.journalId); must(journal?.folder?.id === fJ.id && journal.pages.size === 3, `the journal: ${journal?.pages.size} pages`);
           must((journal.ownership.default ?? 0) === CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, "the journal is the Storyteller's only");
@@ -3989,6 +4103,45 @@ try {
           await game.settings.set("mta20", "featureTier", tier0);
           await AS.AiSessionApp.instance?.close();
           const left = game.messages.filter(m => m.getFlag("mta20", "kind") === "aiSessionCharacter").map(m => m.id); if (left.length) await ChatMessage.implementation.deleteDocuments(left);
+        }
+      });
+      await check("A character given to a player fills in Player (their name) and Chronicle (the adventure running): only blank fields, an earlier player's name is replaced, the player's own words stay, and with no adventure Chronicle stays blank; User Configuration's choice does it too", async () => {
+        const P = await import("/systems/mta20/module/apps/pregens.mjs");
+        const users0 = game.users.filter(u => !u.isGM).map(u => [u, u.character?.id ?? null]);
+        must(users0.length >= 2, "the test world needs two players");
+        const [u0, u1] = users0.map(([u]) => u);
+        const made = [], out = [];
+        const until = async (fn, ms = 3000) => { for (let i = 0; i < ms / 100 && !fn(); i++) await sleep(100); return fn(); };
+        try {
+          const adv = await Folder.implementation.create({ name: "Smoke Identity Adventure", type: "JournalEntry", flags: { mta20: { adventure: { status: "running", activeAt: Date.now() + 60000 } } } }); made.push(adv);
+          const a = await Actor.implementation.create({ name: "Smoke Identity Pregen", type: "mage", system: { identity: { essence: "Questing" } } }); made.push(a);
+          await P.assignPregen(a, u0);
+          must(a.system.identity.player === u0.name && a.system.identity.chronicle === adv.name && a.system.identity.essence === "Questing", `after the first player: ${a.system.identity.player} / ${a.system.identity.chronicle}`);
+          out.push(`given: ${a.system.identity.player}, ${a.system.identity.chronicle}`);
+          // Given back and handed on through User Configuration (only the user's character changes): Player follows.
+          await u0.update({ character: null });
+          await u1.update({ character: a.id });
+          must(await until(() => a.system.identity.player === u1.name), `User Configuration's choice didn't update Player: ${a.system.identity.player}`);
+          must(a.system.identity.chronicle === adv.name, "Chronicle changed on a second player");
+          out.push(`handed on: ${a.system.identity.player}`);
+          // The player's own words stay.
+          const b = await Actor.implementation.create({ name: "Smoke Identity Own", type: "mage", system: { identity: { player: "Someone's Nickname", chronicle: "Our Own Chronicle" } } }); made.push(b);
+          await P.assignPregen(b, u0);
+          must(b.system.identity.player === "Someone's Nickname" && b.system.identity.chronicle === "Our Own Chronicle", "filled fields were overwritten");
+          out.push("own words kept");
+          // No adventure running: Player only.
+          await adv.setFlag("mta20", "adventure", { status: "played", activeAt: Date.now() });
+          const { currentAdventure } = await import("/systems/mta20/module/apps/cogm-tools/story.mjs");
+          const c = await Actor.implementation.create({ name: "Smoke Identity Loose", type: "mage" }); made.push(c);
+          await u0.update({ character: null });
+          await P.assignPregen(c, u0);
+          const expect = currentAdventure()?.name ?? "";
+          must(c.system.identity.player === u0.name && c.system.identity.chronicle === expect, `with no adventure: ${c.system.identity.player} / "${c.system.identity.chronicle}"`);
+          out.push(expect ? `another adventure still open: ${expect}` : "no adventure: Chronicle blank");
+          return out.join("; ");
+        } finally {
+          for (const [u, ch] of users0) await u.update({ character: ch });
+          for (const d of made.reverse()) await d.delete().catch(() => {});
         }
       });
       if (window.MOCK) await check("Storyteller tools without text AI in this browser: AI Storyteller and Co-GM still show, dimmed with what they need, and open their windows (which say how to set it up); other text tools hide; the run confirmation's button opens the AI Storyteller", async () => {
@@ -4414,13 +4567,13 @@ try {
         const ST = await import("/systems/mta20/module/ai/stt.mjs");
         const G = await import("/systems/mta20/module/apps/generator.mjs");
         const N = await import("/systems/mta20/module/apps/narrate.mjs");
-        const AI = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage"];
+        const AI = ["aiProvider", "aiApiKey", "aiBaseUrl", "aiModel", "aiSttProvider", "aiSttModel", "aiSttLanguage", "aiSttKey"];
         const kept = keepTier(), keptAi = Object.fromEntries(AI.map(k => [k, game.settings.get("mta20", k)]));
         const s = k => game.settings.get("mta20", k);
         const cogmOpen = () => [...foundry.applications.instances.values()].some(a => a instanceof CG.CogmWindow && a.rendered);
         try {
           // A text and a speech-to-text key (the xAI mock), so only the tier can be what hides the co-GM and speech to chat.
-          for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
+          for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7", aiSttProvider: "grok", aiSttKey: "mock-key", aiSttModel: "", aiSttLanguage: "en" })) await game.settings.set("mta20", k, v);
           await CG.CogmWindow.instance?.close();
           await T.applyTier("assisted"); await sleep(400);
           must(T.featureTier() === "assisted" && T.tierAllows("ai") && !T.tierAllows("cogm") && !T.tierAllows("stt"), `tier ${T.featureTier()}: AI ${T.tierAllows("ai")}, co-GM ${T.tierAllows("cogm")}, speech ${T.tierAllows("stt")}`);

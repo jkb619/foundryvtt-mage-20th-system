@@ -1421,10 +1421,10 @@
         "Gemini": "Google Gemini (audio understanding)"
       },
       "KeyNote": {
-        "Grok": "your xAI key (Text, Pictures, Video or Voice)",
-        "OpenAI": "your OpenAI key (Text, Pictures or Voice)",
-        "Gemini": "your Gemini key (Text, Pictures, Video or Voice)",
-        "ElevenLabs": "the ElevenLabs key in Voice"
+        "Grok": "a xAI key in its own key box (Configure AI Assistant → Speech to text)",
+        "OpenAI": "a OpenAI key in its own key box (Configure AI Assistant → Speech to text)",
+        "Gemini": "a Gemini key in its own key box (Configure AI Assistant → Speech to text)",
+        "ElevenLabs": "a ElevenLabs key in its own key box (Configure AI Assistant → Speech to text)"
       },
       "Error": {
         "Cancelled": "Cancelled.",
@@ -3339,6 +3339,7 @@
         "FlawsCapped": "Flaws total {n}; only {max} points count as freebies (M20 p. 642).",
         "FreebiesUnspent": "{n} freebie point(s) unspent.",
         "NoName": "The character has no name yet.",
+        "NoEssence": "No Essence chosen yet: the Avatar has Dynamic, Pattern, Primordial or Questing Essence.",
         "SpiritEssence": "Essence is usually Willpower + Rage + Gnosis ({base}); {n} is a Storyteller adjustment (M20 p. 489)."
       },
       "Fix": {
@@ -4580,7 +4581,6 @@
         "Pictures": "Pictures",
         "PicturesHint": "The model that paints maps, portraits, item pictures, journal illustrations and mood pictures. It can be a different company from the text model.",
         "PictureProvider": "Picture provider",
-        "UseTextKey": "Leave empty to use the text key",
         "PictureModel": "Picture model",
         "LoadImageModelsTip": "Ask the provider which picture models this key can use",
         "ImageModelIdPlaceholder": "exact picture model ID",
@@ -4593,7 +4593,6 @@
         "VoiceHint": "Reads narration aloud and gives characters their own voices. Enter a key for each company you want to use: the narrator uses one of them, and each character's voice can come from any of them. OpenAI and Google act out delivery notes (accent, mood, pace); ElevenLabs voices come with their own accents; xAI sets the tone through the voice and speed. A key entered here also serves the other AI sections for that company.",
         "Company": "Company",
         "Ready": "Ready",
-        "UsesKeyAbove": "Uses your key above",
         "LoadVoicesTip": "Load this company's voices",
         "Narrator": "Narrator",
         "NarratorVoice": "Narrator voice",
@@ -4612,8 +4611,6 @@
         "Music": "Music",
         "MusicHint": "Background and combat music for scene soundscapes (Ambient Sound tools → Soundscape). Made once per scene and saved. Suno has no official API, so it isn't offered.",
         "MusicProvider": "Music provider",
-        "UsesKey": "Uses {note}.",
-        "NeedsKey": "Needs {note}.",
         "SoundEffects": "Sound effects",
         "SfxHint": "An ambience loop and a palette of effects for each scene's soundscape, played from the Soundboard.",
         "SfxProvider": "Sound effects provider",
@@ -4635,7 +4632,6 @@
         "Video": "Video",
         "VideoHint": "Turns a narration into a short clip that can be played over the map. The clip uses the characters' portraits and the scene's picture as references so it looks like your table. Choose xAI (Grok Imagine) or Google (Gemini Omni); OpenAI's video API was shut down in September 2026.",
         "VideoProvider": "Video provider",
-        "UseSameCompanyKey": "Leave empty to use the same company's key above",
         "VideoModel": "Video model",
         "VideoModels": "Models: {hint} Leave empty for the default.",
         "Quality": "Quality",
@@ -4657,10 +4653,6 @@
         "NoneVideo": "None (no AI videos)",
         "VideoEstimate": "about ${cost} per video",
         "NoneVoice": "None (no reading aloud)",
-        "KeyNote": {
-          "elevenlabs": "the ElevenLabs key in Voice",
-          "gemini": "your Gemini key (Text, Pictures, Video or Voice)"
-        },
         "NoneStt": "None (no speech to text)",
         "SttPrice": "about ${cost} an hour of speech",
         "VoiceLines": {
@@ -4715,7 +4707,11 @@
         "Testing": "Testing…",
         "Connected": "Connected. {usage}",
         "DefaultsPicked": "Set up for the keys you entered: {list}. You can change any of them in Configure AI Assistant.",
-        "SyrinscapeMoved": "Syrinscape isn't AI: connect it from the Storyteller tools (Syrinscape)."
+        "SyrinscapeMoved": "Syrinscape isn't AI: connect it from the Storyteller tools (Syrinscape).",
+        "CompanyKey": "{company} key for this section",
+        "CompanyKeySet": "This section uses its own {company} key.",
+        "CompanyKeyNeeded": "Enter a {company} key for this section. Keys in other sections aren’t used here.",
+        "CopyKey": "Copy the {company} key from {section}"
       },
       "Provider": {
         "Model": {

@@ -16,7 +16,7 @@ const ELEVEN = () => providerUrl("elevenlabs", "https://api.elevenlabs.io/v1");
 const GEMINI = () => providerUrl("gemini", "https://generativelanguage.googleapis.com/v1beta");
 import { sectionOn, assertSection } from "./sections.mjs";
 import { AiError, creditError } from "./providers.mjs";
-import { companyKey as anyKey, providerUrl } from "./defaults.mjs";
+import { providerUrl } from "./defaults.mjs";
 import { eraMusic, eraSfx } from "../era.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
 import { tierAllows, assertAiAllowed } from "../tiers.mjs";
@@ -34,14 +34,13 @@ export function registerAudioGenSettings() {
   reg("aiMusicProvider", { type: String, default: "" });
   reg("aiMusicModel", { type: String, default: "" });
   reg("aiSfxProvider", { type: String, default: "" });
+  // Each section's own key (it never uses another section's).
+  reg("aiMusicKey", { type: String, default: "" });
+  reg("aiSfxKey", { type: String, default: "" });
 }
 
-/** The key for a company, from wherever the user entered it. */
-export function companyKey(provider) {
-  return provider === "elevenlabs" || provider === "gemini" ? anyKey(provider) : "";
-}
-export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: companyKey(p) }; };
-export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: companyKey(p) }; };
+export const musicConfig = () => { const p = S("aiMusicProvider"); return { provider: p, def: MUSIC_PROVIDERS[p] ?? null, model: S("aiMusicModel") || MUSIC_PROVIDERS[p]?.model || "", apiKey: p ? S("aiMusicKey") || "" : "" }; };
+export const sfxConfig = () => { const p = S("aiSfxProvider"); return { provider: p, def: SFX_PROVIDERS[p] ?? null, apiKey: p ? S("aiSfxKey") || "" : "" }; };
 export const musicReady = () => { if (!tierAllows("ai") || !sectionOn("music")) return false; const c = musicConfig(); return !!(c.def && c.apiKey); };
 export const sfxReady = () => { if (!tierAllows("ai") || !sectionOn("sfx")) return false; const c = sfxConfig(); return !!(c.def && c.apiKey); };
 

@@ -37,6 +37,7 @@ export function registerSttSettings() {
   const reg = (k, o) => game.settings.register("mta20", k, { config: false, scope: "client", ...o });
   reg("aiSttProvider", { type: String, default: "" });
   reg("aiSttModel", { type: String, default: "" });
+  reg("aiSttKey", { type: String, default: "" });   // the section's own key (never another section's)
   // ISO 639-1 (en, de, fr…); empty lets the provider detect it.
   reg("aiSttLanguage", { type: String, default: "en" });
 }
@@ -51,7 +52,7 @@ export function sttConfig() {
   // xAI follows the text model's address when that's xAI too (a proxy, or the test's mock).
   const url = provider === "grok" ? (text.provider === "grok" && text.url ? text.url : providerUrl("grok", PROVIDERS.grok.url))
     : VOICE_PROVIDERS[provider] ? providerUrl(provider, VOICE_PROVIDERS[provider].url) : "";
-  return { provider, def, apiKey: def ? voiceKey(provider) : "", url: String(url).replace(/\/+$/, ""), model: S("aiSttModel") || def?.model || "",
+  return { provider, def, apiKey: def ? S("aiSttKey") || "" : "", url: String(url).replace(/\/+$/, ""), model: S("aiSttModel") || def?.model || "",
     language: String(S("aiSttLanguage") ?? "").trim().toLowerCase() };
 }
 export const sttReady = () => { if (!tierAllows("stt") || !sectionOn("stt")) return false; const c = sttConfig(); return !!(c.def && c.apiKey); };

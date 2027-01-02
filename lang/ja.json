@@ -1313,12 +1313,6 @@
         "OpenAI": "OpenAI（文字起こし）",
         "Gemini": "Google Gemini（音声理解）"
       },
-      "KeyNote": {
-        "Grok": "xAIのキー（テキスト、画像、動画、音声のいずれか）",
-        "OpenAI": "OpenAIのキー（テキスト、画像、音声のいずれか）",
-        "Gemini": "Geminiのキー（テキスト、画像、動画、音声のいずれか）",
-        "ElevenLabs": "音声のElevenLabsキー"
-      },
       "Error": {
         "Cancelled": "キャンセルしました。",
         "Unreachable": "{provider}に接続できませんでした（ネットワークの問題、またはブラウザーがブロックしました）。",
@@ -4277,7 +4271,6 @@
         "Pictures": "画像",
         "PicturesHint": "マップ、ポートレート、アイテム画像、ジャーナルの挿絵、雰囲気画像を描くモデルです。テキストのモデルとは別の会社でもかまいません。",
         "PictureProvider": "画像のプロバイダー",
-        "UseTextKey": "空欄にするとテキストのキーを使います",
         "PictureModel": "画像モデル",
         "LoadImageModelsTip": "このキーで使える画像モデルをプロバイダーに問い合わせます",
         "ImageModelIdPlaceholder": "正確な画像モデルID",
@@ -4290,7 +4283,6 @@
         "VoiceHint": "ナレーションを読み上げ、キャラクターに固有の声を与えます。使いたい会社ごとにキーを入力してください。ナレーターはそのうちの1社を使い、各キャラクターの声はどの会社からでも選べます。OpenAIとGoogleは演技指示（訛り、気分、ペース）を表現します。ElevenLabsの声にはそれぞれ独自の訛りがあります。xAIは声と速度でトーンを決めます。",
         "Company": "会社",
         "Ready": "準備完了",
-        "UsesKeyAbove": "上のキーを使用",
         "LoadVoicesTip": "この会社の音声を読み込む",
         "Narrator": "ナレーター",
         "NarratorVoice": "ナレーターの声",
@@ -4309,8 +4301,6 @@
         "Music": "音楽",
         "MusicHint": "シーンのサウンドスケープ用のBGMと戦闘音楽です（環境音ツール → サウンドスケープ）。シーンごとに一度作成して保存します。Sunoには公式APIがないため提供していません。",
         "MusicProvider": "音楽のプロバイダー",
-        "UsesKey": "{note}を使用します。",
-        "NeedsKey": "{note}が必要です。",
         "SoundEffects": "効果音",
         "SfxHint": "各シーンのサウンドスケープ用の環境音ループと効果音一式で、サウンドボードから再生します。",
         "SfxProvider": "効果音のプロバイダー",
@@ -4332,7 +4322,6 @@
         "Video": "動画",
         "VideoHint": "ナレーションを、マップ上で再生できる短いクリップに変換します。クリップはキャラクターのポートレートとシーンの画像を参照に使うため、あなたのテーブルに合った見た目になります。xAI（Grok Imagine）またはGoogle（Gemini Omni）を選んでください。",
         "VideoProvider": "動画のプロバイダー",
-        "UseSameCompanyKey": "空欄にすると上にある同じ会社のキーを使います",
         "VideoModel": "動画モデル",
         "VideoModels": "モデル：{hint} 空欄なら既定値です。",
         "Quality": "品質",
@@ -4354,10 +4343,6 @@
         "NoneVideo": "なし（AI動画なし）",
         "VideoEstimate": "動画1本あたり約${cost}",
         "NoneVoice": "なし（読み上げなし）",
-        "KeyNote": {
-          "elevenlabs": "「音声」のElevenLabsキー",
-          "gemini": "Geminiキー（テキスト、画像、動画、音声のいずれか）"
-        },
         "NoneStt": "なし（音声入力なし）",
         "SttPrice": "音声1時間あたり約${cost}",
         "VoiceLines": {

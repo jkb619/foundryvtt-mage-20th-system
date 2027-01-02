@@ -21,7 +21,7 @@ import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { findPart } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
-import { companyKey, providerUrl } from "./defaults.mjs";
+import { sectionKeyFor, providerUrl } from "./defaults.mjs";
 import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
 
@@ -64,10 +64,10 @@ export function registerVoiceSettings() {
   game.settings.register("mta20", "aiVoiceForNew", { scope: "client", config: false, type: String, default: "pick" });
 }
 
-/** The key for a provider: its own Voice key, the older single key, or the same company's key elsewhere. */
+/** The key for a provider under Voice: its own key there (or the older single key for the narrator's provider). */
 export function voiceKey(provider) {
   if (!VOICE_PROVIDERS[provider]) return "";
-  return companyKey(provider);
+  return sectionKeyFor("voice", provider);
 }
 
 /**

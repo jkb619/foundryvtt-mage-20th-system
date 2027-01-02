@@ -17,7 +17,7 @@ import { sectionOn, assertSection } from "./sections.mjs";
 import { aiConfig, AiError, PROVIDERS, creditError } from "./providers.mjs";
 import { imageConfig } from "./images.mjs";
 import { addUsage, featureFromStack } from "./session-usage.mjs";
-import { companyKey, providerUrl } from "./defaults.mjs";
+import { providerUrl } from "./defaults.mjs";
 import { eraVisual } from "../era.mjs";
 import { tierAllows, assertAiAllowed } from "../tiers.mjs";
 import { t } from "../i18n.mjs";
@@ -63,7 +63,7 @@ export function videoConfig(only = null) {
   const own = provider === chosen;
   const def = VIDEO_PROVIDERS[provider] ?? null;
   const text = aiConfig(), pics = imageConfig();
-  const apiKey = (own && S("aiVideoKey")) || (def ? (text.provider === provider && text.apiKey) || (pics.provider === provider && pics.apiKey) || companyKey(provider) : "");
+  const apiKey = own && def ? S("aiVideoKey") || "" : "";
   const opts = VIDEO_RESOLUTION_OPTIONS[provider] ?? {};
   const resolution = opts[S("aiVideoResolution")] ? S("aiVideoResolution") : "720p";
   const seconds = Math.max(3, Math.min(15, Number(S("aiVideoSeconds")) || 8));

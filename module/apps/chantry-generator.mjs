@@ -221,6 +221,7 @@ export async function generateChantry(inp, opts = {}) {
   const voice = !!inp.voice && !!voiceOffer();
   const actorFolder = await folderFor("Actor");
   for (const p of people) {
+    await SA.fillRotes(p.spec);
     const actor = await SA.createActorFromSpec(p.spec, { render: false, voice });
     if (!actor) continue;
     await actor.update({ folder: actorFolder });

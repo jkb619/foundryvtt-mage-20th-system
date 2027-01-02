@@ -1313,12 +1313,6 @@
         "OpenAI": "OpenAI (transcrição)",
         "Gemini": "Google Gemini (compreensão de áudio)"
       },
-      "KeyNote": {
-        "Grok": "sua chave da xAI (Texto, Imagens, Vídeo ou Voz)",
-        "OpenAI": "sua chave da OpenAI (Texto, Imagens ou Voz)",
-        "Gemini": "sua chave do Gemini (Texto, Imagens, Vídeo ou Voz)",
-        "ElevenLabs": "a chave da ElevenLabs em Voz"
-      },
       "Error": {
         "Cancelled": "Cancelado.",
         "Unreachable": "Não foi possível acessar {provider} (problema de rede, ou o navegador bloqueou).",
@@ -4277,7 +4271,6 @@
         "Pictures": "Imagens",
         "PicturesHint": "O modelo que pinta mapas, retratos, imagens de itens, ilustrações de diários e imagens de clima. Pode ser de uma empresa diferente da do modelo de texto.",
         "PictureProvider": "Provedor de imagens",
-        "UseTextKey": "Deixe vazio para usar a chave de texto",
         "PictureModel": "Modelo de imagens",
         "LoadImageModelsTip": "Perguntar ao provedor quais modelos de imagem esta chave pode usar",
         "ImageModelIdPlaceholder": "ID exato do modelo de imagem",
@@ -4290,7 +4283,6 @@
         "VoiceHint": "Lê a narração em voz alta e dá vozes próprias aos personagens. Informe uma chave para cada empresa que quiser usar: o narrador usa uma delas, e a voz de cada personagem pode vir de qualquer uma. A OpenAI e o Google interpretam notas de entrega (sotaque, humor, ritmo); as vozes da ElevenLabs já vêm com sotaques próprios; a xAI define o tom pela voz e pela velocidade.",
         "Company": "Empresa",
         "Ready": "Pronto",
-        "UsesKeyAbove": "Usa sua chave acima",
         "LoadVoicesTip": "Carregar as vozes desta empresa",
         "Narrator": "Narrador",
         "NarratorVoice": "Voz do narrador",
@@ -4309,8 +4301,6 @@
         "Music": "Música",
         "MusicHint": "Música de fundo e de combate para as paisagens sonoras das cenas (ferramentas de Som Ambiente → Paisagem sonora). Criada uma vez por cena e salva. O Suno não tem API oficial, então não é oferecido.",
         "MusicProvider": "Provedor de música",
-        "UsesKey": "Usa {note}.",
-        "NeedsKey": "Precisa de {note}.",
         "SoundEffects": "Efeitos sonoros",
         "SfxHint": "Um loop de ambiente e uma paleta de efeitos para a paisagem sonora de cada cena, tocados pela Mesa de Som.",
         "SfxProvider": "Provedor de efeitos sonoros",
@@ -4332,7 +4322,6 @@
         "Video": "Vídeo",
         "VideoHint": "Transforma uma narração em um clipe curto que pode ser exibido sobre o mapa. O clipe usa os retratos dos personagens e a imagem da cena como referências, para ficar parecido com a sua mesa. Escolha xAI (Grok Imagine) ou Google (Gemini Omni).",
         "VideoProvider": "Provedor de vídeo",
-        "UseSameCompanyKey": "Deixe vazio para usar a chave da mesma empresa acima",
         "VideoModel": "Modelo de vídeo",
         "VideoModels": "Modelos: {hint} Deixe vazio para o padrão.",
         "Quality": "Qualidade",
@@ -4354,10 +4343,6 @@
         "NoneVideo": "Nenhum (sem vídeos de IA)",
         "VideoEstimate": "cerca de ${cost} por vídeo",
         "NoneVoice": "Nenhum (sem leitura em voz alta)",
-        "KeyNote": {
-          "elevenlabs": "a chave da ElevenLabs em Voz",
-          "gemini": "sua chave do Gemini (Texto, Imagens, Vídeo ou Voz)"
-        },
         "NoneStt": "Nenhum (sem voz para texto)",
         "SttPrice": "cerca de ${cost} por hora de fala",
         "VoiceLines": {

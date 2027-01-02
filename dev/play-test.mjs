@@ -409,7 +409,7 @@ try {
         PT.must(T.featureTier() === "full" && T.tierAllows("cogm") && T.tierAllows("stt"), `tier ${T.featureTier()}`);
         // This Storyteller browser's AI points at the mock (client settings, in a fresh browser profile; put back afterwards).
         for (const [k, v] of Object.entries({ aiProvider: "grok", aiApiKey: "mock-key", aiBaseUrl: `http://localhost:${MOCK_PORT}/v1`, aiModel: "grok-4.7",
-          aiSttProvider: "grok", aiSttModel: "", aiSttLanguage: "en", aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`,
+          aiSttProvider: "grok", aiSttKey: "mock-key", aiSttModel: "", aiSttLanguage: "en", aiImageProvider: "grok", aiImageKey: "mock-key", aiImageBaseUrl: `http://localhost:${MOCK_PORT}/v1`,
           aiImageModel: "grok-imagine-image", aiVoiceProvider: "" })) await game.settings.set("mta20", k, v);
       }
 
@@ -1456,7 +1456,8 @@ try {
       const before = new Set([...foundry.applications.instances.values()].filter(a => a.rendered).map(a => a.id));
       window.PTopened = [];
       window.PTrec = Hooks.on("renderApplicationV2", a => { if (a.options?.window?.frame === false || Object.values(ui).includes(a) || before.has(a.id)) return; window.PTopened.push(`${a.constructor.name}: ${a.title ?? ""}`); });
-      window.PTm0 = game.messages.size;
+      // Messages by id, not by count: Start game replaces a player's earlier card, so the list can shrink before it grows.
+      window.PTm0 = new Set(game.messages.map(m => m.id));
       const btn = app.element.querySelector('[data-action="startGame"]'); PT.must(btn && !btn.disabled, "no Start game button");
       btn.click();
       await PT.until(() => app.phase === "waiting", `Start game (${app.error})`);
@@ -1465,7 +1466,7 @@ try {
     try {
       await check("GM", "(reading only) Start game left the AI acting at once and asked both players in chat; the Storyteller was told which pregens", async () => {
         PT.must(game.settings.get("mta20", "cogmLevel") === 3 && game.settings.get("mta20", "cogmDrafts") === false, "not level 3 with Drafts off");
-        const since = () => game.messages.contents.slice(window.PTm0);
+        const since = () => game.messages.contents.filter(m => !window.PTm0.has(m.id));
         await PT.until(() => since().filter(m => m.flags?.mta20?.kind === "pregenChoice").length === 2, "two chat cards");
         PT.must(since().some(m => m.flags?.mta20?.kind === "aiSessionNote" && /Play Test Ada/.test(m.content)), "no note of the pregens used");
         return "";

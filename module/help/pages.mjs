@@ -102,7 +102,7 @@ export const PAGES = {
     steps: [
       "Type in What can I do here? to find any feature by what you want to do. Press a result to open its window.",
       "Work down First steps for a new chronicle. Items tick themselves off when the world shows they're done; tick the rest by hand.",
-      "Player characters: make them with the Character Builder, or Use pregens to play an adventure's pregenerated characters. The pregens found in the world and the modules' compendiums are listed for you to confirm (untick a wrong one, or add one from Show all characters); nothing is imported or given to a player until you confirm.",
+      "Player characters: make them with the Character Builder, or Use pregens to play an adventure's pregenerated characters. The pregens found in the world and the modules' compendiums are listed for you to confirm (untick a wrong one, or add one from Show all characters); nothing is imported or given to a player until you confirm. When a player gets a character (by any route, User Configuration's Player Character included), its sheet's Player fills in with their name and Chronicle with the adventure running, where those are blank.",
       "When the AI Game Master runs the adventure (an adventure in progress, a text AI, the Full tier), it takes on making or choosing the characters, giving them out, setting the clock, the first roll and pointing players to /help: those steps say so instead of waiting for you.",
       "Press a tool to open it. Rest the cursor on a tool to see what it does.",
       "Open What players can see at the bottom to check what's visible to the players right now."
@@ -499,7 +499,9 @@ export const PAGES = {
     title: "Character Generator", group: "create", tier: "ai", needs: "text", keys: "generator npc random character ai portrait creature",
     open: () => M().generator(),
     purpose: "Describe a character or creature and the AI makes it, rules-legal, with a portrait when a Pictures provider is set up.",
-    steps: ["Describe who you want.", "Generate, look it over, Repaint the portrait if you like.", "Create it."],
+    steps: ["Describe who you want.", "Generate, look it over, Repaint the portrait if you like.", "Create it.",
+      "A generated mage (rolled or by the AI, here, in the chantry generator, the Journal Builder or the Tarot) always has an Essence: the AI's choice, or else the one that fits the Nature, concept, affinity Sphere and faction best. The Character Builder leaves it to you and says when it's missing.",
+      "A generated mage also gets two or three rotes it can cast: its own if it had them, else ones from your rote compendiums that suit its faction, practice and Spheres (supplements only with their PDF), else simple ones from its own Spheres."],
     links: ["builder", "paint-art"]
   },
   "item-creator": {
@@ -659,7 +661,7 @@ export const PAGES = {
     purpose: "Where you choose the AI providers and enter the keys for each kind of AI: text, pictures, video, voice, music, sound effects and speech to text. Keys are kept in this browser.",
     steps: [
       "Choose a provider for text and paste its key. Test it.",
-      "Add the other kinds you want; one company's key can serve several kinds.",
+      "Add the other kinds you want. Every section has its own key and uses only that one, so you can keep separate keys for separate features (Music and Sound effects, say). A section without a key says so; when another section already has a key for the same company, a Copy button offers it (only when you click).",
       "Save. The AI tools appear where they're needed.",
       "Each section folds up: its header keeps a Use box and a status (ready, no key, not chosen, off). Untick Use to stop a kind for now without removing its key: its buttons hide and nothing of that kind is sent. Text off also stops the co-GM and the AI Game Master. Tick it again to use it with the same key. Kept in this browser, like the keys."
     ],
